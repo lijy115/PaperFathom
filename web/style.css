@@ -108,6 +108,7 @@ select{max-width:min(100%,220px);height:40px}
 .detail{padding:30px;margin:18px auto;max-width:1000px}
 .detail p,.detail h2,.detail h1{margin-bottom:16px}
 .detail h1{max-width:94%}
+.evidence{background:var(--shade);border-left:3px solid var(--sea);padding:16px 20px;margin:16px 0}.evidence p{margin:6px 0 12px}.evidence b{color:var(--sea)}
 dl{display:grid;grid-template-columns:minmax(90px,18%) minmax(0,1fr)}
 dt,dd{margin:0;padding:10px 0;border-top:1px solid var(--line)}
 dt{color:var(--muted)}

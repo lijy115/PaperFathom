@@ -26,7 +26,22 @@ def main():
     commands.add_parser("update", help="refresh seven days and pending windows")
     serve = commands.add_parser("serve", help="preview the static build on loopback")
     serve.add_argument("--port", type=int, default=8765)
+    reading = commands.add_parser("review", help="audit title clues with optional local ranking")
+    reading.add_argument("--model")
+    reading.add_argument("--port", type=int, default=8080)
+    reading.add_argument("--budget", type=int, default=0)
     args = parser.parse_args()
+    if args.action == "review":
+        from contextlib import closing
+        from .catalog import connect
+        from .classifier import load_rules
+        from .reading import review
+        path = ROOT/"data"/"paperfathom.sqlite3"
+        if not path.is_file():
+            raise ValueError("missing catalog")
+        with closing(connect(path)) as db, db:
+            print(review(db,load_rules(),args.model,args.port,args.budget))
+        return 0
     if args.action == "publish":
         publish(persist=args.archive)
         return 0

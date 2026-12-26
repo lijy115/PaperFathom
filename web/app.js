@@ -69,8 +69,14 @@ function card(x,mini=false){
  (res?'<p>'+esc(x.paper.title)+'</p><p class="guide">'+repoInfo(x)+'</p>':paper&&x.authors.length?'<p>'+esc(x.authors.slice(0,3).join(', '))+(x.authors.length>3?' et al.':'')+'</p>':'')+
  (!mini&&paper?guide(x):isNews?newsInfo(x):'')+tags(x)+(!mini?'<div class="actions">'+link(x.url,t('原文','Source')+icon('up'))+(x.pdf?link(x.pdf,'PDF'+icon('up')):'')+link(path(x),t('查看详情','Details'))+button('read',prefs.read.includes(x.id)?t('标为未读','Mark unread'):t('标为已读','Mark read'),x.id)+(paper?button('bib','BibTeX',x.id)+button('ris','RIS',x.id):'')+'</div>':'')+'</article>'
 }
+function analysisPanel(x){
+ const words=Object.entries(x.clues||{}), pick=x.guided||[]
+ return '<div class="evidence"><b>'+t('精读问题','Reading question')+'</b><p>'+esc(t(x.question,'What evidence supports the claim, and which test conditions limit its scope?'))+'</p>'+
+ (words.length?'<b>'+t('标题证据','Title evidence')+'</b><p>'+words.map(([cn,w])=>esc(t(cn+' · ','')+w)).join('　/　')+'</p>':'')+'<small>'+
+ (pick.length?t('本地模型筛选词项','Local cue selection'):t('规则归纳','Rule based'))+' · '+t('问题供阅读时核对，不代表作者结论。','For verification, not author claims.')+'</small></div>'
+}
 function guide(x){
- const clues=[...x.domains.filter(k=>k!=='B01').map(label),...x.directions.map(label),...Object.values(x.facets||{}).flat(),...(x.models||[])].slice(0,5)
+ const clues=[...new Set([...(en()?Object.values(x.clues||{}):Object.keys(x.clues||{})),...x.domains.filter(k=>k!=='B01').map(label),...x.directions.map(label),...Object.values(x.facets||{}).flat(),...(x.models||[])])].slice(0,5)
  return '<p class="guide">'+(clues.length?t('阅读线索　','Reading cues · ')+esc(clues.join(' / '))+'　':'')+'<small>'+x.evidence+' · '+(x.evidence==='E1'?t('题录与摘要','Metadata & abstract'):t('仅题录','Metadata only'))+'</small></p>'
 }
 function ocean(){
@@ -121,7 +127,7 @@ function filters(rows){
  '<details><summary>'+icon('filter')+t('更多筛选','More filters')+'</summary><div>'+more+'</div></details></form>'
 }
 function match(x){
- const hay=[x.title,...(x.authors||[]),...(x.institutions||[]),x.doi,x.pmid,x.arxiv_id,x.venue,x.venue_code,x.paper?.title,x.category,source(x),...(x.models||[]),...(x.datasets||[]),...x.topics.map(k=>db.topics[k]),...[...x.directions,...x.domains].flatMap(k=>[axes[k],db.axes[k[0]][k]]),...Object.values(x.facets||{}).flat()].join(' ').toLowerCase()
+ const hay=[x.title,...(x.authors||[]),...(x.institutions||[]),x.doi,x.pmid,x.arxiv_id,x.venue,x.venue_code,x.paper?.title,x.category,source(x),...Object.keys(x.clues||{}),...Object.values(x.clues||{}),...(x.models||[]),...(x.datasets||[]),...x.topics.map(k=>db.topics[k]),...[...x.directions,...x.domains].flatMap(k=>[axes[k],db.axes[k[0]][k]]),...Object.values(x.facets||{}).flat()].join(' ').toLowerCase()
  if(q.q&&!q.q.toLowerCase().split(/\s+/).every(s=>s.startsWith('-')?!hay.includes(s.slice(1)):hay.includes(s)))return false
  const fields={A:x.directions,B:x.domains,T:x.topics,model:x.models,dataset:x.datasets,src:x.sources,...x.facets}
  for(const [k,v] of Object.entries(q)){
@@ -169,10 +175,10 @@ function repoInfo(x){
  return info?esc([info.license||t('许可待核','License unknown'),t('最近推送 ','Last push ')+info.pushed?.slice(0,10),t('核验 ','Checked ')+info.checked.slice(0,10),info.archived?t('归档','Archived'):null].filter(Boolean).join(' · ')):t('仓库信息待核','Repository metadata pending')
 }
 function detail(x){
- if(!x)return head(t('记录不存在','Missing record'))+link('#/home',t('返回首页','Home'))
+ if(!x||!x.kind)return head(t('记录不存在','Missing record'))+link('#/home',t('返回首页','Home'))
  const p=x.kind==='paper'
  const fields=[[t('来源','Source'),source(x)],[t('收录日','Indexed'),x.added],[t('首次公开','Public'),x.first_public_at],[t('出版 / 发布','Published'),x.published_at],[t('会刊','Venue'),x.venue],[t('版次','Version'),x.version],[t('版本时间','Version date'),x.version_at],['DOI',x.doi],['arXiv',x.arxiv_id],['PMID',x.pmid],[t('机构','Affiliations'),x.institutions?.join(', ')],[t('模型提及','Models mentioned'),x.models?.join(', ')],[t('数据集提及','Datasets mentioned'),x.datasets?.join(', ')],[t('状态','Status'),status(x.status)],[t('新闻类别','Category'),x.category],[t('关注度','Attention'),heat(x)],[t('版本历史','Versions'),Object.entries(x.versions||{}).map(([v,d])=>v+' · '+d.slice(0,10)).join(' / ')],[t('学术评级','Grade'),x.grade],[t('资源','Resources'),x.repository&&repoInfo(x)]]
- return button('back',icon('back')+t('返回','Back'))+'<section class="detail">'+save(x)+'<h1>'+esc(x.title)+'</h1><p>'+esc(x.authors?.join(', '))+'</p>'+tags(x)+(p?guide(x):'')+'<div class="actions">'+link(x.url,icon('up')+t('查看原文','Original'),'primary')+(x.pdf?link(x.pdf,'PDF'):'')+(x.doi?button('doi',t('复制 DOI','Copy DOI'),x.id):'')+(p?button('bib','BibTeX',x.id)+button('ris','RIS',x.id):'')+button('read',prefs.read.includes(x.id)?t('标为未读','Mark unread'):t('标为已读','Mark read'),x.id)+button('share',icon('link')+t('分享','Share'))+link('#/feedback',t('纠错','Feedback'))+'</div><dl>'+fields.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl><p>'+t('平台根据题录与可用摘要提取线索。未做全文评审，提及不表示提出或复现。','Metadata-derived clues. No full-text review or reproduction claim.')+'</p></section>'+
+ return button('back',icon('back')+t('返回','Back'))+'<section class="detail">'+save(x)+'<h1>'+esc(x.title)+'</h1><p>'+esc(x.authors?.join(', '))+'</p>'+tags(x)+(p?guide(x)+analysisPanel(x):'')+'<div class="actions">'+link(x.url,icon('up')+t('查看原文','Original'),'primary')+(x.pdf?link(x.pdf,'PDF'):'')+(x.doi?button('doi',t('复制 DOI','Copy DOI'),x.id):'')+(p?button('bib','BibTeX',x.id)+button('ris','RIS',x.id):'')+button('read',prefs.read.includes(x.id)?t('标为未读','Mark unread'):t('标为已读','Mark read'),x.id)+button('share',icon('link')+t('分享','Share'))+link('#/feedback',t('纠错','Feedback'))+'</div><dl>'+fields.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl><p>'+t('平台根据题录与可用摘要提取线索。未做全文评审，提及不表示提出或复现。','Metadata-derived clues. No full-text review or reproduction claim.')+'</p></section>'+
  (x.kind==='news'?'<section class="detail"><h2>'+t('事件时间线','Event timeline')+'</h2>'+newsInfo(x)+x.reports.map(k=>'<p>'+esc(map[k].date)+' · '+link(map[k].url,esc(source(map[k])+' / '+map[k].title))+'</p>').join('')+'<small>'+t('近 30 天分数由新近性 40、独立来源 30、实质进展 20、原始材料 10 构成。未核进展按零计算。','30 days · recency 40, source chains 30, progress 20, direct evidence 10.')+'</small></section>':'')+
  (x.paper?'<section>'+section(t('关联论文','Linked paper'))+card(x.paper,true)+'</section>':'')+
  (p?'<section>'+section(t('相同专题','Related topics'))+papers.filter(a=>a.id!==x.id&&a.topics.some(k=>x.topics.includes(k))).slice(0,3).map(a=>card(a,true)).join('')+'</section>':'')

@@ -14,6 +14,7 @@ from .digest import issue, local, feed
 from .pipeline import inspect_text, snapshot
 from .reviewer import annotate
 from .news import group
+from .reading import cues, question
 
 FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
 version_at version first_seen_at last_substantive_update category directions domains topics evidence""".split()
@@ -153,6 +154,16 @@ def publish(root=ROOT, persist=False):
                 row.setdefault("versions", {}).update(versions[row["id"]])
         if not rows or not any(x["kind"]=="paper" for x in rows):
             raise ValueError("no papers")
+        selected = {}
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='readings'").fetchone():
+            selected = {k:json.loads(v) for k,v in db.execute("SELECT id,labels FROM readings ORDER BY rowid")}
+        for row in rows:
+            if row["kind"]=="paper":
+                words = cues(row,rules)
+                preferred = [k for k in selected.get(row["id"],[]) if k in words]
+                row["clues"] = {k:words[k] for k in dict.fromkeys(preferred+list(words))}
+                row["question"] = question(row)
+                row["guided"] = preferred
         reports = group([r for r in rows if r["kind"] == "news"], stamp)
         for report in reports:
             db.execute("INSERT OR IGNORE INTO heat VALUES(?,?,?)",

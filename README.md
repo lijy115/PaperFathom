@@ -14,7 +14,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.2.3。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.3.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -56,6 +56,10 @@ python -m venv --without-pip .venv
 | [Microsoft Research](https://www.microsoft.com/en-us/research/blog/) 与 [Hugging Face Blog](https://huggingface.co/blog) | 仅请求官网提供的 RSS，保留标题、原链、原时间和可得简介，不爬文章全文 |
 
 工作库保留上次可用材料、增量检查点、最新观察、研究事件与日报修订。历次批次目录包含各自的完整来源审计。若输出文件最终改名时发生磁盘异常，数据库可能已记下首次收录，恢复后应先核对批次，再按原查询重跑。输出中的原文摘要、RSS 简介和资源链接不代表获准再分发或已核官方实现。发布前须复查许可、隐私与可见范围。题名关键词命中可能误判，来源返回是有界样本。严格标识合并可能留下跨版本近重复，冲突留在报告待核。E0/E1 保持 U，所有标签均为候选。公开站点只展示筛选后的元数据，不发布摘要、个人收藏、原始响应、私有数据库或原文。模型服务默认关闭。按题录与摘要词项提取阅读线索，不对作者结论背书。
+
+## 论文证据与可选本地模型
+
+`python -m paperfathom review` 检查题名线索，不发请求。默认站点仅显示原题、命中文本、分组与待核问题。自备免费的本机兼容服务时，可显式指定 `review --model 模型名 --port 8080 --budget 2`。仅向回环接口的 Chat Completions 路由提交公开题名及候选词，最多 20 次。缓存只接受已有词项，拒绝自由生成的数字和结论。模型离线时规则导读继续工作。云端不配置任何模型或用户密钥。
 
 ## 云端运行
 
