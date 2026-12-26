@@ -83,5 +83,8 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as exc:
-        print("PaperFathom error:", type(exc).__name__, file=sys.stderr)
+        import traceback
+        frames = traceback.extract_tb(exc.__traceback__)
+        trace = " > ".join(f"{f.name}:{f.lineno}" for f in frames[-6:])
+        print("PaperFathom error:", type(exc).__name__, trace, file=sys.stderr)
         sys.exit(1)

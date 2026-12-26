@@ -189,6 +189,12 @@ def screen(groups, rules):
         audit.update(topic=label, kept=0, rejected=Counter())
         audits.append(audit)
         for item in items:
+            # Reject unsafe upstream records before they can reach a dump, DB or public log.
+            try:
+                inspect_text(json.dumps(item,ensure_ascii=False))
+            except ValueError:
+                audit["rejected"]["unsafe_metadata"] += 1
+                continue
             labels = classify(item, rules)
             if not labels:
                 audit["rejected"]["excluded"] += 1
@@ -349,7 +355,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
             health[source] = dict(statuses=Counter(x["status"] for x in scans),
                                   returned=sum(x["returned"] for x in scans),
                                   kept=sum(x["kept"] for x in scans),
-                                  requests=sum(len(x["calls"]) for x in scans))
+                                  requests=sum(len(x["calls"]) for x in scans),
+                                  quarantined=sum(x["rejected"].get("unsafe_metadata",0) for x in scans))
         meta = dict(version=(root / "VERSION").read_text().strip(), schema=1, collected_at=stamp,
                     started_at=now.isoformat(timespec="seconds"), batch=dest.name,
                     rule_versions={k: v["version"] for k,v in rules.items()},

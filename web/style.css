@@ -112,7 +112,7 @@ select{max-width:min(100%,220px);height:40px}
 dl{display:grid;grid-template-columns:minmax(90px,18%) minmax(0,1fr)}
 dt,dd{margin:0;padding:10px 0;border-top:1px solid var(--line)}
 dt{color:var(--muted)}
-.daily h2{margin-top:25px}
+.daily h2{margin-top:25px;scroll-margin-top:15px}.toc{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;margin-bottom:12px}.toc button{color:var(--blue);background:var(--pale);padding:7px 11px}.daily .brief p{font-size:14px;margin:6px 0}.daily .brief a{font-size:17px}.daily .brief{padding:18px 0}
 progress{width:100%;height:6px;accent-color:var(--blue);position:sticky;top:0}
 .matrix{display:grid;grid-template-columns:minmax(85px,1.5fr) repeat(3,1fr);align-items:center;text-align:center;font-size:13px;gap:5px}
 .matrix span{text-align:left}

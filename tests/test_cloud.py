@@ -16,6 +16,15 @@ class Cloud(unittest.TestCase):
         self.assertNotIn("--force",text)
         self.assertNotIn("pull_request_target",text)
 
+    def test_isolate_unsafe_item(self):
+        from paperfathom.pipeline import screen
+        from paperfathom.classifier import load_rules
+        bad=dict(title="Computer vision "+"Q:"+chr(47)+"temp",source="arxiv")
+        good=dict(title="Computer vision",source="arxiv")
+        audits, selected, _ = screen([("Computer Vision",[bad,good],dict(source="arxiv"))],load_rules())
+        self.assertEqual(len(selected),1)
+        self.assertEqual(audits[0]["rejected"]["unsafe_metadata"],1)
+
     def test_relative_assets(self):
         html=(ROOT/"web/index.html").read_text("utf8")
         for target in re.findall(r'(?:src|href)="([^"]+)"',html):

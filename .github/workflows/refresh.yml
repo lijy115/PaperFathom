@@ -56,7 +56,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- manifest.json coverage.json issues.json *.jsonl
+          git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
           if ! git diff --cached --quiet; then
             git commit -m '更新研海公开题录、检查点与日报修订'
             git push origin HEAD:public-data

@@ -32,6 +32,16 @@ async function go(){
    }
    console.log('layout',w,errors.length)
   }
+  await page.goto(base+'#/daily')
+  await page.waitForSelector('.toc button')
+  await page.locator('.toc button').last().click()
+  assert.ok(await page.evaluate(()=>scrollY>50))
+  await page.goto(base+'#/news')
+  await page.locator('article h3 a').first().click()
+  await page.waitForSelector('.detail')
+  await page.goto(base+'#/code')
+  await page.locator('article h3 a').first().click()
+  await page.waitForSelector('.detail')
   await page.goto(base+'#/papers?mode=matrix')
   await page.waitForSelector('.rank')
   assert.equal(await page.locator('.matrix a').count(),30)

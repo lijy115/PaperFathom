@@ -14,7 +14,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.5.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.6.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -60,6 +60,12 @@ python -m venv --without-pip .venv
 ## 论文证据与可选本地模型
 
 `python -m paperfathom review` 检查题名线索，不发请求。默认站点仅显示原题、命中文本、分组与待核问题。自备免费的本机兼容服务时，可显式指定 `review --model 模型名 --port 8080 --budget 2`。仅向回环接口的 Chat Completions 路由提交公开题名及候选词，最多 20 次。缓存只接受已有词项，拒绝自由生成的数字和结论。模型离线时规则导读继续工作。云端不配置任何模型或用户密钥。
+
+## 日报与个人阅读
+
+[日报合订本](https://lijy115.github.io/PaperFathom/#/daily/archive)按北京时间日期检索。同一期有实质选材变化才增加修订号，RSS GUID 保持稳定。未生成期次的日期不补造空报。页面可跳转栏目、恢复阅读和下载 Markdown，旧修订保存在 public-data 的 issues.json 中。
+
+收藏、关注专题、稍后阅读、已读和浏览进度只保存在本机。导出或换设备时使用收藏页上的 JSON 导入导出，分享前请核对是否含个人阅读记录。无邮件服务，不收集邮箱。
 
 ## 研究矩阵与趋势
 

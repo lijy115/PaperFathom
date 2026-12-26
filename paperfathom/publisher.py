@@ -75,6 +75,7 @@ def public_row(raw, rules):
 
 def archive(path, rows, issues, checks, meta):
     path.mkdir(parents=True, exist_ok=True)
+    (path/".gitattributes").write_bytes(b"*.json text eol=lf\n*.jsonl text eol=lf\n")
     groups = {}
     for row in rows:
         groups.setdefault(row["added"][:7]+".jsonl", []).append(row)
