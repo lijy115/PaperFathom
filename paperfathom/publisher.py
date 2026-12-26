@@ -68,6 +68,8 @@ def public_row(raw, rules):
             for key in ("directions","domains","topics","models","datasets","facets","focus","status"):
                 if key in raw:
                     row[key] = raw[key]
+    elif raw.get("heat_history"):
+        row["heat_history"] = raw["heat_history"]
     return row
 
 
@@ -164,10 +166,19 @@ def publish(root=ROOT, persist=False):
                 row["clues"] = {k:words[k] for k in dict.fromkeys(preferred+list(words))}
                 row["question"] = question(row)
                 row["guided"] = preferred
-        reports = group([r for r in rows if r["kind"] == "news"], stamp)
+        reports = group([r for r in rows if r["kind"] == "news"], stamp,
+                        rules["scoring"].get("event_attention"))
         for report in reports:
             db.execute("INSERT OR IGNORE INTO heat VALUES(?,?,?)",
                        (report["event"],stamp,json.dumps(report["heat"])))
+        for row in rows:
+            if row["kind"]=="paper":
+                row["assessment"] = {
+                    "evidence": row["evidence"], "grade":"U",
+                    "relevance": "title" if row["focus"] else "candidate",
+                    "reproducibility": "repository" if row.get("repository") else None,
+                    "community": None, "transfer": None,
+                }
         issue(db, rows, stamp)
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))

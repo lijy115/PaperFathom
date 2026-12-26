@@ -84,6 +84,11 @@ def validate(r):
     _require(type(gate.get("independent_reviews")) is int and gate["independent_reviews"] >= 2
              and type(gate.get("review_gap")) is int and 0 < gate["review_gap"] <= 100,
              "independent review policy")
+    if "event_attention" in score:
+        scheme = score["event_attention"]
+        _require(scheme["windows"] == [24,72,168,720] and
+                 scheme["weights"] == dict(recency=40, independent=30, progress=20,evidence=10),
+                 "event attention")
     news = score["news"]
     weights = news["weights"]
     # Version 1.0 described the six-hour interval in the plan only.

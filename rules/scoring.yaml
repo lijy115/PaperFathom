@@ -1,5 +1,5 @@
 {
-  "version":"1.1",
+  "version":"1.2",
   "axes":["研究相关度","学术价值","复现便利度","社区热度","跨领域迁移潜力"],
   "academic":{"P":4,"I":5,"E":6,"G":3,"T":2},
   "bands":{"S":90,"A":80,"B":70,"C":55,"D":0},
@@ -7,6 +7,7 @@
   "evidence":{"E0":"仅题录","E1":"原文摘要","E2":"可使用的全文","E3":"全文与补充材料","E4":"全文与核对过的官方实现"},
   "eligibility":{"minimum":"E2","require_all_dimensions":true,"independent_reviews":2,"review_gap":10},
   "relevance":{"title":2,"abstract":1,"minimum_per_group":1},
+  "event_attention":{"revision":"8.9-1","windows":[24,72,168,720],"weights":{"recency":40,"independent":30,"progress":20,"evidence":10}},
   "news":{"half_life_hours":36,"window_hours":72,"recent_source_hours":6,"weights":{"independent":3,"official":2,"new_sources":1,"progress":3,"community":1}},
   "popularity":"按同领域同龄样本比较引用和社区关注，缺值单列",
   "reproducibility":"分别核对许可、代码、权重、数据与训练条件，缺证据保持未知",

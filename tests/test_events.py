@@ -13,6 +13,15 @@ class EventTests(unittest.TestCase):
         self.assertIsNone(attention(25,24,2,1))
         self.assertIsNone(attention(12,24,2,1,0))
 
+    def test_archive_attention_and_window(self):
+        items=[dict(id="a",url="https://example.org/a",published_at="2026-01-01T00:00:00Z")]
+        for stamp in ("2026-01-02T00:00:00Z","2026-01-04T02:00:00Z"):
+            group(items,stamp,load_rules()["scoring"]["event_attention"])
+        self.assertEqual(len(items[0]["heat_history"]),2)
+        self.assertIsNone(items[0]["heat"]["72"])
+        self.assertGreater(items[0]["heat"]["720"],20)
+        self.assertNotIn("grade",items[0])
+
     def test_shared_origin(self):
         rows=[dict(id=str(i),url="https://example.org/"+str(i),origin="A",event_key="B",
                    published_at="2026-01-01T12:00:00Z") for i in range(3)]
