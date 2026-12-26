@@ -8,7 +8,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.1.1。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.2.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 ## 从项目根目录运行
 

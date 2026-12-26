@@ -6,6 +6,7 @@ import sqlite3
 from urllib.parse import unquote, urlsplit, urlunsplit
 
 from .classifier import classify
+from .tracker import migrate, timeline
 
 
 def digest(value):
@@ -49,6 +50,7 @@ def connect(path):
         alias TEXT PRIMARY KEY, id TEXT NOT NULL REFERENCES entries(id));
     CREATE INDEX IF NOT EXISTS alias_entry ON aliases(id);
     """)
+    migrate(db)
     return db
 
 
@@ -73,15 +75,35 @@ def register(db, item, now):
     return uid, first, by_type, version
 
 
-def consolidate(db, selected, now, rules):
+def consolidate(db, selected, now, rules, batch=None):
+    history = {}
+    saved = set()
     records, conflicts = {}, []
     for item, label, audit_id in selected:
         resolved = register(db, item, now)
+        pos = item.get("_position")
+        if batch and pos and (audit_id, pos) not in saved:
+            saved.add((audit_id, pos))
+            keys = identity(item)[0]
+            uid = resolved[0] if resolved else None
+            evidence = dict(source=item["source"], topic=label, identifiers=keys,
+                            page=item.get("_page"), requested=item.get("_at"),
+                            fingerprint=digest(item["title"] + item["url"]),
+                            reason="conflicting identifiers" if not uid else
+                            "exact " + keys[0].split(":")[0] if uid in records or resolved[1] != now
+                            else "first observation")
+            db.execute("INSERT INTO observations VALUES(?,?,?,?,?)",
+                       (batch, audit_id, pos, uid, json.dumps(evidence)))
         if not resolved:
             conflicts.append({"url": item["url"], "audit": audit_id, "topic": label})
             continue
         uid, first, keys, version = resolved
         news = item.get("kind") == "news"
+        if uid not in history:
+            old = json.loads(db.execute("SELECT payload FROM entries WHERE id=?", (uid,)).fetchone()[0])
+            history[uid] = old
+            if old:
+                records[uid] = dict(old, collected_at=now, matched_topics=[], observations=[])
         row = records.setdefault(uid, dict(id=uid, first_seen_at=first, collected_at=now,
                                            matched_topics=[], observations=[]))
         if label and label not in row["matched_topics"]:
@@ -94,21 +116,27 @@ def consolidate(db, selected, now, rules):
         if evidence not in row["observations"]:
             row["observations"].append(evidence)
         if news:
-            row.update(item)
+            row.update({k:v for k,v in item.items() if not k.startswith("_")})
             continue
         # Prefer the newest explicit arXiv version; keep alternate observations.
         newer = version and (not row.get("version") or int(version[1:]) > int(row["version"][1:]))
         for k in ("title", "abstract", "first_public_at", "version_at", "published_at",
-                  "pdf", "authors", "venue", "url", "repository"):
-            if k not in row or not row[k] or (newer and item.get(k)):
+                  "pdf", "authors", "venue", "url", "repository", "institutions", "type"):
+            if k == "venue" and item.get("published_at") and item.get("venue"):
+                row[k] = item[k]
+            elif k not in row or not row[k] or (newer and item.get(k) and k != "first_public_at"):
                 row[k] = item.get(k) or row.get(k)
         if newer:
             row["version"] = version
         row.setdefault("version", None)
         row.update(doi=keys.get("doi"), arxiv_id=keys.get("arxiv"), pmid=keys.get("pmid"),
                    kind="paper", evidence="E1" if row["abstract"] else "E0", grade="U",
-                   last_substantive_update=None, publication_status=None)
+                   last_substantive_update=row.get("last_substantive_update"), publication_status=None)
     for row in records.values():
+        previous = history[row["id"]]
+        row["sources"] = sorted(set(previous.get("sources", [])) |
+                                {v["source"] for x in (previous, row) for v in x.get("observations", [])})
+        timeline(db, row, previous)
         row.update(classify(row, rules) or {})
         db.execute("UPDATE entries SET payload=?,last_seen=? WHERE id=?",
                    (json.dumps(row, ensure_ascii=False), now, row["id"]))

@@ -37,6 +37,8 @@ def parse_crossref(data):
         yield dict(title=clean((x.get("title") or [None])[0]), doi=x.get("DOI"),
                    url=x.get("URL"), venue=clean((x.get("container-title") or [None])[0]),
                    abstract=plaintext(x.get("abstract")), type=x.get("type"),
+                   institutions=sorted({a["name"] for person in x.get("author", [])
+                                        for a in person.get("affiliation", []) if a.get("name")}),
                    authors=[clean(a.get("name") or f"{a.get('given','')} {a.get('family','')}")
                             for a in x.get("author", [])],
                    published_at=cross_date(x, "published-online") or cross_date(x, "published"))
@@ -193,6 +195,18 @@ def paper_page(client, name, query, start, end, n, offset):
                   maxdate=end.strftime("%Y/%m/%d"), datetype="pdat", retstart=offset,
                   retmax=n, sort="pub date", retmode="json", tool="PaperFathom")
     result = json.loads(client.get(name, params, "esearch.fcgi"))["esearchresult"]
+    if not int(result["count"]) and len(query.split()) > 1:
+        fields = lambda terms: " AND ".join(f"{term}[Title/Abstract]" for term in terms)
+        variants = {"world model": '"world models"[Title/Abstract] OR "world simulator"[Title/Abstract]',
+                    "3D medical vision language": '(volumetric OR 3D) AND medical AND (VLM OR "vision language")',
+                    "visual token compression": 'visual AND token AND (compression OR pruning OR merging)'}
+        for term in dict.fromkeys(filter(None, [variants.get(query), fields(query.split()),
+                                                 fields(query.split()[:2]) + " AND " +
+                                                 " AND ".join(query.split()[2:]) if len(query.split()) > 2 else None])):
+            params["term"] = term
+            result = json.loads(client.get(name, params, "esearch.fcgi"))["esearchresult"]
+            if int(result["count"]):
+                break
     ids = result["idlist"]
     if not ids:
         return [], int(result["count"])
@@ -204,12 +218,18 @@ def paper_page(client, name, query, start, end, n, offset):
     return rows, int(result["count"])
 
 
-def collect(client, name, start, end, query=None):
+def collect(client, name, start, end, query=None, offset=0, resume=False):
     """Return observations and an audit trail even after partial failure."""
     spec = client.policy["sources"][name]
     audit = dict(source=name, query=query, start=str(start), end=str(end), date_field=spec["date"],
                  calls=[], warnings=[], total=None, limited=False, status="ok")
+    audit.update(offset=offset, resume=resume)
     rows = []
+    def append(batch, page):
+        for item in batch:
+            item.update(_position=offset+len(rows)+1, _page=page,
+                        _at=client.calls[-1]["at"] if client.calls else None)
+            rows.append(item)
     previous = len(client.calls)
     page_size = client.policy["page_size"]
     try:
@@ -220,28 +240,28 @@ def collect(client, name, start, end, query=None):
                 if not row["published_at"]:
                     audit["warnings"].append("unknown publication date")
                 elif start <= date.fromisoformat(row["published_at"][:10]) <= end:
-                    rows.append(row)
+                    append([row], 1)
         elif name == "hf":
             for i in range((end-start).days+1):
                 day = end - timedelta(days=i)
                 for p in range(client.policy["pages"]):
                     batch = list(parse_hf(client.get(name, dict(date=str(day), p=p, limit=50))))
-                    rows.extend(batch)
+                    append(batch, p+1)
                     if len(batch) < 50:
                         break
                 else:
                     audit["limited"] = True
         else:
             for p in range(client.policy["pages"]):
-                batch, total = paper_page(client, name, query, start, end, page_size, p*page_size)
-                rows.extend(batch)
+                batch, total = paper_page(client, name, query, start, end, page_size, offset+p*page_size)
+                append(batch, offset//page_size+p+1)
                 audit["total"] = total
-                if len(rows) >= total:
+                if offset + len(rows) >= total:
                     break
                 if len(batch) < page_size:
                     audit["warnings"].append("short page")
                     break
-            audit["limited"] = len(rows) < total
+            audit["limited"] = offset + len(rows) < total
     except (OSError, ValueError, TypeError, IndexError, KeyError, AttributeError,
             HTTPException, ET.ParseError) as exc:
         audit["warnings"].append(error_code(exc))

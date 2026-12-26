@@ -9,12 +9,13 @@ import tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from .catalog import connect, consolidate
 from .classifier import ROOT, classify, load_rules, news_category
 from .collector import Client, collect
+from .tracker import remember, pending
 
 DRIVE = re.compile(r"(?i)(?<![\w])[a-z]:[\\/]|file:(?:/|\\)|(?<![:/\w])/(?:home|root|Users|tmp|private|var|opt|mnt|usr|etc)/|(?<![\\])\\\\[\w.-]+\\[\w.-]")
 SECRET = re.compile(r"(?i)-----BEGIN (?:\w+ )?PRIVATE KEY|(?:gh[pousr]_|github_pat_|sk-)[a-z0-9_-]{20,}|(?:api[_-]?key|password|authorization|access_token)[\"']?\s*[:=]\s*[\"']?[a-z0-9_+./=-]{8,}")
@@ -154,8 +155,15 @@ def by_source(args):
     if kind == "news" or name == "hf":
         width = policy["feed_days"] if kind == "news" else policy["daily_days"]
         return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
-    return [(label, *collect(client, name, end-timedelta(days=days-1), end, query))
-            for label, query, *_ in queries]
+    result = [(label, *collect(client, name, end-timedelta(days=days-1), end, query))
+              for label, query, *_ in queries]
+    for label, query, *_ in queries:
+        gaps = policy.get("catchup", {}).get((name, label))
+        if gaps:
+            left, right, offset = gaps[0]
+            result.append((label, *collect(client, name, date.fromisoformat(left),
+                                          date.fromisoformat(right), query, offset, True)))
+    return result
 
 
 def screen(groups, rules):
@@ -288,6 +296,14 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source):
     folder = root / "data"
     dest = folder / "runs" / now.strftime("%Y%m%dT%H%M%S%fZ")
     dest.parent.mkdir(parents=True, exist_ok=True)
+    path = folder / "paperfathom.sqlite3"
+    if path.exists():
+        with closing(sqlite3.connect(path)) as old:
+            if old.execute("PRAGMA user_version").fetchone()[0] < 2:
+                snapshot(root)
+        if days == 7:
+            with closing(connect(path)) as current:
+                policy["catchup"] = pending(current)
     config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
     with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
         groups = [g for group in pool.map(fetch, config) for g in group]
@@ -295,7 +311,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source):
     audits, selected, mentions = screen(groups, rules)
     with closing(connect(folder / "paperfathom.sqlite3")) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        all_rows, conflicts = consolidate(db, selected, stamp, rules)
+        all_rows, conflicts = consolidate(db, selected, stamp, rules, dest.name)
         papers = [x for x in all_rows if x["kind"] == "paper"]
         news = [x for x in all_rows if x["kind"] == "news"]
         topics, totals = summarize(rules, audits, papers, news, conflicts, mentions)
@@ -310,6 +326,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source):
                     started_at=now.isoformat(timespec="seconds"), batch=dest.name,
                     rule_versions={k: v["version"] for k,v in rules.items()},
                     health=health, audits=audits, totals=totals, topics=topics, conflicts=conflicts)
+        remember(db, meta)
+        meta["gaps"] = sum(map(len, pending(db).values()))
         with tempfile.TemporaryDirectory(dir=folder) as temp:
             stage = Path(temp) / "report"
             write_batch(stage, {"papers.json": papers, "news.json": news, "status.json": meta,
