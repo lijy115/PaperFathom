@@ -19,7 +19,29 @@ def main():
     get.add_argument("--end", type=date.fromisoformat)
     get.add_argument("--days", type=int)
     get.add_argument("--pages", type=int)
+    from .publisher import publish, restore
+    build = commands.add_parser("publish", help="build public site from the catalog")
+    build.add_argument("--archive", action="store_true")
+    commands.add_parser("restore", help="reconstruct an absent catalog from public metadata")
+    commands.add_parser("update", help="refresh seven days and pending windows")
+    serve = commands.add_parser("serve", help="preview the static build on loopback")
+    serve.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
+    if args.action == "publish":
+        publish(persist=args.archive)
+        return 0
+    if args.action == "restore":
+        restore()
+        return 0
+    if args.action == "serve":
+        from functools import partial
+        from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+        SimpleHTTPRequestHandler.extensions_map[".svg"] = "image/svg+xml"
+        with ThreadingHTTPServer(("127.0.0.1", args.port),
+                                 partial(SimpleHTTPRequestHandler, directory=ROOT/"site")) as server:
+            server.serve_forever()
+    if args.action == "update":
+        args.days, args.pages = 7, 1
     if args.action == "snapshot":
         print(*snapshot())
         return 0
@@ -31,6 +53,9 @@ def main():
     print(dest.relative_to(ROOT).as_posix())
     print(json.dumps(meta["health"], ensure_ascii=False))
     print(json.dumps(meta["totals"], ensure_ascii=False))
+    if args.action == "update":
+        print("pending windows", meta["gaps"])
+        return 0 if any(a["status"] == "ok" for a in meta["audits"]) else 1
     return 0 if all(a["status"] == "ok" for a in meta["audits"]) else 2
 
 

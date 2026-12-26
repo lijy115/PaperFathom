@@ -1,4 +1,10 @@
+<img src="web/mark.svg" alt="研海" width="64">
+
 # PaperFathom · 研海
+
+[访问研海](https://lijy115.github.io/PaperFathom/) · [科研日报](https://lijy115.github.io/PaperFathom/#/daily) · [RSS](https://lijy115.github.io/PaperFathom/rss.xml) · [更新记录](CHANGELOG.md) · [MIT](LICENSE)
+
+PaperFathom tracks computer vision, multimodal AI and world models in general research, medical imaging and remote sensing.
 
 An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
@@ -8,7 +14,9 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.2.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.2.1。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+
+七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
 ## 从项目根目录运行
 
@@ -17,12 +25,14 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 ```powershell
 python -m venv --without-pip .venv
 .\.venv\Scripts\python.exe -m paperfathom verify
-.\.venv\Scripts\python.exe -m paperfathom collect --end 2026-12-26
+.\.venv\Scripts\python.exe -m paperfathom update
+.\.venv\Scripts\python.exe -m paperfathom publish
+.\.venv\Scripts\python.exe -m paperfathom serve
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\.venv\Scripts\python.exe -m paperfathom snapshot
 ```
 
-已激活项目环境时，日常手动运行 `python -m paperfathom` 等价于 `python -m paperfathom collect`。未启动后台调度或网站。首次操作可先跑 verify，不消耗网络。collect 将下方公开检索词发给相应学术接口，读取订阅源，不发送其他项目材料。
+已激活项目环境时，日常手动运行 `python -m paperfathom` 等价于 `python -m paperfathom collect`。运行 serve 后访问浏览器的本机回环地址 8765 端口，Ctrl+C 退出后再测试或备份。首次操作可先跑 verify，不消耗网络。collect 将下方公开检索词发给相应学术接口，读取订阅源，不发送其他项目材料。
 
 - 默认截至 UTC 当日。可用 `collect --days 7 --pages 1` 缩小三路检索窗口和分页预算，或指定 `--end YYYY-MM-DD`，首尾日均包含。HF 与新闻使用规则中的独立天数。历史日期无法让 RSS 回放已经移出 feed 的内容。
 - 在 [sources.yaml](rules/sources.yaml) 配置窗口、分页和超时。只启用 sources 中经过审核的公开 HTTPS 来源。candidates 仅为待研究清单。默认每个检索主题每个学术搜索源最多两页，每页八条。HF 每日最多两页，每页五十条。每个源独立串行，按最短间隔和失败退避执行。请勿同时运行多个采集任务。
@@ -43,7 +53,13 @@ python -m venv --without-pip .venv
 | [HF Daily Papers](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.list_daily_papers) | 按上榜日获取后本地匹配，[限流说明](https://huggingface.co/docs/hub/en/rate-limits)。上榜日不作首次发表日 |
 | [Microsoft Research](https://www.microsoft.com/en-us/research/blog/) 与 [Hugging Face Blog](https://huggingface.co/blog) | 仅请求官网提供的 RSS，保留标题、原链、原时间和可得简介，不爬文章全文 |
 
-本地样本仅供检索验证。数据库保存最近一次观察，不维护全部历史关系。历次批次目录包含各自的完整来源审计。若输出文件最终改名时发生磁盘异常，数据库可能已记下首次收录，恢复后应先核对批次，再按原查询重跑。输出中的原文摘要、RSS 简介和资源链接不代表获准再分发或已核官方实现。发布前须复查许可、隐私与可见范围。题名关键词命中可能误判，来源返回是有界样本。严格标识合并可能留下跨版本近重复，冲突留在报告待核。E0/E1 保持 U，所有标签均为候选。完整生命周期、新闻聚合、AI 分析、日报、前端和自动更新依次按规划推进。
+工作库保留上次可用材料、增量检查点、最新观察、研究事件与日报修订。历次批次目录包含各自的完整来源审计。若输出文件最终改名时发生磁盘异常，数据库可能已记下首次收录，恢复后应先核对批次，再按原查询重跑。输出中的原文摘要、RSS 简介和资源链接不代表获准再分发或已核官方实现。发布前须复查许可、隐私与可见范围。题名关键词命中可能误判，来源返回是有界样本。严格标识合并可能留下跨版本近重复，冲突留在报告待核。E0/E1 保持 U，所有标签均为候选。公开站点只展示筛选后的元数据，不发布摘要、个人收藏、原始响应、私有数据库或原文。模型服务默认关闭。按题录与摘要词项提取阅读线索，不对作者结论背书。
+
+## 文件与数据
+
+- `paperfathom/` 包含采集、目录、判定、修订与静态发布，`rules/` 保存五份 JSON 兼容的 YAML 规则。
+- `web/` 为原生浏览器界面，`site/` 只存构建产物。测试位于 `tests/`，可选浏览器测试需要本机 Chrome 和 Playwright，执行 `node tests/browser.cjs`。
+- `data/` 是本地工作目录。运行 `publish --archive` 将经过白名单筛选的公开分片及校验清单写到 `data/public/`。仅在全新目录使用 `restore` 重建公开工作库，完整恢复使用独立快照。
 
 ## 致谢
 

@@ -1,0 +1,80 @@
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from paperfathom.catalog import connect
+from paperfathom.classifier import ROOT, load_rules
+from paperfathom.digest import issue, feed, local
+from paperfathom.pipeline import run
+from paperfathom.publisher import encode, link, publish, restore, read_archive
+from paperfathom.reviewer import academic
+from test_pipeline import fixture
+
+
+class Publish(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for folder in ("rules", "web"):
+            shutil.copytree(ROOT/folder,self.root/folder)
+        shutil.copyfile(ROOT/"VERSION",self.root/"VERSION")
+
+    def test_archive_roundtrip(self):
+        run(root=self.root,fetch=fixture)
+        publish(self.root,True)
+        path = self.root/"data"/"public"
+        before = read_archive(path)
+        with self.assertRaises(ValueError):
+            restore(self.root)
+        (self.root/"data"/"paperfathom.sqlite3").rename(self.root/"original")
+        restore(self.root)
+        publish(self.root,True)
+        self.assertEqual(read_archive(path),before)
+        catalog = json.loads((self.root/"site"/"catalog.json").read_bytes())
+        self.assertEqual(len(catalog["issues"]),1)
+        self.assertFalse(any("abstract" in x or "observations" in x for x in catalog["rows"]))
+        self.assertEqual(len(ET.parse(self.root/"site"/"rss.xml").findall("channel/item")),1)
+        (path/"issues.json").write_text("[]")
+        with self.assertRaisesRegex(ValueError,"checksum"):
+            read_archive(path)
+
+    def test_issue_revisions(self):
+        db = connect(":memory:")
+        self.addCleanup(db.close)
+        x = dict(added="2026-01-02",date="2026-01-02",kind="news",id="n",title="News")
+        stamp="2026-01-01T17:00:00+00:00"
+        self.assertEqual(local(stamp),"2026-01-02")
+        for title in ("a","a","b"):
+            x["title"]=title
+            issue(db,[x],stamp)
+        issue(db,[x],"2026-01-02T19:00:00+00:00")
+        issues = [json.loads(p) for p, in db.execute("select payload from issues")]
+        self.assertEqual([(v["number"],v["revision"]) for v in issues],[(1,1),(1,2)])
+        guids = [ET.fromstring(feed([v],{"n":x})).findtext("channel/item/guid") for v in issues]
+        self.assertEqual(len(set(guids)),1)
+
+    def test_safety(self):
+        self.assertIsNone(link("javascript:void(0)"))
+        self.assertIsNone(link("https://github.com/user/repo?private=yes"))
+        with self.assertRaises(ValueError):
+            encode("reader"+chr(64)+"example.org")
+
+    def test_evidence(self):
+        review = dict.fromkeys("PIEGT",5)
+        rules = load_rules()
+        self.assertEqual(academic("E2",[review]*2,rules),(100,"S"))
+        self.assertEqual(academic("E2",[review],rules),(None,"U"))
+        for evidence in ["E0","E1"]:
+            self.assertEqual(academic(evidence,[review]*2,rules),(None,"U"))
+
+    def test_plan_integrity(self):
+        import re
+        text=(ROOT/"paper_fathom_plan.md").read_text("utf8")
+        self.assertEqual(len(re.findall(r"(?m)^## \d{2}　", text)),15)
+        self.assertEqual(len(re.findall(r"(?m)^## 附录 [A-D]　",text)),4)
+        self.assertEqual(re.findall(r"(?m)^\| (D\d\d) ",text),[f"D{i:02}" for i in range(1,41)])
+        self.assertLessEqual(set(re.findall(r"\]\(#([^)]+)\)",text)),set(re.findall(r'<a id="([^"]+)"',text)))

@@ -1,0 +1,74 @@
+"""One factual bulletin per Beijing day. Stable RSS GUIDs and immutable revisions."""
+import hashlib
+import json
+from datetime import datetime, timezone, timedelta
+from email.utils import format_datetime
+from xml.etree import ElementTree as ET
+
+BASE = "https://lijy115.github.io/PaperFathom/"
+CN = timezone(timedelta(hours=8))
+
+
+def local(stamp):
+    if not stamp or len(stamp) <= 10:
+        return stamp or ""
+    return datetime.fromisoformat(stamp.replace("Z","+00:00")).astimezone(CN).date().isoformat()
+
+
+def issue(db, rows, stamp):
+    day = local(stamp)
+    previous = [json.loads(x[0]) for x in db.execute(
+        "SELECT payload FROM issues WHERE day=? ORDER BY revision", (day,))]
+    first = previous[0] if previous else {}
+    candidates = [x for x in rows if day in (x["added"], x.get("changed"))]
+    if not candidates:
+        return
+    groups = {}
+    for x in sorted(candidates, key=lambda p: (p.get("focus",False),p["date"],p["id"]), reverse=True):
+        if x.get("status") == "notice":
+            section = "notice"
+        elif x["added"] != day:
+            section = "changes"
+        elif x["kind"] == "news":
+            section = "news"
+        elif not x["date"] or x["date"] < (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat():
+            section = "archive"
+        elif x.get("venue_code"):
+            section = "venues"
+        else:
+            section = next((k for k in ["B02","B03","A03","A02","A01"]
+                            if k in x["domains"]+x["directions"]), "other")
+        if len(groups.setdefault(section, [])) < 6:
+            groups[section].append(x["id"])
+        if x.get("repository"):
+            refs = groups.setdefault("code", [])
+            if len(refs) < 6:
+                refs.append(x["id"])
+    by_id = {x["id"]:x for x in candidates}
+    facts = [[k, by_id[k]["title"], by_id[k].get("version"), by_id[k].get("repository"),
+              by_id[k].get("status")] for keys in groups.values() for k in keys]
+    fingerprint = hashlib.sha256(json.dumps([groups, facts], sort_keys=True).encode()).hexdigest()
+    if previous and previous[-1]["hash"] == fingerprint:
+        return
+    number = first.get("number") or 1+db.execute("SELECT count(distinct day) FROM issues").fetchone()[0]
+    record = dict(day=day, number=number, revision=len(previous)+1, published=first.get("published",stamp),
+                  updated=stamp, groups=groups, hash=fingerprint)
+    db.execute("INSERT INTO issues VALUES(?,?,?)",(day,record["revision"],json.dumps(record)))
+
+
+def feed(issues, by_id):
+    root = ET.Element("rss",version="2.0")
+    channel = ET.SubElement(root,"channel")
+    ET.SubElement(channel,"title").text = "研海 · AI 科研日报"
+    ET.SubElement(channel,"link").text = BASE+"#/daily"
+    ET.SubElement(channel,"description").text = "PaperFathom Research Daily · 论文、科研动态与代码线索"
+    for item in issues[:30]:
+        entry = ET.SubElement(channel,"item")
+        ET.SubElement(entry,"title").text = f'第 {item["number"]} 期 · {item["day"]} · 修订 {item["revision"]}'
+        link = BASE+"#/daily/"+item["day"]
+        ET.SubElement(entry,"link").text = link
+        ET.SubElement(entry,"guid").text = link
+        ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
+        ET.SubElement(entry,"description").text = " ｜ ".join(by_id[key]["title"] for keys in
+            item["groups"].values() for key in keys[:1] if key in by_id)
+    return ET.tostring(root,encoding="utf-8",xml_declaration=True)

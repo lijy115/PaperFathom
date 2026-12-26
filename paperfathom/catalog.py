@@ -134,10 +134,16 @@ def consolidate(db, selected, now, rules, batch=None):
                    last_substantive_update=row.get("last_substantive_update"), publication_status=None)
     for row in records.values():
         previous = history[row["id"]]
+        row.pop("_restored", None)
+        if previous.get("evidence") == "E1" and not row.get("abstract"):
+            row["evidence"] = "E1"
+            row["preserve_labels"] = True
         row["sources"] = sorted(set(previous.get("sources", [])) |
                                 {v["source"] for x in (previous, row) for v in x.get("observations", [])})
         timeline(db, row, previous)
-        row.update(classify(row, rules) or {})
+        if not row.get("preserve_labels") or row.get("abstract"):
+            row.pop("preserve_labels", None)
+            row.update(classify(row, rules) or {})
         db.execute("UPDATE entries SET payload=?,last_seen=? WHERE id=?",
                    (json.dumps(row, ensure_ascii=False), now, row["id"]))
     return list(records.values()), conflicts

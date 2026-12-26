@@ -29,6 +29,22 @@ def inspect_text(text):
             raise ValueError(f"{tag} line {text.count(chr(10), 0, match.start())+1}")
 
 
+def inspect_file(name, data):
+    if name.endswith(".png") and name.startswith(("data/screens/", "data/live/", "web/previews/")):
+        if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("unexpected screenshot")
+        pos = 8
+        while pos < len(data):
+            size = int.from_bytes(data[pos:pos+4],"big")
+            if data[pos+4:pos+8] not in {b"IHDR",b"IDAT",b"IEND",b"sRGB",b"gAMA",b"cHRM"}:
+                raise ValueError("image metadata")
+            pos += size+12
+        if pos != len(data) or data[-8:-4] != b"IEND":
+            raise ValueError("invalid PNG")
+        return
+    inspect_text(data.decode("utf8"))
+
+
 def scan_database(path):
     with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db:
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",) or db.execute(
@@ -120,7 +136,7 @@ def verify(root=ROOT, staged=False):
         for path in filter(None, paths):
             if path.split("/")[0] in IGNORE | {"data", ".runtime", "site"}:
                 raise ValueError("private staged file")
-            inspect_text(git("show", ":" + path).decode())
+            inspect_file(path, git("show", ":" + path))
             count += 1
         return count
     pending = [root]
@@ -141,7 +157,7 @@ def verify(root=ROOT, staged=False):
                 if path.suffix in {".sqlite", ".sqlite3", ".db"}:
                     scan_database(path)
                 else:
-                    inspect_text(path.read_text("utf-8"))
+                    inspect_file(path.relative_to(root).as_posix(),path.read_bytes())
             except ValueError as exc:
                 raise ValueError(path.relative_to(root).as_posix() + " " + str(exc)) from None
             count += 1

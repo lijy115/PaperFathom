@@ -1,0 +1,167 @@
+"""Explicit allowlist for the public archive and Pages. Never copy the working directory."""
+import hashlib
+import json
+import re
+import shutil
+from contextlib import closing
+from pathlib import Path
+from urllib.parse import urlsplit
+from xml.etree import ElementTree as ET
+
+from .catalog import connect, identity
+from .classifier import ROOT, load_rules
+from .digest import issue, local, feed
+from .pipeline import inspect_text, snapshot
+from .reviewer import annotate
+
+FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
+version_at version first_seen_at last_substantive_update category directions domains topics evidence""".split()
+ASSETS = ("index.html", "app.js", "style.css", "mark.svg")
+EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
+
+
+def encode(value):
+    text = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",",":"))
+    inspect_text(text)
+    if EMAIL.search(text):
+        raise ValueError("contact in public metadata")
+    return (text+"\n").encode()
+
+
+def link(value):
+    if not isinstance(value, str) or not value.startswith(("https://","http://")):
+        return None
+    u = urlsplit(value)
+    if not u.hostname or u.username or u.password or u.query or not re.fullmatch(
+            r"[a-z0-9.-]+\.[a-z]{2,}", u.hostname):
+        return None
+    if u.hostname == "github.com" and not re.fullmatch(r"/[\w.-]+/[\w.-]+/?",u.path):
+        return None
+    return "https://"+u.hostname+u.path
+
+
+def public_row(raw, rules):
+    if raw.get("_restored"):
+        return raw["_restored"]
+    row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
+    row["url"] = link(raw["url"])
+    if not row["url"]:
+        raise ValueError("invalid origin")
+    row["sources"] = sorted(set(raw.get("sources",[])) | {x["source"] for x in raw["observations"]})
+    row["added"] = local(row["first_seen_at"])
+    row["date"] = local(row.get("first_public_at") or row.get("published_at"))
+    row["changed"] = local(row.get("last_substantive_update"))
+    if row["kind"] == "paper":
+        row["authors"] = [x for x in (raw.get("authors") or []) if x and not EMAIL.search(x)]
+        row["institutions"] = [x for x in (raw.get("institutions") or []) if x and not EMAIL.search(x)]
+        for name, host in [("repository","github.com"),("pdf","arxiv.org")]:
+            url = link(raw.get(name))
+            if url and urlsplit(url).hostname == host:
+                row[name] = url.rstrip("/")
+        annotate(raw, row, rules)
+    return row
+
+
+def archive(path, rows, issues, checks, meta):
+    path.mkdir(parents=True, exist_ok=True)
+    groups = {}
+    for row in rows:
+        groups.setdefault(row["added"][:7]+".jsonl", []).append(row)
+    files = {"issues.json":encode(issues),"coverage.json":encode(dict(meta=meta, checkpoints=checks))}
+    for name, items in groups.items():
+        files[name] = b"".join(map(encode, items))
+    sums = {}
+    for name, data in files.items():
+        sums[name] = hashlib.sha256(data).hexdigest()
+        (path/name).write_bytes(data)
+    (path/"manifest.json").write_bytes(encode(dict(schema=1, files=sums, count=len(rows))))
+
+
+def read_archive(path):
+    manifest = json.loads((path/"manifest.json").read_bytes())
+    if manifest["schema"] != 1 or manifest["count"] < 1:
+        raise ValueError("archive version")
+    files, rows = {}, []
+    for name, signature in manifest["files"].items():
+        if name not in ("issues.json","coverage.json") and not re.fullmatch(r"\d{4}-\d{2}\.jsonl",name):
+            raise ValueError("invalid archive name")
+        data = (path/name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != signature:
+            raise ValueError("archive checksum")
+        if name.endswith(".jsonl"):
+            rows.extend(map(json.loads, data.splitlines()))
+        else:
+            files[name] = json.loads(data)
+    if not len(rows) == len({r["id"] for r in rows}) == manifest["count"]:
+        raise ValueError("archive identities")
+    return rows, files["issues.json"], files["coverage.json"]
+
+
+def restore(root=ROOT):
+    folder = root/"data"
+    path = folder/"paperfathom.sqlite3"
+    if path.exists():
+        raise ValueError("restore requires an empty target")
+    rows, issues, coverage = read_archive(folder/"public")
+    with closing(connect(path)) as db, db:
+        for x in rows:
+            raw = dict(x, observations=[], _restored=x, mentions=dict(
+                models=x.get("models",[]), datasets=x.get("datasets",[])))
+            db.execute("INSERT INTO entries VALUES(?,?,?,?,?)",
+                       (x["id"], x["kind"], x["first_seen_at"], x["first_seen_at"], json.dumps(raw)))
+            for key in identity(x)[0]:
+                db.execute("INSERT INTO aliases VALUES(?,?)",(x["kind"]+":"+key,x["id"]))
+        for i in issues:
+            db.execute("INSERT INTO issues VALUES(?,?,?)",(i["day"],i["revision"],json.dumps(i)))
+        db.executemany("INSERT INTO checkpoints VALUES(?,?,?,?)",coverage["checkpoints"])
+        meta = coverage["meta"]
+        db.execute("INSERT INTO runs VALUES(?,?,?)",("restored",meta["stamp"],json.dumps(meta["health"])))
+    print("restored",len(rows),"records",len(issues),"issue revisions")
+
+
+def publish(root=ROOT, persist=False):
+    rules = load_rules(root)
+    folder = root/"data"
+    path = folder/"paperfathom.sqlite3"
+    if not path.exists():
+        raise ValueError("missing catalog")
+    with closing(connect(path)) as db, db:
+        latest = db.execute("SELECT stamp,health FROM runs ORDER BY stamp DESC,rowid DESC LIMIT 1").fetchone()
+        if not latest:
+            raise ValueError("run update before publishing")
+        stamp, health = latest[0], json.loads(latest[1])
+        if not any(h["statuses"].get("ok") for h in health.values()):
+            raise ValueError("no healthy sources")
+        rows = [public_row(json.loads(payload),rules)
+                for payload, in db.execute("SELECT payload FROM entries ORDER BY id")]
+        if not rows or not any(x["kind"]=="paper" for x in rows):
+            raise ValueError("no papers")
+        issue(db, rows, stamp)
+        revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
+        issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
+        checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
+        meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
+        catalog = dict(meta=meta, rows=rows, issues=issues, version=(root/"VERSION").read_text().strip(),
+                       sources={k:v["label"] for k,v in rules["sources"]["sources"].items()},
+                       axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},
+                       topics={k:v[0] for k,v in rules["watchlist"]["topics"].items()})
+        site = root/"site"
+        site.mkdir(exist_ok=True)
+        expected = set(ASSETS) | {"catalog.json","rss.xml"}
+        if set(f.name for f in site.iterdir()) - expected:
+            raise ValueError("unexpected deployment files")
+        for asset in ASSETS:
+            inspect_text((root/"web"/asset).read_text("utf8"))
+            shutil.copyfile(root/"web"/asset, site/asset)
+        (site/"catalog.json").write_bytes(encode(catalog))
+        (site/"rss.xml").write_bytes(feed(issues,{x["id"]:x for x in rows}))
+        ET.parse(site/"rss.xml")
+        if persist:
+            target = folder/"public"
+            if (target/"manifest.json").exists():
+                prior, history, _ = read_archive(target)
+                if {x["id"] for x in prior}-{x["id"] for x in rows} or any(i not in revisions for i in history):
+                    raise ValueError("archive regression")
+            archive(target, rows, revisions, checks, meta)
+            read_archive(target)
+    print("published", len(rows), "records", len(issues), "issues", len(revisions), "revisions",meta["gaps"],"gaps")
