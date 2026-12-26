@@ -12,6 +12,7 @@ def main():
     parser = argparse.ArgumentParser(prog="paperfathom")
     parser.add_argument("--version", action="version", version=(ROOT / "VERSION").read_text().strip())
     commands = parser.add_subparsers(dest="action")
+    commands.add_parser("recover", help="verify a snapshot in a separate directory").add_argument("batch")
     commands.add_parser("snapshot", help="back up the catalog and verify a temporary restore")
     scan = commands.add_parser("verify", help="check rules, storage, paths and sensitive patterns")
     scan.add_argument("--staged", action="store_true")
@@ -57,6 +58,10 @@ def main():
             server.serve_forever()
     if args.action == "update":
         args.days, args.pages = 7, 1
+    if args.action == "recover":
+        from .pipeline import recover
+        print(recover(args.batch))
+        return 0
     if args.action == "snapshot":
         print(*snapshot())
         return 0

@@ -42,6 +42,26 @@ class Publish(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"checksum"):
             read_archive(path)
 
+    def test_separate_recovery(self):
+        from paperfathom.pipeline import snapshot, recover
+        run(root=self.root,fetch=fixture)
+        name,count = snapshot(self.root)
+        self.assertEqual(count,3)
+        key = name.split("/")[-1]
+        copy = self.root/recover(key,self.root)
+        self.assertEqual(copy.read_bytes(),(self.root/name/"paperfathom.sqlite3").read_bytes())
+        with self.assertRaises(FileExistsError):
+            recover(key,self.root)
+        with self.assertRaises(ValueError):
+            recover("../",self.root)
+
+    def test_prevent_unapproved_public_data(self):
+        from paperfathom.publisher import validate_rows
+        raw=dict(id="paper-"+"b"*24,kind="paper",url="https://example.org/")
+        for patch in [{"abstract":"private"},{"evidence":"E1","grade":"S"},{"repo_info":{"email":"no"}}]:
+            with self.assertRaises(ValueError):
+                validate_rows([{**raw,**patch}])
+
     def test_issue_revisions(self):
         db = connect(":memory:")
         self.addCleanup(db.close)

@@ -14,7 +14,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.6.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.7.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -96,6 +96,10 @@ python -m paperfathom restore
 python -m paperfathom publish
 python -m paperfathom serve
 ```
+
+## 备份与恢复演练
+
+先执行 `python -m paperfathom snapshot`，取输出中的批次名，然后运行 `python -m paperfathom recover 批次名`。程序核对 SHA-256 与 SQLite 完整性，在 `data/recovery/` 下创建独立副本，拒绝覆盖已有结果。工作库与私有批次应另行离线备份。恢复公开分片时先在同卷临时库完成结构及内容核验，最后创建目标文件，已存在的库不被替换。
 
 ## 文件与数据
 

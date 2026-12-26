@@ -82,6 +82,22 @@ def snapshot(root=ROOT):
     return dest.relative_to(root).as_posix(), count
 
 
+def recover(batch, root=ROOT):
+    """Recover to a separate destination. Never replace an existing database."""
+    if not re.fullmatch(r"[0-9]{8}T[0-9]{12}Z", batch):
+        raise ValueError("snapshot id")
+    source = root/"data"/"snapshots"/batch
+    verify_manifest(source/"SHA256SUMS")
+    target = root/"data"/"recovery"/batch
+    target.mkdir(parents=True,exist_ok=False)
+    name = "paperfathom.sqlite3"
+    shutil.copyfile(source/name,target/name)
+    scan_database(target/name)
+    if hashlib.sha256((source/name).read_bytes()).digest()!=hashlib.sha256((target/name).read_bytes()).digest():
+        raise ValueError("recovery checksum")
+    return (target/name).relative_to(root).as_posix()
+
+
 def verify_manifest(path):
     names = set()
     for line in path.read_text("utf-8").splitlines():

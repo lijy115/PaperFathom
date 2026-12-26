@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 import shutil
+import tempfile
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -73,6 +74,25 @@ def public_row(raw, rules):
     return row
 
 
+def validate_rows(rows):
+    allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
+        grade venue_code status versions event reports chains event_at progress heat heat_history assessment
+        question guided clues repo_info""".split())
+    for row in rows:
+        if set(row)-allowed or row.get("kind") not in ("news","paper"):
+            raise ValueError("unexpected public field")
+        if not re.fullmatch(row["kind"] + r"-[a-f0-9]{24}",row["id"]):
+            raise ValueError("public id")
+        if row.get("evidence") in ("E0","E1") and row.get("grade")!="U":
+            raise ValueError("public grade")
+        for field in ("url","repository","pdf"):
+            if field in row and (not row[field] or link(row[field]) != row[field]):
+                raise ValueError("unsafe public link")
+        if set(row.get("repo_info",{}))-{"license","created","pushed","archived","checked"}:
+            raise ValueError("unexpected repository field")
+        encode(row)
+
+
 def archive(path, rows, issues, checks, meta):
     path.mkdir(parents=True, exist_ok=True)
     (path/".gitattributes").write_bytes(b"*.json text eol=lf\n*.jsonl text eol=lf\n")
@@ -106,6 +126,14 @@ def read_archive(path):
             files[name] = json.loads(data)
     if not len(rows) == len({r["id"] for r in rows}) == manifest["count"]:
         raise ValueError("archive identities")
+    validate_rows(rows)
+    ids = {row["id"] for row in rows}
+    seen = set()
+    for item in files["issues.json"]:
+        if (item["day"],item["revision"]) in seen or any(
+                set(keys)-ids for keys in item["groups"].values()):
+            raise ValueError("issue reference")
+        seen.add((item["day"],item["revision"]))
     return rows, files["issues.json"], files["coverage.json"]
 
 
@@ -115,6 +143,17 @@ def restore(root=ROOT):
     if path.exists():
         raise ValueError("restore requires an empty target")
     rows, issues, coverage = read_archive(folder/"public")
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        staged = Path(temp)/"catalog.sqlite3"
+        rebuild(staged,rows,issues,coverage)
+        from .pipeline import scan_database
+        scan_database(staged)
+        # Atomic, same volume, fails if another operation created the target.
+        path.hardlink_to(staged)
+    print("restored",len(rows),"records",len(issues),"issue revisions")
+
+
+def rebuild(path, rows, issues, coverage):
     with closing(connect(path)) as db, db:
         for x in rows:
             raw = dict(x, observations=[], _restored=x, mentions=dict(
@@ -128,7 +167,6 @@ def restore(root=ROOT):
         db.executemany("INSERT INTO checkpoints VALUES(?,?,?,?)",coverage["checkpoints"])
         meta = coverage["meta"]
         db.execute("INSERT INTO runs VALUES(?,?,?)",("restored",meta["stamp"],json.dumps(meta["health"])))
-    print("restored",len(rows),"records",len(issues),"issue revisions")
 
 
 def publish(root=ROOT, persist=False):
@@ -189,6 +227,7 @@ def publish(root=ROOT, persist=False):
                        sources={k:v["label"] for k,v in rules["sources"]["sources"].items()},
                        axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},
                        topics={k:v[0] for k,v in rules["watchlist"]["topics"].items()})
+        validate_rows(rows)
         site = root/"site"
         site.mkdir(exist_ok=True)
         expected = set(ASSETS) | {"catalog.json","rss.xml"}
