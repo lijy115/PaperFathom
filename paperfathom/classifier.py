@@ -1,0 +1,160 @@
+"""Validated rule contracts and conservative title/abstract matching."""
+import json
+import math
+import re
+import unicodedata
+from functools import lru_cache
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _unique(pairs):
+    out = {}
+    for name, value in pairs:
+        if name in out:
+            raise ValueError("duplicate key")
+        out[name] = value
+    return out
+
+
+def _require(ok, field):
+    if not ok:
+        raise ValueError(field)
+
+
+def validate(r):
+    src, kw, watch, tax, score = (r[k] for k in
+                                  ("sources", "keywords", "watchlist", "taxonomy", "scoring"))
+    for block in r.values():
+        _require(re.fullmatch(r"\d+\.\d+", block["version"]), "rule version")
+    dims = tax["dimensions"]
+    _require(set(dims) == set("ABCDEFGHIJKL"), "dimensions")
+    for dim in dims.values():
+        values = dim["values"]
+        labels = list(values.values()) if isinstance(values, dict) else values
+        _require(dim["name"] and isinstance(labels, list) and labels
+                 and all(isinstance(v, str) and v.strip() for v in labels)
+                 and len(labels) == len(set(labels)), "labels")
+    for axis, size in (("A", 10), ("B", 3)):
+        _require(set(dims[axis]["values"]) == {f"{axis}{i:02}" for i in range(1, size+1)}, axis)
+    terms = kw["terms"]
+    _require(terms and kw["news"], "empty keyword groups")
+    for words in [*terms.values(), *kw["news"].values(), *kw["ambiguous"].values(),
+                  kw["exclude_titles"], *(watch[k] for k in
+                  ("conferences", "journals", "tracks", "institutions", "projects", "models", "datasets"))]:
+        _require(isinstance(words, list) and words and all(isinstance(w, str) and w.strip()
+                 for w in words) and len(set(words)) == len(words), "empty or duplicate list")
+    vocabulary = {word for words in terms.values() for word in words}
+    _require(kw["ambiguous"].keys() <= vocabulary, "unused disambiguation rule")
+    _require(all(normalized(word) for word in vocabulary), "empty normalized term")
+    _require(set(kw["directions"]) == set(dims["A"]["values"]) and
+             set(kw["domains"]) == {"B02", "B03"}, "axes")
+    _require(kw["directions"]["A03"] == ["world"], "world model evidence")
+    for rules in (kw["directions"], kw["domains"]):
+        for groups in rules.values():
+            _require(isinstance(groups, list) and groups and all(isinstance(g, str) and
+                     set(g.split("+")) <= terms.keys() for g in groups), "axis rule")
+    _require(set(watch["topics"]) == {f"T{i:02}" for i in range(1, 13)}, "topics")
+    for label, *groups in watch["topics"].values():
+        _require(label and groups and set(groups) <= terms.keys(), "topic rule")
+    _require(len({q[0] for q in kw["queries"]}) == len(kw["queries"]) >= 10, "queries")
+    for label, query, *groups in kw["queries"]:
+        _require(label and query.strip() and groups and all(isinstance(g, list) and g
+                 and set(g) <= terms.keys() for g in groups), "query rule")
+    for key, upper in (("pages", 10), ("page_size", 50), ("timeout", 90), ("retries", 3),
+                       ("window_days", 3650), ("daily_days", 14), ("feed_days", 365)):
+        _require(type(src[key]) is int and int(key != "retries") <= src[key] <= upper, key)
+    limits = {"arxiv": 3, "pubmed": 0.5, "hf": 1, "crossref": 1}
+    _require(src["sources"].keys() >= limits.keys() and len(src["sources"]) >= 6, "sources")
+    for name, spec in src["sources"].items():
+        url = urlsplit(spec["url"])
+        _require(url.scheme == "https" and url.hostname and not url.username and not url.query
+                 and not url.fragment and spec["delay"] >= limits.get(name, 1)
+                 and spec["kind"] == ("paper" if name in limits else "news")
+                 and spec["label"] and spec["date"] and spec["weight"] > 0, "source policy")
+    _require(score["academic"] == dict(P=4, I=5, E=6, G=3, T=2)
+             and score["bands"] == dict(S=90, A=80, B=70, C=55, D=0)
+             and score["unknown"] == "U" and set(score["evidence"]) == {f"E{i}" for i in range(5)}
+             and len(score["axes"]) == len(set(score["axes"])) == 5
+             and score["eligibility"]["minimum"] == "E2"
+             and score["eligibility"]["require_all_dimensions"] is True, "evidence gate")
+    gate = score["eligibility"]
+    _require(type(gate.get("independent_reviews")) is int and gate["independent_reviews"] >= 2
+             and type(gate.get("review_gap")) is int and 0 < gate["review_gap"] <= 100,
+             "independent review policy")
+    news = score["news"]
+    weights = news["weights"]
+    # Version 1.0 described the six-hour interval in the plan only.
+    recent = news.get("recent_source_hours", 6 if score["version"] == "1.0" else None)
+    scales = [recent, news["window_hours"], news["half_life_hours"], *weights.values()]
+    _require(set(weights) == {"independent", "official", "new_sources", "progress", "community"}
+             and all(type(v) in (int, float) and math.isfinite(v) and v > 0 for v in scales)
+             and recent <= news["window_hours"], "news policy")
+
+
+def load_rules(root=ROOT):
+    rules = {key: json.loads((root / "rules" / (key + ".yaml")).read_text("utf-8"),
+                             object_pairs_hook=_unique)
+             for key in ("keywords", "sources", "watchlist", "taxonomy", "scoring")}
+    validate(rules)
+    return rules
+
+
+def normalized(text):
+    return re.sub(r"[\W_]+", " ", unicodedata.normalize("NFKC", text or "").casefold()).strip()
+
+
+@lru_cache(maxsize=1024)
+def _pattern(term):
+    phrase = normalized(term)
+    if not phrase.isascii():
+        return re.compile(re.escape(phrase))
+    return re.compile(r"(?<![a-z0-9])" + re.escape(phrase) + r"s?(?![a-z0-9])")
+
+
+def contains(text, term):
+    return bool(_pattern(term).search(text))
+
+
+def classify(item, r):
+    kw = r["keywords"]
+    title = normalized(item["title"])
+    body = normalized(item.get("abstract"))
+    text = title + " " + body
+    if any(contains(title, word) for word in kw["exclude_titles"]):
+        return None
+    hit = {}
+    for group, words in kw["terms"].items():
+        # "Real-world modeling" describes a setting, not a learned world model.
+        evidence = re.sub(r"\breal world\b", " ", text) if group == "world" else text
+        for word in words:
+            context = kw["ambiguous"].get(word)
+            if context and not any(contains(text, t) for t in context):
+                continue
+            if contains(evidence, word):
+                hit[group] = word
+                break
+
+    def axis(key):
+        return [code for code, options in kw[key].items()
+                if any(set(option.split("+")) <= hit.keys() for option in options)]
+
+    topics = [code for code, (_, *terms) in r["watchlist"]["topics"].items()
+              if set(terms) <= hit.keys()]
+    queries = [label for label, _, *options in kw["queries"]
+               if any(set(group) <= hit.keys() for group in options)]
+    domains = axis("domains")
+    directions = axis("directions")
+    if not domains and directions and item.get("kind") != "news":
+        domains = ["B01"]
+    return {"directions": directions, "domains": domains, "keywords": hit, "topics": topics,
+            "queries": queries, "mentions": {k: [word for word in r["watchlist"][k]
+            if contains(text, word)] for k in ("models", "datasets")}}
+
+
+def news_category(item, r):
+    text = normalized(item["title"] + " " + (item.get("abstract") or ""))
+    return next((name for name, words in r["keywords"]["news"].items()
+                 if any(contains(text, word) for word in words)), None)

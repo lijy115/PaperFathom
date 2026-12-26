@@ -1,0 +1,319 @@
+"""Bounded samples with per-source audit and immutable run folders."""
+import hashlib
+import json
+import re
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from .catalog import connect, consolidate
+from .classifier import ROOT, classify, load_rules, news_category
+from .collector import Client, collect
+
+DRIVE = re.compile(r"(?i)(?<![\w])[a-z]:[\\/]|file:(?:/|\\)|(?<![:/\w])/(?:home|root|Users|tmp|private|var|opt|mnt|usr|etc)/|(?<![\\])\\\\[\w.-]+\\[\w.-]")
+SECRET = re.compile(r"(?i)-----BEGIN (?:\w+ )?PRIVATE KEY|(?:gh[pousr]_|github_pat_|sk-)[a-z0-9_-]{20,}|(?:api[_-]?key|password|authorization|access_token)[\"']?\s*[:=]\s*[\"']?[a-z0-9_+./=-]{8,}")
+IGNORE = {".git", ".venv", "__pycache__", ".pytest_cache", "node_modules", "build", "dist"}
+
+
+def inspect_text(text):
+    for test, tag in ((DRIVE, "local-path"), (SECRET, "credential")):
+        match = test.search(text)
+        if match:
+            raise ValueError(f"{tag} line {text.count(chr(10), 0, match.start())+1}")
+
+
+def scan_database(path):
+    with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db:
+        if db.execute("PRAGMA integrity_check").fetchone() != ("ok",) or db.execute(
+                "PRAGMA foreign_key_check").fetchone():
+            raise ValueError("database integrity")
+        for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            for row in db.execute('SELECT * FROM "' + table.replace('"', '""') + '"'):
+                for value in row:
+                    if isinstance(value, str):
+                        inspect_text(value)
+
+
+def snapshot(root=ROOT):
+    """Use SQLite's online backup API and rehearse a restore in a fresh directory."""
+    source = root / "data" / "paperfathom.sqlite3"
+    if not source.is_file():
+        raise ValueError("no catalog")
+    dest = source.parent / "snapshots" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    dest.mkdir(parents=True)
+    target = dest / source.name
+    with closing(sqlite3.connect(source.as_uri()+"?mode=ro", uri=True)) as original, \
+            closing(sqlite3.connect(target)) as copy:
+        original.backup(copy)
+        count = copy.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
+    checksum = hashlib.sha256(target.read_bytes()).hexdigest()
+    with tempfile.TemporaryDirectory() as temp:
+        restored = Path(temp) / target.name
+        shutil.copyfile(target, restored)
+        scan_database(restored)
+        with closing(sqlite3.connect(restored)) as check:
+            if check.execute("SELECT COUNT(*) FROM entries").fetchone()[0] != count or \
+                    hashlib.sha256(restored.read_bytes()).hexdigest() != checksum:
+                raise ValueError("restore mismatch")
+    (dest / "SHA256SUMS").write_bytes(f"{checksum}  {target.name}\n".encode())
+    return dest.relative_to(root).as_posix(), count
+
+
+def verify_manifest(path):
+    names = set()
+    for line in path.read_text("utf-8").splitlines():
+        expected, name = line.split("  ", 1)
+        if name not in {"papers.json","news.json","status.json","report.md","paperfathom.sqlite3"}:
+            raise ValueError("unexpected artifact")
+        if expected != hashlib.sha256((path.parent / name).read_bytes()).hexdigest():
+            raise ValueError("checksum")
+        names.add(name)
+    if names == {"paperfathom.sqlite3"}:
+        return
+    if names != {"papers.json","news.json","status.json","report.md"}:
+        raise ValueError("missing artifacts")
+    def read(filename):
+        return json.loads((path.parent / filename).read_text("utf-8"))
+    meta = read("status.json")
+    papers = read("papers.json")
+    if meta.get("batch", path.parent.name) != path.parent.name:
+        raise ValueError("batch identity")
+    for source, health in meta["health"].items():
+        scans = [a for a in meta["audits"] if a["source"] == source]
+        if (health["statuses"] != Counter(a["status"] for a in scans)
+                or health["returned"] != sum(a["returned"] for a in scans)
+                or health["kept"] != sum(a["kept"] for a in scans)
+                or health["requests"] != sum(len(a["calls"]) for a in scans)):
+            raise ValueError("health totals")
+    for kind, rows in (("paper", papers), ("news", read("news.json"))):
+        totals = meta["totals"][kind]
+        if not (len({x["id"] for x in rows}) == len(rows) == totals["unique"]
+                == totals["kept"] - totals["merged"] - totals["isolated"]):
+            raise ValueError("identity totals")
+        for row in rows:
+            if not row["observations"] or not all(
+                    meta["audits"][o["audit"]]["source"] == o["source"] for o in row["observations"]):
+                raise ValueError("provenance")
+    for t in meta["topics"]:
+        ids = {x["id"] for x in papers if t["topic"] in x["matched_topics"]}
+        if (len(ids) != t["unique"] or not set(t["examples"]) <= ids
+                or t["kept"] != sum(c["kept"] for c in t["counts"])
+                or t["returned"] != sum(c["returned"] for c in t["counts"])
+                or not t["unique"] <= t["kept"] <= t["returned"]):
+            raise ValueError("topic counts")
+
+
+def verify(root=ROOT, staged=False):
+    load_rules(root)
+    count = 0
+    if staged:
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=root, stderr=subprocess.DEVNULL)
+        paths = git("diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z").decode().split("\0")
+        for path in filter(None, paths):
+            if path.split("/")[0] in IGNORE | {"data", ".runtime", "site"}:
+                raise ValueError("private staged file")
+            inspect_text(git("show", ":" + path).decode())
+            count += 1
+        return count
+    pending = [root]
+    while pending:
+        for path in pending.pop().iterdir():
+            if path.is_symlink():
+                raise ValueError("symlink")
+            if path.is_dir():
+                if path.name not in IGNORE:
+                    if (path.parent in (root / "data" / "runs", root / "data" / "snapshots")
+                            and not (path / "SHA256SUMS").is_file()):
+                        raise ValueError("missing batch manifest")
+                    pending.append(path)
+                continue
+            try:
+                if path.name == "SHA256SUMS":
+                    verify_manifest(path)
+                if path.suffix in {".sqlite", ".sqlite3", ".db"}:
+                    scan_database(path)
+                else:
+                    inspect_text(path.read_text("utf-8"))
+            except ValueError as exc:
+                raise ValueError(path.relative_to(root).as_posix() + " " + str(exc)) from None
+            count += 1
+    return count
+
+
+def by_source(args):
+    name, policy, queries, end, days = args
+    client = Client(policy)
+    kind = policy["sources"][name]["kind"]
+    if kind == "news" or name == "hf":
+        width = policy["feed_days"] if kind == "news" else policy["daily_days"]
+        return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
+    return [(label, *collect(client, name, end-timedelta(days=days-1), end, query))
+            for label, query, *_ in queries]
+
+
+def screen(groups, rules):
+    audits, selected, mentions = [], [], Counter()
+    for label, items, audit in groups:
+        index = len(audits)
+        audit.update(topic=label, kept=0, rejected=Counter())
+        audits.append(audit)
+        for item in items:
+            labels = classify(item, rules)
+            if not labels:
+                audit["rejected"]["excluded"] += 1
+                continue
+            if item.get("kind") == "news":
+                cat = news_category(item, rules)
+                if not cat and not labels["directions"]:
+                    audit["rejected"]["out_of_scope"] += 1
+                    continue
+                item.update(category=cat or "专题动态", source_status=audit["status"])
+                matches = [None]
+            elif item.get("type") and item["type"] not in {"journal-article", "proceedings-article",
+                                                           "posted-content", "report"}:
+                audit["rejected"]["publication_type"] += 1
+                continue
+            else:
+                matches = [q for q in labels["queries"] if not label or q == label]
+                if not matches:
+                    audit["rejected"]["no_match"] += 1
+                    continue
+            audit["kept"] += 1
+            for query in matches:
+                mentions[index, query] += 1
+                selected.append((item, query, index))
+    return audits, selected, mentions
+
+
+def summarize(rules, audits, papers, news, conflicts, mentions):
+    topics, totals = [], {}
+    for label, *_ in rules["keywords"]["queries"]:
+        counts = [dict(audit=i, returned=a["returned"], kept=mentions[i, label])
+                  for i, a in enumerate(audits) if a["topic"] == label or a["source"] == "hf"]
+        matching = [row for row in papers if label in row["matched_topics"]]
+        matching.sort(key=lambda row: (row["evidence"], row.get("first_public_at")
+                                      or row.get("published_at") or ""), reverse=True)
+        topics.append(dict(topic=label, counts=counts, returned=sum(x["returned"] for x in counts),
+                           kept=sum(x["kept"] for x in counts), unique=len(matching),
+                           examples=[x["id"] for x in matching[:2]]))
+    for name, items in (("paper", papers), ("news", news)):
+        group = [a for a in audits if rules["sources"]["sources"][a["source"]]["kind"] == name]
+        kept = sum(a["kept"] for a in group)
+        isolated = len({(c["audit"], c["url"]) for c in conflicts if audits[c["audit"]] in group})
+        totals[name] = dict(returned=sum(a["returned"] for a in group), kept=kept, unique=len(items),
+                            isolated=isolated, merged=kept-len(items)-isolated,
+                            directions=Counter(k for x in items for k in x["directions"]),
+                            domains=Counter(k for x in items for k in x["domains"]))
+    totals["categories"] = Counter(x["category"] for x in news)
+    totals["evidence"] = Counter(x["evidence"] for x in papers)
+    return topics, totals
+
+
+def escape(title):
+    return re.sub(r"([\\\[\]<>*\x60_])", r"\\\1", title)
+
+
+def report(meta, papers, news, rules):
+    audits, stats = meta["audits"], meta["totals"]
+    by_id = {p["id"]: p for p in papers}
+    lines = ["# 研海 · 公开元数据检索", "", f'{meta["version"]} · {meta["collected_at"]} · UTC',
+             "", "按主题有界抽样。arXiv 用提交日期，Crossref 和 PubMed 用出版日期。"
+             "HF 按上榜日共享一次候选池，各主题在本地单独初筛，不能将各行相加。"
+             "新闻只覆盖订阅源当前给出的日期窗口。未做全文核验、学术打分或人工准确率评估。",
+             "", "## 收录核对", ""]
+    for name, label in (("paper", "论文"), ("news", "新闻")):
+        s = stats[name]
+        lines.append(f'- {label}返回 {s["returned"]}，保留 {s["kept"]}，合并 {s["merged"]}，'
+                     f'隔离 {s["isolated"]}，唯一 {s["unique"]}。')
+        for key, axis in (("directions", "A"), ("domains", "B")):
+            values = rules["taxonomy"]["dimensions"][axis]["values"]
+            lines.append("  - " + (" · ".join(f"{values[k]} {n}" for k, n in s[key].items()) or "无标签"))
+    lines += ["", "## 检索主题", ""]
+    for topic in meta["topics"]:
+        lines += [f'### {topic["topic"]}', "",
+                  f'返回 {topic["returned"]}，主题匹配 {topic["kept"]}，去重后 {topic["unique"]}。', "",
+                  "|来源|检索条件与日期|返回|匹配|状态与异常|", "|---|---|---:|---:|---|"]
+        for row in topic["counts"]:
+            a = audits[row["audit"]]
+            label = a["query"] or "每日列表本地匹配"
+            notes = " ".join([a["status"], "抽样截断" if a["limited"] else "", *a["warnings"]])
+            lines.append(f'|{a["source"]}|{label} · {a["start"]} 至 {a["end"]}|'
+                         f'{row["returned"]}|{row["kept"]}|{notes}|')
+        lines.append("")
+        for key in topic["examples"]:
+            p = by_id[key]
+            lines.append(f'- [{escape(p["title"])}](<{p["url"]}>) · {p["evidence"]} · {key}')
+        if not topic["examples"]:
+            lines.append("本批无符合条件的条目。")
+        lines.append("")
+    lines.extend(["## 科研新闻", ""])
+    for row in news:
+        lines.append(f'- {row["published_at"][:10]} · {row["source"]} · {row["category"]} · '
+                     f'[{escape(row["title"])}](<{row["url"]}>)')
+    lines.extend(["", "## 来源审计", "", "完整请求、时间字段、截断、错误和分类计数见 [运行记录](status.json)。"])
+    for key in meta["health"]:
+        lines.append(f'- {key} · {meta["health"][key]}')
+    return "\n".join(lines) + "\n"
+
+
+def write_batch(path, objects):
+    path.mkdir()
+    lines = []
+    for name, obj in objects.items():
+        text = obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=2) + "\n"
+        inspect_text(text)
+        data = text.encode()
+        (path / name).write_bytes(data)
+        lines.append(hashlib.sha256(data).hexdigest() + "  " + name)
+    (path / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode())
+
+
+def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source):
+    rules = load_rules(root)
+    policy = rules["sources"]
+    if pages is not None:
+        policy["pages"] = pages
+    now = datetime.now(timezone.utc)
+    end = end or now.date()
+    days = days if days is not None else policy["window_days"]
+    if not 1 <= days <= 3650 or not 1 <= policy["pages"] <= 10 or end > now.date():
+        raise ValueError("date or page range")
+    folder = root / "data"
+    dest = folder / "runs" / now.strftime("%Y%m%dT%H%M%S%fZ")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
+    with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
+        groups = [g for group in pool.map(fetch, config) for g in group]
+    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    audits, selected, mentions = screen(groups, rules)
+    with closing(connect(folder / "paperfathom.sqlite3")) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        all_rows, conflicts = consolidate(db, selected, stamp, rules)
+        papers = [x for x in all_rows if x["kind"] == "paper"]
+        news = [x for x in all_rows if x["kind"] == "news"]
+        topics, totals = summarize(rules, audits, papers, news, conflicts, mentions)
+        health = {}
+        for source in policy["sources"]:
+            scans = [x for x in audits if x["source"] == source]
+            health[source] = dict(statuses=Counter(x["status"] for x in scans),
+                                  returned=sum(x["returned"] for x in scans),
+                                  kept=sum(x["kept"] for x in scans),
+                                  requests=sum(len(x["calls"]) for x in scans))
+        meta = dict(version=(root / "VERSION").read_text().strip(), schema=1, collected_at=stamp,
+                    started_at=now.isoformat(timespec="seconds"), batch=dest.name,
+                    rule_versions={k: v["version"] for k,v in rules.items()},
+                    health=health, audits=audits, totals=totals, topics=topics, conflicts=conflicts)
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            stage = Path(temp) / "report"
+            write_batch(stage, {"papers.json": papers, "news.json": news, "status.json": meta,
+                                "report.md": report(meta, papers, news, rules)})
+            db.commit()
+            stage.rename(dest)
+    return dest, meta

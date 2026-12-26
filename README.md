@@ -1,0 +1,50 @@
+# PaperFathom · 研海
+
+An Automated Platform for Scholarly Discovery, Analysis and Tracking
+
+**Explore the depths of research. 探索学术之海，洞见科研前沿。**
+
+研海追踪计算机视觉、多模态、世界模型和医学影像、遥感影像应用。目标是让研究者在每天 5～15 分钟内发现值得精读的研究，并沿出处了解后续进展。
+
+## 当前范围
+
+当前正式版本 V0.1.1。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+
+## 从项目根目录运行
+
+使用 Python 3.10 或更高版本及自带的 SQLite 和 venv。源目录直接运行，pyproject.toml 的运行依赖为空。无需模型、凭据、第三方包或 Node。以下命令在 PowerShell 下使用，其他平台换成相同环境的 bin 解释器。
+
+```powershell
+python -m venv --without-pip .venv
+.\.venv\Scripts\python.exe -m paperfathom verify
+.\.venv\Scripts\python.exe -m paperfathom collect --end 2026-12-26
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m paperfathom snapshot
+```
+
+已激活项目环境时，日常手动运行 `python -m paperfathom` 等价于 `python -m paperfathom collect`。未启动后台调度或网站。首次操作可先跑 verify，不消耗网络。collect 将下方公开检索词发给相应学术接口，读取订阅源，不发送其他项目材料。
+
+- 默认截至 UTC 当日。可用 `collect --days 7 --pages 1` 缩小三路检索窗口和分页预算，或指定 `--end YYYY-MM-DD`，首尾日均包含。HF 与新闻使用规则中的独立天数。历史日期无法让 RSS 回放已经移出 feed 的内容。
+- 在 [sources.yaml](rules/sources.yaml) 配置窗口、分页和超时。只启用 sources 中经过审核的公开 HTTPS 来源。candidates 仅为待研究清单。默认每个检索主题每个学术搜索源最多两页，每页八条。HF 每日最多两页，每页五十条。每个源独立串行，按最短间隔和失败退避执行。请勿同时运行多个采集任务。
+- 在 [keywords.yaml](rules/keywords.yaml) 修改检索短语和本地中英文筛选词。[分类](rules/taxonomy.yaml)、[追踪](rules/watchlist.yaml)与[评价](rules/scoring.yaml)分开维护。规则采用 YAML 1.2 中的 JSON 写法，不支持注释或锚点。修改后跑 verify 和离线测试。校验检查字段与引用，不能判断来源权属或研究结论。
+- 每次采集打印新的 `data/runs/<UTC批次>/`。打开 report.md 阅读中文报告。papers.json、news.json 为独立条目，status.json 包含每个主题的候选、保留、唯一数和代表项。observations 中的 audit 是该批次 audits 数组的零基下标。查看 calls 可还原请求与失败重试。limited 表示受分页预算限制。共享 HF 池只计一次全局返回，各方向为多标签。
+- 正常完成退出码为 0，来源失败或部分成功保存可用结果并返回 2。配置、输入或存储错误为 1，参数语法错误由 argparse 返回 2。未知日期不以采集日代替。空源不能推断该日没有研究。若网络不通，保留原批次，修复后按同一截止日重新采集。
+- `data/paperfathom.sqlite3` 记录标识、首次收录和最近一次观察。历次明细从各自的结果目录读取。snapshot 使用 SQLite 一致性备份，在 `data/snapshots/<UTC批次>/` 写独立快照和 SHA-256 清单，并在新目录演练恢复。verify 复查清单、数据库、记录引用、计数、规则、路径及敏感特征，`verify --staged` 另查 Git 暂存内容。恢复时先在全新检出目录复制已验证快照为 `data/paperfathom.sqlite3`，再执行 verify，历史报告需另行复制。不要覆盖运行中的库。同盘快照不能抵御整盘丢失。
+
+历史批次复核包含在离线测试中。若本地缺少 V0.1.0 验收批次，六项回放将明确跳过。单独运行 `python -m unittest discover -s tests -p test_quality.py -v` 可检查批次校验和、来源证据、主题归属、证据分级、分页和新闻结构。历史条目不随源码分发。
+
+## 公开检索依据与边界
+
+| 来源 | 查询口径及限制 |
+|---|---|
+| [arXiv API](https://info.arxiv.org/help/api/user-manual.html) | 题名或摘要匹配短语及提交区间，串行间隔超过三秒，遵循[访问条款](https://info.arxiv.org/help/api/tou.html)，只保留题录和原站 PDF 链接 |
+| [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/) | 标题相关性搜索和出版日期过滤，本地剔除非目标类型，公开池限速及 429 退避 |
+| [PubMed](https://www.ncbi.nlm.nih.gov/books/NBK25497/) | [题名与摘要](https://pubmed.ncbi.nlm.nih.gov/help/)短语、出版日期，ESearch 后 EFetch，无密钥每秒不超过两次。摘要可能受版权限制 |
+| [HF Daily Papers](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.list_daily_papers) | 按上榜日获取后本地匹配，[限流说明](https://huggingface.co/docs/hub/en/rate-limits)。上榜日不作首次发表日 |
+| [Microsoft Research](https://www.microsoft.com/en-us/research/blog/) 与 [Hugging Face Blog](https://huggingface.co/blog) | 仅请求官网提供的 RSS，保留标题、原链、原时间和可得简介，不爬文章全文 |
+
+本地样本仅供检索验证。数据库保存最近一次观察，不维护全部历史关系。历次批次目录包含各自的完整来源审计。若输出文件最终改名时发生磁盘异常，数据库可能已记下首次收录，恢复后应先核对批次，再按原查询重跑。输出中的原文摘要、RSS 简介和资源链接不代表获准再分发或已核官方实现。发布前须复查许可、隐私与可见范围。题名关键词命中可能误判，来源返回是有界样本。严格标识合并可能留下跨版本近重复，冲突留在报告待核。E0/E1 保持 U，所有标签均为候选。完整生命周期、新闻聚合、AI 分析、日报、前端和自动更新依次按规划推进。
+
+## 致谢
+
+[AIHOT](https://github.com/KKKKhazix/AIHOT) 启发自动筛选，[AI4Health-Hub](https://github.com/ChunXiaostudy/AI4Health-Hub) 启发轻量发布，[AISafetyHot](https://github.com/wuyoscar/AISafetyHot) 启发论文与新闻的关联阅读。研海独立实现。来源内容权属归原权利人。

@@ -1,0 +1,603 @@
+{
+  "version":"1.1",
+  "terms":{
+    "cv":["computer vision","visual recognition","vision transformer","image recognition","image classification","object detection","image segmentation","计算机视觉","图像分割","图像分类","目标检测"],
+    "visual":["vision","visual","image","images","video","vision transformer","视觉","图像","视频"],
+    "vision_foundation":["vision foundation model","visual foundation model","foundation models for vision","foundation model for computer vision","视觉基础模型","视觉大模型"],
+    "foundation":["foundation model","foundational model","foundation network","基础模型","基座模型"],
+    "mllm":["multimodal large language model","large multimodal model","large vision language model","multimodal llm","MLLM","LVLM","多模态大语言模型","多模态大模型"],
+    "vlm":["vision language","visual language model","image text","image language","VLM","视觉语言","图文对齐"],
+    "world":["world model","world modeling","world modelling","world simulator","世界模型","世界模拟器"],
+    "medical":["medical","clinical imaging","radiology","radiological","biomedical","pathology","MRI","computed tomography","CT scan","CT image","CT volume","ultrasound","医学","医疗影像","病理","磁共振"],
+    "volume":["3D","3 D","volumetric","three dimensional","三维","体积影像"],
+    "remote":["remote sensing","earth observation","satellite imagery","satellite image","geospatial","aerial image","hyperspectral","遥感","地球观测","卫星影像","高光谱"],
+    "hyperspectral":["hyperspectral","高光谱"],
+    "segmentation":["segmentation","segmenting","分割"],
+    "classification":["classification","classifier","分类"],
+    "token":["visual token compression","vision token compression","visual token pruning","visual token reduction","visual token merging","compressing visual tokens","视觉令牌压缩","视觉标记压缩","视觉令牌剪枝"],
+    "self_supervised":["self supervised","self supervision","自监督"],
+    "spatial":["spatial intelligence","3D reconstruction","3D vision","neural radiance field","gaussian splatting","spatial reasoning","空间智能","三维视觉","三维重建"],
+    "generation":["generative model","image generation","video generation","diffusion model","flow matching","生成式模型","视频生成","扩散模型"],
+    "video":["video understanding","video prediction","video generation","action recognition","视频理解","视频预测"],
+    "embodied":["embodied","vision language action","robot learning","具身智能","视觉智能体"],
+    "efficient":["efficient vision","visual token","model compression","knowledge distillation","模型压缩","视觉令牌","蒸馏"],
+    "trust":["domain generalization","robust vision","trustworthy vision","out of distribution","域泛化","可信视觉"],
+    "multimodal":["multimodal","multi modal","多模态"]
+  },
+  "directions":{
+    "A01":["cv","visual","segmentation","hyperspectral","vlm","token","vision_foundation"],"A02":["mllm","vlm","multimodal"],"A03":["world"],
+    "A04":["vision_foundation","foundation+visual","foundation+remote","foundation+medical"],
+    "A05":["generation"],"A06":["spatial"],"A07":["video"],"A08":["embodied"],"A09":["efficient","token"],"A10":["trust"]
+  },
+  "domains":{"B02":["medical"],"B03":["remote"]},
+  "ambiguous":{"VLM":["vision","visual","image","video","language model","图像"],"MRI":["scan","magnetic resonance","imaging","medical","image","病灶"],"MLLM":["vision","multimodal","language","image","video"]},
+  "exclude_titles":["table of contents","editorial board","call for papers","会议征稿"],
+  "news":{"会议动态":["NeurIPS","ICML","CVPR","conference"],"开源与发布":["open source","release","introducing","launch"],"研究进展":["research","study","learning","training","model","inference","robot","agent","benchmark","AI","LLM","GPU","dataset","vision","language","machine intelligence","artificial intelligence"]},
+  "queries":[
+    ["Computer Vision","computer vision",["cv"]],
+    ["Vision Foundation Model","vision foundation model",["vision_foundation"],["foundation","visual"]],
+    ["Multimodal Large Language Model","multimodal large language model",["mllm"]],
+    ["World Models","world model",["world"]],
+    ["3D Medical Vision-Language Model","3D medical vision language",["volume","medical","vlm"]],
+    ["Medical Image Segmentation","medical image segmentation",["medical","segmentation"]],
+    ["Remote Sensing Foundation Model","remote sensing foundation model",["remote","foundation"]],
+    ["Hyperspectral Image Classification","hyperspectral image classification",["hyperspectral","classification"]],
+    ["Visual Token Compression","visual token compression",["token"]],
+    ["Self-supervised Visual Learning","self supervised visual",["self_supervised","visual"]]
+  ],
+  "search_seeds": {
+    "视觉基础": [
+      "computer vision",
+      "visual representation",
+      "visual representation learning",
+      "visual recognition",
+      "image understanding",
+      "visual understanding",
+      "visual perception",
+      "visual reasoning",
+      "visual intelligence"
+    ],
+    "特征与编码": [
+      "visual feature learning",
+      "image representation",
+      "visual embedding",
+      "visual encoder",
+      "vision backbone",
+      "dense visual representation",
+      "patch-level representation"
+    ],
+    "场景与识别": [
+      "scene understanding",
+      "image analysis",
+      "image classification",
+      "fine-grained recognition",
+      "open-world recognition",
+      "open-vocabulary recognition"
+    ],
+    "检测与分割": [
+      "object detection",
+      "semantic segmentation",
+      "instance segmentation",
+      "panoptic segmentation",
+      "image segmentation",
+      "open-vocabulary detection",
+      "open-vocabulary segmentation",
+      "promptable segmentation"
+    ],
+    "检索与跟踪": [
+      "object tracking",
+      "visual tracking",
+      "image retrieval",
+      "image matching",
+      "visual localization",
+      "feature matching",
+      "correspondence learning"
+    ],
+    "异常与泛化": [
+      "anomaly detection",
+      "novelty detection",
+      "out-of-distribution detection",
+      "domain adaptation",
+      "domain generalization",
+      "test-time adaptation",
+      "open-set recognition"
+    ],
+    "重建与增强": [
+      "image registration",
+      "image reconstruction",
+      "image restoration",
+      "super-resolution",
+      "image denoising",
+      "image deblurring",
+      "inverse imaging"
+    ],
+    "多模态通用": [
+      "multimodal",
+      "multi-modal",
+      "multimodality",
+      "multimodal learning",
+      "multimodal representation",
+      "multimodal fusion",
+      "multimodal reasoning",
+      "multimodal understanding"
+    ],
+    "视觉语言模型": [
+      "multimodal large language model",
+      "vision-language model",
+      "vision language model",
+      "large vision-language model",
+      "vision-language pretraining",
+      "vision-language pre-training"
+    ],
+    "对齐和检索": [
+      "image-text alignment",
+      "image-text matching",
+      "vision-language alignment",
+      "cross-modal learning",
+      "cross-modal retrieval",
+      "visual-textual representation",
+      "modality alignment"
+    ],
+    "指令和推理": [
+      "visual instruction tuning",
+      "visual instruction following",
+      "vision-language reasoning",
+      "visual chain of thought",
+      "multimodal in-context learning",
+      "multimodal hallucination"
+    ],
+    "问答与定位": [
+      "visual question answering",
+      "visual grounding",
+      "phrase grounding",
+      "referring expression",
+      "image captioning",
+      "region captioning",
+      "document visual understanding"
+    ],
+    "生成与交互": [
+      "interleaved multimodal",
+      "multimodal agent",
+      "multimodal generation",
+      "omni-modal",
+      "vision-language-action",
+      "multimodal interaction"
+    ],
+    "缩写候选": [
+      "VLM",
+      "LVLM",
+      "MLLM",
+      "VLP",
+      "VQA",
+      "VG",
+      "LMM",
+      "MM-LLM",
+      "VLA。按上下文判定"
+    ],
+    "核心术语": [
+      "world model",
+      "world models",
+      "world modeling",
+      "world modelling",
+      "visual world model",
+      "generative world model",
+      "interactive world model",
+      "predictive world model"
+    ],
+    "潜空间与模拟": [
+      "latent world model",
+      "multimodal world model",
+      "video world model",
+      "embodied world model",
+      "foundation world model",
+      "general world model",
+      "world simulator",
+      "neural world simulator"
+    ],
+    "动态建模": [
+      "latent dynamics",
+      "latent dynamics model",
+      "latent state prediction",
+      "learned dynamics",
+      "state transition model",
+      "dynamics learning",
+      "state-space dynamics",
+      "latent rollout"
+    ],
+    "预测表征": [
+      "predictive representation learning",
+      "joint embedding predictive architecture",
+      "predictive coding",
+      "future state prediction",
+      "environment modeling",
+      "environment simulation"
+    ],
+    "行为与规划": [
+      "model-based reinforcement learning",
+      "imagination-based planning",
+      "action-conditioned prediction",
+      "action-conditioned video generation",
+      "interactive video generation",
+      "controllable simulation"
+    ],
+    "长时序与物理": [
+      "video prediction",
+      "future frame prediction",
+      "future video prediction",
+      "long-horizon prediction",
+      "long-term video prediction",
+      "spatiotemporal prediction",
+      "temporal dynamics",
+      "physical consistency",
+      "physics-aware generation",
+      "physical reasoning"
+    ],
+    "医学扩展": [
+      "medical world model",
+      "healthcare world model",
+      "disease progression modeling",
+      "longitudinal medical imaging",
+      "future medical image prediction",
+      "patient trajectory modeling",
+      "medical digital twin"
+    ],
+    "地球观测扩展": [
+      "earth system model",
+      "earth foundation model",
+      "geospatial world model",
+      "satellite image forecasting",
+      "earth observation forecasting",
+      "spatiotemporal forecasting"
+    ],
+    "视觉基础模型": [
+      "vision foundation model",
+      "visual foundation model",
+      "vision pretraining",
+      "visual pre-training",
+      "large vision model",
+      "universal vision model",
+      "general-purpose visual representation",
+      "foundation model adaptation"
+    ],
+    "自监督与掩码": [
+      "self-supervised learning",
+      "self-supervised pretraining",
+      "contrastive learning",
+      "masked image modeling",
+      "masked autoencoder",
+      "masked representation learning",
+      "masked video modeling"
+    ],
+    "蒸馏与对齐": [
+      "knowledge distillation",
+      "self-distillation",
+      "teacher-student learning",
+      "momentum teacher",
+      "representation alignment",
+      "feature distillation",
+      "representation transfer"
+    ],
+    "架构": [
+      "vision transformer",
+      "ViT",
+      "Swin Transformer",
+      "CNN",
+      "residual network",
+      "graph neural network",
+      "GNN",
+      "Mamba",
+      "state space model",
+      "selective state space",
+      "Mixture of Experts",
+      "MoE"
+    ],
+    "学习方式": [
+      "semi-supervised learning",
+      "weakly supervised learning",
+      "few-shot learning",
+      "zero-shot learning",
+      "continual learning",
+      "federated learning",
+      "active learning",
+      "reinforcement learning"
+    ],
+    "高效计算": [
+      "efficient vision",
+      "model compression",
+      "quantization",
+      "efficient inference",
+      "efficient training",
+      "lightweight vision",
+      "memory-efficient",
+      "low-rank adaptation"
+    ],
+    "Token 优化": [
+      "vision tokenizer",
+      "visual tokenizer",
+      "token pruning",
+      "token merging",
+      "token compression",
+      "token reduction",
+      "token selection",
+      "token routing",
+      "visual token budget"
+    ],
+    "注意力与微调": [
+      "sparse attention",
+      "linear attention",
+      "efficient attention",
+      "window attention",
+      "prompt tuning",
+      "parameter-efficient fine-tuning",
+      "LoRA",
+      "QLoRA",
+      "adapter",
+      "PEFT"
+    ],
+    "可信与鲁棒": [
+      "uncertainty quantification",
+      "explainable AI",
+      "interpretability",
+      "robustness",
+      "distribution shift",
+      "hallucination detection",
+      "multimodal reliability"
+    ],
+    "扩散与流": [
+      "diffusion model",
+      "latent diffusion",
+      "diffusion transformer",
+      "DiT",
+      "DDPM",
+      "DDIM",
+      "flow matching",
+      "rectified flow",
+      "continuous normalizing flow",
+      "consistency model"
+    ],
+    "生成与编辑": [
+      "autoregressive generation",
+      "visual autoregressive",
+      "next-token prediction",
+      "controllable generation",
+      "conditional generation",
+      "image editing",
+      "image-to-image translation",
+      "synthetic data"
+    ],
+    "三维视觉": [
+      "3D vision",
+      "3D reconstruction",
+      "3D scene understanding",
+      "neural radiance fields",
+      "NeRF",
+      "Gaussian splatting",
+      "3DGS",
+      "point cloud",
+      "multi-view learning",
+      "depth estimation"
+    ],
+    "空间与动态": [
+      "spatial intelligence",
+      "spatial reasoning",
+      "spatial grounding",
+      "SLAM",
+      "4D reconstruction",
+      "dynamic scene reconstruction",
+      "scene flow",
+      "occupancy prediction"
+    ],
+    "视频": [
+      "video understanding",
+      "video generation",
+      "long video",
+      "temporal modeling",
+      "action recognition",
+      "video object segmentation",
+      "video question answering",
+      "motion representation"
+    ],
+    "具身智能": [
+      "embodied intelligence",
+      "embodied AI",
+      "visual navigation",
+      "robot manipulation",
+      "visual imitation learning",
+      "vision-language-action",
+      "visual planning",
+      "GUI agent"
+    ],
+    "医学基础": [
+      "medical imaging",
+      "medical image analysis",
+      "medical image understanding",
+      "biomedical imaging",
+      "radiology",
+      "radiological imaging",
+      "clinical imaging",
+      "medical computer vision"
+    ],
+    "医学大模型": [
+      "medical vision-language model",
+      "medical multimodal learning",
+      "medical foundation model",
+      "biomedical foundation model",
+      "radiology foundation model",
+      "medical image-text learning"
+    ],
+    "病理与显微": [
+      "computational pathology",
+      "digital pathology",
+      "histopathology",
+      "pathology foundation model",
+      "whole slide image",
+      "histological image",
+      "microscopy",
+      "cell imaging",
+      "WSI"
+    ],
+    "医学任务": [
+      "medical image segmentation",
+      "medical image registration",
+      "medical image synthesis",
+      "medical image reconstruction",
+      "low-dose imaging",
+      "radiomics",
+      "medical visual question answering",
+      "radiology report generation"
+    ],
+    "放射模态": [
+      "computed tomography",
+      "magnetic resonance imaging",
+      "positron emission tomography",
+      "chest X-ray",
+      "radiograph",
+      "CT",
+      "MRI",
+      "PET",
+      "CXR",
+      "CBCT",
+      "fMRI",
+      "PET-CT",
+      "SPECT"
+    ],
+    "其他模态": [
+      "ultrasound",
+      "echocardiography",
+      "endoscopy",
+      "colonoscopy",
+      "dermoscopy",
+      "fundus image",
+      "optical coherence tomography",
+      "OCT"
+    ],
+    "解剖与目标": [
+      "organ segmentation",
+      "multi-organ segmentation",
+      "lesion segmentation",
+      "tumor segmentation",
+      "lesion detection",
+      "nodule detection",
+      "disease classification",
+      "cancer detection",
+      "brain tumor",
+      "lung nodule",
+      "liver tumor",
+      "cardiac imaging"
+    ],
+    "定位与融合": [
+      "anatomical structure",
+      "anatomical localization",
+      "lesion grounding",
+      "anatomy-aware representation",
+      "organ-aware representation",
+      "multi-sequence MRI",
+      "multi-phase CT",
+      "multi-modal medical imaging"
+    ],
+    "三维医学专项": [
+      "3D medical vision-language",
+      "3D medical VLM",
+      "volumetric vision-language model",
+      "volumetric medical image",
+      "volumetric medical imaging",
+      "3D medical imaging",
+      "3D multimodal large language model",
+      "3D medical image understanding"
+    ],
+    "报告与压缩专项": [
+      "CT report generation",
+      "MRI report generation",
+      "CT vision-language",
+      "MRI vision-language",
+      "3D medical visual grounding",
+      "medical visual token",
+      "volumetric token compression"
+    ],
+    "遥感基础": [
+      "remote sensing",
+      "earth observation",
+      "satellite imagery",
+      "satellite image",
+      "aerial imagery",
+      "geospatial intelligence",
+      "geospatial AI",
+      "geographic information science"
+    ],
+    "遥感基础模型": [
+      "geospatial foundation model",
+      "remote sensing foundation model",
+      "remote sensing vision-language model",
+      "satellite foundation model",
+      "earth observation foundation model",
+      "geospatial multimodal learning"
+    ],
+    "高光谱": [
+      "hyperspectral imaging",
+      "hyperspectral image",
+      "hyperspectral image classification",
+      "hyperspectral remote sensing",
+      "hyperspectral unmixing",
+      "hyperspectral target detection",
+      "hyperspectral reconstruction",
+      "hyperspectral super-resolution",
+      "hyperspectral anomaly detection"
+    ],
+    "光谱空间机制": [
+      "spectral-spatial learning",
+      "spatial-spectral representation",
+      "spectral feature extraction",
+      "spectral band selection",
+      "spectral reconstruction",
+      "spectral unmixing",
+      "endmember extraction",
+      "spectral signature",
+      "spectral transformer",
+      "hyperspectral foundation model"
+    ],
+    "传感器": [
+      "multispectral imaging",
+      "synthetic aperture radar",
+      "polarimetric SAR",
+      "interferometric SAR",
+      "LiDAR point cloud",
+      "very high resolution",
+      "unmanned aerial vehicle"
+    ],
+    "多源融合": [
+      "optical-SAR fusion",
+      "hyperspectral LiDAR fusion",
+      "multisensor fusion",
+      "remote sensing image fusion",
+      "pansharpening",
+      "pan-sharpening",
+      "cross-sensor fusion"
+    ],
+    "场景任务": [
+      "land cover classification",
+      "land use classification",
+      "change detection",
+      "semantic change detection",
+      "building extraction",
+      "road extraction",
+      "crop classification",
+      "remote sensing scene classification",
+      "oriented object detection",
+      "cloud removal"
+    ],
+    "时序与缩写": [
+      "satellite image time series",
+      "multi-temporal remote sensing",
+      "HSI",
+      "MSI",
+      "SAR",
+      "PolSAR",
+      "InSAR",
+      "LiDAR",
+      "UAV",
+      "SITS",
+      "GeoAI",
+      "VHR"
+    ]
+  }
+}
