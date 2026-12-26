@@ -6,6 +6,10 @@ on:
         description: Fetch public sources before building
         type: boolean
         default: true
+      restore_revision:
+        description: Optional full public-data commit for a read-only recovery deployment
+        type: string
+        required: false
   schedule:
     - cron: '17 22 * * *'
   push:
@@ -25,6 +29,7 @@ jobs:
       contents: write
     outputs:
       stamp: ${{ steps.check.outputs.stamp }}
+      checksum: ${{ steps.check.outputs.checksum }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -36,6 +41,16 @@ jobs:
         with:
           ref: public-data
           path: data/public
+      - name: Select a historical data revision for recovery
+        if: inputs.restore_revision != ''
+        working-directory: data/public
+        env:
+          REV: ${{ inputs.restore_revision }}
+        run: |
+          [[ "$REV" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git fetch --unshallow origin public-data
+          git merge-base --is-ancestor "$REV" HEAD
+          git checkout --detach "$REV"
       - name: Validate source and restore last public state
         run: |
           python -m unittest discover -s tests
@@ -43,7 +58,7 @@ jobs:
           python -m paperfathom restore
           python -m paperfathom verify
       - name: Collect bounded seven-day window and retry unfinished pages
-        if: github.event_name == 'schedule' || inputs.collect == true
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.collect == true)
         run: python -m paperfathom update
       - name: Generate public site and validate before persistence
         id: check
@@ -51,7 +66,9 @@ jobs:
           python -m paperfathom publish --archive
           python -m paperfathom verify
           python -c "import json; print('stamp='+json.load(open('site/catalog.json'))['meta']['stamp'])" >> "$GITHUB_OUTPUT"
+          echo "checksum=$(sha256sum site/catalog.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Commit public shards only
+        if: inputs.restore_revision == ''
         working-directory: data/public
         run: |
           git config user.name 'github-actions[bot]'
@@ -80,9 +97,10 @@ jobs:
       - name: Verify the live catalog matches this run
         env:
           EXPECTED: ${{ needs.build.outputs.stamp }}
+          CHECKSUM: ${{ needs.build.outputs.checksum }}
         run: |
           python - <<'PY'
-          import os, json, time, urllib.request
+          import os, json, time, urllib.request, hashlib
           from xml.etree import ElementTree as ET
           base = 'https://lijy115.github.io/PaperFathom/'
           for wait in [0, 10, 20, 40, 60]:
@@ -90,7 +108,9 @@ jobs:
               try:
                   def fetch(key):
                       return urllib.request.urlopen(base+key+'?build='+os.environ['GITHUB_RUN_ID'], timeout=20).read()
-                  data = json.loads(fetch('catalog.json'))
+                  raw = fetch('catalog.json')
+                  assert hashlib.sha256(raw).hexdigest() == os.environ['CHECKSUM']
+                  data = json.loads(raw)
                   assert data['meta']['stamp'] == os.environ['EXPECTED'] and data['rows']
                   assert b'PaperFathom' in fetch('')
                   assert ET.fromstring(fetch('rss.xml')).tag == 'rss'

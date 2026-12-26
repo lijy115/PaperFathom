@@ -193,6 +193,10 @@ def by_source(args):
         gaps = policy.get("catchup", {}).get((name, label))
         if gaps:
             left, right, offset = gaps[0]
+            scan = next(a for topic,_,a in result if topic == label)
+            if (scan["status"]=="ok" and not scan["limited"] and
+                    scan["start"] <= left <= right <= scan["end"]):
+                continue
             result.append((label, *collect(client, name, date.fromisoformat(left),
                                           date.fromisoformat(right), query, offset, True)))
     return result
@@ -335,6 +339,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
     rules = load_rules(root)
     policy = rules["sources"]
     if daily:
+        policy["page_size"] = policy["daily_page_size"]
         policy["sources"].update(policy.get("daily_feeds",{}))
     if pages is not None:
         policy["pages"] = pages

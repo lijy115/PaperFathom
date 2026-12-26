@@ -68,8 +68,12 @@ def remember(db, meta):
         key = (a["source"], a.get("topic") or "")
         old = db.execute("SELECT last_ok,pending FROM checkpoints WHERE source=? AND topic=?", key).fetchone()
         last, queue = (old[0], json.loads(old[1])) if old else (None, [])
-        if a.get("resume") and queue:
-            queue.pop(0)
+        if a.get("resume"):
+            exact = [a["start"],a["end"],a.get("offset",0)]
+            if exact in queue:
+                queue.remove(exact)
+        if a["status"]=="ok" and not a["limited"] and not a.get("offset"):
+            queue = [gap for gap in queue if not (a["start"] <= gap[0] <= gap[1] <= a["end"])]
         if a["status"] == "ok":
             last = max(last or "", a["end"])
         if a.get("query") and (a["limited"] or a["status"] != "ok"):
@@ -82,6 +86,10 @@ def remember(db, meta):
             else:
                 gaps = [[start, end, offset]]
             for gap in gaps:
+                # Preserve cursors on single days; avoid nesting a new query inside a pending one.
+                if any(left <= gap[0] and gap[1] <= right and cursor == 0
+                       for left,right,cursor in queue):
+                    continue
                 if gap not in queue:
                     queue.append(gap)
         db.execute("INSERT OR REPLACE INTO checkpoints VALUES(?,?,?,?)",

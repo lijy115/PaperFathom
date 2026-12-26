@@ -1,6 +1,6 @@
 {
-  "version": "1.1", "window_days": 365, "feed_days": 30, "daily_days": 3,
-  "timeout": 22, "retries": 1, "page_size": 8, "pages": 2,
+  "version": "1.2", "window_days": 365, "feed_days": 30, "daily_days": 3,
+  "timeout": 22, "retries": 1, "page_size": 8, "daily_page_size": 24, "pages": 2,
   "sources": {
     "arxiv": {"kind":"paper","label":"arXiv","url":"https://export.arxiv.org/api/query","delay":3.25,"date":"submittedDate UTC","weight":1},
     "crossref": {"kind":"paper","label":"Crossref","url":"https://api.crossref.org/works","delay":2.5,"date":"pub-date","weight":1},

@@ -54,6 +54,16 @@ class Tracker(unittest.TestCase):
         a.update(resume=True, start=q[0][0], end=q[0][1], limited=False)
         self.assertEqual(store(2), q[1:])
 
+    def test_completed_window_clears_covered_backlog(self):
+        a=dict(source="crossref",topic="test",query="term",start="2026-01-01",end="2026-01-07",
+               status="ok",returned=8,limited=True)
+        for i in range(2):
+            remember(self.db,dict(batch=str(i),collected_at="t",health={},audits=[a]))
+        self.assertEqual(len(pending(self.db)["crossref","test"]),2)
+        a.update(limited=False,returned=13)
+        remember(self.db,dict(batch="3",collected_at="t",health={},audits=[a]))
+        self.assertFalse(pending(self.db))
+
     def test_pubmed_fallback(self):
         client = Mock()
         client.get.return_value = json.dumps({"esearchresult": {"idlist": [], "count": 0}})

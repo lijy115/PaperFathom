@@ -63,7 +63,7 @@ def validate(r):
     for label, query, *groups in kw["queries"]:
         _require(label and query.strip() and groups and all(isinstance(g, list) and g
                  and set(g) <= terms.keys() for g in groups), "query rule")
-    for key, upper in (("pages", 10), ("page_size", 50), ("timeout", 90), ("retries", 3),
+    for key, upper in (("pages", 10), ("page_size", 50), ("daily_page_size", 50), ("timeout", 90), ("retries", 3),
                        ("window_days", 3650), ("daily_days", 14), ("feed_days", 365)):
         _require(type(src[key]) is int and int(key != "retries") <= src[key] <= upper, key)
     limits = {"arxiv": 3, "pubmed": 0.5, "hf": 1, "crossref": 1}

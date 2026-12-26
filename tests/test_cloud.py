@@ -15,6 +15,9 @@ class Cloud(unittest.TestCase):
         self.assertLess(text.index("publish --archive"),text.index("git push"))
         self.assertNotIn("--force",text)
         self.assertNotIn("pull_request_target",text)
+        self.assertIn("git merge-base --is-ancestor",text)
+        self.assertIn("hashlib.sha256(raw).hexdigest()",text)
+        self.assertIn("if: inputs.restore_revision == ''",text)
 
     def test_isolate_unsafe_item(self):
         from paperfathom.pipeline import screen

@@ -12,9 +12,15 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 研海追踪计算机视觉、多模态、世界模型和医学影像、遥感影像应用。目标是让研究者在每天 5～15 分钟内发现值得精读的研究，并沿出处了解后续进展。
 
+![研海真实首页](web/previews/home.png)
+
+[学术论文](web/previews/papers.png) · [热点新闻](web/previews/news.png) · [科研日报](web/previews/daily.png) · [手机首页](web/previews/mobile-home.png)
+
+截图取自 2026-12-26 的正式站点。数据量随每日更新变化。
+
 ## 当前范围
 
-当前正式版本 V0.7.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.9.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -35,7 +41,7 @@ python -m venv --without-pip .venv
 已激活项目环境时，日常手动运行 `python -m paperfathom` 等价于 `python -m paperfathom collect`。运行 serve 后访问浏览器的本机回环地址 8765 端口，Ctrl+C 退出后再测试或备份。首次操作可先跑 verify，不消耗网络。collect 将下方公开检索词发给相应学术接口，读取订阅源，不发送其他项目材料。
 
 - 默认截至 UTC 当日。可用 `collect --days 7 --pages 1` 缩小三路检索窗口和分页预算，或指定 `--end YYYY-MM-DD`，首尾日均包含。HF 与新闻使用规则中的独立天数。历史日期无法让 RSS 回放已经移出 feed 的内容。
-- 在 [sources.yaml](rules/sources.yaml) 配置窗口、分页和超时。只启用 sources 中经过审核的公开 HTTPS 来源。candidates 仅为待研究清单。默认每个检索主题每个学术搜索源最多两页，每页八条。HF 每日最多两页，每页五十条。每个源独立串行，按最短间隔和失败退避执行。请勿同时运行多个采集任务。
+- 在 [sources.yaml](rules/sources.yaml) 配置窗口、分页和超时。只启用 sources 中经过审核的公开 HTTPS 来源。candidates 仅为待研究清单。手动 collect 默认每个主题每个学术搜索源最多两页，每页八条。update 按七天窗口检索，每页 24 条，每组可另补一页历史缺口。成功完整覆盖的旧窗口从待补队列移除。HF 每日最多两页，每页五十条。每个源独立串行，按最短间隔和失败退避执行。请勿同时运行多个采集任务。
 - 在 [keywords.yaml](rules/keywords.yaml) 修改检索短语和本地中英文筛选词。[分类](rules/taxonomy.yaml)、[追踪](rules/watchlist.yaml)与[评价](rules/scoring.yaml)分开维护。规则采用 YAML 1.2 中的 JSON 写法，不支持注释或锚点。修改后跑 verify 和离线测试。校验检查字段与引用，不能判断来源权属或研究结论。
 - 每次采集打印新的 `data/runs/<UTC批次>/`。打开 report.md 阅读中文报告。papers.json、news.json 为独立条目，status.json 包含每个主题的候选、保留、唯一数和代表项。observations 中的 audit 是该批次 audits 数组的零基下标。查看 calls 可还原请求与失败重试。limited 表示受分页预算限制。共享 HF 池只计一次全局返回，各方向为多标签。
 - 正常完成退出码为 0，来源失败或部分成功保存可用结果并返回 2。配置、输入或存储错误为 1，参数语法错误由 argparse 返回 2。未知日期不以采集日代替。空源不能推断该日没有研究。若网络不通，保留原批次，修复后按同一截止日重新采集。
@@ -86,7 +92,9 @@ python -m venv --without-pip .venv
 1. 校验 [public-data](https://github.com/lijy115/PaperFathom/tree/public-data) 的 SHA-256 清单，恢复公开字段、日报历史和检查点。云端不接触本机工作库。
 2. 定时与手动采集回查七日、按预算补查缺口。来源独立退避。所有来源不可用时停止发布，部分失败显示缺口。规则生成的筛选提示与日报无需模型。
 3. 校验站点、旧 ID 和期次连续性后仅提交公开分片。只有 main 能触发部署，凭据由 Actions 运行时提供。失败时从最后有效数据或前一成功代码版本重建，禁止强推。
-4. Pages 使用独立环境部署 site 目录，随后读取正式 URL 验证目录、主页与 RSS。状态见 [Actions](https://github.com/lijy115/PaperFathom/actions)。如果调度因长期无活动而关闭，可在该页重新启用。
+4. Pages 使用独立环境部署 site 目录，随后读取正式 URL 验证目录 SHA-256、主页与 RSS。状态见 [Actions](https://github.com/lijy115/PaperFathom/actions)。如果调度因长期无活动而关闭，可在该页重新启用。
+
+若数据分支最新记录损坏，可在手动运行中把 restore_revision 设为 public-data 上已有的完整 40 位提交号。恢复模式核查祖先关系，跳过采集与数据写入，使用当前代码重建对应的历史公开内容。此操作不会重写数据分支，下轮自动更新仍从分支最新提交开始。源码变更引发的故障需通过修复提交解决。
 
 从公开仓库克隆后可在没有本地工作数据库的目录运行以下命令。已有数据库请先单独备份。
 
@@ -96,6 +104,12 @@ python -m paperfathom restore
 python -m paperfathom publish
 python -m paperfathom serve
 ```
+
+## 综合验收
+
+[修复后完整运行](https://github.com/lijy115/PaperFathom/actions/runs/51965756755)读取 435 条旧记录与两份日报修订，生成 451 条记录和第三份修订。9 个信息源响应，1 条命中敏感特征的记录被隔离，GitHub 另查 8 个仓库。该轮有 61 个窗口待补查。独立临时克隆逐次核对分片哈希和历史 ID，确认旧记录均保留。未依据这组抽样估算总体召回率。
+
+Chrome 实测七种视口，覆盖宽度 360 至 1920 像素。检查包括页面刷新、移动导航、组合检索、矩阵和列表计数、主题、语言、已读与收藏、导出和加载失败。运行器使用 [Python 3.10 兼容性检查](https://github.com/lijy115/PaperFathom/actions/runs/51966080921)。尚待连续多日观察自然计划触发和新期次，不宣称已完成全部验收场景。
 
 ## 备份与恢复演练
 
