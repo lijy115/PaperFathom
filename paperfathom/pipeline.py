@@ -335,12 +335,14 @@ def write_batch(path, objects):
     (path / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode())
 
 
-def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False):
+def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False):
     rules = load_rules(root)
     policy = rules["sources"]
-    if daily:
+    if daily or news_only:
         policy["page_size"] = policy["daily_page_size"]
         policy["sources"].update(policy.get("daily_feeds",{}))
+    if news_only:
+        policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="news"}
     if pages is not None:
         policy["pages"] = pages
     now = datetime.now(timezone.utc)
@@ -373,7 +375,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         health = {}
         for source in policy["sources"]:
             scans = [x for x in audits if x["source"] == source]
-            health[source] = dict(statuses=Counter(x["status"] for x in scans),
+            health[source] = dict(checked_at=stamp,statuses=Counter(x["status"] for x in scans),
                                   returned=sum(x["returned"] for x in scans),
                                   kept=sum(x["kept"] for x in scans),
                                   requests=sum(len(x["calls"]) for x in scans),

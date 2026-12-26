@@ -183,6 +183,12 @@ def publish(root=ROOT, persist=False):
         stamp, health = latest[0], json.loads(latest[1])
         if not any(h["statuses"].get("ok") for h in health.values()):
             raise ValueError("no healthy sources")
+        # A feed-only recovery preserves the actual timestamp of each paper source.
+        for timestamp, payload in db.execute("SELECT stamp,health FROM runs ORDER BY stamp DESC,rowid DESC"):
+            for name, value in json.loads(payload).items():
+                health.setdefault(name,value).setdefault("checked_at",timestamp)
+            if set(health) >= set(rules["sources"]["sources"]):
+                break
         rows = [public_row(json.loads(payload),rules)
                 for payload, in db.execute("SELECT payload FROM entries ORDER BY id")]
         versions = {}

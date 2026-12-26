@@ -24,6 +24,7 @@ def main():
     build = commands.add_parser("publish", help="build public site from the catalog")
     build.add_argument("--archive", action="store_true")
     commands.add_parser("restore", help="reconstruct an absent catalog from public metadata")
+    commands.add_parser("news", help="refresh only research RSS feeds")
     commands.add_parser("update", help="refresh seven days and pending windows")
     serve = commands.add_parser("serve", help="preview the static build on loopback")
     serve.add_argument("--port", type=int, default=8765)
@@ -69,10 +70,13 @@ def main():
         print("verified", verify(staged=args.staged))
         return 0
     dest, meta = run(end=getattr(args, "end", None), days=getattr(args, "days", None),
-                     pages=getattr(args, "pages", None), daily=args.action=="update")
+                     pages=getattr(args, "pages", None), daily=args.action=="update",
+                     news_only=args.action=="news")
     print(dest.relative_to(ROOT).as_posix())
     print(json.dumps(meta["health"], ensure_ascii=False))
     print(json.dumps(meta["totals"], ensure_ascii=False))
+    if args.action == "news":
+        return 0 if any(a["status"]=="ok" for a in meta["audits"]) else 1
     if args.action == "update":
         from contextlib import closing
         from .catalog import connect

@@ -20,7 +20,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.9.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.9.1。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -87,7 +87,7 @@ python -m venv --without-pip .venv
 
 首轮[手动云端检索](https://github.com/lijy115/PaperFathom/actions/runs/51963805084)从 415 条公开记录恢复，保存 435 条，首期日报从修订 1 变更为修订 2。此数字只表示单轮验收。
 
-[更新与部署](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) 使用 GitHub 托管的 Linux 运行器。默认分支工作流每天 UTC 22:17（北京时间次日 06:17）计划启动一次，实际启动可能延迟。手动触发时可关闭 collect，从现有数据重新发布。推送网站、规则或程序版本触发构建，不重复采集。PR 只读检查。
+[更新与部署](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) 使用 GitHub 托管的 Linux 运行器。默认分支工作流每天 UTC 22:17（北京时间次日 06:17）计划启动一次，实际启动可能延迟。手动触发时可关闭 collect，从现有数据重新发布。若仅 RSS 异常，选择 news_only 会保留论文来源的实际检查时间，只重试新闻源。本地对应命令为 `python -m paperfathom news`，应在已有论文库上运行。推送网站、规则或程序版本触发构建，不重复采集。PR 只读检查。
 
 1. 校验 [public-data](https://github.com/lijy115/PaperFathom/tree/public-data) 的 SHA-256 清单，恢复公开字段、日报历史和检查点。云端不接触本机工作库。
 2. 定时与手动采集回查七日、按预算补查缺口。来源独立退避。所有来源不可用时停止发布，部分失败显示缺口。规则生成的筛选提示与日报无需模型。
@@ -106,6 +106,8 @@ python -m paperfathom serve
 ```
 
 ## 综合验收
+
+[V0.9.0 完整检索](https://github.com/lijy115/PaperFathom/actions/runs/51966533777)在 451 条基础上新增 81 条。部分新闻源返回 gzip 时解析失败，已加入受限解压及独立新闻补查。保留历史新闻，来源状态显示每一路的实际检查时间。
 
 [修复后完整运行](https://github.com/lijy115/PaperFathom/actions/runs/51965756755)读取 435 条旧记录与两份日报修订，生成 451 条记录和第三份修订。9 个信息源响应，1 条命中敏感特征的记录被隔离，GitHub 另查 8 个仓库。该轮有 61 个窗口待补查。独立临时克隆逐次核对分片哈希和历史 ID，确认旧记录均保留。未依据这组抽样估算总体召回率。
 

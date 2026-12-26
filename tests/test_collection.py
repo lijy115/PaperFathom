@@ -1,4 +1,6 @@
+import gzip
 import json
+from paperfathom.collector import decode_body
 import unittest
 from datetime import date
 from unittest.mock import patch
@@ -24,6 +26,20 @@ MED = b"""<PubmedArticleSet><PubmedArticle><MedlineCitation><PMID>1</PMID><Artic
 class Collection(unittest.TestCase):
     def setUp(self):
         self.client = Client(dict(load_rules()["sources"], page_size=1))
+
+    def test_gzip_and_plain_feeds(self):
+        rss=b"<rss><channel><item><title>Test</title></item></channel></rss>"
+        for data in (rss,gzip.compress(rss)):
+            self.assertEqual(next(parse_rss(decode_body(data)))["title"],"Test")
+
+    def test_gzip_truncated(self):
+        with self.assertRaises(ValueError):
+            decode_body(gzip.compress(ATOM)[:-5])
+
+    def test_gzip_limits_and_entities(self):
+        for data in (gzip.compress(b"x"*500),gzip.compress(b"<!ENTITY"),b"x"*500):
+            with self.assertRaises(ValueError):
+                decode_body(data,limit=128)
 
     def test_atom(self):
         row = next(parse_arxiv(ATOM))

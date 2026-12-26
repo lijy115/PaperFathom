@@ -6,6 +6,10 @@ on:
         description: Fetch public sources before building
         type: boolean
         default: true
+      news_only:
+        description: Retry just the research feeds, keeping paper timestamps
+        type: boolean
+        default: false
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
         type: string
@@ -58,8 +62,11 @@ jobs:
           python -m paperfathom restore
           python -m paperfathom verify
       - name: Collect bounded seven-day window and retry unfinished pages
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.collect == true)
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.collect == true && inputs.news_only != true))
         run: python -m paperfathom update
+      - name: Retry the news feeds without repeating paper searches
+        if: inputs.restore_revision == '' && inputs.news_only == true
+        run: python -m paperfathom news
       - name: Generate public site and validate before persistence
         id: check
         run: |

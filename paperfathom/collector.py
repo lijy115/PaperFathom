@@ -1,4 +1,7 @@
 """Read-only public metadata adapters. No credentials, full text or remote execution."""
+import gzip
+import io
+import zlib
 import html
 import json
 import re
@@ -127,6 +130,21 @@ def error_code(exc):
     return type(getattr(exc, "reason", exc)).__name__
 
 
+def decode_body(raw, limit=12_000_000):
+    """Some CDNs return gzip despite requesting identity. Bound both byte streams."""
+    if len(raw) > limit:
+        raise ValueError("response too large")
+    if raw.startswith(b"\x1f\x8b"):
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(raw)) as compressed:
+                raw = compressed.read(limit + 1)
+        except (EOFError, OSError, zlib.error) as exc:
+            raise ValueError("invalid gzip") from exc
+    if len(raw) > limit or b"<!ENTITY" in raw:
+        raise ValueError("response policy")
+    return raw
+
+
 class Client:
     def __init__(self, policy):
         self.policy = policy
@@ -150,11 +168,8 @@ class Client:
             delay = spec["delay"]
             try:
                 with urlopen(req, timeout=self.policy["timeout"]) as response:
-                    raw = response.read(12_000_001)
-                    if len(raw) > 12_000_000 or b"<!ENTITY" in raw:
-                        raise ValueError("response policy")
                     call["status"] = response.status
-                    return raw
+                    return decode_body(response.read(12_000_001))
             except (OSError, HTTPError) as exc:
                 call["error"] = error_code(exc)
                 retry = 2 ** (attempt+1)

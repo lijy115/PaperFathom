@@ -42,6 +42,22 @@ class Publish(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"checksum"):
             read_archive(path)
 
+    def test_news_only_retains_papers(self):
+        _, previous=run(root=self.root,fetch=fixture)
+        publish(self.root,True)
+        def feed_only(args):
+            if args[0] in ("msr","hf_blog"):
+                return fixture(args)
+            return [(None,[],dict(source=args[0],start="2026-01-01",end="2026-01-02",
+                                  query=None,calls=[],warnings=[],limited=False,status="ok",returned=0))]
+        _, news=run(root=self.root,fetch=feed_only,news_only=True)
+        self.assertEqual(len(news["health"]),5)
+        self.assertNotIn("arxiv",news["health"])
+        publish(self.root,True)
+        rows,_,coverage=read_archive(self.root/"data"/"public")
+        self.assertEqual(len(rows),3)
+        self.assertEqual(coverage["meta"]["health"]["arxiv"]["checked_at"],previous["collected_at"])
+
     def test_separate_recovery(self):
         from paperfathom.pipeline import snapshot, recover
         run(root=self.root,fetch=fixture)
