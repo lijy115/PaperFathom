@@ -1,0 +1,103 @@
+name: Refresh and publish
+on:
+  workflow_dispatch:
+    inputs:
+      collect:
+        description: Fetch public sources before building
+        type: boolean
+        default: true
+  schedule:
+    - cron: '17 22 * * *'
+  push:
+    branches: [main]
+    paths: ['web/**', 'paperfathom/**', 'rules/**', 'VERSION']
+permissions:
+  contents: read
+concurrency:
+  group: paperfathom-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    outputs:
+      stamp: ${{ steps.check.outputs.stamp }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: actions/checkout@v7
+        with:
+          ref: public-data
+          path: data/public
+      - name: Validate source and restore last public state
+        run: |
+          python -m unittest discover -s tests
+          node --check web/app.js
+          python -m paperfathom restore
+          python -m paperfathom verify
+      - name: Collect bounded seven-day window and retry unfinished pages
+        if: github.event_name == 'schedule' || inputs.collect == true
+        run: python -m paperfathom update
+      - name: Generate public site and validate before persistence
+        id: check
+        run: |
+          python -m paperfathom publish --archive
+          python -m paperfathom verify
+          python -c "import json; print('stamp='+json.load(open('site/catalog.json'))['meta']['stamp'])" >> "$GITHUB_OUTPUT"
+      - name: Commit public shards only
+        working-directory: data/public
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- manifest.json coverage.json issues.json *.jsonl
+          if ! git diff --cached --quiet; then
+            git commit -m '更新研海公开题录、检查点与日报修订'
+            git push origin HEAD:public-data
+          fi
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.release.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5
+        id: release
+      - name: Verify the live catalog matches this run
+        env:
+          EXPECTED: ${{ needs.build.outputs.stamp }}
+        run: |
+          python - <<'PY'
+          import os, json, time, urllib.request
+          from xml.etree import ElementTree as ET
+          base = 'https://lijy115.github.io/PaperFathom/'
+          for wait in [0, 10, 20, 40, 60]:
+              time.sleep(wait)
+              try:
+                  def fetch(key):
+                      return urllib.request.urlopen(base+key+'?build='+os.environ['GITHUB_RUN_ID'], timeout=20).read()
+                  data = json.loads(fetch('catalog.json'))
+                  assert data['meta']['stamp'] == os.environ['EXPECTED'] and data['rows']
+                  assert b'PaperFathom' in fetch('')
+                  assert ET.fromstring(fetch('rss.xml')).tag == 'rss'
+                  print('Live metadata records',len(data['rows']),'issues',len(data['issues']))
+                  break
+              except (OSError, ValueError, AssertionError, ET.ParseError):
+                  continue
+          else:
+              raise SystemExit('Live site did not pass verification')
+          PY
