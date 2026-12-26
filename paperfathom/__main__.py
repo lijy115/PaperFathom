@@ -49,11 +49,16 @@ def main():
         print("verified", verify(staged=args.staged))
         return 0
     dest, meta = run(end=getattr(args, "end", None), days=getattr(args, "days", None),
-                     pages=getattr(args, "pages", None))
+                     pages=getattr(args, "pages", None), daily=args.action=="update")
     print(dest.relative_to(ROOT).as_posix())
     print(json.dumps(meta["health"], ensure_ascii=False))
     print(json.dumps(meta["totals"], ensure_ascii=False))
     if args.action == "update":
+        from contextlib import closing
+        from .catalog import connect
+        from .resources import refresh
+        with closing(connect(ROOT/"data"/"paperfathom.sqlite3")) as db, db:
+            print("public repositories", refresh(db))
         print("pending windows", meta["gaps"])
         return 0 if any(a["status"] == "ok" for a in meta["audits"]) else 1
     return 0 if all(a["status"] == "ok" for a in meta["audits"]) else 2

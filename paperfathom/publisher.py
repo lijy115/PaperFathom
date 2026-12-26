@@ -13,6 +13,7 @@ from .classifier import ROOT, load_rules
 from .digest import issue, local, feed
 from .pipeline import inspect_text, snapshot
 from .reviewer import annotate
+from .news import group
 
 FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
 version_at version first_seen_at last_substantive_update category directions domains topics evidence""".split()
@@ -59,6 +60,13 @@ def public_row(raw, rules):
             if url and urlsplit(url).hostname == host:
                 row[name] = url.rstrip("/")
         annotate(raw, row, rules)
+        for key in ("versions","repo_info"):
+            if raw.get(key):
+                row[key] = raw[key]
+        if raw.get("preserve_labels"):
+            for key in ("directions","domains","topics","models","datasets","facets","focus","status"):
+                if key in raw:
+                    row[key] = raw[key]
     return row
 
 
@@ -121,6 +129,7 @@ def restore(root=ROOT):
 
 def publish(root=ROOT, persist=False):
     rules = load_rules(root)
+    rules["sources"]["sources"].update(rules["sources"].get("daily_feeds",{}))
     folder = root/"data"
     path = folder/"paperfathom.sqlite3"
     if not path.exists():
@@ -134,8 +143,20 @@ def publish(root=ROOT, persist=False):
             raise ValueError("no healthy sources")
         rows = [public_row(json.loads(payload),rules)
                 for payload, in db.execute("SELECT payload FROM entries ORDER BY id")]
+        versions = {}
+        for uid, event, detail, observed in db.execute(
+                "SELECT id,event,detail,stamp FROM lifecycle ORDER BY stamp,event"):
+            if event == "version":
+                versions.setdefault(uid, {})[detail] = observed
+        for row in rows:
+            if row["id"] in versions:
+                row.setdefault("versions", {}).update(versions[row["id"]])
         if not rows or not any(x["kind"]=="paper" for x in rows):
             raise ValueError("no papers")
+        reports = group([r for r in rows if r["kind"] == "news"], stamp)
+        for report in reports:
+            db.execute("INSERT OR IGNORE INTO heat VALUES(?,?,?)",
+                       (report["event"],stamp,json.dumps(report["heat"])))
         issue(db, rows, stamp)
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))

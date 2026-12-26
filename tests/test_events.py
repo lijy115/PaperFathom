@@ -1,0 +1,52 @@
+import json
+import unittest
+from paperfathom.catalog import connect
+from paperfathom.classifier import load_rules, classify
+from paperfathom.news import group, attention
+from paperfathom.resources import refresh
+from paperfathom.reviewer import annotate
+
+
+class EventTests(unittest.TestCase):
+    def test_d27(self):
+        self.assertEqual(attention(12,24,2,1),70)
+        self.assertIsNone(attention(25,24,2,1))
+        self.assertIsNone(attention(12,24,2,1,0))
+
+    def test_shared_origin(self):
+        rows=[dict(id=str(i),url="https://example.org/"+str(i),origin="A",event_key="B",
+                   published_at="2026-01-01T12:00:00Z") for i in range(3)]
+        group(rows,"2026-01-01T20:00:00Z")
+        self.assertEqual(rows[0]["chains"],1)
+        self.assertEqual(len(set(x["event"] for x in rows)),1)
+        rows[-1]["disputed"]=True
+        group(rows,"2026-01-01T20:00:00Z")
+        self.assertIsNone(rows[0]["heat"]["24"])
+
+    def test_resource_lookup(self):
+        db=connect(":memory:")
+        self.addCleanup(db.close)
+        for i,url in enumerate(["https://github.com/example/project","https://example.org/repo"]):
+            db.execute("INSERT INTO entries VALUES(?,?,?,?,?)",(str(i),"paper","d","d",json.dumps({"repository":url})))
+        seen=[]
+        def fetch(slug):
+            seen.append(slug)
+            return dict(license="MIT")
+        self.assertEqual(refresh(db,fetch,pause=lambda _:None)["checked"],1)
+        self.assertEqual(seen,["example/project"])
+
+    def label(self,title,abstract=""):
+        raw=dict(title=title,abstract=abstract,evidence="E1")
+        rules=load_rules()
+        raw.update(classify(raw,rules))
+        row=dict(raw)
+        annotate(raw,row,rules)
+        return row
+
+    def test_disambiguation(self):
+        self.assertNotIn("B03",self.label("Medical hyperspectral microscopy")["domains"])
+        self.assertNotIn("A04",self.label("A vision of foundation models in finance")["directions"])
+        self.assertNotIn("CLIP",self.label("A video clip")["models"])
+        self.assertNotIn("A03",self.label("Learning behavior","a world model of politics")["directions"])
+        self.assertFalse(self.label("Noise robust learning","medical image segmentation")["focus"])
+        self.assertEqual(self.label("Retraction notice for computer vision")["status"],"notice")

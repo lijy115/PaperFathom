@@ -1,18 +1,23 @@
 {
-  "version": "1.0", "window_days": 365, "feed_days": 30, "daily_days": 3,
+  "version": "1.1", "window_days": 365, "feed_days": 30, "daily_days": 3,
   "timeout": 22, "retries": 1, "page_size": 8, "pages": 2,
   "sources": {
     "arxiv": {"kind":"paper","label":"arXiv","url":"https://export.arxiv.org/api/query","delay":3.25,"date":"submittedDate UTC","weight":1},
-    "crossref": {"kind":"paper","label":"Crossref","url":"https://api.crossref.org/works","delay":1.1,"date":"pub-date","weight":1},
+    "crossref": {"kind":"paper","label":"Crossref","url":"https://api.crossref.org/works","delay":2.5,"date":"pub-date","weight":1},
     "pubmed": {"kind":"paper","label":"PubMed","url":"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/","delay":0.6,"date":"pdat","weight":1},
     "hf": {"kind":"paper","label":"Hugging Face Daily Papers","url":"https://huggingface.co/api/daily_papers","delay":1,"date":"daily listing date","weight":1},
     "msr": {"kind":"news","label":"Microsoft Research","url":"https://www.microsoft.com/en-us/research/feed/","delay":2,"date":"pubDate UTC","weight":1},
     "hf_blog": {"kind":"news","label":"Hugging Face Blog","url":"https://huggingface.co/blog/feed.xml","delay":2,"date":"pubDate UTC","weight":1}
   },
+  "daily_feeds": {
+    "deepmind":{"kind":"news","label":"Google DeepMind","url":"https://deepmind.google/blog/rss.xml","delay":3,"date":"pubDate UTC","weight":1},
+    "google":{"kind":"news","label":"Google Research","url":"https://research.google/blog/rss/","delay":3,"date":"pubDate UTC","weight":1},
+    "nasa":{"kind":"news","label":"NASA Earth","url":"https://www.nasa.gov/earth/feed/","delay":3,"date":"pubDate UTC","weight":1}
+  },
   "candidates": {
     "paper":["OpenAlex","Europe PMC","Semantic Scholar","bioRxiv","medRxiv","OpenReview","DBLP"],
     "publication":["CVF Open Access","ECVA","NeurIPS Proceedings","PMLR","ACL Anthology","MICCAI","IEEE Xplore","ISPRS"],
     "resource":["GitHub","Hugging Face Models","Hugging Face Datasets","ModelScope"],
-    "news":["NASA","ESA","DLR","OpenAI","Google DeepMind","Meta AI","Google Research","Adobe Research","NVIDIA Research","Anthropic","Stanford AIMI","中科院空天院","Nature News","Science News","量子位","机器之心"]
+    "news":["ESA","DLR","OpenAI","Meta AI","Adobe Research","NVIDIA Research","Anthropic","Stanford AIMI","中科院空天院","Nature News","Science News","量子位","机器之心"]
   }
 }

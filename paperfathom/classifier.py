@@ -68,7 +68,7 @@ def validate(r):
         _require(type(src[key]) is int and int(key != "retries") <= src[key] <= upper, key)
     limits = {"arxiv": 3, "pubmed": 0.5, "hf": 1, "crossref": 1}
     _require(src["sources"].keys() >= limits.keys() and len(src["sources"]) >= 6, "sources")
-    for name, spec in src["sources"].items():
+    for name, spec in {**src["sources"], **src.get("daily_feeds",{})}.items():
         url = urlsplit(spec["url"])
         _require(url.scheme == "https" and url.hostname and not url.username and not url.query
                  and not url.fragment and spec["delay"] >= limits.get(name, 1)

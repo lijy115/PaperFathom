@@ -14,7 +14,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.2.2。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.2.3。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -51,11 +51,15 @@ python -m venv --without-pip .venv
 | [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/access-and-authentication/) | 标题相关性搜索和出版日期过滤，本地剔除非目标类型，公开池限速及 429 退避 |
 | [PubMed](https://www.ncbi.nlm.nih.gov/books/NBK25497/) | [题名与摘要](https://pubmed.ncbi.nlm.nih.gov/help/)短语、出版日期，ESearch 后 EFetch，无密钥每秒不超过两次。摘要可能受版权限制 |
 | [HF Daily Papers](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.list_daily_papers) | 按上榜日获取后本地匹配，[限流说明](https://huggingface.co/docs/hub/en/rate-limits)。上榜日不作首次发表日 |
+| [Google DeepMind](https://deepmind.google/blog/rss.xml)、[Google Research](https://research.google/blog/rss/) 与 [NASA Earth](https://www.nasa.gov/earth/feed/) | 每日 update 的增补来源。仅使用公开 RSS，标题二次筛选，保留署名和原链，不复制文章或图片 |
+| [GitHub 公开仓库信息](https://docs.github.com/en/rest/repos/repos#get-a-repository) | 每轮匿名复核至多十条链接，记录许可标识、归档和最近推送，限流后停止 |
 | [Microsoft Research](https://www.microsoft.com/en-us/research/blog/) 与 [Hugging Face Blog](https://huggingface.co/blog) | 仅请求官网提供的 RSS，保留标题、原链、原时间和可得简介，不爬文章全文 |
 
 工作库保留上次可用材料、增量检查点、最新观察、研究事件与日报修订。历次批次目录包含各自的完整来源审计。若输出文件最终改名时发生磁盘异常，数据库可能已记下首次收录，恢复后应先核对批次，再按原查询重跑。输出中的原文摘要、RSS 简介和资源链接不代表获准再分发或已核官方实现。发布前须复查许可、隐私与可见范围。题名关键词命中可能误判，来源返回是有界样本。严格标识合并可能留下跨版本近重复，冲突留在报告待核。E0/E1 保持 U，所有标签均为候选。公开站点只展示筛选后的元数据，不发布摘要、个人收藏、原始响应、私有数据库或原文。模型服务默认关闭。按题录与摘要词项提取阅读线索，不对作者结论背书。
 
 ## 云端运行
+
+首轮[手动云端检索](https://github.com/lijy115/PaperFathom/actions/runs/51963805084)从 415 条公开记录恢复，保存 435 条，首期日报从修订 1 变更为修订 2。此数字只表示单轮验收。
 
 [更新与部署](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) 使用 GitHub 托管的 Linux 运行器。默认分支工作流每天 UTC 22:17（北京时间次日 06:17）计划启动一次，实际启动可能延迟。手动触发时可关闭 collect，从现有数据重新发布。推送网站、规则或程序版本触发构建，不重复采集。PR 只读检查。
 

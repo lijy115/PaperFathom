@@ -195,6 +195,16 @@ def screen(groups, rules):
                 continue
             if item.get("kind") == "news":
                 cat = news_category(item, rules)
+                if item["source"] in rules["sources"].get("daily_feeds",{}):
+                    title = item["title"].lower()
+                    signal = re.search(r"image|vision|video|multimodal|world model|robot|satellite|"
+                                       r"earth observation|weather model|eye screening|medgemma|"
+                                       r"flood forecasting|open model|decision model|climate risk",title)
+                    if not signal:
+                        audit["rejected"]["out_of_scope"] += 1
+                        continue
+                    cat = ("地球观测动态" if item["source"] == "nasa" else
+                           "医学人工智能" if re.search("medgemma|eye screening", title) else cat or "研究进展")
                 if not cat and not labels["directions"]:
                     audit["rejected"]["out_of_scope"] += 1
                     continue
@@ -299,9 +309,11 @@ def write_batch(path, objects):
     (path / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode())
 
 
-def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source):
+def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False):
     rules = load_rules(root)
     policy = rules["sources"]
+    if daily:
+        policy["sources"].update(policy.get("daily_feeds",{}))
     if pages is not None:
         policy["pages"] = pages
     now = datetime.now(timezone.utc)
