@@ -14,7 +14,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.4.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.5.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -60,6 +60,10 @@ python -m venv --without-pip .venv
 ## 论文证据与可选本地模型
 
 `python -m paperfathom review` 检查题名线索，不发请求。默认站点仅显示原题、命中文本、分组与待核问题。自备免费的本机兼容服务时，可显式指定 `review --model 模型名 --port 8080 --budget 2`。仅向回环接口的 Chat Completions 路由提交公开题名及候选词，最多 20 次。缓存只接受已有词项，拒绝自由生成的数字和结论。模型离线时规则导读继续工作。云端不配置任何模型或用户密钥。
+
+## 研究矩阵与趋势
+
+[研究矩阵](https://lijy115.github.io/PaperFathom/#/papers?mode=matrix)按研究 ID 统计，方向和领域均可多选，交叉格的数值不能直接相加。收录趋势可切换 7、30、90 天。方向、应用、专题、模型与数据集提及、机构署名均可点击查看明细。缺失日期和历史补录不作增长证据。
 
 ## 评价边界
 

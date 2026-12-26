@@ -112,6 +112,23 @@ function home(){
 function matrix(short=false){
  return '<section>'+section(t('研究矩阵','Research matrix'),short?'#/papers?mode=matrix':'','home')+'<div class="matrix"><span></span>'+Object.keys(db.axes.B).map(k=>'<small>'+label(k)+'</small>').join('')+Object.keys(db.axes.A).slice(0,short?3:10).map(A=>'<span>'+label(A)+'</span>'+Object.keys(db.axes.B).map(B=>link(url('papers',{A,B}),papers.filter(x=>x.directions.includes(A)&&x.domains.includes(B)).length)).join('')).join('')+'</div><p>'+t('按研究 ID 去重，多标签之间有重叠。','Distinct research IDs. Tags overlap.')+'</p></section>'
 }
+function insights(){
+ const n=[7,30,90].includes(+q.days)?+q.days:7
+ const floor=new Date(Date.parse(day())-(n-1)*86400000).toISOString().slice(0,10)
+ const rows=papers.filter(x=>x.added>=floor&&x.added<=day())
+ function top(key,items,caption){
+  const counts=new Map()
+  for(const x of rows)for(const value of new Set(items(x)||[]))counts.set(value,(counts.get(value)||0)+1)
+  const rank=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,6)
+  return '<section>'+section(caption)+(rank.length?rank.map(([k,c])=>link(url('papers',{[key]:k,since:floor}),'<span>'+esc(label(k))+'</span><i style="width:'+Math.max(1,c/rows.length*100)+'%"></i><b>'+c+'</b>','rank')).join(''):'<p>'+t('暂无可核记录','Insufficient evidence')+'</p>')+'</section>'
+ }
+ const seen=new Set(rows.map(x=>x.added))
+ return '<p class="range">'+esc(floor)+' — '+day()+' · '+rows.length+t(' 篇收录，含历史补录。',' records including backfills. ')+
+ (seen.size<n?t('有新增的日期不足整个窗口，暂不判断增长。','Partial history. Growth estimates withheld.'):'')+'</p><div class="insights">'+
+ top('A',x=>x.directions,t('研究方向','Directions'))+top('B',x=>x.domains,t('应用分布','Domains'))+
+ top('model',x=>x.models,t('模型提及','Model mentions'))+top('dataset',x=>x.datasets,t('数据集提及','Dataset mentions'))+
+ top('institution',x=>x.institutions,t('机构署名','Institutions'))+top('T',x=>x.topics,t('研究专题','Topics'))+'</div>'
+}
 function trend(){
  const n=[7,30,90].includes(+q.days)?+q.days:7
  let counts=Array.from({length:n},(_,i)=>{let d=new Date(Date.parse(day())-(n-1-i)*86400000).toISOString().slice(0,10);return [d,papers.filter(x=>x.added===d).length]})
@@ -143,6 +160,7 @@ function match(x){
   if((Object.hasOwn(fields,k)||['任务','模态','架构','学习','机制','类型','对象'].includes(k))&&!fields[k]?.includes(v))return false
   if(['category','status','added','date','changed','evidence','kind'].includes(k)&&x[k]!==v)return false
  }
+ if(q.since&&x.added<q.since||q.institution&&!x.institutions?.includes(q.institution))return false
  if(q.published_at&&x.published_at?.slice(0,10)!==q.published_at||q.venue&&q.venue!==(x.venue_code||x.venue)||q.open&&!x.repository||q.year&&!x.date.startsWith(q.year))return false
  if(q.state==='yes'&&!prefs.read.includes(x.id)||q.state==='no'&&prefs.read.includes(x.id)||q.state==='saved'&&!prefs.saved.includes(x.id))return false
  if(q.hours&&(Date.parse(db.meta.stamp)-Date.parse(x.published_at)>+q.hours*3600000))return false
@@ -164,14 +182,14 @@ function list(){
  const controls=route==='saved'?'<div class="actions">'+button('export',t('导出','Export'))+button('import',t('导入','Import'))+'<input type="file" hidden id="file" accept=".json">'+button('batch',t('当前页标为已读','Mark page read'))+'</div>':''
  let html=head(nav()[route]||t('全站搜索','Search'),({venues:t('按目录全称匹配已发表题录。尚无可靠的主会轨道证据。','Matched published venues. Conference tracks need verification.'),code:t('论文关联的 GitHub 仓库，官方身份与可复现性待核。','Linked repositories. Affiliation and reproducibility unverified.'),saved:t('仅保存在本机浏览器。','Stored only in this browser.'),news:t('按来源记录整理，时间窗口截至最近一次采集。','Source reports as of the latest collection.'),papers:t('按研究去重，重点跟踪依据题名匹配与摘要可用性，不代表学术评级。','Unique studies. Focus reflects topic match and abstract availability.')})[route],controls)
  if(Object.keys(tabs).length)html+='<div class="tabs">'+Object.entries(tabs).map(([k,v])=>link(url(route,k?{mode:k}:{}),v,k===(q.mode||'')?'selected':'')).join('')+'</div>'
- if(q.mode==='matrix')return html+matrix()+trend()
+ if(q.mode==='matrix')return html+matrix()+trend()+insights()
  if(q.mode==='topics')return html+'<section>'+Object.entries(db.topics).map(([k,v])=>'<article>'+save({id:k})+link(url('papers',{T:k}),esc(k+' · '+v))+'</article>').join('')+'</section>'
  html+='<section>'+filters(rows)
  rows=rows.filter(match)
  if(q.sort==='old')rows.reverse()
  if(q.sort==='added')rows.sort((a,b)=>b.added.localeCompare(a.added))
  if(q.sort==='title')rows.sort((a,b)=>a.title.localeCompare(b.title))
- if(q.mode==='hot') rows=rows.filter(x=>heat(x)!=null).sort((a,b)=>heat(b)-heat(a))
+ if(route==='news'&&q.mode==='hot') rows=rows.filter(x=>heat(x)!=null).sort((a,b)=>heat(b)-heat(a))
  const pages=Math.ceil(rows.length/12),p=Math.max(1,Math.min(pages,parseInt(q.page)||1))
  const jump=k=>link(url(route,{...q,page:k}),k,'btn')
  html+='<div class="results"><b>'+rows.length+t(' 条结果',' results')+'</b>'+Object.entries(q).filter(([k])=>!['page','mode'].includes(k)).map(([k,v])=>'<small>'+esc(label(v))+'</small>').join('')+link(url(route),t('清空','Reset'))+button('share',icon('link')+t('分享','Share'))+'</div>'
@@ -238,6 +256,7 @@ function render(){
    e.preventDefault()
    let params=Object.fromEntries([...new FormData(e.target)].filter(([,v])=>v))
    if(q.mode)params.mode=q.mode
+   for(const k of ['since','institution'])if(q[k])params[k]=q[k]
    location.hash=url(route,params)
   }
   $('#filters').onchange=e=>{if(e.target.tagName==='SELECT'||e.target.type==='date')$('#filters').requestSubmit()}
