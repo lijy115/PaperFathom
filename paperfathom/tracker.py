@@ -138,7 +138,8 @@ def remember(db, meta):
             topic,left,right,cursor = key
             attempted = [a for a in meta["audits"] if a["source"] == source and
                          (a.get("topic") or "") == topic and a["start"] <= left <= right <= a["end"]
-                         and not a.get("deferred") and (a.get("resume") or key not in old)]
+                         and not a.get("deferred") and (a.get("resume") or key not in old
+                              or (a["start"]==left and a["end"]==right and a.get("offset",0)==cursor))]
             prior = history.get(key) or next((v for (t,a,b,o),v in history.items()
                                               if t==topic and a<=left<=right<=b),{})
             scan = attempted[-1] if attempted else {}

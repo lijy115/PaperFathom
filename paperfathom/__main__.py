@@ -80,9 +80,10 @@ def main():
     if args.action == "update":
         from contextlib import closing
         from .catalog import connect
-        from .resources import refresh
+        from .resources import refresh, track_cards
         with closing(connect(ROOT/"data"/"paperfathom.sqlite3")) as db, db:
             print("public repositories", refresh(db))
+            print("resource cards",track_cards(db))
         print("pending windows", meta["gaps"])
         return 0 if any(a["status"] == "ok" for a in meta["audits"]) else 1
     return 0 if all(a["status"] == "ok" for a in meta["audits"]) else 2

@@ -1,5 +1,5 @@
 {
-  "version": "1.4", "catchup_budget": 18, "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
+  "version": "1.5", "catchup_budget": 18, "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
   "timeout": 22, "retries": 1, "page_size": 8, "daily_page_size": 24, "pages": 2,
   "sources": {
     "arxiv": {"kind":"paper","label":"arXiv","url":"https://export.arxiv.org/api/query","delay":3.5,"daily_retries":2,"batch_size":100,"timeout":32,"date":"submittedDate UTC","weight":1},
@@ -14,8 +14,12 @@
     "google":{"kind":"news","label":"Google Research","url":"https://research.google/blog/rss/","delay":3,"date":"pubDate UTC","weight":1},
     "nasa":{"kind":"news","label":"NASA Earth","url":"https://www.nasa.gov/earth/feed/","delay":3,"date":"pubDate UTC","weight":1}
   },
+  "extensions":{
+    "epmc":{"kind":"paper","label":"Europe PMC","url":"https://www.ebi.ac.uk/europepmc/webservices/rest/search","delay":1.2,"date":"FIRST_PDATE","weight":1,"batch_size":100,"scope":"biomedical vision","public":"bibliography and identifiers only"},
+    "mit":{"kind":"news","label":"MIT News","url":"https://news.mit.edu/rss/topic/artificial-intelligence2","delay":3,"date":"pubDate UTC","weight":1,"scope":"AI and robotics","public":"headline, date and original link only"}
+  },
   "candidates": {
-    "paper":["OpenAlex","Europe PMC","Semantic Scholar","bioRxiv","medRxiv","OpenReview","DBLP"],
+    "paper":["OpenAlex","Semantic Scholar","bioRxiv","medRxiv","OpenReview","DBLP"],
     "publication":["CVF Open Access","ECVA","NeurIPS Proceedings","PMLR","ACL Anthology","MICCAI","IEEE Xplore","ISPRS"],
     "resource":["GitHub","Hugging Face Models","Hugging Face Datasets","ModelScope"],
     "news":["ESA","DLR","OpenAI","Meta AI","Adobe Research","NVIDIA Research","Anthropic","Stanford AIMI","中科院空天院","Nature News","Science News","量子位","机器之心"]

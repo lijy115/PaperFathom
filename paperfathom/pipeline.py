@@ -199,6 +199,8 @@ def by_source(args):
     if kind == "news":
         width = policy["feed_days"] if kind == "news" else policy["daily_days"]
         return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
+    if name=="epmc":
+        queries = [q for q in queries if "Medical" in q[0]]
     from .tracker import compact
     result = []
     previous = policy.get("last_ok",{})
@@ -244,7 +246,7 @@ def screen(groups, rules):
                 continue
             if item.get("kind") == "news":
                 cat = news_category(item, rules)
-                if item["source"] in rules["sources"].get("daily_feeds",{}):
+                if item["source"] in rules["sources"].get("daily_feeds",{}) or item["source"]=="mit":
                     title = item["title"].lower()
                     signal = re.search(r"image|vision|video|multimodal|world model|robot|satellite|"
                                        r"earth observation|weather model|eye screening|medgemma|"
@@ -367,6 +369,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         for spec in policy["sources"].values():
             spec["retries"] = spec.get("daily_retries",policy["retries"])
         policy["sources"].update(policy.get("daily_feeds",{}))
+    if daily:
+        policy["sources"].update(policy.get("extensions",{}))
     if news_only:
         policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="news"}
     if pages is not None:

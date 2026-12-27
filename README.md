@@ -18,6 +18,12 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 截图取自 2026-12-26 的正式站点。数据量随每日更新变化。
 
+## 来源扩展与资源边界
+
+每日 update 增加 [Europe PMC](https://www.ebi.ac.uk/training/online/courses/embl-ebi-programmatically/europe-pmc-programmatically/) 医学影像题录和 [MIT News 人工智能 RSS](https://news.mit.edu/rss) 标题、时间与原文链接。news 保留首批五个新闻源的单独重试。Europe PMC 使用 FIRST_PDATE，优先按 PMID、DOI 归并。未公开原始响应、文本或图像。Crossref 抽查九种期刊的 ISSN，会议轨道需要出版记录，未注明主会的保留未定。
+
+[Hugging Face Hub](https://huggingface.co/docs/hub/en/api) 每轮轮换八篇，按 arXiv 标签关联公开模型与数据集卡。引用不能证明作者身份、训练完整、下载权限或复现成功。历史卡片未在限量搜索中出现时仍保留。GitHub 公开请求失败时保留上次核验时间。ESA 候选地址未通过，NVIDIA 和 OpenAI 的 RSS 只完成访问测试。
+
 ## 补查与分类复核
 
 日常按来源分别请求，优先十个主题的新数据。从上次成功日期向前重叠一天，按主题错峰回查七天。长时间停机从末次记录补起。每源每轮最多 18 个历史窗口，优先每题一轮。重叠区间保留覆盖日和已推进的单日页码。coverage 中的 queue 记录日期、偏移、起因和实际尝试。旧时间缺失留空。created、retired 是窗口键进出，含拆分、合并和游标改变，resumed 表示补查请求完成。索引动态变化可能使偏移分页漂移，仍需周期复扫。
@@ -30,7 +36,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.9.3。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.9.4。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 

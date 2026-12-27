@@ -41,7 +41,7 @@ def parse_crossref(data):
     message = json.loads(data)["message"]
     for x in message["items"]:
         yield dict(title=clean((x.get("title") or [None])[0]), doi=x.get("DOI"),
-                   url=x.get("URL"), venue=clean((x.get("container-title") or [None])[0]),
+                   url=x.get("URL"), issn=x.get("ISSN",[]), venue=clean((x.get("container-title") or [None])[0]),
                    abstract=plaintext(x.get("abstract")), type=x.get("type"),
                    institutions=sorted({a["name"] for person in x.get("author", [])
                                         for a in person.get("affiliation", []) if a.get("name")}),
@@ -63,6 +63,19 @@ def parse_arxiv(data):
                    authors=[clean(a.findtext("{*}name")) for a in item.findall("{*}author")],
                    first_public_at=item.findtext("{*}published"), version_at=item.findtext("{*}updated"),
                    venue="arXiv", url=f"https://arxiv.org/abs/{key}", pdf=f"https://arxiv.org/pdf/{key}")
+
+
+def parse_epmc(items):
+    for entry in items:
+        source = entry["source"]
+        key = entry["id"]
+        if not re.fullmatch("[A-Z]+",source) or not re.fullmatch(r"[\w.-]+",key):
+            raise ValueError("invalid Europe PMC identity")
+        yield dict(pmid=entry.get("pmid"),doi=entry.get("doi"),title=clean(entry.get("title")),
+                   venue=clean(entry.get("journalTitle")),issn=[entry.get("journalIssn") or ""],
+                   authors=[a.strip() for a in (entry.get("authorString") or "").split(",") if a.strip()],
+                   published_at=entry.get("firstPublicationDate"),url=f"https://europepmc.org/article/{source}/{key}",
+                   abstract=None,type="posted-content" if "preprint" in entry.get("pubType","").lower() else None)
 
 
 def parse_pubmed(data):
@@ -242,6 +255,24 @@ def paper_page(client, name, query, start, end, n, offset):
         raw = client.get(name, {"query.title": query, "filter": f"from-pub-date:{start},until-pub-date:{end}",
                                 "rows": n, "offset": offset, "sort":"published", "order":"desc"})
         return list(parse_crossref(raw)), int(json.loads(raw)["message"]["total-results"])
+    if name=="epmc":
+        # Use the cursor returned by Europe PMC to walk to the requested offset.
+        mark,skipped = "*",0
+        while True:
+            limit = min(n,offset-skipped) if skipped<offset else n
+            data = json.loads(client.get(name,dict(query=f'TITLE_ABS:"{query}" AND FIRST_PDATE:[{start} TO {end}]',
+                                                    format="json",pageSize=limit,cursorMark=mark)))
+            total = int(data["hitCount"])
+            entries = data["resultList"]["result"]
+            if skipped>=offset or skipped+len(entries)>=total:
+                break
+            if not entries or data.get("nextCursorMark")==mark:
+                raise ValueError("cursor stopped")
+            mark = data["nextCursorMark"]
+            skipped += len(entries)
+        if skipped<offset:
+            return [],total
+        return list(parse_epmc(entries)),total
     if name != "pubmed":
         raise ValueError("adapter")
     params = dict(db="pubmed", term=f'"{query}"[Title/Abstract]', mindate=start.strftime("%Y/%m/%d"),

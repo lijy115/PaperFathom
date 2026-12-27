@@ -62,7 +62,7 @@ def public_row(raw, rules):
             if url and urlsplit(url).hostname == host:
                 row[name] = url.rstrip("/")
         annotate(raw, row, rules)
-        for key in ("versions","repo_info"):
+        for key in ("versions","repo_info","cards","cards_checked","resource_changes"):
             if raw.get(key):
                 row[key] = raw[key]
         if raw.get("preserve_labels"):
@@ -77,7 +77,7 @@ def public_row(raw, rules):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
         grade venue_code status versions event reports chains event_at progress heat heat_history assessment
-        question guided clues repo_info primary cautions""".split())
+        question guided clues repo_info primary cautions track issn cards cards_checked resource_changes""".split())
     for row in rows:
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
             raise ValueError("unexpected public field")
@@ -90,6 +90,14 @@ def validate_rows(rows):
                 raise ValueError("unsafe public link")
         if set(row.get("repo_info",{}))-{"license","created","pushed","archived","checked"}:
             raise ValueError("unexpected repository field")
+        for card in row.get("cards",[]):
+            if (set(card)!={"url","kind","updated","relation","license","gated"}
+                    or card["relation"]!="cites" or card["kind"] not in ("models","datasets")
+                    or not link(card["url"]) or urlsplit(card["url"]).hostname!="huggingface.co"):
+                raise ValueError("unsafe card")
+        for change in row.get("resource_changes",[]):
+            if set(change)!={"url","action","at"} or not link(change["url"]):
+                raise ValueError("unsafe resource history")
         encode(row)
 
 
@@ -172,6 +180,7 @@ def rebuild(path, rows, issues, coverage):
 def publish(root=ROOT, persist=False):
     rules = load_rules(root)
     rules["sources"]["sources"].update(rules["sources"].get("daily_feeds",{}))
+    rules["sources"]["sources"].update(rules["sources"].get("extensions",{}))
     folder = root/"data"
     path = folder/"paperfathom.sqlite3"
     if not path.exists():

@@ -1,6 +1,9 @@
 {
-  "version":"1.1",
-  "conferences":["CVPR","ICCV","ECCV","NeurIPS","ICML","ICLR","AAAI","IJCAI","ACM MM","ACL","EMNLP","MICCAI","MIDL","ISBI","IGARSS","ISPRS"],
+  "version":"1.2",
+  "issn":{"TPAMI":["0162-8828","2160-9292","1939-3539"],"IJCV":["0920-5691","1573-1405"],
+    "TIP":["1057-7149","1941-0042"],"TMI":["0278-0062","1558-254X"],"TGRS":["0196-2892","1558-0644"],
+    "RSE":["0034-4257","1879-0704"],"ISPRS JPRS":["0924-2716"],"CMIG":["0895-6111"],"Radiology":["0033-8419","1527-1315"]},
+  "conferences":["NAACL","COLING","CVPR","ICCV","ECCV","NeurIPS","ICML","ICLR","AAAI","IJCAI","ACM MM","ACL","EMNLP","MICCAI","MIDL","ISBI","IGARSS","ISPRS"],
   "journals":["TPAMI","IJCV","TIP","TNNLS","TMM","TCSVT","TMI","MedIA","JBHI","Radiology","TGRS","ISPRS JPRS","RSE","JSTARS","GRSL"],
   "tracks":["main","workshop","findings","unknown"],
   "institutions":["Google DeepMind","Microsoft Research","Stanford AIMI","上海人工智能实验室","中科院空天院"],
@@ -22,6 +25,7 @@
     "T12":["Earth Observation World Models","remote","world"]
   },
   "venue_names": {
+    "CMIG": "Computerized Medical Imaging and Graphics",
     "TPAMI": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
     "IJCV": "International Journal of Computer Vision",
     "TIP": "IEEE Transactions on Image Processing",
