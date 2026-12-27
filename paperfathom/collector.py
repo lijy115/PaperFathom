@@ -415,6 +415,16 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
     """Keep protected text out of exports. Store only attribution and checksums in public rows."""
     import hashlib
     from .pipeline import inspect_text
+    # Independent hosts share a wall-clock deadline, never parallel calls to the same host.
+    if seconds>55 and fetch is lookup:
+        from concurrent.futures import ThreadPoolExecutor
+        groups = [[r for r in rows if bool(r.get("arxiv_id"))==arxiv] for arxiv in (True,False)]
+        if all(groups):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures=[pool.submit(recover_material,items,seconds,fetch,sleep) for items in groups]
+                for future in futures:
+                    future.result()
+            return
     begin = time.monotonic()
     today = date.today()
     pending, found, permits = {}, {}, set()
@@ -425,7 +435,8 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
             continue
         old = r.get("material",{})
         if old.get("version")==r.get("version") and old.get("title")==hashlib.sha256(r["title"].encode()).hexdigest():
-            if old.get("license") and r.get("ai",{}).get("abstract_zh"):
+            if old.get("license") and r.get("ai",{}).get("abstract_zh") and (
+                    not r.get("abstract") or hashlib.sha256(r["abstract"].encode()).hexdigest()==old.get("fingerprint")):
                 continue
             if (old.get("found") or old.get("source")=="unavailable") and not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") else 2)).isoformat():
                 continue
@@ -441,8 +452,9 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
         size = 8 if source=="datacite" else 16
         if seconds<=55 and source=="crossref":
             keys=[k for k in keys if pending[k].get("material",{}).get("license")]
+        deadline = seconds * .66 if source=="crossref" and seconds>55 else seconds
         for i in range(0,len(keys),size):
-            if time.monotonic()-begin>seconds:
+            if time.monotonic()-begin>deadline:
                 break
             sleep(.6)
             batch = keys[i:i+size]
@@ -463,6 +475,8 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                 errors += 1
     for key,r in pending.items():
         src,body = found.get(key,(None,None))
+        if not body and r.get("ai",{}).get("abstract_zh"):
+            continue
         if not body and r.get("abstract") and len(r["abstract"])>70:
             src,body = "catalog",r["abstract"]
         if not body and key not in checked and not r.get("abstract"):
@@ -470,6 +484,8 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
         if not body and r.get("material",{}).get("found"):
             continue
         allow = bool(body and key in permits and r.get("authors") and len(body)<=7000)
+        if not allow and r.get("ai",{}).get("abstract_zh") and r.get("material",{}).get("found"):
+            continue
         if allow:
             try:
                 inspect_text(body)

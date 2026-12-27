@@ -17,7 +17,7 @@ on:
       analysis:
         description: Metered reading on trusted main only
         type: choice
-        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily]
+        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, backfill]
         default: off_mode
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
@@ -37,7 +37,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
     runs-on: ubuntu-latest
-    timeout-minutes: 34
+    timeout-minutes: 48
     permissions:
       contents: write
     outputs:
@@ -90,7 +90,7 @@ jobs:
         run: python -m paperfathom.ai materials "$TASK"
       - name: Reserve shared quota before any request
         id: meter
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials'))
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -115,6 +115,11 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           TASK: ${{ inputs.analysis || 'daily' }}
         run: python -m paperfathom.ai process "$TASK"
+      - name: Process historical waves with independent checkpoints
+        if: inputs.restore_revision == '' && inputs.analysis == 'backfill' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: python -m paperfathom.ai backfill
       - name: Generate public site and validate before persistence
         id: check
         run: |

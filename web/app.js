@@ -426,6 +426,7 @@ async function readJSON(url){
 let opened, shell, full, generation=0
 function install(data){
  db=data
+ for(const r of db.rows)r.title=r.title.replace(/<\/?(?:scp|sub|sup|i|b)>/gi,'')
  db.rows.sort((a,b)=>b.date.localeCompare(a.date)||Number(!!b.focus)-Number(!!a.focus))
  papers=db.rows.filter(x=>x.kind==='paper')
  news=db.rows.filter(x=>x.kind==='news'&&(!x.reports||x.id===x.reports[0]))
@@ -464,7 +465,7 @@ async function loadRoute(){
   if(name==='paper'&&map[key]?.part){
    const part=await readJSON(map[key].part)
    if(generationAtStart!==generation)return
-   for(const row of part)if(Object.hasOwn(map,row.id)){Object.assign(map[row.id],row);delete map[row.id].part}
+   for(const row of part)if(Object.hasOwn(map,row.id)){Object.assign(map[row.id],row,{title:row.title.replace(/<\/?(?:scp|sub|sup|i|b)>/gi,'')});delete map[row.id].part}
   }
   $('main').removeAttribute('aria-busy')
   show()

@@ -173,3 +173,51 @@ class EvidenceTests(unittest.TestCase):
             ai.meter(dict(input_tokens=3,output_tokens=1,input_tokens_details=dict(cached_tokens=4)),ai.MODEL)
         with self.assertRaises(ValueError):
             ai.balance([dict(open=1)],"2026-12-27")
+
+
+class ControlledTests(unittest.TestCase):
+    def test_parallel_aggregation(self):
+        jobs=[]
+        for i in range(6):
+            r=dict(paper(),id="paper-"+str(i)*24)
+            jobs.append((r,ai.request_for(r)))
+        b=ai.reserve(jobs,"history",ai.now()[:10])
+        ai.controlled(jobs,b,"test",lambda *_:(200,answer()),0)
+        self.assertEqual(b["calls"],6)
+        self.assertEqual(b["amount"],19600*6)
+        self.assertEqual(b["accepted"],6)
+        self.assertEqual(b["open"],0)
+        self.assertEqual(len({x["ai"]["fingerprint"] for x,j in jobs}),6)
+
+    def test_deny_different_job(self):
+        jobs=[(paper(),ai.request_for(paper()))]
+        b=ai.reserve(jobs,"pilot",ai.now()[:10])
+        b["open"]-=1
+        with self.assertRaises(ValueError):
+            ai.controlled(jobs,b,"test",lambda *_:self.fail("charged"),0)
+
+    def test_recovery_scope(self):
+        from paperfathom.publisher import validate_rows
+        r=paper()
+        r.update(grade="U",ai=ai.parse(r,ai.request_for(r),answer()))
+        validate_rows([r])
+        for field in ["prompt_text","raw","abstract_zh","auth","url","extra"]:
+            with self.assertRaises(ValueError):
+                validate_rows([dict(r,ai=dict(r["ai"],**{field:"拒绝"}))])
+        r["status"]="notice"
+        ai.current(r)
+        self.assertNotIn("ai",r)
+
+    def test_pending_defers(self):
+        b=ai.reserve([],"history","2026-12-27")
+        b["open"]=30
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"usage"
+            ai.save(path,[b])
+            with self.assertRaises(ValueError):
+                ai.load_ledger(path)
+            b["open"]=0
+            b["amount"]=1
+            ai.save(path,[b])
+            with self.assertRaises(ValueError):
+                ai.load_ledger(path)

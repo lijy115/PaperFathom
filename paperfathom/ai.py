@@ -208,6 +208,14 @@ def load_ledger(path):
     if data["checksum"]!=hashlib.sha256(encode(entries)).hexdigest() or not entries:
         raise ValueError("ledger")
     for entry in entries:
+        template=reserve([],entry["task"],entry["day"])
+        if (set(entry)!=set(template) or entry["accepted"]+entry["failed"]!=entry["calls"]
+                or entry["accepted"]!=entry["titles"]+entry["abstracts"]
+                or entry["held"]>entry["amount"] or entry["cached"]+entry["writes"]>entry["input"]
+                or entry["amount"]!=entry["held"]+sum(n*rate for n,rate in zip(
+                    (entry["input"]-entry["cached"]-entry["writes"],entry["cached"],entry["writes"],entry["output"]),
+                    PRICES[entry["model"]]))):
+            raise ValueError("quota mismatch")
         if (entry["price"]!=PRICE or entry["model"] not in PRICES or
                 any(type(v)!=int or v<0 for k,v in entry.items() if k not in ("day","model","price","task"))
                 or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily")
@@ -414,7 +422,7 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
           "categories",dict(errors))
 
 
-def controlled(jobs,bucket,key,send=call,pace=1.3):
+def controlled(jobs,bucket,key,send=call,pace=.75):
     """At most three outstanding requests, one quota writer, no speculative retries."""
     from concurrent.futures import ThreadPoolExecutor
     if bucket!=reserve(jobs,bucket["task"],now()[:10]) or not key:
@@ -454,7 +462,7 @@ def write_rows(db,rows):
         db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(r,ensure_ascii=False),r["id"]))
 
 
-def run(stage,task,root=ROOT):
+def run(stage,task,root=ROOT,credential=None):
     path = ledger_file(root)
     with closing(connect(root/"data"/"paperfathom.sqlite3")) as db, db:
         rows = [json.loads(x[0]) for x in db.execute("SELECT payload FROM entries ORDER BY id")]
@@ -491,19 +499,19 @@ def run(stage,task,root=ROOT):
             jobs = select(rows,entries,task,day)
             write_rows(db,rows)
             if not jobs:
-                return
+                return False
             bucket = reserve(jobs,task,day)
             save(path,entries+[bucket])
             print("AI reserved",len(jobs),task)
             with open(os.environ["GITHUB_OUTPUT"],"a") as out:
                 print("reserved=yes",file=out)
-            return
+            return True
         if stage!="process":
             raise ValueError("stage")
         entries = json.loads(path.read_bytes())["totals"]
         bucket = entries[-1]
         jobs = select(rows,entries[:-1],task,day)
-        key = os.environ.pop("OPENAI_API_KEY","")
+        key = credential or os.environ.pop("OPENAI_API_KEY","")
         if key:
             controlled(jobs,bucket,key)
         else:
@@ -513,9 +521,48 @@ def run(stage,task,root=ROOT):
     save(path,entries)
 
 
+def backfill(root=ROOT):
+    """Manual, bounded catch-up. The secret is removed before spawning any child."""
+    import subprocess
+    from .publisher import publish,read_archive
+    from .pipeline import verify
+    key = os.environ.pop("OPENAI_API_KEY","")
+    if not key or os.environ.get("GITHUB_REPOSITORY")!="lijy115/PaperFathom" or os.environ.get("GITHUB_REF")!="refs/heads/main":
+        raise ValueError("trusted runtime required")
+    path = ledger_file(root)
+    def git(*args):
+        subprocess.run(["git",*args],cwd=path.parent,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    def push(files,message):
+        git("add","--",*files)
+        git("commit","-m",message)
+        git("push","origin","HEAD:public-data")
+    git("config","user.name","github-actions[bot]")
+    git("config","user.email","41898282+github-actions[bot]@users.noreply.github.com")
+    start = time.monotonic()
+    for wave in range(8):
+        if time.monotonic()-start>1320 or now()[11:16]>="23:40":
+            break
+        if not run("reserve","history",root):
+            break
+        push(["usage.json"],"预留历史阅读小批配额")
+        run("process","history",root,key)
+        publish(root,True)
+        verify(root)
+        rows,_,_=read_archive(path.parent)
+        files = ["coverage.json","issues.json","manifest.json","usage.json"]+sorted({r["added"][:7]+".jsonl" for r in rows})
+        entry=load_ledger(path)[-1]
+        push(files,"保存历史阅读结果并结算本批配额")
+        if entry["held"] or entry["calls"]<90 or entry["failed"]>=max(5,entry["calls"]//3):
+            break
+
+
 if __name__=="__main__":
     try:
-        run(*sys.argv[1:])
+        if sys.argv[1:]==["backfill"]:
+            backfill()
+        else:
+            stage,task = sys.argv[1:]
+            run(stage,task)
     except Exception as exc:
         # Never print request text, database rows, response bodies or transport exceptions.
         print("AI deferred",type(exc).__name__)

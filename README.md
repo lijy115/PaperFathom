@@ -64,7 +64,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.9.7。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.9.8。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -104,6 +104,10 @@ python -m venv --without-pip .venv
 | [Google DeepMind](https://deepmind.google/blog/rss.xml)、[Google Research](https://research.google/blog/rss/) 与 [NASA Earth](https://www.nasa.gov/earth/feed/) | 每日 update 的增补来源。仅使用公开 RSS，标题二次筛选，保留署名和原链，不复制文章或图片 |
 | [GitHub 公开仓库信息](https://docs.github.com/en/rest/repos/repos#get-a-repository) | 每轮匿名复核至多十条链接，记录许可标识、归档和最近推送，限流后停止 |
 | [Microsoft Research](https://www.microsoft.com/en-us/research/blog/) 与 [Hugging Face Blog](https://huggingface.co/blog) | 仅请求官网提供的 RSS，保留标题、原链、原时间和可得简介，不爬文章全文 |
+
+手动运行 refresh.yml 时，关闭 collect 可只运行所选分析阶段。off_mode 只重建，materials 补核材料，titles 处理题名，details 处理获准摘要，news 处理新闻题名，history 处理一小批历史论文，backfill 最多八批并逐批提交。pilot 和 expand 分别用于最初两次质量检查，达到有效样本门槛后不再提交。daily 同时为新增和历史保留位置。定时目标为北京时间 06:17，实际可能排队。收录时间、研究首次公开及摘要补查日期各自独立。
+
+原始 612 个研究 ID 按固定分支快照 `afa999d0cb9aea0ed775587b78481a3dd0e07786` 锁定，历史身份与日常新增分开统计。DataCite 匹配 arXiv 题名和版次，Crossref 与 Europe PMC 按 DOI 交叉补查。没有翻译许可的摘要只记录指纹和状态。模型标签只用于辅助核对，推荐依据以实际题名、方法和实验覆盖为准。摘要导读没有全文评价资格。优先阅读保留在方法、阅读理由和实验发现齐备且有主题支持的条目。关注方向只在本浏览器保存，按优先阅读排序时用于同档次排序。日报只引用当期已通过校验的导读，不重新提交论文。
 
 工作库保留上次可用材料、增量检查点、最新观察、研究事件与日报修订。历次批次目录包含各自的完整来源审计。若输出文件最终改名时发生磁盘异常，数据库可能已记下首次收录，恢复后应先核对批次，再按原查询重跑。输出中的原文摘要、RSS 简介和资源链接不代表获准再分发或已核官方实现。发布前须复查许可、隐私与可见范围。题名关键词命中可能误判，来源返回是有界样本。严格标识合并可能留下跨版本近重复，冲突留在报告待核。E0/E1 保持 U，所有标签均为候选。公开站点只展示筛选后的元数据、获准译文和导读，不发布原始摘要、个人收藏、原始响应、私有数据库或原文。按题录与摘要词项提取阅读线索，不对作者结论背书。
 
