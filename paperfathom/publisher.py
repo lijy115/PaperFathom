@@ -15,7 +15,7 @@ from .digest import issue, local, feed
 from .pipeline import inspect_text, snapshot
 from .reviewer import annotate, refine
 from .news import group
-from .reading import cues, question
+from .reading import cues, question, title_guide
 
 FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
 version_at version first_seen_at last_substantive_update category directions domains topics evidence""".split()
@@ -62,6 +62,12 @@ def public_row(raw, rules):
             if url and urlsplit(url).hostname == host:
                 row[name] = url.rstrip("/")
         annotate(raw, row, rules)
+        if raw.get("abstract") and row["evidence"]=="E1":
+            phrases = re.split(r"[.!?。]",raw["abstract"][:4000])
+            aim = [s for s in phrases if re.search(
+                r"\b(we (?:propose|study|investigate|present|introduce|aim)|our (?:goal|objective)|this (?:work|study|paper))\b|本文",s,re.I)]
+            if aim:
+                row["goal_terms"] = list(cues({"title":" ".join(aim)[:1500]},rules))[:4]
         for key in ("versions","repo_info","cards","cards_checked","resource_changes"):
             if raw.get(key):
                 row[key] = raw[key]
@@ -77,7 +83,7 @@ def public_row(raw, rules):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
         grade venue_code status versions event reports chains event_at progress heat heat_history assessment
-        question guided clues repo_info primary cautions track issn cards cards_checked resource_changes""".split())
+        question guided clues repo_info primary cautions title_zh guide goal_terms track issn cards cards_checked resource_changes""".split())
     for row in rows:
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
             raise ValueError("unexpected public field")
@@ -210,6 +216,7 @@ def publish(root=ROOT, persist=False):
                 row.setdefault("versions", {}).update(versions[row["id"]])
         if not rows or not any(x["kind"]=="paper" for x in rows):
             raise ValueError("no papers")
+        translations = json.loads((root/"rules"/"titles.yaml").read_text("utf8"))
         selected = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='readings'").fetchone():
             selected = {k:json.loads(v) for k,v in db.execute("SELECT id,labels FROM readings ORDER BY rowid")}
@@ -220,6 +227,7 @@ def publish(root=ROOT, persist=False):
                 preferred = [k for k in selected.get(row["id"],[]) if k in words]
                 row["clues"] = {k:words[k] for k in dict.fromkeys(preferred+list(words))}
                 row["question"] = question(row)
+                row["guide"] = title_guide(row,translations)
                 row["guided"] = preferred
         reports = group([r for r in rows if r["kind"] == "news"], stamp,
                         rules["scoring"].get("event_attention"))

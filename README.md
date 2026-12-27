@@ -18,6 +18,12 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 截图取自 2026-12-26 的正式站点。数据量随每日更新变化。
 
+## 中文阅读与模型边界
+
+标题译名由开发时逐条辅助翻译，以题名 SHA-256 前 16 位对应 rules/titles.yaml。原标题更新后自动失效。其余保留原文。导读只整理可定位的术语和阅读问题，不补实验数据。线上无付费调用。[GitHub Models 官方说明](https://docs.github.com/en/github-models) 已确认原推理服务退役。
+
+本地自备免费模型并启动兼容服务后，可使用 review --model 名称 --port 8080 --budget 5 对标题线索排序。只连回环地址，零预算默认停用。rules/prompts.md 控制每日限额、请求上限和提示版本。只接受候选键，拒绝无依据的自由生成内容。测试使用受控响应，不代表已接通云端推理。
+
 ## 来源扩展与资源边界
 
 每日 update 增加 [Europe PMC](https://www.ebi.ac.uk/training/online/courses/embl-ebi-programmatically/europe-pmc-programmatically/) 医学影像题录和 [MIT News 人工智能 RSS](https://news.mit.edu/rss) 标题、时间与原文链接。news 保留首批五个新闻源的单独重试。Europe PMC 使用 FIRST_PDATE，优先按 PMID、DOI 归并。未公开原始响应、文本或图像。Crossref 抽查九种期刊的 ISSN，会议轨道需要出版记录，未注明主会的保留未定。
@@ -36,7 +42,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.9.4。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.9.5。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -81,7 +87,7 @@ python -m venv --without-pip .venv
 
 ## 论文证据与可选本地模型
 
-`python -m paperfathom review` 检查题名线索，不发请求。默认站点仅显示原题、命中文本、分组与待核问题。自备免费的本机兼容服务时，可显式指定 `review --model 模型名 --port 8080 --budget 2`。仅向回环接口的 Chat Completions 路由提交公开题名及候选词，最多 20 次。缓存只接受已有词项，拒绝自由生成的数字和结论。模型离线时规则导读继续工作。云端不配置任何模型或用户密钥。
+`python -m paperfathom review` 检查题名线索，不发请求。站点显示原题、可用译名、命中文本、分组与待核问题。自备免费的本机兼容服务时，可显式指定 `review --model 模型名 --port 8080 --budget 2`。仅向回环接口的 Chat Completions 路由提交公开题名及候选词，最多 20 次。缓存只接受已有词项，拒绝自由生成的数字和结论。模型离线时规则导读继续工作。云端不配置任何模型或用户密钥。
 
 ## 日报与个人阅读
 
@@ -135,7 +141,7 @@ Chrome 实测七种视口，覆盖宽度 360 至 1920 像素。检查包括页�
 
 ## 文件与数据
 
-- `paperfathom/` 包含采集、目录、判定、修订与静态发布，`rules/` 保存五份 JSON 兼容的 YAML 规则。
+- `paperfathom/` 包含采集、目录、判定、修订与静态发布，`rules/` 保存五份 JSON 兼容的 YAML 规则、题名对照和本地模型配置。
 - `web/` 为原生浏览器界面，`site/` 只存构建产物。测试位于 `tests/`，可选浏览器测试需要本机 Chrome 和 Playwright，执行 `node tests/browser.cjs`。
 - `data/` 是本地工作目录。运行 `publish --archive` 将经过白名单筛选的公开分片及校验清单写到 `data/public/`。仅在全新目录使用 `restore` 重建公开工作库，完整恢复使用独立快照。
 
