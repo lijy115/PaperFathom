@@ -75,3 +75,52 @@ def annotate(raw, row, rules):
                      "preprint" if row.get("arxiv_id") or raw.get("type") == "posted-content" else "unknown")
     if re.match(r"^(retraction|withdrawn|correction|erratum|corrigendum)\b", title):
         row.update(status="notice", focus=False)
+
+
+def refine(row,rules):
+    """Conservative title-only pass shared by restored and newly discovered metadata."""
+    title = normalized(row["title"])
+    has = lambda *words: any(contains(title,w) for w in words)
+    axes,domains = list(row["directions"]), list(row["domains"])
+    core = []
+    for code,terms in rules["keywords"]["context"].items():
+        if has(*terms):
+            values = axes if code.startswith("A") else domains
+            if code not in values:
+                values.append(code)
+            if values is axes:
+                core.append(code)
+    models = set(row["models"])
+    if has("MAE") and has("masked autoencoder","masked image modeling","掩码自编码器") and not has("mean absolute error"):
+        models.add("MAE")
+    if re.search(r"\bSAM\b",row["title"]) and has("segment anything","image segmentation","promptable segmentation"):
+        models.add("SAM")
+    if has("video clip","movie clip","clip duration","surgical clip"):
+        models.discard("CLIP")
+    notes = []
+    if has("financial","financial markets","cognitive science","human cognition","macroeconomic") and not has(
+            "action conditioned","latent dynamics","robotics","autonomous driving"):
+        axes = [x for x in axes if x!="A03"]
+        notes.append("peripheral")
+    if has("our vision","a vision for","future vision") and not has("computer vision","visual","vision language","video","image"):
+        axes = [x for x in axes if x not in ("A01","A04")]
+        notes.append("vision")
+    if has("hyperspectral","高光谱") and "B02" in domains and not has(*rules["keywords"]["context"]["B03"]):
+        domains = [x for x in domains if x!="B03"]
+        notes.append("clinical-spectrum")
+    if "B02" in domains and has("segmentation benchmark","downstream segmentation","segmentation as a downstream task"):
+        notes.append("auxiliary")
+    if "A04" in axes and has("using","via","evaluating","evaluation of","benchmarking","adapting","with","基于"):
+        notes.append("application")
+    if has("world model","world simulator") and "A03" in axes:
+        core.insert(0,"A03")
+    if len(domains)>1 and "B01" in domains:
+        domains.remove("B01")
+    if not axes:
+        domains = [k for k in domains if k!="B01"]
+    topics = [t for t in row["topics"] if (t not in ("T04","T09","T12") or "A03" in axes)
+              and (t not in ("T10","T12") or "B03" in domains)
+              and (t not in ("T01","T07","T10") or "A04" in axes)]
+    row.update(directions=list(dict.fromkeys([x for x in core if x in axes]+axes)),domains=domains,
+               models=sorted(models),topics=topics,cautions=notes,focus=bool(row["focus"] and axes and not notes))
+    row["primary"] = next((k for k in core if k in axes),axes[0] if len(axes)==1 else None)

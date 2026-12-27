@@ -1,9 +1,9 @@
 {
-  "version": "1.3", "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
+  "version": "1.4", "catchup_budget": 18, "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
   "timeout": 22, "retries": 1, "page_size": 8, "daily_page_size": 24, "pages": 2,
   "sources": {
-    "arxiv": {"kind":"paper","label":"arXiv","url":"https://export.arxiv.org/api/query","delay":3.5,"daily_retries":2,"timeout":32,"date":"submittedDate UTC","weight":1},
-    "crossref": {"kind":"paper","label":"Crossref","url":"https://api.crossref.org/works","delay":2.5,"date":"pub-date","weight":1},
+    "arxiv": {"kind":"paper","label":"arXiv","url":"https://export.arxiv.org/api/query","delay":3.5,"daily_retries":2,"batch_size":100,"timeout":32,"date":"submittedDate UTC","weight":1},
+    "crossref": {"kind":"paper","label":"Crossref","url":"https://api.crossref.org/works","delay":2.5,"batch_size":120,"date":"pub-date","weight":1},
     "pubmed": {"kind":"paper","label":"PubMed","url":"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/","delay":0.6,"date":"pdat","weight":1},
     "hf": {"kind":"paper","label":"Hugging Face Daily Papers","url":"https://huggingface.co/api/daily_papers","delay":1.2,"date":"daily listing date","weight":1},
     "msr": {"kind":"news","label":"Microsoft Research","url":"https://www.microsoft.com/en-us/research/feed/","delay":2,"date":"pubDate UTC","weight":1},

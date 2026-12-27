@@ -1,5 +1,19 @@
 {
-  "version":"1.1",
+  "version":"1.2",
+  "context": {
+    "A01":["visual representation learning","视觉表征学习","change detection","变化检测","视觉编码器"],
+    "A02":["image text alignment","图文对齐","视觉语言大模型","large vision language model","多模态大模型"],
+    "A03":["world simulator","世界模型","世界模拟器","learned world model","世界建模"],
+    "A04":["visual foundation model","视觉基础模型","遥感基础模型","医学影像基础模型"],
+    "A05":["latent diffusion","diffusion transformer","生成模型","潜空间扩散"],
+    "A06":["3d gaussian splatting","spatial intelligence","空间智能","三维视觉","神经辐射场"],
+    "A07":["video understanding","video reasoning","时空预测","视频理解","spatiotemporal prediction"],
+    "A08":["vision language action","embodied intelligence","具身智能","视觉语言动作"],
+    "A09":["visual token pruning","视觉令牌压缩","token merging","高效视觉模型"],
+    "A10":["domain generalization","robust visual learning","域泛化","测试时适应"],
+    "B02":["medical imaging","radiology","volumetric ct","digital pathology","医学多模态","三维医学影像","病理切片"],
+    "B03":["earth observation","earth monitoring","remote sensing","satellite imagery","aerial imagery","遥感多模态","对地观测","卫星影像"]
+  },
   "terms":{
     "cv":["computer vision","visual recognition","vision transformer","image recognition","image classification","object detection","image segmentation","计算机视觉","图像分割","图像分类","目标检测"],
     "visual":["vision","visual","image","images","video","vision transformer","视觉","图像","视频"],

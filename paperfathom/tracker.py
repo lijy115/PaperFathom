@@ -62,41 +62,95 @@ def timeline(db, row, previous):
         row["last_substantive_update"] = row["collected_at"]
 
 
+def subtract(window, left, right):
+    """Subtract whole calendar days only. An unrelated page cursor is never transferred."""
+    a,b,offset = window
+    if a > b or offset < 0:
+        raise ValueError("invalid checkpoint")
+    if left > b or right < a:
+        return [window]
+    parts = []
+    if a < left:
+        parts.append([a,str(date.fromisoformat(left)-timedelta(days=1)),0])
+    if right < b:
+        parts.append([str(date.fromisoformat(right)+timedelta(days=1)),b,0])
+    return parts
+
+
+def compact(windows):
+    # Preserve the most advanced page of each exact interval, then fill uncovered days.
+    if any(a>b or o<0 for a,b,o in windows):
+        raise ValueError("invalid checkpoint")
+    result = []
+    for window in sorted(windows,key=lambda x:(-x[2],(date.fromisoformat(x[1])-date.fromisoformat(x[0])).days)):
+        parts = [window]
+        for a,b,_ in result:
+            parts = [piece for w in parts for piece in subtract(w,a,b)]
+        result.extend(parts)
+    return sorted(result,key=lambda w:next(i for i,(a,b,_) in enumerate(windows) if a<=w[0]<=w[1]<=b))
+
+
 def remember(db, meta):
+    before = pending(db)
+    previous = {}
+    for h, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
+        for s,state in json.loads(h).items():
+            previous.setdefault(s,state)
+        if set(previous)>=set(meta["health"]):
+            break
+
     for a in meta["audits"]:
         key = (a["source"], a.get("topic") or "")
         old = db.execute("SELECT last_ok,pending FROM checkpoints WHERE source=? AND topic=?", key).fetchone()
         last, queue = (old[0], json.loads(old[1])) if old else (None, [])
+        queue = compact(queue)
+        if a.get("deferred"):
+            if a.get("resume"):
+                continue
         if a.get("resume"):
             exact = [a["start"],a["end"],a.get("offset",0)]
             if exact in queue:
                 queue.remove(exact)
         if a["status"]=="ok" and not a["limited"] and not a.get("offset"):
-            queue = [gap for gap in queue if not (a["start"] <= gap[0] <= gap[1] <= a["end"])]
+            queue = [w for gap in queue for w in subtract(gap,a["start"],a["end"])]
         if a["status"] == "ok":
             last = max(last or "", a["end"])
         if (a.get("query") or a["source"]=="hf") and (a["limited"] or a["status"] != "ok"):
             start, end = a["start"], a["end"]
-            offset = a.get("offset", 0) + a["returned"]
+            offset = a.get("offset", 0) + (a["returned"] if a["status"]=="ok" else 0)
             if start != end and a["limited"]:
                 left, right = date.fromisoformat(start), date.fromisoformat(end)
                 mid = left + (right-left)//2
                 gaps = [[start, str(mid), 0], [str(mid+timedelta(days=1)), end, 0]]
             else:
                 gaps = [[start, end, offset]]
-            for gap in gaps:
-                # Preserve cursors on single days; avoid nesting a new query inside a pending one.
-                if any(left <= gap[0] and gap[1] <= right and cursor == 0
-                       for left,right,cursor in queue):
-                    continue
-                if gap not in queue:
-                    queue.append(gap)
+            queue = compact(queue + gaps)
         db.execute("INSERT OR REPLACE INTO checkpoints VALUES(?,?,?,?)",
                    (*key, last, json.dumps(queue)))
 
     backlog = pending(db)
     for source, status in meta["health"].items():
-        status["gaps"] = sum(len(q) for (s,t), q in backlog.items() if s == source)
+        keys = lambda p: {(t,*w) for (s,t),q in p.items() if source==s for w in q}
+        old, new = keys(before), keys(backlog)
+        history = {(x["topic"], *x["window"]):x for x in previous.get(source,{}).get("queue",[])}
+        queue = []
+        for key in sorted(new):
+            topic,left,right,cursor = key
+            attempted = [a for a in meta["audits"] if a["source"] == source and
+                         (a.get("topic") or "") == topic and a["start"] <= left <= right <= a["end"]
+                         and not a.get("deferred") and (a.get("resume") or key not in old)]
+            prior = history.get(key) or next((v for (t,a,b,o),v in history.items()
+                                              if t==topic and a<=left<=right<=b),{})
+            scan = attempted[-1] if attempted else {}
+            reason = scan.get("error") or ("pagination" if scan.get("limited") else prior.get("reason","unknown"))
+            inherited = any(t==topic and a<=left<=right<=b for t,a,b,o in old)
+            queue.append(dict(topic=topic,window=[left,right,cursor],reason=reason,
+                              since=prior.get("since") if inherited else meta["collected_at"],
+                              tried=meta["collected_at"] if scan else prior.get("tried"),
+                              errors=prior.get("errors",0)+int(bool(scan) and scan["status"]!="ok")))
+        status.update(gaps=len(new), queue=queue, created=len(new-old), retired=len(old-new),
+                      resumed=sum(1 for a in meta["audits"] if a["source"]==source and a.get("resume")
+                                  and a["status"]=="ok" and not a["limited"]))
     db.execute("INSERT INTO runs VALUES(?,?,?)", (meta["batch"], meta["collected_at"],
                                                   json.dumps(meta["health"])))
 

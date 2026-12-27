@@ -182,6 +182,9 @@ def verify(root=ROOT, staged=False):
 
 def by_source(args):
     name, policy, queries, end, days = args
+    if policy.get("incremental"):
+        size = policy["sources"][name].get("batch_size",policy["page_size"])
+        policy = dict(policy,page_size=size)
     client = Client(policy)
     kind = policy["sources"][name]["kind"]
     if name == "hf":
@@ -196,18 +199,29 @@ def by_source(args):
     if kind == "news":
         width = policy["feed_days"] if kind == "news" else policy["daily_days"]
         return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
-    result = [(label, *collect(client, name, end-timedelta(days=days-1), end, query))
-              for label, query, *_ in queries]
+    from .tracker import compact
+    result = []
+    previous = policy.get("last_ok",{})
+    # Weekly sweep per topic, otherwise refresh from the last attempted date with one day overlap.
+    for index,(label,query,*_) in enumerate(queries):
+        left = end-timedelta(days=days-1)
+        stop = previous.get((name,label))
+        if stop and days==7 and (end.toordinal()+index)%7:
+            left = min(end,date.fromisoformat(stop)-timedelta(days=1))
+        result.append((label,*collect(client,name,left,end,query)))
+    historical = []
     for label, query, *_ in queries:
-        gaps = policy.get("catchup", {}).get((name, label))
-        if gaps:
-            left, right, offset = gaps[0]
-            scan = next(a for topic,_,a in result if topic == label)
-            if (scan["status"]=="ok" and not scan["limited"] and
-                    scan["start"] <= left <= right <= scan["end"]):
-                continue
-            result.append((label, *collect(client, name, date.fromisoformat(left),
-                                          date.fromisoformat(right), query, offset, True)))
+        gaps = compact(policy.get("catchup", {}).get((name, label),[]))
+        scan = next(a for topic,_,a in result if topic == label)
+        available = [w for w in gaps if not (scan["status"]=="ok" and not scan["limited"]
+                     and scan["start"] <= w[0] <= w[1] <= scan["end"])]
+        for rank,window in enumerate(available):
+            historical.append((rank,label,query,window))
+    for rank,label,query,(left,right,offset) in sorted(historical)[:policy.get("catchup_budget",15)]:
+        if name in client.blocked:
+            break
+        result.append((label, *collect(client,name,date.fromisoformat(left),
+                                      date.fromisoformat(right),query,offset,True)))
     return result
 
 
@@ -348,6 +362,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
     rules = load_rules(root)
     policy = rules["sources"]
     if daily or news_only:
+        policy["incremental"] = True
         policy["page_size"] = policy["daily_page_size"]
         for spec in policy["sources"].values():
             spec["retries"] = spec.get("daily_retries",policy["retries"])
@@ -372,6 +387,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         if days == 7:
             with closing(connect(path)) as current:
                 policy["catchup"] = pending(current)
+                policy["last_ok"] = {(s,t):d for s,t,d in current.execute("SELECT source,topic,last_ok FROM checkpoints")}
     config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
     with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
         groups = [g for group in pool.map(fetch, config) for g in group]

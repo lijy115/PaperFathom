@@ -13,7 +13,7 @@ from .catalog import connect, identity
 from .classifier import ROOT, load_rules
 from .digest import issue, local, feed
 from .pipeline import inspect_text, snapshot
-from .reviewer import annotate
+from .reviewer import annotate, refine
 from .news import group
 from .reading import cues, question
 
@@ -77,7 +77,7 @@ def public_row(raw, rules):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
         grade venue_code status versions event reports chains event_at progress heat heat_history assessment
-        question guided clues repo_info""".split())
+        question guided clues repo_info primary cautions""".split())
     for row in rows:
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
             raise ValueError("unexpected public field")
@@ -206,6 +206,7 @@ def publish(root=ROOT, persist=False):
             selected = {k:json.loads(v) for k,v in db.execute("SELECT id,labels FROM readings ORDER BY rowid")}
         for row in rows:
             if row["kind"]=="paper":
+                refine(row,rules)
                 words = cues(row,rules)
                 preferred = [k for k in selected.get(row["id"],[]) if k in words]
                 row["clues"] = {k:words[k] for k in dict.fromkeys(preferred+list(words))}

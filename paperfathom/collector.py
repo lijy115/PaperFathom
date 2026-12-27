@@ -240,7 +240,7 @@ def paper_page(client, name, query, start, end, n, offset):
         return list(parse_arxiv(raw)), int(ET.fromstring(raw).findtext("{*}totalResults"))
     if name == "crossref":
         raw = client.get(name, {"query.title": query, "filter": f"from-pub-date:{start},until-pub-date:{end}",
-                                "rows": n, "offset": offset})
+                                "rows": n, "offset": offset, "sort":"published", "order":"desc"})
         return list(parse_crossref(raw)), int(json.loads(raw)["message"]["total-results"])
     if name != "pubmed":
         raise ValueError("adapter")
