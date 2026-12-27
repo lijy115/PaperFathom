@@ -128,6 +128,15 @@ async function go(){
     assert.ok((await page.locator('.detail .ai').innerText()).includes('仅依据题名'))
     assert.equal(await page.locator('.detail details:not(.review details)').count(),0)
    }
+   await page.goto(base+'#/papers?analysis=edited')
+   await page.waitForSelector('.results')
+   if(await page.locator('article h3 a').count()){
+    await page.locator('article h3 a').first().click()
+    await page.waitForSelector('.detail details')
+    assert.equal(await page.locator('.detail .ai').count(),0)
+    assert.ok((await page.locator('.detail details summary').first().innerText()).includes('校订稿'))
+    await shot('edited')
+   }
    console.log('Verified AI details, preferences and Chinese search')
   }
   await page.goto(base+'#/saved')

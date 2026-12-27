@@ -87,16 +87,47 @@ def public_row(raw, rules):
     return row
 
 
+def apply_edit(row,edits):
+    """Require exact source, rights and attribution for a separately curated rendering."""
+    from .ai import sha
+    row.pop("editorial",None)
+    if row.get("ai_state")=="edited":
+        row["ai_state"]="needs_review"
+    edit=edits.get(row.get("doi"))
+    m=row.get("material",{})
+    if (not edit or row.get("ai_state")!="needs_review" or row.get("ai") or row["kind"]!="paper"
+            or row.get("status")=="notice" or row.get("alerts") or not m.get("found")
+            or m.get("license")!="CC BY 4.0" or not row.get("authors")
+            or edit["material"]!=m.get("fingerprint") or edit["title"]!=sha(row["title"])
+            or edit["version"]!=row.get("version") or edit["credit"]!=", ".join(row["authors"])):
+        return
+    row["editorial"]=edit
+    row["ai_state"]="edited"
+
+
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
         grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history assessment
-        question guided clues ai rechecked proofread second_opinion study material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        question guided clues ai editorial rechecked proofread second_opinion study material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
         if "event_notice" in row and (row.get("kind")!="news" or row["event_notice"] not in notices):
             raise ValueError("invalid notice reference")
         from .ai import check_public
         check_public(row)
+        if row.get("ai_state")=="edited" or "editorial" in row:
+            edit=row["editorial"]
+            if (set(edit)!={"source","credit","license","title","material","version","edited","method",
+                            "abstract_zh","one_line","question","approach","findings","gap","reason"}
+                    or edit["source"]!="https://doi.org/"+row["doi"]
+                    or edit["license"]!="https://creativecommons.org/licenses/by/4.0/"
+                    or row.get("ai_state")!="edited" or "brief" in row
+                    or any(not isinstance(v,str) or len(v)>8000 for k,v in edit.items() if k!="version")):
+                raise ValueError("edited scope")
+            copy=dict(row)
+            apply_edit(copy,{row["doi"]:edit})
+            if copy!=row:
+                raise ValueError("edited source")
         if (proposal:=row.get("transfer")) is not None:
             if (set(proposal)!={"kind","question"} or proposal["kind"] not in ("rule","model")
                     or not isinstance(proposal["question"],str) or len(proposal["question"])>420):
@@ -267,7 +298,7 @@ def views(site,catalog):
             dest.write_bytes(raw)
         return "./records/"+filename
     index, months = [],{}
-    trim = {"ai","study","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    trim = {"ai","editorial","study","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
     for paper in papers:
         date = paper["date"][:7]
         month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
@@ -285,7 +316,7 @@ def views(site,catalog):
                 raise ValueError("unexpected deployment payload")
             # Only generated, content-addressed public projections. Never touch the archive.
             file.unlink()
-    shell["rows"] = [{k:v for k,v in item.items() if k not in ("ai","study","material","links","transfer")} for item in featured.values()]
+    shell["rows"] = [{k:v for k,v in item.items() if k not in ("ai","editorial","study","material","links","transfer")} for item in featured.values()]
     shell["issues"] = catalog["issues"][:1]
     (site/"start.json").write_bytes(encode(shell))
 
@@ -325,6 +356,8 @@ def publish(root=ROOT, persist=False):
         if not rows or not any(x["kind"]=="paper" for x in rows):
             raise ValueError("no papers")
         translations = json.loads((root/"rules"/"titles.yaml").read_text("utf8"))
+        edit_path=root/"rules"/"edits.yaml"
+        edits=json.loads(edit_path.read_bytes()) if edit_path.is_file() else {}
         selected = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='readings'").fetchone():
             selected = {k:json.loads(v) for k,v in db.execute("SELECT id,labels FROM readings ORDER BY rowid")}
@@ -339,6 +372,7 @@ def publish(root=ROOT, persist=False):
                 row["question"] = question(row)
                 row["guide"] = title_guide(row,translations)
                 row["guided"] = preferred
+            apply_edit(row,edits)
             row.pop("brief",None)
             row.pop("translation",None)
             if row.get("title_zh") and row["kind"]=="paper":

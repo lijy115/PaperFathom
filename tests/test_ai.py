@@ -189,6 +189,30 @@ class EvidenceTests(unittest.TestCase):
         self.assertFalse(ai.request_for(r)["full"])
         self.assertNotIn("a"*120,ai.request_for(r)["raw"].decode())
 
+    def test_curated_translation_has_distinct_provenance(self):
+        from paperfathom.publisher import apply_edit
+        r=dict(paper(),doi="10.1234/abc",authors=["Author"],ai_state="needs_review")
+        r.update(material={"found":True,"license":"CC BY 4.0","fingerprint":"a"*64,"title":ai.sha(r["title"]),
+                           "version":r.get("version")})
+        edits={r["doi"]:dict(material="a"*64,credit="Author",title=ai.sha(r["title"]),version=r.get("version"))}
+        apply_edit(r,edits)
+        self.assertIn("editorial",r)
+        self.assertNotIn("ai",r)
+        self.assertNotIn("brief",r)
+        self.assertEqual(r["ai_state"],"edited")
+        tasks=[dict(task=k,accepted=40,open=0,history=0,day="2026-12-27",amount=0,pilot=0)
+               for k in ("pilot","expand")]
+        self.assertFalse(ai.select([r],tasks,"daily","2026-12-27"))
+        for faulty in [dict(authors=[]),dict(title="Changed"),dict(doi="wrong"),dict(status="notice"),
+                       dict(material=dict(r["material"],license=None)),dict(material=dict(r["material"],fingerprint="b"*64))]:
+            held=dict(r,**faulty)
+            apply_edit(held,edits)
+            self.assertNotIn("editorial",held)
+        r["version"]="v5"
+        ai.current(r)
+        self.assertNotIn("editorial",r)
+        self.assertEqual(r["ai_state"],"ready")
+
     def test_malformed(self):
         r = paper()
         job = ai.request_for(r)
@@ -386,6 +410,24 @@ class FullTextChecks(unittest.TestCase):
             self.assertFalse(ai.missing_reviews(partial,[dict(attempt,**{key:1})]))
         self.assertFalse(ai.missing_reviews(partial,[attempt,attempt]))
         self.assertFalse(ai.missing_reviews(self.evaluate(existing,self.result(ai.MODEL)),[]))
+
+    def test_indexed_quotation(self):
+        sections={"1":"Unabridged research text and experimental discussion. "*12}
+        chunks=ai.evidence_blocks(sections)
+        self.assertEqual("".join(x[2] for x in chunks.values()),sections["1"])
+        item=dict(score=3,citation="1.002",reason="研究依据")
+        obj=dict.fromkeys("PIEGT",item)
+        obj.update(gap="局限有待核验",sufficient=True)
+        reply=answer()
+        def read():
+            reply["output"][0]["content"][0]["text"]=json.dumps(obj)
+            return ai.verify_assessment(reply,ai.MODEL,sections,indexed=True)
+        result=read()
+        self.assertEqual(result["anchors"]["P"]["offset"],chunks["1.002"][1])
+        self.assertEqual(result["anchors"]["E"]["hash"],ai.sha(chunks["1.002"][2]))
+        item["citation"]="2.7"
+        with self.assertRaises(ValueError):
+            read()
 
     def test_quotation_required(self):
         reply=answer()

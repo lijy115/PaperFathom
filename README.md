@@ -40,6 +40,8 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 参考译名按原题指纹匹配，优先于模型译名。AI 内容标明模型、时间及题名或摘要依据。严格限定输出字段和编号，拒绝新增链接和不受材料支持的数字。题名级导读只解释主题。原始摘要不进入公开库，中文摘要译文仅采用逐篇核准的 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 材料，保留作者、来源、许可及译文说明。原作者和发布机构保有各自权利。
 
+一篇获准摘要包含大量日期和统计量，自动翻译在数值校验时被拦截。[研海校订稿](https://lijy115.github.io/PaperFathom/#/papers?analysis=edited)由 Codex 辅助，逐项核对原文数字。来源、许可、版本与作者绑定在 rules/edits.yaml，独立于自动模型计数。正文评阅按节号与原文位置定位，证据片段只保留偏移和校验指纹。
+
 研海在可信主分支使用 [Responses API](https://developers.openai.com/api/docs/quickstart) 和 [严格结构化输出](https://developers.openai.com/api/docs/guides/structured-outputs)。请求使用 store=false、默认服务层、无工具。请留意[平台保留说明](https://developers.openai.com/api/docs/guides/your-data)。优先采用同步小批以便逐批核算，未使用 Batch。网页、预览、PR、历史重建与普通推送不触发付费请求。
 
 对数字核验未通过的摘要，维护者可执行一次带数值标记的 repair 复核。precision 仅限手动触发，用已定价的 gpt-6.1-terra 对仍待复核且有可用许可材料的论文独立重译，每篇至多一次，每批至多 12 篇。题名、摘要各自检查标记和数量，恢复原文数字后再走通用校验。拒绝的结果不进入网站。仅对明确开放许可的单篇试点评阅全文文字、表格及图注。study 可在同版正文上补齐缺失的独立评阅，每种模型上限两次，已完成或计费不明的请求跳过。学术评分仍受双评一致性和边界规则约束。
