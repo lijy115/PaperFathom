@@ -309,7 +309,11 @@ def views(site,catalog):
     meta = catalog["meta"]
     health = {k:{n:x for n,x in h.items() if n!="queue"} for k,h in meta["health"].items()}
     entries = resources(rows)
+    from .static import collections
+    shelves=collections(all_papers)
     shell.update(meta=dict(meta,health=health),summary=summary,
+                 collections={k:{n:v for n,v in group.items() if n!="ids"}|{"count":len(group["ids"])}
+                              for k,group in shelves.items()},
                  resources={k:v["id"] for k,v in entries.items()},
                  resourceAliases={a:r["id"] for r in entries.values() for a in r["aliases"]},
                  paperAliases=aliases([r for r in all_papers if "url" in r]))
@@ -327,6 +331,10 @@ def views(site,catalog):
         return "./records/"+filename
     index, months = [],{}
     trim = {"ai","editorial","study","qstudy","deep","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    memberships={}
+    for key,g in shelves.items():
+        for uid in g["ids"]:
+            memberships.setdefault(uid,[]).append(key)
     for paper in all_papers:
         date = paper["date"][:7]
         month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
@@ -335,7 +343,7 @@ def views(site,catalog):
         for start in range(0,len(entries),128):
             page = entries[start:start+128]
             url = write(month+"-"+str(start//128),page)
-            index.extend(dict({k:v for k,v in row.items() if k not in trim},part=url) for row in page)
+            index.extend(dict({k:v for k,v in row.items() if k not in trim},part=url,groups=memberships.get(row["id"],[])) for row in page)
     shell.update(reading=write("reading",dict(issues=catalog["issues"],news=news)),
                  search=[write("search-"+str(i//1000),index[i:i+1000]) for i in range(0,len(index),1000)])
     for file in chunks.iterdir():

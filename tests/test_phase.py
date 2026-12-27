@@ -6,6 +6,17 @@ from paperfathom.classifier import load_rules
 
 
 class Research(unittest.TestCase):
+    def test_collection_paths(self):
+        from paperfathom.static import route,collections
+        self.assertEqual(route("venues/cvpr/2026"),"venues/cvpr/2026/")
+        with self.assertRaises(ValueError):
+            route("venues/../2026")
+        r=dict(kind="paper",level=2,id="x",venue_code="CVPR",status="published",title="test",topics=["T04"],date="2024-01-01",published_at="2026-01-02")
+        self.assertEqual(collections([r])["venues/cvpr/2026"]["ids"],["x"])
+        self.assertNotIn("venues/cvpr",collections([dict(r,status="preprint")]))
+        self.assertNotIn("papers/topics/medical-3d",collections([r]))
+        self.assertIn("papers/topics/world-models",collections([r]))
+
     def test_review_boundary(self):
         from paperfathom import deep
         r=dict(title="Research",arxiv_id="2401.12345",version="v1",id="paper-test")

@@ -209,6 +209,10 @@ function ocean(){
  }
  return '<svg class="waves" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke-width="1">'+paths+'</g></svg>'
 }
+function library(venue=false){
+ const items=Object.entries(db.collections||{}).filter(([key])=>venue?/^venues\/[\w-]+$/.test(key):key.startsWith('papers/topics/'))
+ return '<div class="pills">'+items.map(([k,g])=>link(root+k+'/',esc(t(g.zh,g.en))+' · '+g.count)).join('')+'</div>'
+}
 function collections(){
  const names={academic:t('学术精选','Reviewed'),frontier:t('前沿速递 · 预印本','Recent preprints'),venues:t('顶会顶刊','Venues'),open:t('开源推荐 · 仓库待复现','Repository leads'),follow:t('待补查重点','Evidence queue')}
  return '<div class="pills">'+Object.entries(names).map(([key,name])=>link(url('papers',{shelf:key,sort:'priority'}),esc(name),key===q.shelf?'chosen':'')).join('')+'</div>'
@@ -298,7 +302,9 @@ function match(x){
   if((Object.hasOwn(fields,k)||['任务','模态','架构','学习','机制','类型','对象'].includes(k))&&!fields[k]?.includes(v))return false
   if(['category','status','added','date','changed','evidence','kind'].includes(k)&&x[k]!==v)return false
  }
- if(q.shelf&&!x.quality?.shelves?.includes(q.shelf))return false
+ if(q.collection&&!x.groups?.includes(q.collection))return false
+ if(q.shelf==='deep'&&!(x.evidence==='E2'&&x.quality?.Q?.score!=null))return false
+ if(q.shelf&&q.shelf!=='deep'&&!x.quality?.shelves?.includes(q.shelf))return false
  if(q.series&&!seriesMatch(x,q.series))return false
  if(q.since&&x.added<q.since||q.institution&&!x.institutions?.includes(q.institution))return false
  if(q.published_at&&x.published_at?.slice(0,10)!==q.published_at||q.venue&&q.venue!==(x.venue_code||x.venue)||(q.open==='yes'&&!x.repository||['models','datasets'].includes(q.open)&&!x.cards?.some(c=>c.kind===q.open))||q.year&&!x.date.startsWith(q.year))return false
@@ -323,8 +329,9 @@ function list(){
  let html=head(nav()[route]||t('全站搜索','Search'),({venues:t('仅统计本站正式收录的已发表论文。未知轨道单列，数量不代表整届规模。','Published records in this collection only. Unconfirmed tracks are separate.'),code:t('GitHub 仓库及引用原文的资源卡。官方身份与复现条件待核。','Linked repositories. Affiliation and reproducibility unverified.'),saved:t('仅保存在本机浏览器。导入将合并已有记录。','Stored only in this browser.'),news:t('按事件和来源链整理，窗口截至最近一次采集。','Source reports as of the latest collection.'),papers:t('仅展示正式收录的研究。阅读推荐与全文学术评价分开计算。','Indexed studies. Reading priority and full-text evaluation are independent.')})[route],controls)
  if(Object.keys(tabs).length)html+='<div class="tabs">'+Object.entries(tabs).map(([k,v])=>link(url(route,k?{mode:k}:{}),v,k===(q.mode||'')?'selected':'')).join('')+'</div>'
  if(q.mode==='matrix')return html+matrix()+trend()+insights()
- if(q.mode==='topics')return html+'<section>'+Object.entries(db.topics).map(([k,v])=>'<article>'+save({id:k})+link(url('papers',{T:k}),esc(k+' · '+v))+'</article>').join('')+'</section>'
+ if(q.mode==='topics')return html+library()+'<section>'+Object.entries(db.topics).map(([k,v])=>'<article>'+save({id:k})+link(url('papers',{T:k}),esc(k+' · '+v))+'</article>').join('')+'</section>'
  if(route==='venues'){
+  html+=library(true)
   const counts=new Map()
   for(const x of rows)counts.set(x.venue_code,(counts.get(x.venue_code)||0)+1)
   html+='<div class="pills">'+[...counts].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,n])=>link(url('venues',{venue:k}),esc(k)+' · '+n)).join('')+'</div>'
@@ -334,7 +341,7 @@ function list(){
   html+='<section class="shelf">'+section(t('已覆盖出版记录','Publication coverage'))+'<div class="pills">'+across.slice(-7).reverse().map(y=>link(url(route,{year:y}),y+' · '+rows.filter(x=>x.date.startsWith(y)).length)).join('')+'<span>'+opts(rows.map(x=>x.venue_code)).length+t(' 种会刊',' venues')+' · '+rows.filter(x=>x.repository).length+t(' 篇有代码',' with code')+'</span></div></section>'
  }
  if(route==='papers')html+='<details class="interests" '+(q.prefs?'open':'')+'><summary>＋ '+t('我的关注方向','My research interests')+' · '+prefs.interests.length+'</summary><p>'+t('仅保存在本机，用于优先阅读排序。','Local only · used for priority sorting.')+'</p><div class="pills">'+[...Object.keys(db.axes.A),...Object.keys(db.axes.B),...Object.keys(db.topics)].map(k=>button('interest',esc(db.topics[k]||label(k)),k,prefs.interests.includes(k)?'chosen':'')).join('')+'</div>'+link(url('papers',new URLSearchParams('sort=priority')),t('查看推荐 →','See picks →'))+'</details>'
- if(route==='papers')html+=collections()
+ if(route==='papers')html+=collections()+'<div class="pills">'+link(url('papers',{shelf:'frontier'}),t('前沿论文库','Frontier'))+link(url('papers',{mode:'published'}),t('正式发表库','Published'))+link(url('papers',{shelf:'deep'}),t('深度精选库','Reviewed studies'))+'</div>'
  html+='<section>'+filters(rows)
  rows=rows.filter(match)
  if(q.sort==='priority')rows.sort((a,b)=>priority(b)-priority(a)||Number(!!b.focus)-Number(!!a.focus)||(b.quality?.P||0)-(a.quality?.P||0))
@@ -475,6 +482,13 @@ function render(){
  document.body.classList.remove('open')
  document.body.classList.toggle('compact',!!prefs.compact)
  chrome()
+ if(db.collections?.[doc]){
+  id=undefined
+  const g=db.collections[doc]
+  $('main h1').textContent=t(g.zh,g.en)
+  document.body.classList.remove('prebuilt');document.body.dataset.ready='true'
+  return
+ }
  $('main').innerHTML=route==='home'?home():route==='daily'?daily():id?detail(map[id]):Object.hasOwn(sub(),route)?aux():list()
  document.body.classList.remove('prebuilt');document.body.dataset.ready='true'
  let key=route==='daily'?id||db.issues[0]?.day:id
@@ -488,7 +502,7 @@ function render(){
    e.preventDefault()
    let params=Object.fromEntries([...new FormData(e.target)].filter(([,v])=>v))
    if(q.mode)params.mode=q.mode
-   for(const k of ['since','institution','keyword','series'])if(q[k])params[k]=q[k]
+   for(const k of ['since','institution','keyword','series','collection','shelf'])if(q[k])params[k]=q[k]
    navigate(url(route,params))
   }
   $('#filters').onchange=e=>{if(e.target.tagName==='SELECT'||e.target.type==='date')$('#filters').requestSubmit()}
@@ -614,7 +628,7 @@ async function loadRoute(){
   if(!shell)shell=await readJSON('./start.json')
   if($('#reader'))full={...shell,...JSON.parse($('#reader').textContent)}
   else
-  if(!['','home','thanks','feedback','mail'].includes(name)){
+  if(!shell.collections?.[doc]&&!['','home','thanks','feedback','mail'].includes(name)){
    $('main').setAttribute('aria-busy','true')
    if(!opened)opened=(async()=>{
     const reading=await readJSON(shell.reading)

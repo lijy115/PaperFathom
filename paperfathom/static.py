@@ -29,6 +29,7 @@ NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 REDIRECTS = {}
 PAPER = r"paper-[a-f0-9]{24}"
 ROUTE = re.compile(r"(?:news/news-[a-f0-9]{24}|papers/"+PAPER+
+                   r"|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
                    r"|code/r-[a-f0-9]{24}|daily/\d{4}-\d\d-\d\d|(?:papers|news|code)/page/[1-9]\d*)")
 CHUNK = re.compile(r"records/(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
 
@@ -59,6 +60,63 @@ def external(url):
             or re.search(r'[\x00-\x20\\<>"\x7f]', url)):
         raise ValueError("invalid public URL")
     return url
+
+
+
+# Fixed editorial questions are navigation aids, never attributed to an author.
+FOCUS=(
+    ("vision-foundation","视觉基础模型","Vision Foundation Models","T01","哪些特征能跨任务复用？关注冻结编码器与全量微调的差异。"),
+    ("vision-language","视觉语言模型","Vision-Language Models",r"vision[- ]language|image[- ]text|\bvlms?\b","图文对齐如何影响定位和细粒度理解？"),
+    ("mllm","多模态大语言模型","Multimodal Large Language Models","T03","比较视觉编码、上下文容量与幻觉控制。"),
+    ("world-models","世界模型","World Models","T04","动作条件与多步预测是否支持真实交互？"),
+    ("visual-tokens","视觉词元压缩","Visual Token Compression",r"token.{0,25}(?:compress|prun|reduc|merg)|(?:compress|prun).{0,25}token","节省计算量时，小目标与局部细节是否丢失？"),
+    ("self-supervised","自监督视觉学习","Self-Supervised Visual Learning","T02","预训练目标对低标注任务有什么影响？"),
+    ("medical-3d","三维医学视觉语言模型","3D Medical Vision-Language Models","T08","体数据与报告如何对齐？检查患者级划分和外部验证。"),
+    ("medical-segmentation","医学图像分割","Medical Image Segmentation",r"segment","核对边界误差、病灶大小及跨中心泛化。"),
+    ("medical-foundation","医学基础模型","Medical Foundation Models","T07","跨设备及不同器官上的迁移是否稳定？"),
+    ("earth-foundation","遥感基础模型","Remote Sensing Foundation Models","T10","关注尺度、传感器和地理分布偏移。"),
+    ("hyperspectral","高光谱分类","Hyperspectral Image Classification",r"hyperspectral.{0,85}classif|classif.{0,85}hyperspectral","检查空间隔离划分、邻域泄漏及跨场景表现。"),
+    ("earth-world","遥感世界模型","Remote Sensing World Models","T12","时空推演能否区分地表变化与观测噪声？"),
+)
+
+
+def focus_match(r,slug,pattern):
+    if slug=="medical-segmentation" and "B02" not in r.get("domains",[]):
+        return False
+    if pattern.startswith("T"):
+        return pattern in r.get("topics",[])
+    return bool(re.search(pattern,r.get("title",""),re.I))
+
+
+def edition_year(r):
+    for key in ("issue_at","published_at","online_at","date"):
+        if re.match(r"(19|20)\d\d",r.get(key) or ""):
+            return r[key][:4]
+    return ""
+
+
+def collections(rows):
+    from .quality import formal
+    data={}
+    for row in rows:
+        if row["kind"]!="paper" or not formal(row):
+            continue
+        for slug,zh,en,pattern,question in FOCUS:
+            if focus_match(row,slug,pattern):
+                data.setdefault("papers/topics/"+slug,dict(zh=zh,en=en,question=question,ids=[]))["ids"].append(row["id"])
+        code=row.get("venue_code")
+        if code and row.get("status")=="published":
+            stem=re.sub("[^a-z0-9]+","-",code.lower()).strip("-")
+            if not re.fullmatch("[a-z0-9-]{1,64}",stem):
+                continue
+            year=edition_year(row)
+            for part in (["","/"+year] if year else [""]):
+                name=code+part.replace("/"," · ")
+                group=data.setdefault("venues/"+stem+part,dict(zh=name,en=name,venue=code,ids=[]))
+                if group["venue"]!=code:
+                    raise ValueError("venue collision")
+                group["ids"].append(row["id"])
+    return data
 
 
 def route(key):
@@ -433,7 +491,7 @@ class Site:
         if p:
             context["next"] = self.papers[position+1]["id"] if position+1<len(self.papers) else None
         stamps = [x.get("changed"),x.get("added"),(x.get("ai") or {}).get("at"),
-                  (x.get("study") or {}).get("checked"),(x.get("editorial") or {}).get("edited")]
+                  (x.get("study") or x.get("deep") or {}).get("checked"),(x.get("editorial") or {}).get("edited")]
         modified = max((s[:10] for s in stamps if s and re.fullmatch(r"\d{4}-\d\d-\d\d",s[:10])),default=None)
         self.page(slug(x),name,desc,body+"</article>",entity=entity,tags=tags,modified=modified,context=context,index=not p or x.get("level",2)>=2)
 
@@ -510,7 +568,54 @@ class Site:
         self.page("daily/archive","日报历史合订本","按年月与日期浏览研海科研日报、期号和修订记录。",archive+"</section>",
                   entity={"@type":"CollectionPage"}, context=dict(rows=[],issues=brief_issues))
 
+    def shelves(self):
+        from collections import Counter
+        from .classifier import load_rules
+        from urllib.parse import urlencode
+        watch=load_rules(self.root)["watchlist"]
+        hosts={x[0]:x for x in watch["conference_identity"]}
+        groups=collections(self.all_papers)
+        menu={"venues":"","papers":""}
+        for key,g in groups.items():
+            if key.startswith("venues/") and key.count("/")>1:
+                continue
+            menu[key.split("/")[0]]+=a("./"+route(key),g["zh"]+" · "+str(len(g["ids"])))
+        for key,g in groups.items():
+            rows=[self.rows[k] for k in g["ids"]]
+            code=g.get("venue")
+            desc=g.get("question","本站已发表记录的局部覆盖，非完整录用或发文总量。")
+            body='<section class="detail"><small>PaperFathom · '+e(g["en"])+'</small><h1>'+e(g["zh"])+'</h1><p>'+e(desc)+'</p>'
+            if code:
+                base="/".join(key.split("/")[:2])
+                candidates=[r for r in self.all_papers if r.get("venue_code")==code and (key==base or edition_year(r)==key.split("/")[-1])]
+                body+=f'<p>已核对候选 {len(candidates)} · 正式发表并收录 {len(rows)}</p><div class="pills">'
+                for other,v in sorted(groups.items(),reverse=True):
+                    if v.get("venue")==code:
+                        body+=a("./"+route(other),other.split("/")[-1] if other!=base else "全部年份")
+                body+='</div>'
+                if code in hosts:
+                    body+=linkout("https://"+hosts[code][3],hosts[code][1])
+                body+="<p>"+e(" · ".join(k+" "+str(n) for k,n in Counter(x.get("track") or "轨道未标注" for x in rows).items()))+"</p>"
+            else:
+                related=[(len(set(g["ids"]) & set(v["ids"])),k,v["zh"]) for k,v in groups.items() if not v.get("venue") and key!=k]
+                body+='<div class="pills">'+''.join(a("./"+route(k),name) for n,k,name in sorted(related,reverse=True)[:4] if n)+'</div>'
+            body+='<p>'+e(" · ".join(y+" 年 "+str(n) for y,n in sorted(Counter(edition_year(x) for x in rows).items()) if y))+'</p>'
+            dims=Counter(k for x in rows for k in x.get("directions",[]))
+            body+='<p>'+e(" · ".join(self.data["axes"]["A"].get(k,k)+" "+str(n) for k,n in dims.most_common()))+'</p>'
+            for label,field in (("模型","models"),("数据集","datasets"),("论文类型","类型")):
+                values=Counter(k for x in rows for k in (x.get("facets",{}).get(field,[]) if field=="类型" else x.get(field,[])))
+                if values:
+                    body+='<p>'+label+" · "+e("、".join(k for k,n in values.most_common(8)))+'</p>'
+            body+='<p>重点跟踪 '+str(sum(x.get("level",0)>=3 for x in rows))+' · 代码线索 '+str(sum(bool(x.get("repository")) for x in rows))+'</p>'
+            body+=a("./papers/?"+urlencode(dict(collection=key)),"在论文库中筛选")+'</section><section>'
+            for x in rows:
+                line=" · ".join(str(s) for s in (x["date"],x.get("volume"),x.get("issue"),x.get("track"),"代码" if x.get("repository") else "") if s)
+                body+='<article class="mini"><small>'+e(line)+'</small><h3>'+self.item(x)+'</h3></article>'
+            self.page(key,g["zh"],g["zh"]+" · "+desc,body+"</section>",entity={"@type":"CollectionPage"})
+        return {k:'<div class="pills">'+v+'</div>' for k,v in menu.items()}
+
     def sections(self):
+        menus=self.shelves()
         papers, news = self.papers, self.news
         ranked = sorted(papers,key=lambda x:x.get("level",0),reverse=True)
         links = ''.join('<article>'+a("./code/"+r["id"]+"/",r["name"])+'</article>' for r in self.resources.values())
@@ -527,13 +632,15 @@ class Site:
             for n in range(1,count+1):
                 name = LABEL[section]+(f" · 第 {n} 页" if n>1 else "")
                 content = '<h1>'+name+'</h1><section>'+self.listing(rows[(n-1)*12:n*12])+'</section><div class="pager">'
+                if section=="papers" and n==1:
+                    content=content.replace("</h1>","</h1>"+menus["papers"],1)
                 for j,caption in ((n-1,"上一页"),(n+1,"下一页")):
                     if 1<=j<=count:
                         content += a("./"+route(index(j)),caption)
                 self.page(index(n),name,brief+f"第 {n} 页。",content+"</div>",entity={"@type":"CollectionPage"})
         selected = [r for r in papers if r.get("venue_code") and r["status"]=="published"]
         self.page("venues","计算机视觉与人工智能顶会顶刊","按会刊匹配的已发表论文，预印本单独标记。",
-                  "<h1>顶会顶刊</h1><section>"+self.listing(selected[:36])+"</section>",entity={"@type":"CollectionPage"})
+                  "<h1>顶会顶刊</h1>"+menus["venues"]+"<section>"+self.listing(selected[:36])+"</section>",entity={"@type":"CollectionPage"})
         self.page("code","开源资源","与论文相关的代码仓库、模型和数据集，标注许可及核验信息。",
                   "<h1>开源资源</h1><section>"+links+"</section>", entity={"@type":"CollectionPage"})
         for k,desc,extra in [
