@@ -45,8 +45,15 @@ def link(value):
 
 def public_row(raw, rules):
     if raw.get("_restored"):
-        return raw["_restored"]
+        row = dict(raw["_restored"])
+        for key in ("ai","material","baseline","ai_state"):
+            if key in raw:
+                row[key] = raw[key]
+        return row
     row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
+    for key in ("ai","material","baseline","ai_state"):
+        if key in raw:
+            row[key]=raw[key]
     row["url"] = link(raw["url"])
     if not row["url"]:
         raise ValueError("invalid origin")
@@ -83,8 +90,10 @@ def public_row(raw, rules):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
         grade venue_code status versions event reports chains event_at action signal heat_parts progress heat heat_history assessment
-        question guided clues repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        question guided clues ai material baseline ai_state repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     for row in rows:
+        from .ai import check_public
+        check_public(row)
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
             raise ValueError("unexpected public field")
         if not re.fullmatch(row["kind"] + r"-[a-f0-9]{24}",row["id"]):
@@ -247,7 +256,7 @@ def views(site,catalog):
             dest.write_bytes(raw)
         return "./records/"+filename
     index, months = [],{}
-    trim = {"assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    trim = {"ai","material","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
     for paper in papers:
         date = paper["date"][:7]
         month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
@@ -265,7 +274,7 @@ def views(site,catalog):
                 raise ValueError("unexpected deployment payload")
             # Only generated, content-addressed public projections. Never touch the archive.
             file.unlink()
-    shell["rows"] = list(featured.values())
+    shell["rows"] = [{k:v for k,v in item.items() if k not in ("ai","material")} for item in featured.values()]
     shell["issues"] = catalog["issues"][:1]
     (site/"start.json").write_bytes(encode(shell))
 
@@ -308,7 +317,9 @@ def publish(root=ROOT, persist=False):
         selected = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='readings'").fetchone():
             selected = {k:json.loads(v) for k,v in db.execute("SELECT id,labels FROM readings ORDER BY rowid")}
+        from .ai import current
         for row in rows:
+            current(row)
             if row["kind"]=="paper":
                 refine(row,rules)
                 words = cues(row,rules)
@@ -317,6 +328,8 @@ def publish(root=ROOT, persist=False):
                 row["question"] = question(row)
                 row["guide"] = title_guide(row,translations)
                 row["guided"] = preferred
+            if row.get("ai"):
+                row.setdefault("title_zh",row["ai"]["title_zh"])
         reports = group([r for r in rows if r["kind"] == "news"], stamp,
                         rules["scoring"].get("event_attention"))
         for report in reports:

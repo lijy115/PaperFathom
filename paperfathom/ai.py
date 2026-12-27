@@ -1,0 +1,481 @@
+"""Metered Responses API. No tools, files, remote prompts or model-authored links."""
+import hashlib
+import json
+import os
+import re
+import sys
+import time
+from collections import Counter
+from contextlib import closing
+from datetime import datetime, timedelta
+from http.client import HTTPSConnection, HTTPException
+from pathlib import Path
+
+from .catalog import connect
+from .classifier import ROOT
+from .collector import recover_material
+from .digest import CN
+from .publisher import EMAIL, encode
+
+BASE = "1ffa58bd26356aa988ed9af8a4dab2ab5c2b67c8412867cf332e304fc9398f7d"
+MODEL = "gpt-6-luna"
+PRICE = "standard-20261227"
+# Integer nanodollars per short-context token, including default 30-minute writes.
+PRICES = {"gpt-6-luna": (100,10,125,500), "gpt-5-nano": (50,5,50,400)}
+LIMITS = dict(day=1_500_000_000, month=50_000_000_000, history=10_000_000_000, pilot=500_000_000)
+PROMPT = "zh-1"
+BRIEF = ("title_zh","one_line","technical","application")
+DETAIL = ("abstract_zh","background","question","method","contribution","experiments","findings",
+          "scope","limitations","gap","reason","future","transfer")
+BANNED = re.compile(r"(?i)https?[:：]|www\.|javascript:|data:text|<[/!a-z]|[\x00-\x08\x0b-\x1f\u202a-\u202e]|"
+                    r"ignore (?:all |the )?(?:previous|prior|above) instructions|system prompt|忽略.{0,5}指令")
+STATES = {"ready","completed","title_only","needs_review","deferred","blocked","notice","retryable"}
+META = {"basis","model","at","fingerprint","source_key","prompt","material_hash"}
+
+
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def source_key(r):
+    return sha(json.dumps([r["id"],r["title"],r.get("version")],ensure_ascii=False))
+
+
+def now():
+    return datetime.now(CN).isoformat(timespec="seconds")
+
+
+def validate_fields(obj, full):
+    required = set(BRIEF + (DETAIL if full else ()))
+    if set(obj)!=required:
+        raise ValueError("schema")
+    for k,v in obj.items():
+        if k in ("technical","application"):
+            valid = ({"A%02d"%i for i in range(1,11)} if k=="technical" else {"B01","B02","B03"})
+            if not isinstance(v,list) or len(v)>3 or not set(v)<=valid or len(set(v))!=len(v):
+                raise ValueError("taxonomy")
+        elif v is None and k in DETAIL and k!="abstract_zh":
+            continue
+        elif (not isinstance(v,str) or not 1<=len(v)<=(8000 if k=="abstract_zh" else 420)
+              or not re.search("[一-龥]",v) or BANNED.search(v) or EMAIL.search(v)):
+            raise ValueError("unsafe field")
+    encode(obj)
+
+
+def check_public(r):
+    m = r.get("material")
+    if m is not None:
+        if (set(m)!={"source","checked","found","license","fingerprint","version","title"}
+                or m["source"] not in (None,"datacite","crossref","epmc","catalog")
+                or m["license"] not in (None,"CC BY 4.0") or type(m["found"])!=bool
+                or not re.fullmatch(r"\d{4}-\d\d-\d\d",m["checked"])
+                or not re.fullmatch("[a-f0-9]{64}",m["title"])
+                or (m["fingerprint"] is not None and not re.fullmatch("[a-f0-9]{64}",m["fingerprint"]))):
+            raise ValueError("material")
+    if r.get("ai_state","ready") not in STATES or type(r.get("baseline",False))!=bool:
+        raise ValueError("state")
+    if "ai" not in r:
+        return
+    a = r["ai"]
+    if (not META<=set(a) or a["model"] not in PRICES or a["basis"] not in ("title","abstract")
+            or a["source_key"]!=source_key(r) or not re.fullmatch("[a-f0-9]{64}",a["fingerprint"])
+            or not re.fullmatch(r"zh-\d+",a["prompt"]) or not datetime.fromisoformat(a["at"]).tzinfo):
+        raise ValueError("attribution")
+    full = a["basis"]=="abstract"
+    if full and (not m or not m["license"] or not m["fingerprint"] or a["material_hash"]!=m["fingerprint"]
+                 or r["kind"]!="paper" or r.get("evidence")!="E1" or not r.get("authors")):
+        raise ValueError("rights")
+    if not full and a["material_hash"] is not None:
+        raise ValueError("title scope")
+    validate_fields({k:v for k,v in a.items() if k not in META},full)
+
+
+def current(r):
+    a = r.get("ai",{})
+    m = r.get("material",{})
+    if m and (m["title"]!=sha(r["title"]) or m.get("version")!=r.get("version")):
+        r.pop("material",None)
+        m = {}
+    if a and (a["source_key"]!=source_key(r) or (a["basis"]=="abstract" and
+              (m.get("fingerprint")!=a["material_hash"] or not m.get("license")))):
+        r.pop("ai")
+        r["ai_state"]="ready"
+        if r.get("title_zh")==a["title_zh"]:
+            r.pop("title_zh",None)
+    if r.get("status")=="notice":
+        r.pop("ai",None)
+        r["ai_state"]="notice"
+
+
+def request_for(r, model=MODEL):
+    if model not in PRICES:
+        raise ValueError("unknown price")
+    body = r.get("_licensed")
+    title = r["title"]
+    if body:
+        m = r["material"]
+        if (m.get("license")!="CC BY 4.0" or m["fingerprint"]!=sha(body) or m["title"]!=sha(title)
+                or m.get("version")!=r.get("version") or r["kind"]!="paper" or not r.get("authors")):
+            raise ValueError("permission")
+    title = re.sub(r"</?(?:scp|i|b|sub|sup)>","",title,flags=re.I)
+    if len(title)>650 or BANNED.search(title) or EMAIL.search(title):
+        raise ValueError("title")
+    if body:
+        body = re.sub(r"https?://\S+","[link]",body)
+        if BANNED.search(body):
+            raise ValueError("material")
+    fields = BRIEF+(DETAIL if body else ())
+    props = {k:dict(type="string" if k in ("title_zh","one_line","abstract_zh") else ["string","null"]) for k in fields}
+    for k in ("technical","application"):
+        props[k] = dict(type="array",items=dict(type="string"))
+    schema = dict(type="object",properties=props,required=list(fields),additionalProperties=False)
+    instructions = (ROOT/"rules"/"prompts.md").read_text("utf8").split("<!-- cloud -->")[1].strip()
+    material = dict(title=title,kind=r["kind"])
+    if body:
+        material["abstract"]=body
+    else:
+        instructions = instructions.split("【摘要任务】")[0]+"仅有标题。one_line 只释义题名主题，不推断研究结果、机制、影响或发布细节。"
+    cap = 3400 if body else 480
+    payload = dict(model=model,input=encode(material).decode(),instructions=instructions,
+                   store=False,service_tier="default",max_output_tokens=cap,
+                   reasoning=dict(effort="none" if model==MODEL else "minimal"),
+                   text=dict(format=dict(type="json_schema",name="reading",strict=True,schema=schema)))
+    raw = encode(payload)
+    if len(raw)>30000:
+        raise ValueError("size")
+    fingerprint = sha(source_key(r)+PROMPT+"zh-CN"+sha(raw.decode()))
+    # Bound UTF-8 tokens plus message and schema overhead. Include reasoning in output cap.
+    upper = ((len(raw)+4096)*max(250,PRICES[model][2])+cap*PRICES[model][3])*11//10
+    return dict(key=fingerprint,raw=raw,upper=upper,full=bool(body),model=model)
+
+
+def parse(r, job, response):
+    if response.get("status")!="completed" or response.get("error"):
+        raise ValueError("incomplete")
+    msgs = [x for x in response["output"] if x["type"]=="message"]
+    if len(msgs)!=1 or len(msgs[0]["content"])!=1 or msgs[0]["content"][0]["type"]!="output_text":
+        raise ValueError("refusal")
+    obj = json.loads(msgs[0]["content"][0]["text"])
+    full = job["full"]
+    validate_fields(obj,full)
+    def numbers(value):
+        return set(re.findall(r"\d+(?:\.\d+)?",value))
+    title = r["title"]
+    source = title+" "+(r.get("_licensed") or "")
+    if numbers(obj["title_zh"])-numbers(title):
+        raise ValueError("title numbers")
+    for k,v in obj.items():
+        if isinstance(v,str) and numbers(v)-numbers(source):
+            raise ValueError("unsupported number")
+    if full:
+        # A missing measurement or reversed negation is held back for review.
+        body = re.sub(r"https?://\S+","",r["_licensed"])
+        if numbers(body)-numbers(obj["abstract_zh"]):
+            raise ValueError("measurement")
+        if re.search(r"\b(?:did not|does not|cannot|failed to|no significant)\b",body,re.I) and not re.search(
+                "不|未|无|没|难",obj["abstract_zh"]):
+            raise ValueError("negation")
+    elif re.search(r"实验表明|结果表明|显著优于|证明了|首次实现|验证了",obj["one_line"]):
+        raise ValueError("title claim")
+    obj.update(model=job["model"],basis="abstract" if full else "title",prompt=PROMPT,
+               fingerprint=job["key"],source_key=source_key(r),at=now(),
+               material_hash=r["material"]["fingerprint"] if full else None)
+    check_public(dict(r,ai=obj))
+    return obj
+
+
+def meter(usage, model):
+    inputs,outputs = usage["input_tokens"],usage["output_tokens"]
+    detail = usage.get("input_tokens_details") or {}
+    cached = detail.get("cached_tokens",0)
+    writes = detail.get("cache_write_tokens",inputs-cached)
+    if (any(type(x)!=int or x<0 for x in (inputs,outputs,cached,writes))
+            or inputs+outputs==0 or cached+writes>inputs or inputs>272000):
+        raise ValueError("usage")
+    base,hit,write,out = PRICES[model]
+    amount = base*(inputs-cached-writes)+hit*cached+write*writes+out*outputs
+    return dict(input=inputs,output=outputs,cached=cached,writes=writes,amount=amount)
+
+
+def ledger_file(root):
+    return root/"data"/"public"/"usage.json"
+
+
+def load_ledger(path):
+    data = json.loads(path.read_bytes())
+    entries = data["totals"]
+    if data["checksum"]!=hashlib.sha256(encode(entries)).hexdigest() or not entries:
+        raise ValueError("ledger")
+    for entry in entries:
+        if (entry["price"]!=PRICE or entry["model"] not in PRICES or
+                any(type(v)!=int or v<0 for k,v in entry.items() if k not in ("day","model","price","task"))
+                or entry["task"] not in ("pilot","expand","history","new","news","titles","details")
+                or entry["history"]>entry["amount"] or entry["pilot"]>entry["amount"]
+                or entry["day"]>now()[:10] or entry["open"]):
+            raise ValueError("unsettled or invalid ledger")
+        datetime.fromisoformat(entry["day"])
+    return entries
+
+
+def save(path,entries):
+    raw = encode(dict(totals=entries,checksum=hashlib.sha256(encode(entries)).hexdigest()))
+    temp = path.with_suffix(".tmp")
+    temp.write_bytes(raw)
+    temp.replace(path)
+
+
+def balance(entries, day):
+    bounds = {k:0 for k in LIMITS}
+    cutoff = (datetime.fromisoformat(day)-timedelta(days=31)).date().isoformat()
+    for e in entries:
+        if e["open"]:
+            raise ValueError("open")
+        if e["day"]==day:
+            bounds["day"]+=e["amount"]
+        if e["day"]>=cutoff:
+            bounds["month"]+=e["amount"]
+        for k in ("history","pilot"):
+            bounds[k]+=e[k]
+    return bounds
+
+
+def select(rows, entries, task, day):
+    if not "2026-12-27"<=day<="2027-03-27":
+        raise ValueError("refresh price")
+    pilot = sum(x["accepted"] for x in entries if x["task"]=="pilot")
+    extended = sum(x["accepted"] for x in entries if x["task"]=="expand")
+    if task=="pilot" and pilot>=10:
+        return []
+    if task!="pilot" and pilot<10 or task not in ("pilot","expand") and extended<30:
+        return []
+    if task=="expand" and extended>=30:
+        return []
+    pool, hits = [],0
+    for r in rows:
+        current(r)
+        if r.get("status")=="notice" or r.get("ai_state") in ("needs_review","blocked"):
+            continue
+        isnews = r["kind"]=="news"
+        if isnews!=(task=="news") and not (task=="new" and isnews):
+            continue
+        if task=="history" and not r.get("baseline") or task=="new" and r.get("baseline"):
+            continue
+        if task=="details" and not r.get("_licensed"):
+            continue
+        if task=="titles":
+            r.pop("_licensed",None)
+        old = r.get("ai")
+        if old and (old["basis"]=="abstract" or not r.get("_licensed")) and old["prompt"]==PROMPT:
+            hits+=1
+            continue
+        try:
+            job = request_for(r)
+        except ValueError:
+            r["ai_state"]="needs_review"
+            continue
+        if old and old["fingerprint"]==job["key"]:
+            hits+=1
+            continue
+        pool.append((r,job))
+    print("AI cache hits",hits,"eligible",len(pool))
+    pool.sort(key=lambda t:(bool(t[0].get("focus")),t[0].get("date","")),reverse=True)
+    if task in ("pilot","expand"):
+        sample = []
+        for pattern in ["world model","multimodal|vision.language","3d.*(medic|ct |mri)","medical|lesion",
+                        "hyperspectral","satellite|remote sensing","foundation model","token",
+                        "self.supervised","segmentation","benchmark","image","vision","survey"]:
+            match = next((t for t in pool if t[1]["full"] and re.search(pattern,t[0]["title"],re.I)),None)
+            if match:
+                sample.append(match)
+                pool.remove(match)
+        pool.sort(key=lambda t:t[0].get("evidence")=="E0",reverse=True)
+        pool=sample+pool
+    elif task=="new":
+        pool.sort(key=lambda t:t[0]["kind"]=="news",reverse=True)
+        news = [t for t in pool if t[0]["kind"]=="news"]
+        pool=news[:5]+pool[len(news):]+news[5:]
+    else:
+        pool.sort(key=lambda t:(bool(t[0].get("title_zh")),not t[1]["full"]))
+    limit = {"pilot":15,"expand":42,"new":48,"news":30}.get(task,90)
+    totals = balance(entries,day)
+    selected = []
+    for r,job in pool:
+        keys = ["day","month"]+(["history"] if r.get("baseline") else [])+(["pilot"] if task=="pilot" else [])
+        fraction = max(totals[k]/LIMITS[k] for k in keys)
+        if (fraction>=.90 or (fraction>=.8 and not r.get("focus"))
+                or any((totals[k]+job["upper"])*100>LIMITS[k]*95 for k in keys)):
+            r["ai_state"]="deferred"
+            continue
+        for k in keys:
+            totals[k]+=job["upper"]
+        selected.append((r,job))
+        if len(selected)>=limit:
+            break
+    return selected
+
+
+def call(raw,key):
+    conn = HTTPSConnection("api.openai.com",timeout=60)
+    try:
+        conn.request("POST","/v1/responses",raw,{"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+        resp = conn.getresponse()
+        data = resp.read(500000)
+        if resp.status!=200:
+            try:
+                err = json.loads(data)["error"]
+                code = err.get("code")
+                field = err.get("param")
+                if code in ("insufficient_quota","invalid_api_key","model_not_found","rate_limit_exceeded",
+                            "unsupported_parameter","unsupported_value","invalid_json_schema"):
+                    print("API category",code)
+                if field in ("model","reasoning.effort","max_output_tokens","text.format","service_tier","store"):
+                    print("API parameter",field)
+            except (TypeError,ValueError,KeyError,AttributeError):
+                pass
+            return resp.status,None
+        return 200,json.loads(data)
+    finally:
+        conn.close()
+
+
+def reserve(jobs, task, day):
+    return dict(day=day,model=MODEL,price=PRICE,task=task,open=sum(j["upper"] for r,j in jobs),
+                amount=0,history=0,pilot=0,accepted=0,calls=0,failed=0,held=0,input=0,output=0,
+                cached=0,writes=0,elapsed=0,titles=0,abstracts=0)
+
+
+def execute(jobs, bucket, key, send=call, sleep=time.sleep):
+    # One durable reservation covers the entire serial group, including rejected outputs.
+    if not key or bucket!=reserve(jobs,bucket["task"],now()[:10]):
+        raise ValueError("reservation")
+    start = time.monotonic()
+    errors = Counter()
+    for i,(r,job) in enumerate(jobs):
+        if time.monotonic()-start>850 or now()[:10]!=bucket["day"] or now()[11:16]>="23:58":
+            break
+        if i:
+            sleep(.75)
+        bucket["calls"]+=1
+        amount = job["upper"]
+        stop = False
+        try:
+            status,reply = send(job["raw"],key)
+            if status!=200:
+                errors["HTTP"+str(status)]+=1
+                stop = True
+                if status in (400,401,403,404,422,429):
+                    amount=0
+                    r["ai_state"]="retryable"
+                else:
+                    raise ValueError("unknown")
+            else:
+                if (not re.fullmatch(re.escape(job["model"])+r"(-\d{4}-\d\d-\d\d)?",reply["model"])
+                        or reply.get("service_tier","default") not in ("default","standard")):
+                    raise ValueError("tier")
+                charges = meter(reply["usage"],job["model"])
+                amount = charges.pop("amount")
+                if amount>job["upper"]:
+                    raise RuntimeError("invalid bound")
+                for k,v in charges.items():
+                    bucket[k]+=v
+                try:
+                    r["ai"]=parse(r,job,reply)
+                    r["ai_state"]="completed" if job["full"] else "title_only"
+                    bucket["accepted"]+=1
+                    bucket["abstracts" if job["full"] else "titles"]+=1
+                except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
+                    reason = str(exc)
+                    errors[reason if reason in ("title numbers","unsupported number","negation","measurement",
+                                                "unsafe field","refusal","incomplete","taxonomy","title claim") else "schema"]+=1
+                    r["ai_state"]="needs_review"
+        except (OSError,HTTPException,ValueError,TypeError,KeyError,AttributeError):
+            bucket["held"]+=job["upper"]
+            r["ai_state"]="blocked"
+            errors["pending"]+=1
+            stop=True
+        bucket["amount"]+=amount
+        if r.get("baseline"):
+            bucket["history"]+=amount
+        if bucket["task"]=="pilot":
+            bucket["pilot"]+=amount
+        if stop or sum(errors.values())>=max(5,bucket["calls"]//3):
+            break
+    bucket.update(open=0,failed=bucket["calls"]-bucket["accepted"],elapsed=int(time.monotonic()-start))
+    print("AI settled",bucket["calls"],"accepted",bucket["accepted"],"abstracts",bucket["abstracts"],
+          "input",bucket["input"],"output",bucket["output"],"cached",bucket["cached"],"seconds",bucket["elapsed"],
+          "categories",dict(errors))
+
+
+def write_rows(db,rows):
+    for r in rows:
+        if r.get("_restored"):
+            out = r["_restored"]
+            for k in ("ai","ai_state","baseline","material","evidence","title_zh"):
+                out.pop(k,None)
+                if k in r:
+                    out[k]=r[k]
+        db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(r,ensure_ascii=False),r["id"]))
+
+
+def run(stage,task,root=ROOT):
+    path = ledger_file(root)
+    with closing(connect(root/"data"/"paperfathom.sqlite3")) as db, db:
+        rows = [json.loads(x[0]) for x in db.execute("SELECT payload FROM entries ORDER BY id")]
+        ids = [r["id"] for r in rows if r.get("baseline")]
+        if not ids:
+            ids = [r["id"] for r in rows if r["kind"]=="paper"]
+            for r in rows:
+                if r["kind"]=="paper":
+                    r["baseline"]=True
+        if sha("\n".join(ids))!=BASE:
+            raise ValueError("baseline")
+        if stage=="mark":
+            write_rows(db,rows)
+            return
+        if stage=="materials":
+            recover_material(rows)
+            for r in rows:
+                current(r)
+                r.setdefault("ai_state","ready")
+            write_rows(db,rows)
+            return
+        day = now()[:10]
+        if stage=="reserve":
+            if path.exists():
+                entries = load_ledger(path)
+            elif task=="pilot" and not any(x.get("ai") for x in rows) and os.getenv("PF_FIRST")=="yes":
+                entries = []
+            else:
+                raise ValueError("missing ledger")
+            jobs = select(rows,entries,task,day)
+            write_rows(db,rows)
+            if not jobs:
+                return
+            bucket = reserve(jobs,task,day)
+            save(path,entries+[bucket])
+            print("AI reserved",len(jobs),task)
+            with open(os.environ["GITHUB_OUTPUT"],"a") as out:
+                print("reserved=yes",file=out)
+            return
+        if stage!="process":
+            raise ValueError("stage")
+        entries = json.loads(path.read_bytes())["totals"]
+        bucket = entries[-1]
+        jobs = select(rows,entries[:-1],task,day)
+        key = os.environ.pop("OPENAI_API_KEY","")
+        if key:
+            execute(jobs,bucket,key)
+        else:
+            print("AI secret unavailable")
+            bucket["open"]=0
+        write_rows(db,rows)
+    save(path,entries)
+
+
+if __name__=="__main__":
+    try:
+        run(*sys.argv[1:])
+    except Exception as exc:
+        # Never print request text, database rows, response bodies or transport exceptions.
+        print("AI deferred",type(exc).__name__)
+        sys.exit(1)

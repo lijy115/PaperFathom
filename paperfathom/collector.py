@@ -371,3 +371,110 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
     if audit["warnings"] and audit["status"] == "ok":
         audit["status"] = "partial"
     return valid, audit
+
+
+# A licence for a metadata feed alone does not grant translation rights.
+def open_by(links):
+    return any(re.fullmatch(r"https?://creativecommons\.org/licenses/by/4\.0(?:/legalcode)?/?",
+                            link or "", re.I) for link in links)
+
+
+def lookup(group, source):
+    """Only exact public identifiers. Return a transient abstract and item-level rights."""
+    def get(url, params):
+        req = Request(url+"?"+urlencode(params), headers={
+            "User-Agent":"PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
+        with urlopen(req,timeout=16) as response:
+            return json.loads(response.read(6_000_000))
+    if source == "datacite":
+        data = get("https://api.datacite.org/dois", {
+            "query":" OR ".join('doi:"10.48550/arxiv.'+k+'"' for k in group),"page[size]":len(group)})
+        for item in data["data"]:
+            x = item["attributes"]
+            abstract = next((v["description"] for v in x["descriptions"]
+                             if v["descriptionType"]=="Abstract"),None)
+            yield (item["id"].lower().removeprefix("10.48550/arxiv."), x["titles"][0]["title"],
+                   clean(abstract), open_by(v.get("rightsUri") for v in x["rightsList"]), x.get("version"))
+    elif source == "epmc":
+        data = get("https://www.ebi.ac.uk/europepmc/webservices/rest/search", {
+            "query":" OR ".join('DOI:"'+k+'"' for k in group),"resultType":"core",
+            "format":"json","pageSize":len(group)*2})
+        for x in data["resultList"]["result"]:
+            yield ((x.get("doi") or "").lower(),x.get("title"),plaintext(x.get("abstractText")),False,None)
+    else:
+        data = get("https://api.crossref.org/works",{
+            "filter":",".join("doi:"+k for k in group),"rows":len(group),"select":"DOI,title,abstract,license"})
+        today = date.today().isoformat()
+        for x in data["message"]["items"]:
+            links = [v.get("URL") for v in x.get("license",[]) if v.get("content-version") in
+                     ("vor","unspecified") and v.get("start",{}).get("date-time","9999")[:10]<=today]
+            yield (x["DOI"].lower(),(x.get("title") or [""])[0],plaintext(x.get("abstract")),open_by(links),None)
+
+
+def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
+    """Keep protected text out of exports. Store only attribution and checksums in public rows."""
+    import hashlib
+    from .pipeline import inspect_text
+    begin = time.monotonic()
+    today = date.today()
+    pending, found, permits = {}, {}, set()
+    def norm(t):
+        return re.sub(r"[\W_]","",html.unescape(t or "").casefold())
+    for r in rows:
+        if r["kind"]!="paper" or r.get("status")=="notice":
+            continue
+        old = r.get("material",{})
+        if old.get("version")==r.get("version") and old.get("title")==hashlib.sha256(r["title"].encode()).hexdigest():
+            if old.get("license") and r.get("ai",{}).get("abstract_zh"):
+                continue
+            if not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") else 2)).isoformat():
+                continue
+        k = (r.get("arxiv_id") or r.get("doi") or "").lower()
+        if k and re.fullmatch(r"[\w./();:+-]+",k):
+            pending[k] = r
+    errors = 0
+    for source in ("datacite","crossref","epmc"):
+        keys = [k for k,r in pending.items() if bool(r.get("arxiv_id"))==(source=="datacite")
+                and (source!="epmc" or k not in found)]
+        keys.sort(key=lambda k:(pending[k].get("material",{}).get("checked",""), k))
+        for i in range(0,len(keys),18):
+            if time.monotonic()-begin>seconds:
+                break
+            sleep(.6)
+            batch = keys[i:i+18]
+            try:
+                for key,title,abstract,allowed,version in fetch(batch,source):
+                    if key not in batch or norm(title)!=norm(pending[key]["title"]):
+                        continue
+                    r = pending[key]
+                    if version and r.get("version") and str(version).lstrip("v")!=r["version"].lstrip("v"):
+                        continue
+                    if allowed:
+                        permits.add(key)
+                    if abstract and len(abstract)>70:
+                        found[key] = (source,abstract)
+            except (OSError,ValueError,TypeError,KeyError,IndexError,HTTPException):
+                errors += 1
+    for key,r in pending.items():
+        src,body = found.get(key,(None,None))
+        if not body and r.get("abstract") and len(r["abstract"])>70:
+            src,body = "catalog",r["abstract"]
+        if not body and r.get("material",{}).get("found"):
+            continue
+        allow = bool(body and key in permits and r.get("authors") and len(body)<=7000)
+        if allow:
+            try:
+                inspect_text(body)
+                if re.search(r"[\w.+-]+@[\w.-]+\.\w+",body):
+                    raise ValueError
+                r["_licensed"] = body
+            except ValueError:
+                allow = False
+        r["material"] = dict(source=src,found=bool(body),checked=today.isoformat(),
+                             title=hashlib.sha256(r["title"].encode()).hexdigest(),version=r.get("version"),
+                             fingerprint=hashlib.sha256(body.encode()).hexdigest() if body else None,
+                             license="CC BY 4.0" if allow else None)
+        if body:
+            r["evidence"]="E1"
+    print("Material checks",len(pending),"matched",len(found),"licensed",
+          sum(bool(x.get("_licensed")) for x in rows),"source exceptions",errors)

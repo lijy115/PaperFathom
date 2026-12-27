@@ -10,6 +10,11 @@ on:
         description: Retry just the research feeds, keeping paper timestamps
         type: boolean
         default: false
+      analysis:
+        description: Metered reading on trusted main only
+        type: choice
+        options: [off_mode, materials, pilot, expand, history, titles, details, news, new]
+        default: off_mode
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
         type: string
@@ -61,12 +66,46 @@ jobs:
           node --check web/app.js
           python -m paperfathom restore
           python -m paperfathom verify
+      - name: Pin original paper identities before ingestion
+        if: inputs.restore_revision == ''
+        run: python -m paperfathom.ai mark none
       - name: Collect bounded seven-day window and retry unfinished pages
         if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.collect == true && inputs.news_only != true))
         run: python -m paperfathom update
       - name: Retry the news feeds without repeating paper searches
         if: inputs.restore_revision == '' && inputs.news_only == true
         run: python -m paperfathom news
+      - name: Recover metadata and item permissions
+        if: inputs.restore_revision == '' && inputs.analysis && inputs.analysis != 'off_mode'
+        continue-on-error: true
+        run: python -m paperfathom.ai materials none
+      - name: Reserve shared quota before any request
+        id: meter
+        if: inputs.restore_revision == '' && inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials'
+        continue-on-error: true
+        env:
+          TASK: ${{ inputs.analysis }}
+        run: |
+          git -C data/public config user.name 'github-actions[bot]'
+          git -C data/public config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [ ! -f data/public/usage.json ]; then
+            git -C data/public fetch --unshallow origin public-data
+            test -z "$(git -C data/public log -1 --format=%H -- usage.json)"
+            export PF_FIRST=yes
+          fi
+          python -m paperfathom.ai reserve "$TASK"
+          git -C data/public add -- usage.json
+          if ! git -C data/public diff --cached --quiet; then
+            git -C data/public commit -m '预留研海本轮处理总配额'
+            git -C data/public push origin HEAD:public-data
+          fi
+      - name: Generate verified Chinese reading
+        if: steps.meter.outcome == 'success' && steps.meter.outputs.reserved == 'yes' && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        continue-on-error: true
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          TASK: ${{ inputs.analysis }}
+        run: python -m paperfathom.ai process "$TASK"
       - name: Generate public site and validate before persistence
         id: check
         run: |
@@ -80,6 +119,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [ -f usage.json ]; then git add -- usage.json; fi
           git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
           if ! git diff --cached --quiet; then
             git commit -m '更新研海公开题录、检查点与日报修订'
