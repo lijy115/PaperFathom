@@ -1,5 +1,8 @@
 """Read-only public metadata adapters. No credentials, full text or remote execution."""
 import gzip
+import random
+import socket
+import ssl
 import io
 import zlib
 import html
@@ -124,6 +127,32 @@ def parse_rss(data):
                    abstract=plaintext(item.findtext("description")), published_at=when, kind="news")
 
 
+class BudgetError(Exception):
+    pass
+
+
+def category(exc):
+    reason = getattr(exc, "reason", exc)
+    if isinstance(exc, HTTPError):
+        return {401:"denied",403:"denied",408:"timeout",429:"throttled"}.get(
+            exc.code, "upstream" if exc.code >= 500 else "configuration")
+    for cls, name in [(BudgetError,"budget"), (socket.gaierror,"dns"),
+                      (ssl.SSLError,"tls"), (TimeoutError,"timeout"),
+                      ((HTTPException,OSError),"network")]:
+        if isinstance(reason, cls):
+            return name
+    return "parse"
+
+
+def retry_seconds(value):
+    if value.isdigit():
+        return min(86400 * 365, int(value[:12]))
+    try:
+        return max(0, int((parsedate_to_datetime(value)-datetime.now(timezone.utc)).total_seconds())+1)
+    except (ValueError, TypeError, OverflowError):
+        return 300 if value else 0
+
+
 def error_code(exc):
     if isinstance(exc, HTTPError):
         return f"HTTP {exc.code}"
@@ -151,6 +180,7 @@ class Client:
         self.next_time = {}
         self.blocked = {}
         self.calls = []
+        self.started = time.monotonic()
 
     def get(self, name, params=None, route=""):
         spec = self.policy["sources"][name]
@@ -159,33 +189,41 @@ class Client:
         url = urljoin(spec["url"], route)
         if params:
             url += "?" + urlencode(params)
-        req = Request(url, headers={"User-Agent": "PaperFathom/0.1 (public metadata research)"})
-        for attempt in range(1 + self.policy["retries"]):
+        req = Request(url, headers={"User-Agent": "PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
+        retries = spec.get("retries",self.policy["retries"])
+        for attempt in range(1 + retries):
+            if (len(self.calls) >= self.policy.get("request_budget", 100)
+                    or time.monotonic()-self.started > self.policy.get("time_budget", 390)):
+                raise BudgetError()
             time.sleep(max(0, self.next_time.get(name, 0) - time.monotonic()))
             call = {"url": url, "attempt": attempt+1,
                     "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
             self.calls.append(call)
             delay = spec["delay"]
             try:
-                with urlopen(req, timeout=self.policy["timeout"]) as response:
+                with urlopen(req, timeout=spec.get("timeout",self.policy["timeout"])) as response:
                     call["status"] = response.status
                     return decode_body(response.read(12_000_001))
-            except (OSError, HTTPError) as exc:
+            except (OSError, HTTPError, HTTPException) as exc:
                 call["error"] = error_code(exc)
-                retry = 2 ** (attempt+1)
+                retry = 2 ** (attempt+1) + random.uniform(.2, 1.5)
                 if isinstance(exc, HTTPError):
-                    wait = exc.headers.get("Retry-After", "")
+                    call["status"] = exc.code
+                    wait = retry_seconds((exc.headers or {}).get("Retry-After", ""))
+                    call["retry_after"] = wait
+                    if name == "hf" and exc.code == 400 and b"must be less than or equal to" in exc.read(512):
+                        call["date_unavailable"] = True
                     exc.close()
-                    if wait and not wait.isdigit() or wait.isdigit() and int(wait) > 60:
+                    if wait > 60:
                         self.blocked[name] = exc
                         raise
-                    retry = max(retry, int(wait or 0))
+                    retry = max(retry, wait)
                     if exc.code not in (408, 429, 500, 502, 503, 504):
                         if exc.code in (401, 403):
                             self.blocked[name] = exc
                         raise
                 delay = max(delay, retry)
-                if attempt == self.policy["retries"]:
+                if attempt == retries:
                     self.blocked[name] = exc
                     raise
             finally:
@@ -259,7 +297,7 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
         elif name == "hf":
             for i in range((end-start).days+1):
                 day = end - timedelta(days=i)
-                for p in range(client.policy["pages"]):
+                for p in range(offset//50, offset//50 + client.policy["pages"]):
                     batch = list(parse_hf(client.get(name, dict(date=str(day), p=p, limit=50))))
                     append(batch, p+1)
                     if len(batch) < 50:
@@ -277,11 +315,16 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                     audit["warnings"].append("short page")
                     break
             audit["limited"] = offset + len(rows) < total
-    except (OSError, ValueError, TypeError, IndexError, KeyError, AttributeError,
+    except (BudgetError, OSError, ValueError, TypeError, IndexError, KeyError, AttributeError,
             HTTPException, ET.ParseError) as exc:
+        audit["error"] = category(exc)
+        if len(client.calls) > previous and client.calls[-1].get("date_unavailable"):
+            audit["error"] = "listing_delay"
         audit["warnings"].append(error_code(exc))
         audit["status"] = "partial" if rows else "failed"
     audit["calls"] = client.calls[previous:]
+    if not audit["calls"] and audit.get("error"):
+        audit["deferred"] = True
     audit["completed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     audit["returned"] = len(rows)
     valid = []

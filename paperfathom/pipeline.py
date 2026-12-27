@@ -184,7 +184,16 @@ def by_source(args):
     name, policy, queries, end, days = args
     client = Client(policy)
     kind = policy["sources"][name]["kind"]
-    if kind == "news" or name == "hf":
+    if name == "hf":
+        # The service's current calendar day can lag UTC. Each day has its own checkpoint.
+        dates = [end-timedelta(days=i) for i in range(policy["daily_days"])]
+        result = [(None, *collect(client, name, d, d)) for d in dates]
+        for left,right,offset in policy.get("catchup",{}).get((name,""),[])[:3]:
+            d = date.fromisoformat(left)
+            if d not in dates or (offset and next(a for _,_,a in result if a["start"] == left)["limited"]):
+                result.append((None, *collect(client,name,d,date.fromisoformat(right),None,offset,True)))
+        return result
+    if kind == "news":
         width = policy["feed_days"] if kind == "news" else policy["daily_days"]
         return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
     result = [(label, *collect(client, name, end-timedelta(days=days-1), end, query))
@@ -340,6 +349,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
     policy = rules["sources"]
     if daily or news_only:
         policy["page_size"] = policy["daily_page_size"]
+        for spec in policy["sources"].values():
+            spec["retries"] = spec.get("daily_retries",policy["retries"])
         policy["sources"].update(policy.get("daily_feeds",{}))
     if news_only:
         policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="news"}
@@ -373,9 +384,10 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         news = [x for x in all_rows if x["kind"] == "news"]
         topics, totals = summarize(rules, audits, papers, news, conflicts, mentions)
         health = {}
+        from .tracker import diagnostics
         for source in policy["sources"]:
             scans = [x for x in audits if x["source"] == source]
-            health[source] = dict(checked_at=stamp,statuses=Counter(x["status"] for x in scans),
+            health[source] = dict(**diagnostics(db,source,scans,stamp,dest.name),statuses=Counter(x["status"] for x in scans),
                                   returned=sum(x["returned"] for x in scans),
                                   kept=sum(x["kept"] for x in scans),
                                   requests=sum(len(x["calls"]) for x in scans),

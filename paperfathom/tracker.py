@@ -1,6 +1,7 @@
 """Transactional catalog upgrades, change log and bounded catch-up queue."""
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from collections import Counter
 
 DDL = """
 CREATE TABLE IF NOT EXISTS migrations(version INTEGER PRIMARY KEY, applied TEXT);
@@ -62,8 +63,6 @@ def timeline(db, row, previous):
 
 
 def remember(db, meta):
-    db.execute("INSERT INTO runs VALUES(?,?,?)", (meta["batch"], meta["collected_at"],
-                                                  json.dumps(meta["health"])))
     for a in meta["audits"]:
         key = (a["source"], a.get("topic") or "")
         old = db.execute("SELECT last_ok,pending FROM checkpoints WHERE source=? AND topic=?", key).fetchone()
@@ -76,7 +75,7 @@ def remember(db, meta):
             queue = [gap for gap in queue if not (a["start"] <= gap[0] <= gap[1] <= a["end"])]
         if a["status"] == "ok":
             last = max(last or "", a["end"])
-        if a.get("query") and (a["limited"] or a["status"] != "ok"):
+        if (a.get("query") or a["source"]=="hf") and (a["limited"] or a["status"] != "ok"):
             start, end = a["start"], a["end"]
             offset = a.get("offset", 0) + a["returned"]
             if start != end and a["limited"]:
@@ -94,6 +93,43 @@ def remember(db, meta):
                     queue.append(gap)
         db.execute("INSERT OR REPLACE INTO checkpoints VALUES(?,?,?,?)",
                    (*key, last, json.dumps(queue)))
+
+    backlog = pending(db)
+    for source, status in meta["health"].items():
+        status["gaps"] = sum(len(q) for (s,t), q in backlog.items() if s == source)
+    db.execute("INSERT INTO runs VALUES(?,?,?)", (meta["batch"], meta["collected_at"],
+                                                  json.dumps(meta["health"])))
+
+
+def diagnostics(db, source, scans, stamp, batch):
+    old = next((h[source] for p, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC")
+                if source in (h := json.loads(p))), {})
+    calls = [c for a in scans for c in a["calls"]]
+    checked = max((a.get("completed_at", stamp) for a in scans if not a.get("deferred")),default=stamp)
+    errors = Counter(a.get("error","incomplete") for a in scans if a["status"]!="ok" and not a.get("deferred"))
+    ok = [a for a in scans if a["status"]=="ok"]
+    previous = old.get("last_success") or (old.get("checked_at") if old.get("statuses",{}).get("ok") else None)
+    streak = 0 if ok else old.get("failures",int(bool(old.get("statuses",{}).get("failed"))))+1
+    ids = {uid for uid,p in db.execute("SELECT id,provenance FROM observations WHERE batch=?", (batch,))
+           if uid and json.loads(p)["source"] == source}
+    stats = [json.loads(db.execute("SELECT payload FROM entries WHERE id=?",(uid,)).fetchone()[0]) for uid in ids]
+    added = sum(x["first_seen_at"]==stamp for x in stats)
+    changed = sum(x["first_seen_at"]!=stamp and x.get("last_substantive_update")==stamp for x in stats)
+    limited = sum(bool(a["limited"]) for a in scans)
+    reason = next(iter(errors), None)
+    if ok:
+        state = ("partial" if len(ok)<len(scans) or limited else "normal" if added or changed
+                 else "unchanged" if any(a["returned"] for a in scans) else "empty")
+    else:
+        state = ("review" if streak>=7 else "prolonged" if streak>=4 else
+                 {"listing_delay":"delayed","budget":"delayed","throttled":"throttled",
+                  "denied":"review","configuration":"configuration","parse":"parse"}.get(reason,"unavailable"))
+    delay = max([c.get("retry_after",0) for c in calls]+[min(86400,1800*2**min(streak,6))])
+    retry = (datetime.fromisoformat(stamp)+timedelta(seconds=delay)).isoformat() if errors or limited else None
+    return dict(checked_at=checked,last_success=max((a.get("completed_at",stamp) for a in ok),default=previous),
+                added=added,changed=changed,failures=streak,state=state,errors=errors,limited=limited,
+                deferred=sum(bool(a.get("deferred")) for a in scans),next_retry=retry,
+                responses=Counter(str(c.get("status",c.get("error","unknown"))) for c in calls))
 
 
 def pending(db):
