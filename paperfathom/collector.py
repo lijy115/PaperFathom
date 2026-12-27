@@ -418,6 +418,15 @@ def open_by(links):
                             link or "", re.I) for link in links)
 
 
+def pmc_permission(document,doi):
+    """Require a single matching article and a machine-readable BY 4.0 grant."""
+    root=ET.fromstring(document)
+    meta=root.find("./front/article-meta")
+    return (root.tag=="article" and meta is not None and doi and
+            any((n.text or "").strip().lower()==doi.lower() for n in meta.findall("article-id[@pub-id-type='doi']"))
+            and open_by(n.get("{http://www.w3.org/1999/xlink}href") for n in meta.findall("permissions/license")))
+
+
 def lookup(group, source):
     """Only exact public identifiers. Return a transient abstract and item-level rights."""
     def get(url, params):
@@ -439,7 +448,15 @@ def lookup(group, source):
             "query":" OR ".join('DOI:"'+k+'"' for k in group),"resultType":"core",
             "format":"json","pageSize":len(group)*2})
         for x in data["resultList"]["result"]:
-            yield ((x.get("doi") or "").lower(),x.get("title"),plaintext(x.get("abstractText")),False,None)
+            key=(x.get("doi") or "").lower()
+            granted=False
+            if (key in group and x.get("license")=="cc by" and re.fullmatch(r"PMC\d+",x.get("pmcid") or "")):
+                try:
+                    with urlopen("https://www.ebi.ac.uk/europepmc/webservices/rest/"+x["pmcid"]+"/fullTextXML",timeout=12) as f:
+                        granted=pmc_permission(f.read(6_000_000),key)
+                except (ET.ParseError,OSError,HTTPException,ValueError):
+                    pass
+            yield (key,x.get("title"),plaintext(x.get("abstractText")),granted,None)
     else:
         data = get("https://api.crossref.org/works",{
             "filter":",".join("doi:"+k for k in group),"rows":len(group),"select":"DOI,title,abstract,license"})
@@ -477,7 +494,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
             if old.get("license") and r.get("ai",{}).get("abstract_zh") and (
                     not r.get("abstract") or hashlib.sha256(r["abstract"].encode()).hexdigest()==old.get("fingerprint")):
                 continue
-            if (old.get("found") or old.get("source")=="unavailable") and not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") else 2)).isoformat():
+            if (old.get("found") or old.get("source")=="unavailable") and not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") and not (r.get("level",0)>=2 and r.get("ai",{}).get("basis")=="title") else 2)).isoformat():
                 continue
         k = (r.get("arxiv_id") or r.get("doi") or "").lower()
         if k and re.fullmatch(r"[\w./();:+-]+",k):
@@ -487,7 +504,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
     rights_checked = set()
     for source in ("crossref","datacite","epmc") if seconds<=55 else ("datacite","crossref","epmc"):
         keys = [k for k,r in pending.items() if bool(r.get("arxiv_id"))==(source=="datacite")
-                and (source!="epmc" or k not in found)]
+                and (source!="epmc" or k not in found or k not in permits)]
         keys.sort(key=lambda k:(not pending[k].get("material",{}).get("license"),pending[k].get("material",{}).get("checked",""), k))
         size = 8 if source=="datacite" else 16
         if seconds<=55 and source=="crossref":
@@ -505,11 +522,11 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                     r = pending[key]
                     if version and r.get("version") and str(version).lstrip("v")!=r["version"].lstrip("v"):
                         continue
-                    if source in ("crossref","datacite"):
+                    if allowed or source in ("crossref","datacite"):
                         rights_checked.add(key)
                     if allowed:
                         permits.add(key)
-                    if abstract and len(abstract)>70:
+                    if abstract and len(abstract)>70 and (allowed or key not in found):
                         found[key] = (source,abstract)
                 if source=='epmc':
                     checked.update(batch)

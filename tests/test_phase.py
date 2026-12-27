@@ -6,6 +6,16 @@ from paperfathom.classifier import load_rules
 
 
 class Research(unittest.TestCase):
+    def test_jats_license_required(self):
+        from paperfathom.collector import pmc_permission
+        xml=('<article xmlns:xlink="http://www.w3.org/1999/xlink"><front><article-meta>'
+             '<article-id pub-id-type="doi">10.1234/ID</article-id><permissions>'
+             '<license xlink:href="https://creativecommons.org/licenses/by/4.0/"/>'
+             '</permissions></article-meta></front></article>')
+        self.assertTrue(pmc_permission(xml,"10.1234/id"))
+        self.assertFalse(pmc_permission(xml.replace("/by/","/by-nd/"),"10.1234/id"))
+        self.assertFalse(pmc_permission(xml,"10.1234/other"))
+
     def test_directory_scope_and_host(self):
         from paperfathom.proceedings import candidates
         registry=load_rules()["sources"]["directories"]

@@ -134,10 +134,10 @@ jobs:
           git -C data/public commit -m '结算研海日常译读费用'
           git -C data/public push origin HEAD:public-data
       - name: Process historical waves with independent checkpoints
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          MODE: ${{ github.event_name == 'schedule' && 'scope-daily' || inputs.analysis }}
+          MODE: ${{ (github.event_name == 'schedule' || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
           python -m paperfathom.ai "$MODE"
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai challenge-daily; fi

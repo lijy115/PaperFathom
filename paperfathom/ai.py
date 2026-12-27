@@ -23,7 +23,7 @@ PRICE = "standard-20261227"
 # Integer nanodollars per short-context token, including default 30-minute writes.
 PRICES = {"gpt-6-luna": (100,10,125,500), "gpt-5-nano": (50,5,50,400), "gpt-6.1-terra":(1000,50,1250,5000)}
 LIMITS = dict(day=1_500_000_000, month=50_000_000_000, history=10_000_000_000, pilot=500_000_000)
-PROMPT = "zh-1"
+PROMPT = "zh-5"
 BRIEF = ("title_zh","one_line","technical","application")
 DETAIL = ("abstract_zh","background","question","method","contribution","experiments","findings",
           "scope","limitations","gap","reason","future","transfer")
@@ -254,6 +254,9 @@ def parse(r, job, response):
     if full:
         # A missing measurement or reversed negation is held back for review.
         body = re.sub(r"https?://\S+","",r["_licensed"])
+        units=r"(\d+(?:\.\d+)?)\s*(%|mm|ms|GB|fps)(?![A-Za-z])"
+        if sorted(re.findall(units,body))!=sorted(re.findall(units,obj["abstract_zh"].replace("％","%"))):
+            raise ValueError("units")
         if numbers(body)-numbers(obj["abstract_zh"]):
             raise ValueError("measurement")
         if re.search(r"\b(?:did not|does not|cannot|failed to|no significant)\b",body,re.I) and not re.search(
@@ -374,7 +377,7 @@ def select(rows, entries, task, day):
         if task=="titles":
             r.pop("_licensed",None)
         old = r.get("ai")
-        if old and (old["basis"]=="abstract" or not r.get("_licensed")) and old["prompt"] in (PROMPT,"zh-2","zh-3","zh-4"):
+        if old and (old["basis"]=="abstract" or not r.get("_licensed")) and old["prompt"] in (PROMPT,"zh-1","zh-2","zh-3","zh-4"):
             hits+=1
             continue
         try:
@@ -406,6 +409,9 @@ def select(rows, entries, task, day):
         history = [t for t in pool if t[0].get("baseline")]
         fresh = [t for t in pool if not t[0].get("baseline") and t[0]["kind"]=="paper"]
         pool=fresh[:24]+history[:24]+news[:6]+fresh[24:]+history[24:]+news[6:]
+        pool.sort(key=lambda t:(t[0].get("level",0)>=2 and t[1]["full"],t[0].get("level",0),
+                  bool(t[0].get("venue_code")),bool(set(t[0].get("directions",())) & {"A03","A04"}) or
+                  bool(set(t[0].get("domains",())) & {"B02","B03"})),reverse=True)
     elif task=="new":
         pool.sort(key=lambda t:t[0]["kind"]=="news",reverse=True)
         news = [t for t in pool if t[0]["kind"]=="news"]
