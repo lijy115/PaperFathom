@@ -79,7 +79,10 @@ def check_public(r):
         validate_study(r["study"],r)
     if "qstudy" in r:
         validate_study(r["qstudy"],r,seven=True)
-    if r.get("evidence")=="E2" and not r.get("study"):
+    if r.get("deep"):
+        from .deep import validate
+        validate(r["deep"],r)
+    if r.get("evidence")=="E2" and not (r.get("study") or r.get("deep")):
         raise ValueError("missing full text provenance")
     if "ai" not in r:
         return
@@ -103,6 +106,10 @@ INCOMPLETE_STUDY = "aaf394004ab939fb1827d40573b268c792d4231ad6a10f462019fe1a63cd
 
 
 def current(r):
+    if r.get("deep") and (r["deep"]["source_key"]!=source_key(r) or r.get("alerts")
+                         or r.get("status") in ("notice","withdrawn","retracted")):
+        r.pop("deep")
+        r["evidence"]="E1" if r.get("material",{}).get("found") else "E0"
     if r.get("study") and (r["study"]["source_key"]!=source_key(r) or r.get("status")=="notice"
                            or r["study"]["fingerprint"]==INCOMPLETE_STUDY):
         r.pop("study")
@@ -295,7 +302,7 @@ def load_ledger(path):
         raise ValueError("ledger")
     for entry in entries:
         template=reserve([],entry["task"],entry["day"])
-        if entry["task"] in ("study","study_tables","qreview"):
+        if entry["task"] in ("study","study_tables","qreview","deep"):
             template["reviews"]=0
         if (set(entry)!=set(template) or entry["accepted"]+entry["failed"]!=entry["calls"]
                 or entry["accepted"]!=entry["titles"]+entry["abstracts"]+entry.get("reviews",0)
@@ -306,7 +313,7 @@ def load_ledger(path):
             raise ValueError("quota mismatch")
         if (entry["price"]!=PRICE or entry["model"] not in PRICES or
                 any(type(v)!=int or v<0 for k,v in entry.items() if k not in ("day","model","price","task"))
-                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study","study_tables","scope","challenge","qreview")
+                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study","study_tables","scope","challenge","qreview","deep")
                 or entry["history"]>entry["amount"] or entry["pilot"]>entry["amount"]
                 or entry["day"]>now()[:10] or entry["open"]):
             raise ValueError("unsettled or invalid ledger")
@@ -462,7 +469,7 @@ def call(raw,key):
 
 def reserve(jobs, task, day):
     which="gpt-6.1-terra" if task in ("precision","challenge") else MODEL
-    if task not in ("study","study_tables","qreview") and any(job["model"]!=which for _,job in jobs):
+    if task not in ("study","study_tables","qreview","deep") and any(job["model"]!=which for _,job in jobs):
         raise ValueError("mixed models")
     return dict(day=day,model=which,price=PRICE,task=task,open=sum(j["upper"] for r,j in jobs),
                 amount=0,history=0,pilot=0,accepted=0,calls=0,failed=0,held=0,input=0,output=0,
@@ -742,7 +749,7 @@ def evidence_blocks(sections):
 SEVEN=("problem","innovation","soundness","rigour","generality","reproduction","transparency")
 
 
-def review_job(row,sections,model,seven=False):
+def review_job(row,sections,model,seven=False,general=False):
     if sum(map(len,sections.values()))>88000:
         raise ValueError("oversize")
     if model not in (MODEL,"gpt-6.1-terra"):
@@ -768,6 +775,16 @@ def review_job(row,sections,model,seven=False):
             "generality 泛化能力、reproduction 可复现性、transparency 局限与透明度").replace("五项","七项")
         instructions+=("高光谱分类核对空间隔离、邻近像素泄漏、跨区域传感器验证、指标与预处理公平性。"
                        "严谨性须直接指向结果、实验或表格证据。仅高准确率不足以证明可靠泛化。")
+    if general:
+        from .classifier import load_rules
+        instructions=instructions.replace("第七节为十一张表的表格文字，第八节为十个图注。","按原顺序提供主文文字及可解析表格（竖线分栏）。")
+        instructions+=("本次独立关注问题价值、方法贡献、理论假设和技术创新。" if model==MODEL else
+                       "本次独立审计强基线、划分泄漏、消融公正性、可复现性与泛化限制。")
+        instructions+=("以 S3.002 这样的实际章节块键定位。严谨性优先核对表格行与实验条件。"
+                       "每项说明依据、可疑之处及是否待核。方法和实验项具体说明做法、数据和结果方向，"
+                       "禁止输出未经核对的测量值。附录及图像未核实。按研究类型选用适用标准。")
+        rules=load_rules()["scoring"]["checklist"]
+        instructions+=" ".join(rules[k] for k in row.get("quality",{}).get("checks",[]) if k in rules)
     data=encode(dict(model=model,instructions=instructions,input=encode(dict(title=row["title"],sections=indexed)).decode(),
                      max_output_tokens=2600,reasoning=dict(effort="none"),store=False,service_tier="default",
                      text=dict(format=dict(type="json_schema",name="assessment",strict=True,schema=obj(props)))))
@@ -1236,7 +1253,10 @@ def scope_waves(root=ROOT, daily=False,second=False):
 
 if __name__=="__main__":
     try:
-        if sys.argv[1:] in (["challenge"],["challenge-daily"]):
+        if sys.argv[1:] in (["deep"],["deep-daily"]):
+            from .deep import process
+            process(sys.argv[1]=="deep-daily")
+        elif sys.argv[1:] in (["challenge"],["challenge-daily"]):
             scope_waves(daily=sys.argv[1]=="challenge-daily",second=True)
         elif sys.argv[1:] in (["scope"],["scope-daily"]):
             scope_waves(daily=sys.argv[1]=="scope-daily")

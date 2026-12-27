@@ -46,12 +46,12 @@ def link(value):
 def public_row(raw, rules):
     if raw.get("_restored"):
         row = dict(raw["_restored"])
-        for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy"):
+        for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
             if key in raw:
                 row[key] = raw[key]
         return row
     row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
-    for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy"):
+    for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
         if key in raw:
             row[key]=raw[key]
     row["url"] = link(raw["url"])
@@ -115,7 +115,7 @@ def apply_edit(row,edits):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
         grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history assessment
-        question guided clues ai editorial rechecked proofread second_opinion study qstudy material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
         if "event_notice" in row and (row.get("kind")!="news" or row["event_notice"] not in notices):
@@ -326,7 +326,7 @@ def views(site,catalog):
             dest.write_bytes(raw)
         return "./records/"+filename
     index, months = [],{}
-    trim = {"ai","editorial","study","qstudy","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    trim = {"ai","editorial","study","qstudy","deep","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
     for paper in all_papers:
         date = paper["date"][:7]
         month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
@@ -356,6 +356,8 @@ def rate_paper(row,rules,day,previous,cache):
     """Use the final labels for the rubric on both first publish and replay."""
     from .ai import evaluate, cached_review
     from .quality import material_state
+    from .deep import attach
+    attach(row,cache)
     row["reading_state"]=material_state(row)
     row["assessment"] = {}
     evaluate(row,rules)

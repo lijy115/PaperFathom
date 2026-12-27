@@ -192,13 +192,13 @@ def evaluate_q(row,reviews,policy):
     """Seven dimensions with independent evidence pointers. Do not convert legacy scores."""
     empty = dict(score=None,grade="U")
     weights=policy["quality"]["Q"]
-    if (row.get("evidence") not in ("E2","E3","E4") or not row.get("study",{}).get("fingerprint")
+    if (row.get("evidence") not in ("E2","E3","E4") or not (row.get("study") or row.get("deep") or {}).get("fingerprint")
             or len(reviews)<2 or len({v.get("reviewer") for v in reviews if v.get("reviewer")})!=len(reviews)):
         return empty
     scores=[]
     for v in reviews:
         data=v.get("scores",{})
-        if (v.get("fingerprint")!=row["study"]["fingerprint"] or not v.get("verified")
+        if (v.get("fingerprint")!=(row.get("study") or row.get("deep"))["fingerprint"] or not v.get("verified")
                 or set(data)!=set(weights) or not all(v.get("evidence",{}).get(k) for k in weights)
                 or any(type(x) not in (float,int) or not 0<=x<=5 for x in data.values())):
             return empty
@@ -264,7 +264,7 @@ def assess(r,rules,day,previous,semantic=None,second=None):
                 transfer=.8 if flags["transfer"] else None,recent=max(0,1-age/30) if age>=0 else None)
     coverage=sum(policy["P"][k] for k,v in pparts.items() if v is not None)
     priority=round(sum(policy["P"][k]*(v or 0) for k,v in pparts.items()))
-    manuscript=r.get("qstudy",{})
+    manuscript=r.get("qstudy") or r.get("deep") or {}
     reviews=[dict(reviewer=x["model"],verified=x["sufficient"],scores=x["scores"],
                   evidence=x["anchors"],fingerprint=manuscript["fingerprint"]) for x in manuscript.get("reviews",[])]
     q = evaluate_q(r,reviews,rules["scoring"])

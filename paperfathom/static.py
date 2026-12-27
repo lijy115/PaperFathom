@@ -378,6 +378,16 @@ class Site:
             body += '<h2 id="record">出版与版次</h2>'+fields(publication)
             if not warning(x):
                 body += '<h2 id="evidence">阅读依据</h2><p>'+e(x.get("reason") or x.get("question",""))+'</p>'
+                if x.get("deep"):
+                    from .deep import url as source, DIMS
+                    s=x["deep"]
+                    body+='<h2 id="reading">七维精读 · Q-2</h2><p>两次独立模型评阅。仅核查 HTML 主文与表格文字，未核对原图、附录及复现实验。U 表示证据不足或待复核。</p>'
+                    body+=linkout(source(x),"arXiv "+s["code"]+" · CC BY 4.0 · 中文评阅")
+                    for v in s["reviews"]:
+                        body+='<h3>'+e(v["model"])+' · '+e(v["at"][:10])+'</h3><p>'+e(v["gap"])+'</p>'
+                        for k,label in DIMS.items():
+                            anchor=v["anchors"][k]
+                            body+='<p><strong>'+label+' '+str(v["scores"][k])+'/5</strong> '+e(v["reasons"][k])+' '+linkout(source(x)+"#"+anchor["section"],anchor["section"]+" +"+str(anchor["offset"]))+'</p>'
                 if x.get("study"):
                     body += '<h2>全文文字评阅</h2><p>模型试评依据正文、表格文字与图注，未核查原图或补充材料。</p>'
                     for review in x.get("qstudy",{}).get("reviews",[]):

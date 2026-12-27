@@ -6,6 +6,30 @@ from paperfathom.classifier import load_rules
 
 
 class Research(unittest.TestCase):
+    def test_review_boundary(self):
+        from paperfathom import deep
+        r=dict(title="Research",arxiv_id="2401.12345",version="v1",id="paper-test")
+        raw=('<title>Research</title>License: CC BY 4.0 </a> arXiv:2401.12345v1'
+             '<article><div class="ltx_abstract">Test abstract here</div>'
+             '<section id="S1" class="ltx_section">Intro '+'study '*1300+
+             '</section><section id="S2" class="ltx_section">Experiments and results'
+             '<figure id="S2.T1" class="ltx_table"><table id="S2.T1.1">sample</table></figure>'
+             '</section><section id="S3" class="ltx_section">Conclusions and limitations</section>'
+             '<section id="bib" class="ltx_bibliography">Excluded</section></article>')
+        sections,t=deep.parse(raw,r)
+        self.assertEqual(t,["S2.T1"])
+        self.assertNotIn("Excluded",sections["S3"])
+        for bad in ("CC BY","</article>","arXiv:","</table>"):
+            with self.assertRaises(ValueError):
+                deep.parse(raw.replace(bad,""),r)
+        self.assertNotEqual(deep.cache_key(r),deep.cache_key(dict(r,version="v2")))
+        with self.assertRaises(ValueError):
+            deep.identity(dict(r,version="../v1"))
+        for model in deep.FAMILIES:
+            job=deep.ai.review_job(r,sections,model,True,True)
+            self.assertFalse(deep.ai.reserve([(r,job)],"deep","2026-12-27")["calls"])
+            self.assertNotIn("十一张表",job["raw"].decode())
+
     def test_jats_license_required(self):
         from paperfathom.collector import pmc_permission
         xml=('<article xmlns:xlink="http://www.w3.org/1999/xlink"><front><article-meta>'

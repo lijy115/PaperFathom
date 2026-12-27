@@ -17,7 +17,7 @@ on:
       analysis:
         description: Metered reading on trusted main only
         type: choice
-        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill, scope, sources, challenge, qreview, directories]
+        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill, scope, sources, challenge, qreview, directories, deep]
         default: off_mode
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
@@ -89,7 +89,7 @@ jobs:
         if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'directories')
         run: python -m paperfathom.proceedings ${{ inputs.analysis == 'directories' && '--all' || '' }}
       - name: Recover metadata and item permissions
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -99,7 +99,7 @@ jobs:
         run: python -m paperfathom.collector
       - name: Reserve shared quota before any request
         id: meter
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -134,13 +134,14 @@ jobs:
           git -C data/public commit -m '结算研海日常译读费用'
           git -C data/public push origin HEAD:public-data
       - name: Process historical waves with independent checkpoints
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           MODE: ${{ (github.event_name == 'schedule' || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
           python -m paperfathom.ai "$MODE"
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai challenge-daily; fi
+          if [ "${{ github.event_name }}" = "schedule" ]; then python -m paperfathom.ai deep-daily; fi
       - name: Generate public site and validate before persistence
         id: check
         run: |
