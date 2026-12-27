@@ -52,7 +52,9 @@ def parse_crossref(data):
                                         for a in person.get("affiliation", []) if a.get("name")}),
                    authors=[clean(a.get("name") or f"{a.get('given','')} {a.get('family','')}")
                             for a in x.get("author", [])],
-                   published_at=cross_date(x, "published-online") or cross_date(x, "published"))
+                   online_at=cross_date(x,"published-online"), issue_at=cross_date(x,"published-print"),
+                   volume=clean(x.get("volume")),issue=clean(x.get("issue")),
+                   published_at=cross_date(x,"published-online") or cross_date(x,"published") or cross_date(x,"published-print"))
 
 
 def parse_arxiv(data):
@@ -109,7 +111,10 @@ def parse_pubmed(data):
                 if not token.isdigit():
                     break
                 parts.append(token.zfill(2))
-        yield dict(pmid=pmid, doi=doi, title=node_text(article.find("ArticleTitle")),
+        yield dict(pmid=pmid,doi=doi,pmcid=doc.findtext(".//ArticleId[@IdType='pmc']"),
+                   issn=[i.text for i in article.findall("Journal/ISSN") if i.text],
+                   volume=article.findtext("Journal/JournalIssue/Volume"),issue=article.findtext("Journal/JournalIssue/Issue"),
+                   title=node_text(article.find("ArticleTitle")),
                    authors=authors, published_at="-".join(parts) or None,
                    venue=article.findtext("Journal/Title"), url=f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/",
                    abstract=clean(" ".join(node_text(t) or "" for t in article.findall("Abstract/AbstractText"))))
@@ -271,9 +276,22 @@ def paper_page(client, name, query, start, end, n, offset):
                     else "remote sensing foundation model" if "Geoscience" in name_of_event else "vision language model"}
         elif query.casefold() in ("computer vision","world model","hyperspectral image classification"):
             params={"query.title":'"'+query+'"'}
-        raw = client.get(name,dict(params,filter=filters, rows=n,offset=offset,
-                                   sort="relevance" if query.startswith("CONF ") else "published",order="desc"))
-        return list(parse_crossref(raw)), int(json.loads(raw)["message"]["total-results"])
+        keyed=query.startswith("ISSN ")
+        args=dict(params,filter=filters,rows=n,sort="relevance" if query.startswith("CONF ") else "published",order="desc")
+        if keyed and not offset:
+            args["cursor"]="*"
+        elif keyed and getattr(client,"journal_cursor",None)==(filters,offset):
+            args["cursor"]=client.cursor_mark
+        else:
+            # Old cursors expire. Across runs resume by window and exact offset.
+            args["offset"]=offset
+        raw=client.get(name,args)
+        record=json.loads(raw)["message"]
+        if keyed:
+            marker=record.get("next-cursor")
+            client.journal_cursor=(filters,offset+len(record["items"])) if marker else None
+            client.cursor_mark=marker
+        return list(parse_crossref(raw)),int(record["total-results"])
     if name=="epmc":
         # Use the cursor returned by Europe PMC to walk to the requested offset.
         mark,skipped = "*",0
@@ -297,8 +315,13 @@ def paper_page(client, name, query, start, end, n, offset):
     params = dict(db="pubmed", term=f'"{query}"[Title/Abstract]', mindate=start.strftime("%Y/%m/%d"),
                   maxdate=end.strftime("%Y/%m/%d"), datetype="pdat", retstart=offset,
                   retmax=n, sort="pub date", retmode="json", tool="PaperFathom")
+    journal=query.startswith("ISSN ")
+    if journal:
+        params["term"]=(f'"{query[5:]}"[Journal] AND ("Diagnostic Imaging"[MeSH Terms] OR '
+                        '"medical image"[Title/Abstract] OR segmentation[Title/Abstract] OR '
+                        '"vision language"[Title/Abstract]) NOT editorial[Publication Type]')
     result = json.loads(client.get(name, params, "esearch.fcgi"))["esearchresult"]
-    if not int(result["count"]) and len(query.split()) > 1:
+    if not journal and not int(result["count"]) and len(query.split()) > 1:
         fields = lambda terms: " AND ".join(f"{term}[Title/Abstract]" for term in terms)
         variants = {"world model": '"world models"[Title/Abstract] OR "world simulator"[Title/Abstract]',
                     "3D medical vision language": '(volumetric OR 3D) AND medical AND (VLM OR "vision language")',

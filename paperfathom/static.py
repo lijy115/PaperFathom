@@ -366,6 +366,8 @@ class Site:
                     body+=linkout("https://doi.org/"+x["verification"]["related"],"相关预印本")
             status = {"preprint":"预印本","published":"正式发表","notice":"更正或撤回通知"}
             publication = [("发表状态",status.get(x.get("status"),"待核实")),("机构"," · ".join(x["institutions"])),
+                           ("在线发表",x.get("online_at")),("卷期日期",x.get("issue_at")),
+                           ("卷",x.get("volume")),("期",x.get("issue")),("PMCID",x.get("pmcid")),
                            ("首次公开",x.get("first_public_at")),("出版 / 发布",x.get("published_at")),
                            ("收录",x["added"]),("实质更新",x.get("changed")),("会刊",x.get("venue")),
                            ("DOI",x.get("doi")),("arXiv",x.get("arxiv_id")),("PMID",x.get("pmid")),

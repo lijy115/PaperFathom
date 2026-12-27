@@ -19,7 +19,7 @@ from .news import group, related
 from .reading import cues, question, title_guide
 
 FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
-version_at version first_seen_at last_substantive_update category directions domains topics evidence""".split()
+version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
 

@@ -25,6 +25,29 @@ class Research(unittest.TestCase):
         self.assertEqual(next(candidates("ecva",source,page))["doi"],"10.1007/book_1")
         self.assertFalse(list(candidates("ecva",source,page.replace("2024","2023"))))
 
+    def test_online_first(self):
+        from paperfathom.collector import parse_crossref
+        sample=b'{"message":{"items":[{"published-online":{"date-parts":[[2025,8,8]]},"published-print":{"date-parts":[[2026,1]]},"volume":"3"}]}}'
+        item=next(parse_crossref(sample))
+        self.assertEqual((item["published_at"],item["issue_at"],item["volume"]),("2025-08-08","2026-01","3"))
+
+    def test_cursor_and_journal(self):
+        from datetime import date
+        from unittest.mock import Mock
+        from paperfathom.collector import paper_page
+        c=Mock()
+        c.get.return_value=b'{"message":{"next-cursor":"abc","total-results":3,"items":[{"title":["Title"]}]}}'
+        for offset in (0,1):
+            paper_page(c,"crossref","ISSN 0162-8828",date.today(),date.today(),1,offset)
+        self.assertEqual(c.get.call_args.args[1]["cursor"],"abc")
+        c.get.return_value=b'{"esearchresult":{"count":"0","idlist":[]}}'
+        paper_page(c,"pubmed","ISSN 0278-0062",date.today(),date.today(),10,0)
+        self.assertIn("[Journal]",c.get.call_args.args[1]["term"])
+        self.assertIn("MeSH",c.get.call_args.args[1]["term"])
+        issn=load_rules()["watchlist"]["issn"]
+        self.assertGreaterEqual(len(issn),55)
+        self.assertEqual(sum(map(len,issn.values())),len({n for xs in issn.values() for n in xs}))
+
     def test_abstract_rights(self):
         state=quality.material_state
         self.assertEqual(state({"verification":{"abstract_source":"openalex"}}),"index")

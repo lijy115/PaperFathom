@@ -185,7 +185,8 @@ def target_windows(rules,end):
     config=policy["targeted"]
     watch=rules["watchlist"]
     n=end.toordinal()
-    journal=list(watch["issn"])[n%len(watch["issn"])]
+    journals=list(watch["issn"])
+    journal=journals[n%len(journals)]
     year=end.year if end.month>=10 else end.year-1
     venue=config["venues"][n%len(config["venues"])]
     full=next(r[1] for r in watch["conference_identity"] if r[0]==venue)
@@ -193,6 +194,12 @@ def target_windows(rules,end):
     result=[("target/"+journal,"ISSN "+watch["issn"][journal][0],end-timedelta(days=config["window"]-1),end)]
     if not policy.get("last_ok",{}).get(("crossref",label)) or policy.get("catchup",{}).get(("crossref",label)):
         result.append((label,"CONF "+full,date(year,1,1),min(end,date(year,12,31))))
+    # Rotating three-year history, separate from the latest 30 days.
+    prior_year=year-1-(n//len(journals))%2
+    old=journals[(n+1)%len(journals)]
+    old_label="target/"+old+"/"+str(prior_year)
+    if not policy.get("last_ok",{}).get(("crossref",old_label)) or policy.get("catchup",{}).get(("crossref",old_label)):
+        result.append((old_label,"ISSN "+watch["issn"][old][0],date(prior_year,1,1),date(prior_year,12,31)))
     return result[:config["per_run"]]
 
 
@@ -215,6 +222,8 @@ def by_source(args):
     if kind == "news":
         width = policy["feed_days"] if kind == "news" else policy["daily_days"]
         return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
+    if policy.get("targets_only") and name=="pubmed":
+        queries=[]
     if policy.get("targets_only") and name=="crossref":
         # Resume small windows first. Keep the request budget separate from the two venue queries.
         pending=[(label,q,w) for label,q,*_ in queries for w in policy.get("catchup",{}).get((name,label),[])]
@@ -234,6 +243,11 @@ def by_source(args):
         if stop and days==7 and (end.toordinal()+index)%7:
             left = min(end,date.fromisoformat(stop)-timedelta(days=1))
         result.append((label,*collect(client,name,left,end,query)))
+    if name=="pubmed" and policy.get("clinical"):
+        label,query=policy["clinical"]
+        window=policy.get("catchup",{}).get((name,label),[])
+        l,r,n=window[0] if window else (str(end-timedelta(days=29)),str(end),0)
+        result.append((label,*collect(client,name,date.fromisoformat(l),date.fromisoformat(r),query,n,bool(window))))
     if name=="crossref" and policy.get("incremental") and policy.get("targets"):
         # One independent journal window and one conference backlog per update.
         special=Client(dict(policy,pages=1,page_size=policy["targeted"]["page"],request_budget=7,time_budget=90))
@@ -441,10 +455,13 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
                 policy["catchup"] = pending(current)
                 policy["last_ok"] = {(s,t):d for s,t,d in current.execute("SELECT source,topic,last_ok FROM checkpoints")}
     if targets_only:
-        policy["sources"]={"crossref":policy["sources"]["crossref"]}
+        policy["sources"]={k:policy["sources"][k] for k in ("crossref","pubmed")}
         policy.update(targets_only=True,incremental=True)
     if (daily or targets_only) and not news_only:
         policy["targets"]=target_windows(rules,end)
+        medical=[k for k in ("TMI","MedIA","JBHI","Radiology","Medical Physics") if k in rules["watchlist"]["issn"]]
+        name=medical[end.toordinal()%len(medical)]
+        policy["clinical"]=("target/"+name,"ISSN "+rules["watchlist"]["issn"][name][0])
     config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
     with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
         groups = [g for group in pool.map(fetch, config) for g in group]
