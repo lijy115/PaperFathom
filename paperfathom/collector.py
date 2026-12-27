@@ -445,6 +445,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
             pending[k] = r
     errors = 0
     checked = set()
+    rights_checked = set()
     for source in ("crossref","datacite","epmc") if seconds<=55 else ("datacite","crossref","epmc"):
         keys = [k for k,r in pending.items() if bool(r.get("arxiv_id"))==(source=="datacite")
                 and (source!="epmc" or k not in found)]
@@ -465,6 +466,8 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                     r = pending[key]
                     if version and r.get("version") and str(version).lstrip("v")!=r["version"].lstrip("v"):
                         continue
+                    if source in ("crossref","datacite"):
+                        rights_checked.add(key)
                     if allowed:
                         permits.add(key)
                     if abstract and len(abstract)>70:
@@ -482,6 +485,13 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
         if not body and key not in checked and not r.get("abstract"):
             continue
         if not body and r.get("material",{}).get("found"):
+            continue
+        old=r.get("material",{})
+        if (key not in rights_checked and old.get("license")=="CC BY 4.0"
+                and old.get("version")==r.get("version") and old.get("title")==hashlib.sha256(r["title"].encode()).hexdigest()):
+            # A fallback abstract does not give us a new rights decision.
+            # Preserve the old receipt, but never send fresh material on a failed rights check.
+            r.pop("_licensed",None)
             continue
         allow = bool(body and key in permits and r.get("authors") and len(body)<=7000)
         if not allow and r.get("ai",{}).get("abstract_zh") and r.get("material",{}).get("found"):

@@ -40,6 +40,8 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 研海在可信主分支使用 [Responses API](https://developers.openai.com/api/docs/quickstart) 和 [严格结构化输出](https://developers.openai.com/api/docs/guides/structured-outputs)。请求使用 store=false、默认服务层、无工具。请留意[平台保留说明](https://developers.openai.com/api/docs/guides/your-data)。优先采用同步小批以便逐批核算，未使用 Batch。网页、预览、PR、历史重建与普通推送不触发付费请求。
 
+对数字核验未通过的摘要，维护者可执行一次带数值标记的 repair 复核。题名、摘要各自检查标记和数量，恢复原文数字后再走通用校验。拒绝的结果不进入网站。仅对明确开放许可的单篇试点评阅全文文字、表格及图注。study 可在同版正文上补齐缺失的独立评阅，每种模型上限两次，已完成或计费不明的请求跳过。学术评分仍受双评一致性和边界规则约束。
+
 模型限额共用同一本账。仅在执行步骤注入仓库 Secret `OPENAI_API_KEY`。按[标准短上下文报价](https://developers.openai.com/api/docs/pricing)计量输入、缓存读写及输出，整数纳美元记账。缺少写入明细时按未命中部分全部写入保守计。费率配置到期即暂停，需经维护者复核。北京时间单日和滚动 32 天、历史与试验各自计限，80% 降低处理量，90% 暂停，保守预留不超过 95%。运行器先将本批总预留快进提交到数据分支，成功后才发请求。只保存项目汇总用量和额度统计，不含账户、明细、请求或响应。中断产生的未关账批次会锁住调用，核对真实用量后按保守上界结算。超时项保留预留且不自动重投。禁止直接清空账本。
 
 [GitHub Models 官方说明](https://docs.github.com/en/github-models) 已确认原推理服务退役。

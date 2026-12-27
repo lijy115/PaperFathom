@@ -72,7 +72,8 @@ def check_public(r):
                 or not re.fullmatch("[a-f0-9]{64}",m["title"])
                 or (m["fingerprint"] is not None and not re.fullmatch("[a-f0-9]{64}",m["fingerprint"]))):
             raise ValueError("material")
-    if type(r.get("rechecked",False))!=bool or r.get("ai_state","ready") not in STATES or type(r.get("baseline",False))!=bool:
+    if (any(type(r.get(k,False))!=bool for k in ("baseline","rechecked","proofread"))
+            or r.get("ai_state","ready") not in STATES):
         raise ValueError("state")
     if r.get("study"):
         validate_study(r["study"],r)
@@ -115,6 +116,40 @@ def current(r):
         r["ai_state"]="notice"
 
 
+MARKER = re.compile(r"\[N[A-Z]{2}\]")
+
+
+def protect_numbers(title, abstract):
+    """Keep exact source notation including separators, trailing zeros and model suffixes."""
+    if MARKER.search(title+abstract):
+        raise ValueError("ambiguous source")
+    numbers={}
+    def replace(m):
+        n=len(numbers)
+        if n>=676:
+            raise ValueError("size")
+        token="[N"+chr(65+n//26)+chr(65+n%26)+"]"
+        numbers[token]=m.group()
+        return token
+    def mask(s):
+        return re.sub(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?|(?<!\w)\.\d+",replace,s)
+    return mask(title),mask(abstract),numbers
+
+
+def restore_numbers(obj,job):
+    numbers=job["numbers"]
+    for k,v in obj.items():
+        if not isinstance(v,str):
+            continue
+        marks=MARKER.findall(v)
+        if (re.search(r"\d",v) or set(marks)-numbers.keys() or
+                (k in ("abstract_zh","title_zh") and Counter(marks)!=Counter(job["marks"][k]))):
+            raise ValueError("measurement")
+        obj[k]=MARKER.sub(lambda m:numbers[m.group()],v)
+        if "[N" in obj[k]:
+            raise ValueError("measurement")
+
+
 def request_for(r, model=MODEL, repair=False):
     if model not in (MODEL,"gpt-5-nano"):
         raise ValueError("unknown price")
@@ -146,7 +181,16 @@ def request_for(r, model=MODEL, repair=False):
     else:
         instructions = instructions.split("【摘要任务】")[0]+"仅有标题。one_line 只释义题名主题，不推断研究结果、机制、影响或发布细节。"
     revision="zh-2" if repair else PROMPT
-    if repair:
+    extra={}
+    if repair and body:
+        revision="zh-3"
+        material["title"],material["abstract"],numbers=protect_numbers(title,body)
+        extra=dict(numbers=numbers,marks={k+"_zh":MARKER.findall(v) for k,v in material.items() if k!="kind"})
+        instructions += ("\n数值校对。方括号内以 N 开头的三字母标记代表封存的原文数字。"
+                         "标题、摘要各自逐句翻译，标记必须在对应位置原样保留，各恰好一次，不调换数值对应关系。"
+                         "保留标记外的单位、百分号、大小关系和否定。英文数词只写成中文汉字。"
+                         "除标题与摘要译文外，其余解释均使用不含数字的定性表述。所有中文文本严禁输出阿拉伯数字。")
+    elif repair:
         digits = sorted(set(re.findall(r"\d+(?:\.\d+)?",title+" "+(body or ""))))
         instructions += ("\n复查版。切勿添加编号或额外数字，禁止对数值进行换算、取整或省略小数位。"
                          "所有数字按原字符串保留（含前导零、千位分隔符和末尾零）。不把英文数词改成数字。"
@@ -162,7 +206,7 @@ def request_for(r, model=MODEL, repair=False):
     fingerprint = sha(source_key(r)+revision+"zh-CN"+sha(raw.decode()))
     # Bound UTF-8 tokens plus message and schema overhead. Include reasoning in output cap.
     upper = ((len(raw)+4096)*max(250,PRICES[model][2])+cap*PRICES[model][3])*11//10
-    return dict(key=fingerprint,raw=raw,upper=upper,full=bool(body),model=model,revision=revision)
+    return dict(key=fingerprint,raw=raw,upper=upper,full=bool(body),model=model,revision=revision,**extra)
 
 
 def parse(r, job, response):
@@ -173,6 +217,8 @@ def parse(r, job, response):
         raise ValueError("refusal")
     obj = json.loads(msgs[0]["content"][0]["text"])
     full = job["full"]
+    if job["revision"]=="zh-3":
+        restore_numbers(obj,job)
     validate_fields(obj,full)
     def numbers(value):
         return set(re.findall(r"\d+(?:\.\d+)?",value))
@@ -280,7 +326,8 @@ def select(rows, entries, task, day):
     for r in rows:
         current(r)
         repair = task=="repair"
-        if repair and (r.get("ai_state")!="needs_review" or r.get("rechecked")):
+        if repair and (r.get("ai_state")!="needs_review" or r.get("proofread")
+                       or (r.get("rechecked") and not r.get("_licensed"))):
             continue
         if repair and r.get("material",{}).get("license") and not r.get("_licensed"):
             continue
@@ -296,7 +343,7 @@ def select(rows, entries, task, day):
         if task=="titles":
             r.pop("_licensed",None)
         old = r.get("ai")
-        if old and (old["basis"]=="abstract" or not r.get("_licensed")) and old["prompt"] in (PROMPT,"zh-2"):
+        if old and (old["basis"]=="abstract" or not r.get("_licensed")) and old["prompt"] in (PROMPT,"zh-2","zh-3"):
             hits+=1
             continue
         try:
@@ -393,6 +440,8 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
             break
         if i:
             sleep(.75)
+        if job["revision"]=="zh-3":
+            r["proofread"]=True
         if job["revision"]=="zh-2":
             r["rechecked"]=True
         bucket["calls"]+=1
@@ -479,7 +528,7 @@ def write_rows(db,rows):
     for r in rows:
         if r.get("_restored"):
             out = r["_restored"]
-            for k in ("ai","ai_state","baseline","material","evidence","title_zh","rechecked","study"):
+            for k in ("ai","ai_state","baseline","material","evidence","title_zh","rechecked","proofread","study"):
                 out.pop(k,None)
                 if k in r:
                     out[k]=r[k]
@@ -551,7 +600,23 @@ def run(stage,task,root=ROOT,credential=None):
 
 # A bounded open-access pilot. No arbitrary URLs, attachments, images or third-party credentials.
 ARTICLE = ("PMC13568120","42740132","10.3390/s26175513")
-RUBRIC = "review-1"
+RUBRIC = "review-2"
+REVIEWERS = (MODEL,"gpt-6.1-terra")
+
+
+def missing_reviews(row, entries):
+    """Only this one audited article is eligible. Never rebill a stored or uncertain review."""
+    prior = row.get("study", {})
+    if prior:
+        validate_study(prior,row)
+    done = {v["model"] for v in prior.get("reviews",[])}
+    pending = []
+    for name in REVIEWERS:
+        attempts = [e for e in entries if e["task"]=="study" and e["model"]==name]
+        if (name not in done and sum(e["calls"] for e in attempts)<2 and
+                not any(e["held"] or e["accepted"] or e["open"] for e in attempts)):
+            pending.append(name)
+    return pending
 
 
 def article_text(raw,row):
@@ -604,7 +669,8 @@ def review_job(row,sections,model):
                     "按 P 问题价值、I 方法创新、E 实验与证据、G 泛化、T 透明度分别评0至5整数。"
                     "0无支持，1弱，2有限，3充分，4强，5证据完备。不可按热度、作者或期刊加分。"
                     "每项给出 section 原始段号，anchor 必须是该段逐字连续复制的英文原文短语，"
-                    "不要引号或省略号，长度20至100个字符；reason 用中文写具体评价依据和限定，不超过80字。"
+                    "请选择同一节中连续的六至九个英文单词作为 anchor，避开公式、标点、换行和数字。不增删任何字母、空格。"
+                    "section 为输入 sections 的键，不是小节编号。逐项核对能否原样检索。reason 用中文简述具体依据和限定，不超过八十字，不写数字。"
                     "gap 用中文说明主要证据局限。若无法作出五项有依据评价，sufficient 必须为 false。"
                     "不写任何网址，不添加原文没有的实验数据。")
     data=encode(dict(model=model,instructions=instructions,input=encode(dict(title=row["title"],sections=sections)).decode(),
@@ -654,7 +720,7 @@ def validate_study(study,r):
     seen=set()
     for rec in study["reviews"]:
         if (set(rec)!={"model","scores","reasons","anchors","sufficient","gap","at","prompt"}
-                or rec["model"] not in PRICES or rec["model"] in seen or rec["prompt"]!=RUBRIC
+                or rec["model"] not in REVIEWERS or rec["model"] in seen or rec["prompt"] not in ("review-1",RUBRIC)
                 or type(rec["sufficient"])!=bool or not datetime.fromisoformat(rec["at"]).tzinfo):
             raise ValueError("study scope")
         seen.add(rec["model"])
@@ -706,7 +772,8 @@ def prepare_study(root):
     with closing(connect(root/"data"/"paperfathom.sqlite3")) as db:
         r=next(item for (s,) in db.execute("SELECT payload FROM entries")
                if (item:=json.loads(s)).get("pmid")==ARTICLE[1])
-    if r.get("study") or r.get("alerts") or r.get("status")!="published" or not r.get("baseline"):
+    pending=missing_reviews(r,entries)
+    if not pending or r.get("alerts") or r.get("status")!="published" or not r.get("baseline"):
         print("Study skipped")
         return
     endpoint="https://www.ebi.ac.uk/europepmc/webservices/rest/"+ARTICLE[0]+"/fullTextXML"
@@ -719,7 +786,9 @@ def prepare_study(root):
             if attempt:
                 raise
             time.sleep(6)
-    jobs=[review_job(r,sections,m) for m in (MODEL,"gpt-6.1-terra")]
+    if r.get("study") and r["study"]["fingerprint"]!=sha(encode(sections).decode()):
+        raise ValueError("different article version")
+    jobs=[review_job(r,sections,m) for m in pending]
     totals=balance(entries,day)
     if any(totals[k]+sum(j["upper"] for j in jobs)>LIMITS[k]*8//10 for k in ("day","month","history")):
         print("Study deferred")
@@ -747,7 +816,16 @@ def process_study(root):
         r=next(item for (s,) in db.execute("SELECT payload FROM entries")
                if (item:=json.loads(s)).get("pmid")==ARTICLE[1])
         study=dict(pmc=ARTICLE[0],source_key=source_key(r),fingerprint=sha(encode(sections).decode()),checked=now(),reviews=[])
-        for b,model in zip(entries[-2:],(MODEL,"gpt-6.1-terra")):
+        if r.get("study"):
+            if r["study"]["fingerprint"]!=study["fingerprint"]:
+                raise ValueError("different article version")
+            study["reviews"].extend(r["study"]["reviews"])
+        reserved=[e for e in entries if e["open"]]
+        if (not reserved or entries[-len(reserved):]!=reserved or
+                [b["model"] for b in reserved]!=missing_reviews(r,entries[:-len(reserved)])):
+            raise ValueError("review slots")
+        for b in reserved:
+            model=b["model"]
             job=review_job(r,sections,model)
             expected=reserve([(r,job)],"study",now()[:10])
             expected["model"]=model
@@ -782,7 +860,7 @@ def process_study(root):
             except (TypeError,ValueError,KeyError,AttributeError,OSError,HTTPException):
                 b["held"]=b["amount"]=job["upper"]
             b.update(elapsed=int(time.monotonic()-start),history=b["amount"],failed=1-b["accepted"])
-        if study["reviews"] or any(b["held"] for b in entries[-2:]):
+        if study["reviews"] or any(b["held"] for b in reserved):
             validate_study(study,r)
             r["study"]=study
             if study["reviews"]:

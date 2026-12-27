@@ -119,6 +119,43 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotIn("ai",r)
         self.assertNotIn("material",r)
 
+    def test_exact_number_recovery(self):
+        r=dict(paper(),arxiv_id="2301.10000",authors=["Researcher"],title="Model3D")
+        text="Study of 1,205 images with 0.10% change. Comparison to the second set: p < .001."
+        def lookup(keys,source):
+            yield keys[0],r["title"],text,True,None
+        ai.recover_material([r],fetch=lookup,sleep=lambda _:None)
+        job=ai.request_for(r,repair=True)
+        self.assertEqual(job["revision"],"zh-3")
+        self.assertNotIn("1,205",job["raw"].decode())
+        obj=dict(title_zh="Model[NAA]D 模型",abstract_zh="研究了 [NAB] 张图像，变化为 [NAC]%，与第二组比较 p < [NAD]。")
+        for wrong in ("杜撰 3","遗漏 [NAB]","多写 [NAB] [NAB] [NAC] [NAD]","错误 [NAA] [NAC] [NAD]"):
+            with self.assertRaises(ValueError):
+                ai.restore_numbers(dict(obj,abstract_zh=wrong),job)
+        ai.restore_numbers(obj,job)
+        self.assertEqual(obj["title_zh"],"Model3D 模型")
+        self.assertIn("1,205 张图像，变化为 0.10%，与第二组比较 p < .001",obj["abstract_zh"])
+        tasks=[dict(task=k,accepted=40,open=0,history=0,day="2026-12-27",amount=0,pilot=0)
+               for k in ("pilot","expand")]
+        r.update(ai_state="needs_review",rechecked=True)
+        self.assertEqual(len(ai.select([r],tasks,"repair","2026-12-27")),1)
+        r["proofread"]=True
+        self.assertFalse(ai.select([r],tasks,"repair","2026-12-27"))
+
+    def test_rights_endpoint_outage(self):
+        r=dict(paper(),doi="10.1234/test",authors=["Researcher"])
+        def licensed(keys,source):
+            yield keys[0],r["title"],"a"*180,True,None
+        def fallback(keys,source):
+            if source=="crossref":
+                raise TimeoutError()
+            yield keys[0],r["title"],"b"*170,False,None
+        ai.recover_material([r],fetch=licensed,sleep=lambda _:None)
+        receipt=dict(r["material"])
+        ai.recover_material([r],fetch=fallback,sleep=lambda _:None)
+        self.assertEqual(receipt,r["material"])
+        self.assertFalse(ai.request_for(r)["full"])
+
     def test_unlicensed(self):
         r = dict(paper(),arxiv_id="2301.10001",authors=["Researcher"])
         def lookup(keys,source):
@@ -305,6 +342,17 @@ class FullTextChecks(unittest.TestCase):
         self.assertEqual(self.evaluate(self.result(ai.MODEL),self.result("gpt-6.1-terra",5))["grade"],"U")
         with self.assertRaises(ValueError):
             self.evaluate(self.result(ai.MODEL),self.result(ai.MODEL))
+
+    def test_partial_review_resumption(self):
+        existing=self.result("gpt-6.1-terra")
+        existing["prompt"]="review-1"
+        partial=self.evaluate(existing)
+        attempt=dict(task="study",model=ai.MODEL,calls=1,accepted=0,held=0,open=0)
+        self.assertEqual(ai.missing_reviews(partial,[attempt]),[ai.MODEL])
+        for key in ("held","open","accepted"):
+            self.assertFalse(ai.missing_reviews(partial,[dict(attempt,**{key:1})]))
+        self.assertFalse(ai.missing_reviews(partial,[attempt,attempt]))
+        self.assertFalse(ai.missing_reviews(self.evaluate(existing,self.result(ai.MODEL)),[]))
 
     def test_quotation_required(self):
         reply=answer()
