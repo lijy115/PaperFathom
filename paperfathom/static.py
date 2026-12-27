@@ -456,7 +456,7 @@ class Site:
                            ("版本",x.get("version")),("版次记录"," · ".join(f"{v} {d}" for v,d in x.get("versions",{}).items())),
                            ("证据等级",x.get("evidence")),("既有五维评价",x.get("grade")),("模型"," · ".join(x.get("models",[]))),
                            ("数据集"," · ".join(x.get("datasets",[])))]
-            publication.extend((k," · ".join(v)) for k,v in x.get("facets",{}).items())
+            publication.extend((k," · ".join(v)) for k,v in sorted(x.get("facets",{}).items()))
             body += '<h2 id="record">出版与版次</h2>'+fields(publication)
             if not warning(x):
                 body += '<h2 id="evidence">阅读依据</h2><p>'+e(x.get("reason") or x.get("question",""))+'</p>'
