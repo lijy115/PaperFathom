@@ -109,6 +109,12 @@ async function documents(browser,dir){
  }
  assert.deepEqual(network,[])
  const plain=await browser.newPage({javaScriptEnabled:false})
+ const edited=data.rows.find(x=>x.editorial)
+ if(edited){
+  await plain.goto(base+'papers/'+edited.id+'/')
+  const text=await plain.locator('main').innerText()
+  assert.ok(text.includes('研海校订')&&text.includes(edited.editorial.abstract_zh.slice(0,30)))
+ }
  for(const [route,body] of [[direct,paper.title_zh],['news/'+news.id+'/',news.title_zh||news.title],
      ['code/'+rid+'/','关联论文'],['daily/'+issue+'/',issue],['daily/archive/',issue],['papers/','学术论文']]){
   const response=await plain.goto(base+route)
@@ -271,7 +277,7 @@ async function go(){
    await page.waitForSelector('.results')
    if(await page.locator('article h3 a').count()){
     await page.locator('article h3 a').first().click()
-    await page.waitForSelector('.detail details')
+    await page.waitForSelector('body[data-ready] .detail details')
     assert.equal(await page.locator('.detail .ai').count(),0)
     assert.ok((await page.locator('.detail details summary').first().innerText()).includes('校订稿'))
     await shot('edited')
@@ -327,7 +333,7 @@ async function go(){
   await page.locator('#find input').fill('vision -excluded')
   await page.locator('#find input').press('Enter')
   await page.waitForURL(/\/search\//)
-  await page.waitForSelector('article h3')
+  await page.waitForSelector('body[data-ready] article h3')
   await page.locator('[data-act=lang]').click()
   await page.locator('[data-act=theme]').click()
   await page.locator('[data-act=theme]').click()
@@ -354,7 +360,7 @@ async function go(){
   await visit('news?mode=hot&hours=720')
   await page.waitForSelector('article')
   await page.locator('article h3 a').first().click()
-  await page.waitForSelector('section.detail')
+  await page.waitForSelector('body[data-ready] section.detail')
   assert.deepEqual(errors,[])
   const broken=await browser.newPage()
   await broken.route('**/start.json',r=>r.abort())
