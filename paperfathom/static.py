@@ -357,7 +357,7 @@ class Site:
                     body += '<p class="alert">'+e(x["reason"])+'</p>'
                 body += '<h2>阅读判断</h2>'+fields([("推荐等级","L"+str(x["level"])),("研究相关度",str(q["R"])),
                          ("阅读推荐度",str(q["P"])),("七维学术价值",q["Q"]["grade"]),("会议轨道",x.get("track")),
-                         ("评阅依据",q["basis"]+" · "+(q.get("model") or "规则初筛")),("复核日期",q["reviewed_at"][:10])])
+                         ("评阅依据",q["basis"]+" · "+(" + ".join(filter(None,[q.get("model"),q.get("second")])) or "规则初筛")),("复核日期",q["reviewed_at"][:10])])
                 if x.get("proceedings"):
                     body+=linkout(x["proceedings"],"会议来源")
                 if x.get("verification",{}).get("related"):
@@ -376,6 +376,8 @@ class Site:
                 body += '<h2 id="evidence">阅读依据</h2><p>'+e(x.get("reason") or x.get("question",""))+'</p>'
                 if x.get("study"):
                     body += '<h2>全文文字评阅</h2><p>模型试评依据正文、表格文字与图注，未核查原图或补充材料。</p>'
+                    for review in x.get("qstudy",{}).get("reviews",[]):
+                        body += '<h3>七维评阅 · '+e(review["model"])+'</h3>'+fields(review["reasons"].items())
                     for review in x["study"]["reviews"]:
                         body += '<h3>'+e(review["model"])+'</h3>'+fields((k,review["reasons"][k]) for k in "PIEGT")
             year = x["date"][:4]
@@ -456,6 +458,8 @@ class Site:
             for offset, caption in ((1,"上一期"),(-1,"下一期")):
                 if 0<=pos+offset<len(items):
                     body += a("./"+route("daily/"+items[pos+offset]["day"]), caption)+"　"
+            if i.get("policy") and not i["groups"].get("featured"):
+                body += "<p>今日暂无达到精选标准的新论文。</p>"
             for k, keys in i["groups"].items():
                 body += '<h2 id="part-'+e(k)+'">'+e(names.get(k,k))+'</h2>'
                 for uid in keys:
@@ -469,6 +473,8 @@ class Site:
                     body += '<div class="brief">'+a("./"+route(target),alert+label)
                     if not alert and k!="code" and uid in i.get("briefs",{}):
                         body += '<p>AI 导读 · '+e(i["briefs"][uid]["text"])+'</p>'
+                    if k=="featured":
+                        body += '<p>'+e(x.get("reason",""))+' · 摘要级跟踪，待全文评价</p>'
                     body += '<small>'+linkout(x["url"],"来源")+'</small></div>'
             body += "</article>"
             desc = f'{day} 第 {i["number"]} 期 · '+"、".join(names.get(k,k) for k in i["groups"])

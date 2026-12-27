@@ -27,7 +27,7 @@ def issue(db, rows, stamp):
         return
     groups = {}
     seen = set()
-    for x in sorted(candidates, key=lambda p: (p.get('level',0),p.get("focus",False),p.get("assessment",{}).get("range",[0])[0],p["date"],p["id"]), reverse=True):
+    for x in sorted(candidates, key=lambda p: (p.get('level',0),p.get("focus",False),p.get("quality",{}).get("P",p.get("assessment",{}).get("range",[0])[0]),p["date"],p["id"]), reverse=True):
         if x.get("event"):
             if x["event"] in seen or x["id"]!=x["reports"][0] and not x.get("progress"):
                 continue
@@ -49,7 +49,7 @@ def issue(db, rows, stamp):
         else:
             section = next((k for k in ["B02","B03","A03","A02","A01"]
                             if k in x["domains"]+x["directions"]), "other")
-        if len(groups.setdefault(section, [])) < 6:
+        if len(groups.setdefault(section, [])) < (10 if section=="featured" else 6):
             groups[section].append(x["id"])
         if x.get("repository") and section!="archive":
             refs = groups.setdefault("code", [])
@@ -92,7 +92,8 @@ def issue(db, rows, stamp):
                       k for keys in groups.values() for k in keys)})
     if briefs:
         record.update(briefs=briefs,highlights=highlights)
-        record["updated"]=max([stamp,*(i["updated"] for i in previous),*(datetime.fromisoformat(v["at"]).astimezone(timezone.utc).isoformat()
+        reviewed=[by_id[uid]["quality"]["reviewed_at"] for uid in briefs if by_id[uid].get("quality",{}).get("model")]
+        record["updated"]=max([stamp,*reviewed,*(i["updated"] for i in previous),*(datetime.fromisoformat(v["at"]).astimezone(timezone.utc).isoformat()
                                          for v in briefs.values())],key=lambda s:datetime.fromisoformat(s.replace("Z","+00:00")))
     db.execute("INSERT INTO issues VALUES(?,?,?)",(day,record["revision"],json.dumps(record)))
 

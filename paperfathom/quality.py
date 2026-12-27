@@ -77,7 +77,7 @@ def resolve(r, rules, semantic=None):
     vertical, peripheral = hit("vertical"),hit("peripheral") or "peripheral" in r.get("cautions",[])
     if re.search("action conditioned|robotics|visual navigation|latent dynamics",t):
         peripheral=False
-    med = bool(re.search(r"\b(ct|pet|mri|x ray|ultrasound|retinal|pathology|radiolog\w*|medical|tumou?r|lesion|skin|dental|clinical|patient|surgical|endoscop\w*|anatom\w*|dermoscop\w*|computed tomography)\b|医学|病理",t))
+    med = bool(re.search(r"\b(ct|pet|mri|polyp|polyps|platelet|renal|glioma|endoscopy|mammography|radiograph|x ray|ultrasound|retinal|pathology|radiolog\w*|medical|tumou?r|lesion|skin|dental|clinical|patient|surgical|endoscop\w*|anatom\w*|dermoscop\w*|computed tomography)\b|医学|病理",t))
     imaging = bool(re.search(r"segment|imag|vision|visual|scan|reconstruc|\b(ct|mri|pet|radiology|ultrasound|vlm|multimodal)\b|影像|图像|视觉|多模态",t))
     geo = hit("geo") or any(contains(t,v) for v in kw["terms"]["remote"]+kw["context"]["B03"])
     spectrum = "hyperspectral" in t or "高光谱" in t
@@ -105,8 +105,12 @@ def resolve(r, rules, semantic=None):
         axes.append("A01")
     if peripheral:
         axes = []
+    if re.search(r"inspired by|inspired vision|retina inspired",t) and not re.search("diagnos|clinical|patient|screening",t):
+        med = False
     if "auxiliary" in r.get("cautions",[]) or re.search("downstream (medical|segmentation)|evaluated on medical",t):
         med = False
+    if med and re.search("optical coherence tomography|fundus|acquisition shift|retinal foundation",t):
+        imaging = True
     domains = (["B02"] if med and imaging else [])+(["B03"] if geo else [])
     if transfer:
         domains.append("B05")
@@ -117,7 +121,7 @@ def resolve(r, rules, semantic=None):
             and not re.search(r"using (?:a |the )?(?:cnn|yolo)|system for|platform for",t)):
         domains=["B01"]
     m = semantic or {}
-    if m.get("routine")=="yes":
+    if m.get("routine")=="yes" and not (transfer and m.get("general")=="yes"):
         vertical = True
         domains=["B04"]
     if m.get("scope")=="outside" and m.get("confidence")=="high" and not vertical:
@@ -130,7 +134,10 @@ def resolve(r, rules, semantic=None):
         if m.get("domain") in ("B02","B03") and abstract and not domains:
             if m["domain"]=="B03" and geo or m["domain"]=="B02" and med and imaging:
                 domains=[m["domain"]]
-        if m.get("general")=="no":
+        if m.get("domain")=="B01" and m.get("general")=="yes" and not domains and (world or vision) and (
+                m.get("contribution") in ("method","theory","benchmark","analysis") and not med and not spectrum):
+            domains=["B01"]
+        if m.get("general")=="no" or (m.get("domain") in ("B02","B04") and not transfer):
             domains=[x for x in domains if x!="B01"]
     topics = [k for k in topics if (k not in ("T04","T09","T12") or "A03" in axes)
               and (k not in ("T10","T12") or "B03" in domains)
@@ -209,7 +216,10 @@ def assess(r,rules,day,previous,semantic=None,second=None):
                   materials=1 if r.get("repo_info") and not r["repo_info"].get("archived") else .6 if r.get("repository") else None,
                   transfer=1 if flags["transfer"] else None,recent=None if recent is None else float(recent))
     priority,coverage = scale(policy["P"],pparts)
-    q = evaluate_q(r,[],rules["scoring"])
+    manuscript=r.get("qstudy",{})
+    reviews=[dict(reviewer=x["model"],verified=x["sufficient"],scores=x["scores"],
+                  evidence=x["anchors"],fingerprint=manuscript["fingerprint"]) for x in manuscript.get("reviews",[])]
+    q = evaluate_q(r,reviews,rules["scoring"])
     grades={r.get("grade"),q["grade"]}
     reasons = []
     level = 0
@@ -280,6 +290,11 @@ def report(rows, health, gaps):
              evidence=Counter(x["evidence"] for x in papers),published=sum(x.get("status")=="published" for x in papers),
              venues=sum(bool(x.get("venue_kind")) for x in papers),reviewed=sum(bool(x["quality"]["model"]) for x in papers),
              failures=sum(not h["statuses"].get("ok") for h in health.values()),gaps=gaps,warnings=[])
+    q.update(secondary=sum(bool(x["quality"].get("second")) for x in papers),
+             evidence_rate=round(1-q["evidence"]["E0"]/len(papers),4),
+             publication_rate=round(q["published"]/len(papers),4),
+             venue_rate=round(q["venues"]/len(papers),4),
+             failed_source_rate=round(q["failures"]/max(len(health),1),4))
     if len(papers)>=100 and (not active or all(x["level"]>=3 for x in active) or
            any(x["level"]>=3 and (x["grade"]=="D" or x["evidence"]=="E0" or x.get("alerts")) for x in papers)):
         raise ValueError("unsafe publication distribution")
@@ -289,4 +304,39 @@ def report(rows, health, gaps):
         q["warnings"] += [k for k,(n,a) in per.items() if n>=20 and a/n<.15]
         q["warnings"] += [k for k,v in health.items() if v.get("returned")==0]
         q["warnings"] += [k for k in ("A01","A02","A03") if not q["axes"].get(k)]
+    return q
+
+
+def audit_release(rows,issues,meta,folder):
+    """Fail closed on broken identities or invalid new recommendations, preserving older issues."""
+    from .ai import load_ledger
+    q=meta["quality"]
+    day=meta["day"]
+    by={r["id"]:r for r in rows}
+    metrics=folder/"coverage.json"
+    if metrics.exists():
+        old=json.loads(metrics.read_bytes())["meta"].get("quality",{})
+        if old.get("total",0)>=100:
+            if q["evidence_rate"]<old.get("evidence_rate",0)-.15:
+                q["warnings"].append("abstract_drop")
+            for axis,n in q["axes"].items():
+                if n>max(50,old.get("axes",{}).get(axis,0)*2):
+                    q["warnings"].append("growth/"+axis)
+            if old.get("published",0)>50 and q["published"]==0:
+                raise ValueError("publication regression")
+    if (folder/"usage.json").exists():
+        ledger=load_ledger(folder/"usage.json")
+        batches=[x for x in ledger if x["task"] in ("scope","challenge")]
+        q.update(scope_calls=sum(e["calls"] for e in batches),scope_ok=sum(e["accepted"] for e in batches),
+                 scope_nano_usd=sum(e["amount"] for e in batches))
+    for issue in issues:
+        if issue["day"]!=day or not issue.get("policy"):
+            continue
+        for section,ids in issue["groups"].items():
+            for uid in ids:
+                r=by[uid]
+                if r["kind"]=="paper" and section!="notice" and not formal(r):
+                    raise ValueError("bulletin scope")
+                if section=="featured" and (r["level"]<4 or not r["quality"].get("second")):
+                    raise ValueError("unreviewed headline")
     return q

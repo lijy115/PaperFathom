@@ -46,12 +46,12 @@ def link(value):
 def public_row(raw, rules):
     if raw.get("_restored"):
         row = dict(raw["_restored"])
-        for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study"):
+        for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy"):
             if key in raw:
                 row[key] = raw[key]
         return row
     row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
-    for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study"):
+    for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy"):
         if key in raw:
             row[key]=raw[key]
     row["url"] = link(raw["url"])
@@ -115,7 +115,7 @@ def apply_edit(row,edits):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed quality display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
         grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history assessment
-        question guided clues ai editorial rechecked proofread second_opinion study material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        question guided clues ai editorial rechecked proofread second_opinion study qstudy material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
         if "event_notice" in row and (row.get("kind")!="news" or row["event_notice"] not in notices):
@@ -322,7 +322,7 @@ def views(site,catalog):
             dest.write_bytes(raw)
         return "./records/"+filename
     index, months = [],{}
-    trim = {"ai","editorial","study","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    trim = {"ai","editorial","study","qstudy","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
     for paper in all_papers:
         date = paper["date"][:7]
         month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
@@ -436,7 +436,12 @@ def publish(root=ROOT, persist=False):
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
         meta["quality"]=quality_report(rows,health,meta["gaps"])
-        print("Quality",json.dumps(meta["quality"],sort_keys=True))
+        meta["quality"]["raw"]=sum(h.get("returned",0) for k,h in health.items()
+                                     if rules["sources"]["sources"].get(k,{}).get("kind")=="paper")
+        from .quality import audit_release
+        audit_release(rows,issues,meta,folder/"public")
+        if len(rows)>=100:
+            print("Quality",json.dumps(meta["quality"],sort_keys=True))
         catalog = dict(checklist=rules["scoring"]["checklist"],meta=meta, rows=rows, issues=issues, version=(root/"VERSION").read_text().strip(),
                        sources={k:v["label"] for k,v in rules["sources"]["sources"].items()},
                        axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},

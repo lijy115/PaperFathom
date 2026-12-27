@@ -128,6 +128,27 @@ class Admission(unittest.TestCase):
             self.assertTrue("issn:" in params["filter"] or "query.container-title" in params)
         self.assertNotIn("B01",classify({"title":"Visual study"},self.rules)["domains"])
 
+    def test_seven_dimension_schema(self):
+        row=self.paper("Review")
+        text={"1":"A detailed method with a comparison of training splits and limitations."}
+        for model in ai.REVIEWERS:
+            request=json.loads(ai.review_job(row,text,model,True)["raw"])
+            fields=request["text"]["format"]["schema"]["required"]
+            self.assertEqual(set(fields),set(ai.SEVEN)|{"gap","sufficient"})
+            self.assertFalse(request["store"])
+            self.assertNotIn("tools",request)
+            self.assertEqual(ai.reserve([],"qreview","2026-12-27")["open"],0)
+
+    def test_targeted_audit(self):
+        from paperfathom.pipeline import screen,summarize
+        row=dict(title="Medical image segmentation with visual representation learning",type="book-chapter",
+                 venue="Medical Image Computing and Computer Assisted Intervention – MICCAI 2026",source="crossref")
+        audits,items,mentions=screen([("target/MICCAI/2026",[row],dict(source="crossref",returned=1))],self.rules)
+        self.assertEqual(len(items),1)
+        self.assertEqual(mentions[0,items[0][1]],1)
+        topics,_=summarize(self.rules,audits,[],[],[],mentions)
+        self.assertEqual(sum(t["kept"] for t in topics),1)
+
     def test_fixed_reference(self):
         lines=(ROOT/"tests/reference.tsv").read_text("utf8").splitlines()
         self.assertEqual(len({x.split()[0] for x in lines}),173)
