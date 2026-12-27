@@ -18,6 +18,16 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 截图取自 2026-12-27 的正式站点。数据量随每日更新变化。
 
+## 论文筛选与公开证据
+
+[正式论文库](https://lijy115.github.io/PaperFathom/papers/)按研究身份去重。检索返回量包含各来源重复命中，累计候选包含未通过复核的历史题录。L2 正式收录、L3 重点推荐、L4 每日精选候选进入默认检索和矩阵。L0、L1、通知仍可通过原链接及收藏查看。日报按新进展选材，精选可以为空。来源声誉、站内关注与新闻热度均不能替代方法证据。
+
+研究相关度 R 考察主题、目标、方法、任务、领域和专题。阅读推荐度 P 按已知权重折算，详情显示可用权重。缺摘要时保留核心线索待复核。U 表示没有完成正式评价，摘要支持的推荐只表示值得跟踪。七维 Q 要求全文、两份独立评阅、证据定位与分歧检查。旧五维分数单列，D 限于 L2，C 限于 L3。配置见 [评分规则](rules/scoring.yaml)。
+
+首轮复评固定于 public-data 的 `e81bac907604306be64d97a2017d95f383ca88c5`。Crossref 核对 DOI 与出版类型，OpenAlex 只保存倒排摘要校验结果，DataCite 同名作者匹配仅供关联核查。会议轨道与展示形式独立处理。会议目录运行 `python -m paperfathom.collector` 做限量可用性核查，目录命中不会自动收录。检索采用滚动期刊和会议补查，题录覆盖不代表整届覆盖。
+
+每日北京时间 06:17 按现有预算运行。手动工作流用 `collect=false`、`analysis=scope` 进行按批语义复核，开销计入原账本。每批最多 42 篇，每次最多 6 篇，输入限公开题名和已获准的中文摘要。复用分支中的 reviews.json 与 verification.json。重建使用 `analysis=off_mode`，不会发起模型调用。tests/reference.tsv 是开发前按标题独立标注的 AI 辅助范围样本，dev 用于校准，hold 留作评估，不能代表全库准确率。
+
 ## 永久网址与检索
 
 [论文库](https://lijy115.github.io/PaperFathom/papers/) · [新闻](https://lijy115.github.io/PaperFathom/news/) · [会刊](https://lijy115.github.io/PaperFathom/venues/) · [资源](https://lijy115.github.io/PaperFathom/code/) · [日报归档](https://lijy115.github.io/PaperFathom/daily/archive/) · [Sitemap](https://lijy115.github.io/PaperFathom/sitemap.xml)
@@ -80,7 +90,7 @@ Python 在发布时从已审核的题录生成可独立打开的 HTML。论文�
 
 ## 当前范围
 
-当前正式版本 V1.1.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前版本 V1.2.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 

@@ -142,7 +142,12 @@ class Static(unittest.TestCase):
             self.assertNotRegex(url,r"#|\?|saved/|search/|404\.html")
             self.assertTrue((self.site/url[len(BASE):]/"index.html").exists())
         for row in rows:
-            self.assertTrue(any(url.endswith("/"+row["id"]+"/") for url in urls))
+            indexed=row["kind"]=="news" or row["level"]>=2
+            self.assertEqual(any(url.endswith("/"+row["id"]+"/") for url in urls),indexed)
+            if not indexed:
+                body=(self.site/"papers"/row["id"]/"index.html").read_text("utf8")
+                self.assertIn("noindex,follow",body)
+                self.assertIn(row["title"],body)
         self.assertIn(BASE+"daily/"+issues[-1]["day"]+"/",urls)
 
     def test_sitemap_partition(self):

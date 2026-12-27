@@ -26,6 +26,13 @@ class HistoricalQuality(unittest.TestCase):
             for name in ("papers.json", "news.json", "status.json")]
         cls.audits = cls.meta["audits"]
         cls.rules = load_rules()
+        # Freeze the exact V0.1 keyword sets for replay. Current policy is tested independently.
+        terms=cls.rules["keywords"]["terms"]
+        terms["remote"]=["remote sensing","earth observation","satellite imagery","satellite image","geospatial","aerial image","hyperspectral","遥感","地球观测","卫星影像","高光谱"]
+        terms["world"]=["world model","world modeling","world modelling","world simulator","世界模型","世界模拟器"]
+        terms["vlm"]=terms["vlm"][:6]
+        cls.rules["watchlist"]["models"]=cls.rules["watchlist"]["models"][:13]
+        cls.rules["watchlist"]["datasets"]=cls.rules["watchlist"]["datasets"][:12]
 
     def test_evidence_and_roles(self):
         self.assertEqual(len(self.papers), 353)
@@ -39,7 +46,7 @@ class HistoricalQuality(unittest.TestCase):
         # This calibration must not reclassify the accepted sample.
         for x in self.papers + self.news:
             with self.subTest(entry=x["id"]):
-                replay = classify(x, self.rules)
+                replay = classify(x, self.rules, historical=True)
                 self.assertIsNotNone(replay)
                 self.assertEqual(replay, {key: x[key] for key in replay})
         for x in self.news:

@@ -258,7 +258,9 @@ class Site:
             for paper in item["papers"]:
                 self.by_paper[paper["id"]].append((url,item))
         ordered = sorted(self.rows.values(), key=lambda x:(x["date"],bool(x.get("focus"))),reverse=True)
-        self.papers = [r for r in ordered if r["kind"]=="paper"]
+        from .quality import formal
+        self.all_papers = [r for r in ordered if r["kind"]=="paper"]
+        self.papers = [r for r in self.all_papers if formal(r)]
         self.news = [r for r in ordered if r["kind"]=="news"]
         for x in self.papers:
             for key in x["topics"]:
@@ -330,7 +332,7 @@ class Site:
         p, uid = x["kind"]=="paper", x["id"]
         refs = [z["id"] for z in x.get("links",[]) if z["id"] in self.rows]
         refs.extend(x.get("reports",[]))
-        name, original = title(x), text(x["title"])
+        name, original = title(x), text(x.get("display_title") or x["title"])
         desc = x.get("brief") or original
         by = " · ".join(self.data["sources"].get(k,k) for k in x["sources"])
         body = f'<article class="detail"><small>{e(by)}　{e(x["date"])}</small><h1>{e(name)}</h1>'
@@ -349,7 +351,17 @@ class Site:
         body += "</div>"+analysis(x)
         tags = ""
         if p:
-            entity,tags = citation(x)
+            entity,tags = citation(dict(x,title=original))
+            if q:=x.get("quality"):
+                if x["level"]<2 and not warning(x):
+                    body += '<p class="alert">'+e(x["reason"])+'</p>'
+                body += '<h2>阅读判断</h2>'+fields([("推荐等级","L"+str(x["level"])),("研究相关度",str(q["R"])),
+                         ("阅读推荐度",str(q["P"])),("七维学术价值",q["Q"]["grade"]),("会议轨道",x.get("track")),
+                         ("评阅依据",q["basis"]+" · "+(q.get("model") or "规则初筛")),("复核日期",q["reviewed_at"][:10])])
+                if x.get("proceedings"):
+                    body+=linkout(x["proceedings"],"会议来源")
+                if x.get("verification",{}).get("related"):
+                    body+=linkout("https://doi.org/"+x["verification"]["related"],"相关预印本")
             status = {"preprint":"预印本","published":"正式发表","notice":"更正或撤回通知"}
             publication = [("发表状态",status.get(x.get("status"),"待核实")),("机构"," · ".join(x["institutions"])),
                            ("首次公开",x.get("first_public_at")),("出版 / 发布",x.get("published_at")),
@@ -407,7 +419,7 @@ class Site:
         stamps = [x.get("changed"),x.get("added"),(x.get("ai") or {}).get("at"),
                   (x.get("study") or {}).get("checked"),(x.get("editorial") or {}).get("edited")]
         modified = max((s[:10] for s in stamps if s and re.fullmatch(r"\d{4}-\d\d-\d\d",s[:10])),default=None)
-        self.page(slug(x),name,desc,body+"</article>",entity=entity,tags=tags,modified=modified,context=context)
+        self.page(slug(x),name,desc,body+"</article>",entity=entity,tags=tags,modified=modified,context=context,index=not p or x.get("level",2)>=2)
 
     def resource(self, url, item):
         x = item["papers"][0]
@@ -431,7 +443,7 @@ class Site:
         items = self.issues
         nav = '<div class="actions">'+a("./daily/archive/","历史合订本")+a("./rss.xml","RSS")+'</div>'
         months = defaultdict(list)
-        names = {"notice":"更正与撤回","news":"科研热点","changes":"实质更新","archive":"历史补录",
+        names = {"featured":"今日精选","preprints":"值得跟踪的预印本","notice":"更正与撤回","news":"科研热点","changes":"实质更新","archive":"历史补录",
                  "venues":"会刊动态","code":"最新开源","other":"其他方向",**self.data["axes"]["A"],**self.data["axes"]["B"]}
         brief_issues = [dict(day=i["day"],number=i["number"],revision=i["revision"]) for i in items]
         for pos, i in enumerate(items):
@@ -530,6 +542,9 @@ class Site:
         self.journal()
         for n,x in enumerate(self.papers):
             self.document(x,n)
+        for x in self.all_papers:
+            if x.get("level",2)<2:
+                self.document(x,len(self.papers))
         for x in self.news:
             self.document(x)
         for url, r in self.resources.items():
@@ -558,7 +573,7 @@ class Site:
         if total>=750_000_000:
             print("::warning::Review Pages capacity before expanding coverage")
         html = [v for k,v in sizes.items() if k.endswith(".html")]
-        return dict(html=len(html),papers=len(self.papers),news=len(self.news),resources=len(self.resources),
+        return dict(html=len(html),papers=len(self.all_papers),indexed=len(self.papers),news=len(self.news),resources=len(self.resources),
                     issues=len(self.issues),urls=len(self.urls),sitemaps=sum(k.startswith("sitemap") for k in sizes),
                     bytes=total,average_html=sum(html)//len(html),max_html=max(html),
                     home=sum(sizes[k] for k in ("index.html","style.css","app.js","mark.svg","start.json")))

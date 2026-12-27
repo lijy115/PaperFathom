@@ -1,9 +1,17 @@
 {
-  "version":"1.2",
+  "version":"1.3",
+  "scope":{
+    "vertical":["attendance","presensi mahasiswa","pengenalan wajah","potato","honey","white tea","fruit grading","commercial size","short circuit","fault classification","fault diagnosis","remote rehabilitation","telerehabilitation","management system","hospital information system","healthcare information system","marine plastic debris","food quality","banana diseases","tree species identification","web platform","weed detection","product grading","考勤","蜂蜜","马铃薯","白茶","故障分类","食品检测","医院管理"],
+    "peripheral":["financial","psychology","philosophy","psychological","worldview","macroeconomic","human cognition","speaker verification","microbiome","poster to manuscript","music retrieval","alternative to vision","video clip duration","bibliometric","non visual","金融市场","社会科学","哲学"],
+    "geo":["land cover","earth surface","satellite","airborne","aerial","geospatial","land use","synthetic aperture radar","spaceborne","Indian Pines","Pavia University","Pavia Centre","Salinas","WHU-Hi","WHU-OHS","Chikusei","HyRANK","UAV-HSI","AVIRIS","ROSIS","EnMAP","GF-5","地表","航空影像"],
+    "transfer":["across domains","cross domain","cross modality","cross dataset","domain generalization","跨域验证","跨领域迁移"],
+    "method":["network","transformer","vision language","multimodal large language model","model distillation","self supervised","model adaptation","vision foundation","visual token","world model","latent dynamics","model based reinforcement learning","learning","pretraining","architecture","representation","benchmark","survey","dataset","training free","generalization","distillation","attention","diffusion","zero shot","adaptation","mamba","contrastive","framework","ablation","自监督","基准","视觉语言","基础模型","世界模型"],
+    "task":["classification","detection","segmentation","alignment","reasoning","recognition","compression","prediction","simulation","reconstruction","planning","tracking","navigation","understanding","control","fusion","generation","synthesis","grounding","retrieval","registration","forecasting","pruning","分割","检索","分类","检测"]
+  },
   "context": {
     "A01":["visual representation learning","视觉表征学习","change detection","变化检测","视觉编码器"],
     "A02":["image text alignment","图文对齐","视觉语言大模型","large vision language model","多模态大模型"],
-    "A03":["world simulator","世界模型","世界模拟器","learned world model","世界建模"],
+    "A03":["world simulator","visual world representation","latent dynamics","interactive world simulation","action conditioned prediction","V-JEPA","DreamerV3","世界模型","世界模拟器","learned world model","世界建模"],
     "A04":["visual foundation model","视觉基础模型","遥感基础模型","医学影像基础模型"],
     "A05":["latent diffusion","diffusion transformer","生成模型","潜空间扩散"],
     "A06":["3d gaussian splatting","spatial intelligence","空间智能","三维视觉","神经辐射场"],
@@ -20,11 +28,11 @@
     "vision_foundation":["vision foundation model","visual foundation model","foundation models for vision","foundation model for computer vision","视觉基础模型","视觉大模型"],
     "foundation":["foundation model","foundational model","foundation network","基础模型","基座模型"],
     "mllm":["multimodal large language model","large multimodal model","large vision language model","multimodal llm","MLLM","LVLM","多模态大语言模型","多模态大模型"],
-    "vlm":["vision language","visual language model","image text","image language","VLM","视觉语言","图文对齐"],
+    "vlm":["vision language","visual language model","image text","image language","VLM","视觉语言","图文对齐","visual instruction tuning","visual grounding","cross modal representation","multimodal retrieval"],
     "world":["world model","world modeling","world modelling","world simulator","世界模型","世界模拟器"],
     "medical":["medical","clinical imaging","radiology","radiological","biomedical","pathology","MRI","computed tomography","CT scan","CT image","CT volume","ultrasound","医学","医疗影像","病理","磁共振"],
     "volume":["3D","3 D","volumetric","three dimensional","三维","体积影像"],
-    "remote":["remote sensing","earth observation","satellite imagery","satellite image","geospatial","aerial image","hyperspectral","遥感","地球观测","卫星影像","高光谱"],
+    "remote":["remote sensing","earth observation","satellite imagery","satellite image","geospatial","aerial image","遥感","地球观测","卫星影像"],
     "hyperspectral":["hyperspectral","高光谱"],
     "segmentation":["segmentation","segmenting","分割"],
     "classification":["classification","classifier","分类"],

@@ -180,6 +180,22 @@ def verify(root=ROOT, staged=False):
     return count
 
 
+def target_windows(rules,end):
+    policy=rules["sources"]
+    config=policy["targeted"]
+    watch=rules["watchlist"]
+    n=end.toordinal()
+    journal=list(watch["issn"])[n%len(watch["issn"])]
+    year=end.year if end.month>=10 else end.year-1
+    venue=config["venues"][n%len(config["venues"])]
+    full=next(r[1] for r in watch["conference_identity"] if r[0]==venue)
+    label=f"target/{venue}/{year}"
+    result=[("target/"+journal,"ISSN "+watch["issn"][journal][0],end-timedelta(days=config["window"]-1),end)]
+    if not policy.get("last_ok",{}).get(("crossref",label)) or policy.get("catchup",{}).get(("crossref",label)):
+        result.append((label,"CONF "+full,date(year,1,1),min(end,date(year,12,31))))
+    return result[:config["per_run"]]
+
+
 def by_source(args):
     name, policy, queries, end, days = args
     if policy.get("incremental"):
@@ -211,6 +227,15 @@ def by_source(args):
         if stop and days==7 and (end.toordinal()+index)%7:
             left = min(end,date.fromisoformat(stop)-timedelta(days=1))
         result.append((label,*collect(client,name,left,end,query)))
+    if name=="crossref" and policy.get("incremental") and policy.get("targets"):
+        # One independent journal window and one conference backlog per update.
+        for label, query, left, right in policy["targets"]:
+            queue=policy.get("catchup",{}).get((name,label),[])
+            if queue:
+                l,r,offset=queue[0]
+                result.append((label,*collect(client,name,date.fromisoformat(l),date.fromisoformat(r),query,offset,True)))
+            else:
+                result.append((label,*collect(client,name,left,right,query)))
     historical = []
     for label, query, *_ in queries:
         gaps = compact(policy.get("catchup", {}).get((name, label),[]))
@@ -261,12 +286,18 @@ def screen(groups, rules):
                     continue
                 item.update(category=cat or "专题动态", source_status=audit["status"])
                 matches = [None]
-            elif item.get("type") and item["type"] not in {"journal-article", "proceedings-article",
+            elif item.get("type") and not (item["type"]=="book-chapter" and (label or "").startswith("target/")) and item["type"] not in {"journal-article", "proceedings-article",
                                                            "posted-content", "report"}:
                 audit["rejected"]["publication_type"] += 1
                 continue
             else:
-                matches = [q for q in labels["queries"] if not label or q == label]
+                if label and label.startswith("target/"):
+                    from .quality import identify
+                    copy=dict(item,status="published")
+                    identify(copy,rules["watchlist"])
+                    matches=labels["queries"][:1] if copy.get("venue_code")==label.split("/")[1] else []
+                else:
+                    matches = [q for q in labels["queries"] if not label or q == label]
                 if not matches:
                     audit["rejected"]["no_match"] += 1
                     continue
@@ -394,6 +425,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
             with closing(connect(path)) as current:
                 policy["catchup"] = pending(current)
                 policy["last_ok"] = {(s,t):d for s,t,d in current.execute("SELECT source,topic,last_ok FROM checkpoints")}
+    if daily and not news_only:
+        policy["targets"]=target_windows(rules,end)
     config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
     with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
         groups = [g for group in pool.map(fetch, config) for g in group]

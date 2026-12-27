@@ -1,0 +1,285 @@
+"""Independent scope, evidence and reading decisions. Original source identities stay immutable."""
+import hashlib
+import html
+import json
+import re
+from collections import Counter
+from datetime import datetime, timedelta
+
+from .classifier import classify, contains, normalized
+
+
+def cleaned(text):
+    return " ".join(re.sub(r"</?[A-Za-z][^>]{0,120}>","",html.unescape(text)).split())
+
+
+def identify(row, watch):
+    venue = normalized(row.get("venue"))
+    issn = set(row.get("issn",[]))
+    journal = next((k for k,v in watch["issn"].items() if issn.intersection(v)),None)
+    if not journal:
+        names = {normalized(v):k for k,v in watch["venue_names"].items()}
+        names.update({normalized(v):k for v,k in watch["journal_aliases"].items()})
+        journal = names.get(venue)
+    record = next((t for t in watch["conference_identity"] if
+                   any(contains(venue,k) for k in [t[1],*(t[5].split(",") if len(t)>5 else [])])
+                   or (contains(venue,t[0]) and (venue==normalized(t[0]) or re.search(
+                       r"proceedings|conference|findings|workshop|20\d\d|symposium|annual meeting",venue)))),None)
+    if journal:
+        record = None
+    if record:
+        code,_,_,source,*_ = record
+        track = next((k for k in watch["tracks"] if k not in ("main","unknown") and contains(venue,k)),None)
+        if not track and code in ("EarthVision","WHISPERS"):
+            track = "workshop"
+        if not track and (contains(venue,"main conference") or (
+                code=="CVPR" and re.fullmatch(r"20\d\d ieee cvf conference on computer vision and pattern recognition cvpr",venue)
+                and re.fullmatch(r"10\.1109/cvpr\d+\.20\d\d\.\d+",row.get("doi","").lower()))):
+            track = "main"
+        row.update(venue_code=code,venue_kind="conference",track=track or "unknown",
+                   presentation=next((k for k in watch["presentations"] if contains(venue,k)),None),
+                   proceedings="https://"+source)
+    elif journal and row.get("status")!="preprint":
+        row.update(venue_code=journal,venue_kind="journal")
+    if row.get("venue_kind"):
+        year = re.search(r"\b(?:19|20)\d{2}\b",venue) or re.match(r"(?:19|20)\d{2}",row.get("published_at") or row.get("date",""))
+        row["venue_year"] = year[0] if year else None
+
+
+def formal(row):
+    return row.get("quality",{}).get("state","INDEXED") in ("INDEXED","RECOMMENDED","FEATURED")
+
+
+def prior(r):
+    return {k:r.get(k) for k in ("level","directions","domains","topics","status","venue_code","track","grade","evidence")}
+
+
+def official(r, receipt):
+    if not receipt or receipt.get("doi")!=r.get("doi") or receipt.get("title")!=hashlib.sha256(r["title"].encode()).hexdigest():
+        return
+    if (receipt["type"] in ("proceedings-article","journal-article") and receipt.get("published")
+            and normalized(receipt.get("venue"))==normalized(r.get("venue")) and r["status"]=="unknown"):
+        r.update(status="published",published_at=receipt["published"])
+    if receipt.get("abstract_source") and r["evidence"]=="E0":
+        r["evidence"]="E1"
+    r["verification"] = receipt
+
+
+def resolve(r, rules, semantic=None):
+    """Title as primary evidence. Only validated licensed readings can supply missing context."""
+    title = cleaned(r["title"])
+    t = normalized(title)
+    kw = rules["keywords"]
+    a = r.get("ai",{})
+    abstract = a.get("abstract_zh") or ""
+    data = classify(dict(title=title,abstract=abstract),rules) or {}
+    hit = lambda k:any(contains(t,v) for v in kw["scope"][k])
+    vertical, peripheral = hit("vertical"),hit("peripheral") or "peripheral" in r.get("cautions",[])
+    if re.search("action conditioned|robotics|visual navigation|latent dynamics",t):
+        peripheral=False
+    med = bool(re.search(r"\b(ct|pet|mri|x ray|ultrasound|retinal|pathology|radiolog\w*|medical|tumou?r|lesion|skin|dental|clinical|patient|surgical|endoscop\w*|anatom\w*|dermoscop\w*|computed tomography)\b|医学|病理",t))
+    imaging = bool(re.search(r"segment|imag|vision|visual|scan|reconstruc|\b(ct|mri|pet|radiology|ultrasound|vlm|multimodal)\b|影像|图像|视觉|多模态",t))
+    geo = hit("geo") or any(contains(t,v) for v in kw["terms"]["remote"]+kw["context"]["B03"])
+    spectrum = "hyperspectral" in t or "高光谱" in t
+    if spectrum and not vertical:
+        geo |= bool(re.search("遥感|地表|卫星|地球观测|Indian Pines|Pavia University|Salinas",abstract))
+    world = bool(re.search(r"\b(world model\w*|world simulator\w*|latent dynamics|action conditioned prediction|v jepa|dreamerv3)\b|世界模型",t))
+    vision = bool(re.search(r"\b(visual|computer vision|vision transformer|vision foundation|vision language|vlm\w*|images?|videos?|mllms?|multimodal (large language|llm)|scene|monocular|gaussian splatting|segmentation|spatial reasoning|jepa)\b|计算机视觉|视觉|图像|视频",t))
+    method, task = hit("method"),hit("task")
+    transfer = hit("transfer") and (method or task)
+    axes = list(dict.fromkeys(data.get("directions",[])+r.get("directions",[])))
+    topics = list(data.get("topics",[]))
+    if not world:
+        axes = [k for k in axes if k!="A03"]
+    if world and not peripheral and "A03" not in axes:
+        axes.insert(0,"A03")
+    if not vision and not (med and imaging or geo or spectrum or world):
+        axes = [k for k in axes if k not in ("A01","A02","A04")]
+    if "sensor fusion" in t and not vision:
+        axes = [k for k in axes if k!="A02"]
+    if any(x in t for x in ("token compression","token pruning","token merging")) and vision:
+        axes += ["A09"]
+    if any(x in t for x in ("video","视频")) and vision:
+        axes += ["A07"]
+    if (vision or geo or spectrum or med and imaging) and not axes:
+        axes.append("A01")
+    if peripheral:
+        axes = []
+    if "auxiliary" in r.get("cautions",[]) or re.search("downstream (medical|segmentation)|evaluated on medical",t):
+        med = False
+    domains = (["B02"] if med and imaging else [])+(["B03"] if geo else [])
+    if transfer:
+        domains.append("B05")
+    if vertical:
+        domains=["B04"]
+    elif not domains and axes and (world or vision) and not (med or spectrum) and (
+            method and (task or re.search("benchmark|representation learning|adaptation|self supervised|survey",t))
+            and not re.search(r"using (?:a |the )?(?:cnn|yolo)|system for|platform for",t)):
+        domains=["B01"]
+    m = semantic or {}
+    if m.get("routine")=="yes":
+        vertical = True
+        domains=["B04"]
+    if m.get("scope")=="outside" and m.get("confidence")=="high" and not vertical:
+        peripheral = True
+    if not (vertical or peripheral):
+        if m.get("scope")=="core" and m.get("axis") not in (None,"none"):
+            proposed=m["axis"]
+            if proposed!="A03" or world:
+                axes.append(proposed)
+        if m.get("domain") in ("B02","B03") and abstract and not domains:
+            if m["domain"]=="B03" and geo or m["domain"]=="B02" and med and imaging:
+                domains=[m["domain"]]
+        if m.get("general")=="no":
+            domains=[x for x in domains if x!="B01"]
+    topics = [k for k in topics if (k not in ("T04","T09","T12") or "A03" in axes)
+              and (k not in ("T10","T12") or "B03" in domains)
+              and (k not in ("T07","T08","T09") or "B02" in domains)]
+    axes=list(dict.fromkeys(axes))
+    r.update(display_title=title,directions=axes,domains=domains or ["B00"],topics=topics,
+             primary=axes[0] if axes else None)
+    return dict(vertical=vertical,peripheral=peripheral,transfer=transfer,method=method,task=task,
+                theme=bool(vision or world or geo or spectrum or med and imaging),medical=med)
+
+
+def scale(weights,values):
+    observed = sum(weights[k] for k,x in values.items() if x is not None)
+    points = sum(weights[k]*x for k,x in values.items() if x is not None)
+    return round(100*points/observed) if observed else None,observed
+
+
+def evaluate_q(row,reviews,policy):
+    """Seven dimensions with independent evidence pointers. Do not convert legacy scores."""
+    empty = dict(score=None,grade="U")
+    weights=policy["quality"]["Q"]
+    if (row.get("evidence") not in ("E2","E3","E4") or not row.get("study",{}).get("fingerprint")
+            or len(reviews)<2 or len({v.get("reviewer") for v in reviews if v.get("reviewer")})!=len(reviews)):
+        return empty
+    scores=[]
+    for v in reviews:
+        data=v.get("scores",{})
+        if (v.get("fingerprint")!=row["study"]["fingerprint"] or not v.get("verified")
+                or set(data)!=set(weights) or not all(v.get("evidence",{}).get(k) for k in weights)
+                or any(type(x) not in (float,int) or not 0<=x<=5 for x in data.values())):
+            return empty
+        scores.append(sum(data[k]*w/5 for k,w in weights.items()))
+    if max(scores)-min(scores)>=policy["eligibility"]["review_gap"] or any(
+            max(v["scores"][k] for v in reviews)-min(v["scores"][k] for v in reviews)>=2 for k in weights):
+        return empty
+    q=round(sum(scores)/len(scores),2)
+    if (q>=90 or any(abs(q-n)<1 for n in (55,70,80,90))) and not all(v.get("confirmed") for v in reviews):
+        return empty
+    return dict(score=q,grade=next(k for k,v in policy["bands"].items() if q>=v))
+
+
+def assess(r,rules,day,previous,semantic=None):
+    policy = rules["scoring"]["quality"]
+    flags = resolve(r,rules,semantic)
+    model = semantic or {}
+    a = r.get("ai",{})
+    research = r.get("evidence","E0")!="E0"
+    body = research and a.get("basis")=="abstract"
+    typed = model.get("contribution") in ("method","benchmark","dataset","analysis","survey","theory","replication")
+    method = flags["method"] or typed or body and bool(a.get("method"))
+    task = flags["task"] or model.get("task") not in (None,"unknown") or body and bool(a.get("question"))
+    core = bool(r["directions"] and (flags["theme"] or model.get("scope")=="core"))
+    ordinary = flags["vertical"]
+    unrelated = flags["peripheral"]
+    notice = r.get("status") in ("notice","withdrawn","retracted") or r.get("alerts")
+    origin = bool(r.get("sources") and r.get("url") and (r.get("doi") or r.get("arxiv_id") or r.get("pmid")))
+    conflicted = model.get("scope") in ("ancillary","outside") or model.get("advice")=="skip"
+    specific = bool(core and not ordinary and not unrelated and not conflicted)
+    contribution = bool(body and a.get("method") and a.get("contribution") and a.get("reason")
+                        and not set(r.get("cautions",[])).intersection(("vision","auxiliary","peripheral")))
+    experiments = bool(body and a.get("experiments") and a.get("findings"))
+    rparts = dict(theme=int(core),objective=1 if specific and method else .6 if core and not unrelated else 0,
+                  method=int(bool(method)),task=int(bool(task)),domain=0 if ordinary else .5 if "B00" in r["domains"] else 1,
+                  topic=int(bool(r["topics"])))
+    relevance,_ = scale(policy["R"],rparts)
+    if unrelated or ordinary and not flags["transfer"]:
+        relevance=min(relevance,45)
+    elif conflicted or not specific:
+        relevance=min(relevance,69)
+    recent = ((datetime.fromisoformat(day)-timedelta(days=30)).date().isoformat()<=r["date"]<=day
+              if len(r.get("date",""))==10 else None)
+    pparts = dict(relevance=relevance/100,contribution=(.94 if typed else .84) if contribution else .56 if typed else None,
+                  support=.85 if experiments else .55 if body else None,
+                  publication=1 if r.get("status") in ("published","accepted") else .6 if r.get("status")=="preprint" else None,
+                  materials=1 if r.get("repo_info") and not r["repo_info"].get("archived") else .6 if r.get("repository") else None,
+                  transfer=1 if flags["transfer"] else None,recent=None if recent is None else float(recent))
+    priority,coverage = scale(policy["P"],pparts)
+    q = evaluate_q(r,[],rules["scoring"])
+    grades={r.get("grade"),q["grade"]}
+    reasons = []
+    level = 0
+    if notice:
+        reasons.append("notice")
+    elif unrelated or ordinary and not flags["transfer"]:
+        reasons.append("application" if ordinary else "peripheral")
+    elif relevance>=50:
+        level=1
+        if not research:
+            reasons.append("need_abstract")
+        if not origin:
+            reasons.append("identity")
+        if ordinary or conflicted:
+            reasons.append("scope_conflict")
+        if not task and not method:
+            reasons.append("contribution_uncertain")
+        if not reasons and relevance>=policy["levels"]["2"][0] and specific:
+            level=2
+            if contribution and "D" not in grades and model.get("scope")=="core" and typed and model.get("confidence")!="low":
+                for tier in (3,4):
+                    minimum,cut=policy["levels"][str(tier)]
+                    if relevance>=minimum and priority>=cut and (tier!=4 or (
+                            experiments and "C" not in grades and model["confidence"]=="high"
+                            and model["advice"]=="track" and coverage>=80)):
+                        level=tier
+            if "D" in grades:
+                reasons.append("grade_cap")
+            reasons.append("abstract_support" if level>=3 else "research_scope")
+        elif not reasons:
+            reasons.append("review")
+    else:
+        reasons.append("outside")
+    if r.get("venue_kind")=="conference" and r.get("track")=="unknown":
+        reasons.append("track_unknown")
+    state="NOTICE" if notice else ["EXCLUDED","REVIEW","INDEXED","RECOMMENDED","FEATURED"][level]
+    labels=["该论文当前未纳入研海重点研究范围。","研究范围、来源或贡献仍需核对。","研究任务与追踪方向相关，具体贡献请核对原文。"]
+    reason=("请先核对出版方通知。" if notice else "题名相关，等待补充摘要证据。" if "need_abstract" in reasons
+            else "保留为方法研究记录，既有全文评价限制推荐。" if "grade_cap" in reasons
+            else a["reason"] if level>=3 else labels[level])
+    review = dict(version=policy["version"],previous=previous,state=state,level=level,codes=reasons,
+                  basis=r["evidence"],R=relevance,P=priority,coverage=coverage,Q=q,
+                  confidence="title" if not research else "abstract" if body else "metadata",
+                  model=model.get("model"),reviewed_at=model.get("at") or day,
+                  semantic=model.get("scope","pending" if not notice else "notice"),
+                  checks=[key for key in dict.fromkeys(r["directions"]+r["domains"]+r.get("facets",{}).get("类型",[]))
+                          if key in rules["scoring"]["checklist"]])
+    r.update(quality=review,level=level,focus=level>=3,reason=reason)
+    return review
+
+
+def report(rows, health, gaps):
+    papers=[r for r in rows if r["kind"]=="paper"]
+    active=[r for r in papers if formal(r)]
+    per={}
+    for k in sorted({k for r in papers for k in r["sources"]}):
+        items=[r for r in papers if k in r["sources"]]
+        per[k]=[len(items),sum(formal(x) for x in items)]
+    q = dict(version=papers[0]["quality"]["version"],total=len(papers),indexed=len(active),
+             raw=sum(h.get("returned",0) for h in health.values()),sources=per,
+             states=Counter(x["quality"]["state"] for x in papers),axes=Counter(k for x in active for k in x["directions"]),
+             evidence=Counter(x["evidence"] for x in papers),published=sum(x.get("status")=="published" for x in papers),
+             venues=sum(bool(x.get("venue_kind")) for x in papers),reviewed=sum(bool(x["quality"]["model"]) for x in papers),
+             failures=sum(not h["statuses"].get("ok") for h in health.values()),gaps=gaps,warnings=[])
+    if len(papers)>=100 and (not active or all(x["level"]>=3 for x in active) or
+           any(x["level"]>=3 and (x["grade"]=="D" or x["evidence"]=="E0" or x.get("alerts")) for x in papers)):
+        raise ValueError("unsafe publication distribution")
+    if len(papers)>=100:
+        if not q["published"] or q["evidence"]["E0"]>len(papers)*.5:
+            q["warnings"].append("metadata")
+        q["warnings"] += [k for k,(n,a) in per.items() if n>=20 and a/n<.15]
+        q["warnings"] += [k for k,v in health.items() if v.get("returned")==0]
+        q["warnings"] += [k for k in ("A01","A02","A03") if not q["axes"].get(k)]
+    return q

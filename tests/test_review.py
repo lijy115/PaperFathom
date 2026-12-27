@@ -82,7 +82,8 @@ class Rules(unittest.TestCase):
     def test_application_and_world_model_boundaries(self):
         for text, expected in [
                 ("medical image segmentation", ["B02"]),
-                ("高光谱图像分类", ["B03"]),
+                ("高光谱图像分类", ["B00"]),
+                ("Indian Pines 高光谱图像分类", ["B03"]),
                 ("remote sensing video prediction", ["B03"]),
                 ("MRI hardware calibration", []),
                 ("MRI scan with vision transformer", ["B02"])]:

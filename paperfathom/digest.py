@@ -20,7 +20,9 @@ def issue(db, rows, stamp):
     previous = [json.loads(x[0]) for x in db.execute(
         "SELECT payload FROM issues WHERE day=? ORDER BY revision", (day,))]
     first = previous[0] if previous else {}
-    candidates = [x for x in rows if day in (x["added"], x.get("changed"))]
+    from .quality import formal
+    candidates = [x for x in rows if day in (x["added"], x.get("changed")) and (
+        x["kind"]=="news" or formal(x) or x.get("status")=="notice")]
     if not candidates:
         return
     groups = {}
@@ -38,6 +40,10 @@ def issue(db, rows, stamp):
             section = "news" if x["date"] and x["date"] >= (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat() else "archive"
         elif not x["date"] or x["date"] < (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat():
             section = "archive"
+        elif x.get("quality") and x["level"]==4:
+            section = "featured"
+        elif x.get("quality") and x["status"]=="preprint" and x["level"]>=3:
+            section = "preprints"
         elif x.get("venue_code") and x.get("status")=="published":
             section = "venues"
         else:
@@ -66,7 +72,7 @@ def issue(db, rows, stamp):
             if not a or row.get("alerts") or row.get("status")=="notice":
                 continue
             briefs[key] = dict(text=a["one_line"],basis=a["basis"],model=a["model"],at=a["at"])
-            if row.get("level",0)>=3 and a.get("reason") and a.get("question") and a.get("method"):
+            if row.get("level",0)>=(4 if row.get("quality") else 3) and a.get("reason") and a.get("question") and a.get("method"):
                 highlights.append(dict(id=key,reason=a["reason"],idea=(row.get("transfer") or {}).get("question"),question=a["question"],
                                        method=a["method"],gap=a.get("gap"),section=section))
     # One lead per field first. Short text is extractive, so no new model claims enter the daily.
@@ -75,12 +81,12 @@ def issue(db, rows, stamp):
     for highlight in highlights:
         chosen.setdefault(highlight["section"],highlight)
     highlights=(list(chosen.values())+[h for h in highlights if h not in chosen.values()])[:3]
-    material = [groups, facts]+([briefs,highlights] if briefs else [])
+    material = [groups, facts] + (["RQ-1"] if any(x.get("quality") for x in candidates) else [])+([briefs,highlights] if briefs else [])
     fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
         return
     number = first.get("number") or 1+db.execute("SELECT count(distinct day) FROM issues").fetchone()[0]
-    record = dict(day=day, number=number, revision=len(previous)+1, published=first.get("published",stamp),
+    record = dict(day=day, policy="RQ-1", number=number, revision=len(previous)+1, published=first.get("published",stamp),
                   updated=stamp, groups=groups, hash=fingerprint,
                   headlines={k:by_id[k].get("title_zh") or by_id[k]["title"] for k in dict.fromkeys(
                       k for keys in groups.values() for k in keys)})

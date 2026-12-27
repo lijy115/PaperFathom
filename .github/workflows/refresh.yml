@@ -17,7 +17,7 @@ on:
       analysis:
         description: Metered reading on trusted main only
         type: choice
-        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill]
+        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill, scope, sources]
         default: off_mode
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
@@ -35,7 +35,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+    if: github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom' && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-refresh]'))
     runs-on: ubuntu-latest
     timeout-minutes: 48
     permissions:
@@ -83,14 +83,17 @@ jobs:
         if: inputs.restore_revision == '' && inputs.news_only == true
         run: python -m paperfathom news
       - name: Recover metadata and item permissions
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study'))
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'scope' && inputs.analysis != 'sources'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
         run: python -m paperfathom.ai materials "$TASK"
+      - name: Audit open proceedings in bounded batches
+        if: inputs.restore_revision == '' && (inputs.analysis == 'sources' || inputs.analysis == 'scope')
+        run: python -m paperfathom.collector
       - name: Reserve shared quota before any request
         id: meter
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill'))
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'sources'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -102,6 +105,7 @@ jobs:
             test -z "$(git -C data/public log -1 --format=%H -- usage.json)"
             export PF_FIRST=yes
           fi
+          test "$(git -C data/public rev-parse HEAD)" = "$(git -C data/public ls-remote origin refs/heads/public-data | cut -f1)"
           python -m paperfathom.ai reserve "$TASK"
           git -C data/public add -- usage.json
           if ! git -C data/public diff --cached --quiet; then
@@ -115,11 +119,20 @@ jobs:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           TASK: ${{ inputs.analysis || 'daily' }}
         run: python -m paperfathom.ai process "$TASK"
+      - name: Validate daily settlement before shared semantic quota
+        if: github.event_name == 'schedule' && steps.meter.outputs.reserved == 'yes'
+        run: |
+          python -c "from paperfathom.ai import ROOT,load_ledger,ledger_file;load_ledger(ledger_file(ROOT))"
+          test "$(git -C data/public rev-parse HEAD)" = "$(git -C data/public ls-remote origin refs/heads/public-data | cut -f1)"
+          git -C data/public add -- usage.json
+          git -C data/public commit -m '结算研海日常译读费用'
+          git -C data/public push origin HEAD:public-data
       - name: Process historical waves with independent checkpoints
-        if: inputs.restore_revision == '' && inputs.analysis == 'backfill' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'scope' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: python -m paperfathom.ai backfill
+          MODE: ${{ github.event_name == 'schedule' && 'scope-daily' || inputs.analysis }}
+        run: python -m paperfathom.ai "$MODE"
       - name: Generate public site and validate before persistence
         id: check
         run: |
@@ -135,6 +148,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if [ -f usage.json ]; then git add -- usage.json; fi
+          test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/public-data | cut -f1)"
           git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
           if ! git diff --cached --quiet; then
             git commit -m '更新研海公开题录、检查点与日报修订'
@@ -176,7 +190,7 @@ jobs:
                   assert data['meta']['stamp'] == os.environ['EXPECTED'] and data['rows']
                   shell = json.loads(fetch('start.json'))
                   assert shell['version']==data['version'] and shell['meta']['stamp']==data['meta']['stamp']
-                  assert shell['summary']['papers']==sum(x['kind']=='paper' for x in data['rows'])
+                  assert shell['summary']['papers']==sum(x['kind']=='paper' and x['level']>=2 for x in data['rows'])
                   for url in (shell['reading'],shell['search'][0]):
                       assert url.startswith('./records/') and '..' not in url
                       assert hashlib.sha256(fetch(url[2:])).hexdigest().startswith(url[-21:-5])

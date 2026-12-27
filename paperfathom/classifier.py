@@ -37,8 +37,12 @@ def validate(r):
         _require(dim["name"] and isinstance(labels, list) and labels
                  and all(isinstance(v, str) and v.strip() for v in labels)
                  and len(labels) == len(set(labels)), "labels")
-    for axis, size in (("A", 10), ("B", 3)):
-        _require(set(dims[axis]["values"]) == {f"{axis}{i:02}" for i in range(1, size+1)}, axis)
+    for axis, size in (("A", 10), ("B", 5)):
+        _require(set(dims[axis]["values"]) == {f"{axis}{i:02}" for i in range(int(axis=="A"), size+1)}, axis)
+    for scale in "RQP":
+        weights = score["quality"][scale]
+        _require(sum(weights.values())==100 and all(type(v)==int and v>0 for v in weights.values()),scale)
+    _require(set(watch["journals"]) == set(watch["venue_names"]), "journal aliases")
     terms = kw["terms"]
     _require(terms and kw["news"], "empty keyword groups")
     for words in [*terms.values(), *kw["news"].values(), *kw["ambiguous"].values(),
@@ -124,7 +128,7 @@ def contains(text, term):
     return bool(_pattern(term).search(text))
 
 
-def classify(item, r):
+def classify(item, r, *, historical=False):
     kw = r["keywords"]
     title = normalized(item["title"])
     body = normalized(item.get("abstract"))
@@ -153,8 +157,27 @@ def classify(item, r):
                if any(set(group) <= hit.keys() for group in options)]
     domains = axis("domains")
     directions = axis("directions")
-    if not domains and directions and item.get("kind") != "news":
-        domains = ["B01"]
+    if historical and not domains and directions and item.get("kind")!="news":
+        domains=["B01"]
+    elif not historical and item.get("kind") != "news":
+        scope = kw["scope"]
+        has = lambda group: any(contains(title,w) for w in scope[group])
+        if has("peripheral") and not re.search("action conditioned|visual navigation|latent dynamics",title):
+            directions = []
+            topics = []
+        if has("vertical"):
+            domains = ["B04"]
+        elif has("geo") or ("hyperspectral" in hit and any(contains(body,t) for t in scope["geo"])):
+            if "B03" not in domains:
+                domains.append("B03")
+        elif not domains and directions:
+            general = (has("method") and has("task") and not "hyperspectral" in hit
+                       and not re.search("using|based on|application|基于",title))
+            domains = ["B01" if general else "B00"]
+        if has("transfer") and (has("method") or has("task")) and "B04" not in domains:
+            domains = [d for d in domains if d!="B00"]+["B05"]
+        if "B03" not in domains:
+            topics = [t for t in topics if t not in ("T10","T12")]
     return {"directions": directions, "domains": domains, "keywords": hit, "topics": topics,
             "queries": queries, "mentions": {k: [word for word in r["watchlist"][k]
             if contains(text, word)] for k in ("models", "datasets")}}

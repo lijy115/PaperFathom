@@ -71,7 +71,7 @@ def annotate(raw, row, rules):
                               if venue in (normalized(full), normalized(code))), None)
     row["issn"] = [k for k in (raw.get("issn") or []) if isinstance(k,str) and re.fullmatch(r"\d{4}-\d{3}[\dX]",k)]
     row["status"] = ("published" if row.get("published_at") and venue and venue != "arxiv"
-                     and raw.get("type")!="posted-content" and (raw.get("type") in ("journal-article","proceedings-article")
+                     and raw.get("type")!="posted-content" and (raw.get("type") in ("journal-article","proceedings-article","book-chapter")
                           or row.get("pmid") or row.get("venue_code")) else
                      "preprint" if row.get("arxiv_id") or raw.get("type") == "posted-content" else "unknown")
     if re.match(r"^(retraction|withdrawn|correction|erratum|corrigendum)\b", title):
@@ -80,18 +80,8 @@ def annotate(raw, row, rules):
 
 def refine(row,rules):
     """Conservative title-only pass shared by restored and newly discovered metadata."""
-    venue = normalized(row.get("venue"))
-    if row.get("status")=="published":
-        code = next((k for k,values in rules["watchlist"]["issn"].items()
-                     if set(values).intersection(row.get("issn",[]))),None)
-        if code:
-            row["venue_code"] = code
-        if "proceedings" in venue or "conference" in venue or "findings" in venue:
-            conf = next((k for k in rules["watchlist"]["conferences"] if contains(venue,k)),None)
-            if conf:
-                row["venue_code"] = conf
-                row["track"] = ("workshop" if contains(venue,"workshop") else "findings"
-                                if contains(venue,"findings") else "unspecified")
+    from .quality import identify
+    identify(row,rules["watchlist"])
     title = normalized(row["title"])
     has = lambda *words: any(contains(title,w) for w in words)
     axes,domains = list(row["directions"]), list(row["domains"])
@@ -128,7 +118,7 @@ def refine(row,rules):
             "clinical","medical","radiology","patient","rehabilitation","surgical","ultrasound","MRI","CT","医学","康复"):
         domains = [x for x in domains if x!="B02"]
         if not domains and axes:
-            domains.append("B01")
+            domains.append("B00")
     if "B02" in domains and has("segmentation benchmark","downstream segmentation","segmentation as a downstream task"):
         notes.append("auxiliary")
     if "A04" in axes and has("using","via","evaluating","evaluation of","benchmarking","adapting","with","基于"):

@@ -43,8 +43,10 @@ def parse_crossref(data):
         updates = [{"type":m["type"],"doi":m["DOI"]} for m in x.get("update-to",[])
                    if isinstance(m,dict) and m.get("type") in ("retraction","correction","withdrawal","expression_of_concern")
                    and isinstance(m.get("DOI"),str)]
+        containers=x.get("container-title",[])
+        container=next((v for v in containers if re.search("MICCAI|Medical Image Computing|European Conference on Computer Vision",v,re.I)),None)
         yield dict(title=clean((x.get("title") or [None])[0]), doi=x.get("DOI"), updates=updates,
-                   url=x.get("URL"), issn=x.get("ISSN",[]), venue=clean((x.get("container-title") or [None])[0]),
+                   url=x.get("URL"), issn=x.get("ISSN",[]), venue=clean(container or (containers or [None])[0]),
                    abstract=plaintext(x.get("abstract")), type=x.get("type"),
                    institutions=sorted({a["name"] for person in x.get("author", [])
                                         for a in person.get("affiliation", []) if a.get("name")}),
@@ -249,14 +251,28 @@ class Client:
 def paper_page(client, name, query, start, end, n, offset):
     if name == "arxiv":
         # Full-record matches can come solely from a subject category (e.g. cs.CV).
-        expr = (f'(ti:"{query}" OR abs:"{query}") AND '
+        categories = " OR ".join("cat:"+c for c in ("cs.CV","cs.LG","cs.AI","cs.CL","cs.RO","cs.MM","eess.IV"))
+        expr = (f'({categories}) AND (ti:"{query}" OR abs:"{query}") AND '
                 f'submittedDate:[{start:%Y%m%d}0000 TO {end:%Y%m%d}2359]')
         raw = client.get(name, dict(search_query=expr, sortBy="submittedDate",
                                     sortOrder="descending", start=offset, max_results=n))
         return list(parse_arxiv(raw)), int(ET.fromstring(raw).findtext("{*}totalResults"))
     if name == "crossref":
-        raw = client.get(name, {"query.title": query, "filter": f"from-pub-date:{start},until-pub-date:{end}",
-                                "rows": n, "offset": offset, "sort":"published", "order":"desc"})
+        filters=f"from-pub-date:{start},until-pub-date:{end}"
+        params={"query.title":query}
+        if query.startswith("ISSN "):
+            filters+=",issn:"+query[5:]+",type:journal-article"
+            params={}
+        elif query.startswith("CONF "):
+            name_of_event=query[5:]
+            medical="Medical Image Computing" in name_of_event
+            filters+=",type:"+("book-chapter" if medical or "European Conference" in name_of_event else "proceedings-article")
+            params={"query.container-title":name_of_event,"query.title":"medical image segmentation" if medical
+                    else "remote sensing foundation model" if "Geoscience" in name_of_event else "vision language model"}
+        elif query.casefold() in ("computer vision","world model","hyperspectral image classification"):
+            params={"query.title":'"'+query+'"'}
+        raw = client.get(name,dict(params,filter=filters, rows=n,offset=offset,
+                                   sort="relevance" if query.startswith("CONF ") else "published",order="desc"))
         return list(parse_crossref(raw)), int(json.loads(raw)["message"]["total-results"])
     if name=="epmc":
         # Use the cursor returned by Europe PMC to walk to the requested offset.
@@ -512,3 +528,52 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
             r["evidence"]="E1"
     print("Material checks",len(pending),"matched",len(found),"licensed",
           sum(bool(x.get("_licensed")) for x in rows),"source exceptions",errors)
+
+
+PROCEEDINGS = {
+    "cvf":"https://openaccess.thecvf.com/CVPR2026?day=all",
+    "openreview":"https://api2.openreview.net/notes?content.venueid=ICLR.cc%2F2026%2FConference&limit=50",
+    "pmlr":"https://proceedings.mlr.press/v267/",
+    "acl":"https://aclanthology.org/volumes/2025.acl-long/",
+    "dblp":"https://dblp.org/search/publ/api?q=visual%20token%20compression&format=json&h=30"
+}
+
+
+def proceedings(name,body):
+    """Return titles only for cross-checking. A matching title alone cannot prove acceptance."""
+    if name=="dblp":
+        values=[x["info"]["title"] for x in json.loads(body)["result"]["hits"].get("hit",[])]
+    elif name=="openreview":
+        values=[x["content"]["title"]["value"] for x in json.loads(body)["notes"]]
+    else:
+        pattern={
+            "cvf":r'<dt\s+class=["\x27]?ptitle[^>]*>\s*<a[^>]+>(.*?)</a>',
+            "pmlr":r'<p class="title">(.*?)</p>',
+            "acl":r'<strong><a [^>]*href=["\x27]?/20\d\d\.[\w-]+\.[1-9]\d*/[^>]*>(.*?)</a>'
+        }[name]
+        values=re.findall(pattern,body,re.I|re.S)
+    entries=[plaintext(x) for x in values if x]
+    if not entries:
+        raise ValueError("empty directory")
+    return entries
+
+
+def probe():
+    from concurrent.futures import ThreadPoolExecutor
+    from .classifier import classify,load_rules
+    rules=load_rules()
+    def scan(name):
+        try:
+            req=Request(PROCEEDINGS[name],headers={"User-Agent":"PaperFathom/1.2 (+https://github.com/lijy115/PaperFathom)"})
+            with urlopen(req,timeout=24) as response:
+                titles=proceedings(name,response.read(12000000).decode())
+            hits=[t for t in titles if (classify({"title":t},rules) or {}).get("queries")]
+            print("Directory",name,len(titles),"title candidates",len(hits))
+        except (OSError,ValueError,TypeError,KeyError,HTTPException) as exc:
+            print("Unavailable",name,type(exc).__name__,getattr(exc,"code",0))
+    with ThreadPoolExecutor(3) as pool:
+        list(pool.map(scan,PROCEEDINGS))
+
+
+if __name__=="__main__":
+    probe()

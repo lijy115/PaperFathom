@@ -8,6 +8,7 @@ from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .quality import formal, assess, report as quality_report, prior as baseline_labels, official
 from .catalog import connect, identity, doi_key
 from .classifier import ROOT, load_rules
 from .digest import issue, local
@@ -105,7 +106,7 @@ def apply_edit(row,edits):
 
 
 def validate_rows(rows):
-    allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
+    allowed = set(FIELDS) | set("""url sources added date changed quality display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
         grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history assessment
         question guided clues ai editorial rechecked proofread second_opinion study material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
@@ -114,6 +115,18 @@ def validate_rows(rows):
             raise ValueError("invalid notice reference")
         from .ai import check_public
         check_public(row)
+        if "quality" in row:
+            q=row["quality"]
+            if (set(q)!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+                    or set(q["previous"])!=set(baseline_labels({})) or q["level"]!=row["level"]
+                    or any(not 0<=q[k]<=100 for k in ("R","P","coverage"))
+                    or q["state"] not in ("NOTICE","INDEXED","REVIEW","RECOMMENDED","FEATURED","EXCLUDED")
+                    or formal(row)!=(row["level"]>=2)):
+                raise ValueError("quality")
+        if set(row.get("verification",{}))-set("via type published issn venue fingerprint abstract_source related preprint_fingerprint doi title checked".split()):
+            raise ValueError("source receipt")
+        if row.get("proceedings") and link(row["proceedings"])!=row["proceedings"]:
+            raise ValueError("proceedings")
         if row.get("ai_state")=="edited" or "editorial" in row:
             edit=row["editorial"]
             if (set(edit)!={"source","credit","license","title","material","version","edited","method",
@@ -257,7 +270,8 @@ def attach_notices(rows):
 def views(site,catalog):
     """Only send the landing selections at startup. Detail payloads are separate by month."""
     rows = sorted(catalog["rows"],key=lambda x:(x["date"],bool(x.get("focus"))),reverse=True)
-    papers = [r for r in rows if r["kind"]=="paper"]
+    all_papers = [r for r in rows if r["kind"]=="paper"]
+    papers = [r for r in all_papers if formal(r)]
     news = [r for r in rows if r["kind"]=="news"]
     events = [r for r in news if r["id"]==r["reports"][0]]
     sources = {}
@@ -266,10 +280,10 @@ def views(site,catalog):
     picks = list(sources.values())[:5]
     picks.extend(r for r in events[:5] if r not in picks)
     focus = sorted((r for r in papers if r.get('focus') or r.get('level',0)>=3),key=lambda r:r.get('level',0),reverse=True)
-    projects = [r for r in papers if r.get("repository") or r.get("cards")]
+    projects = [r for r in all_papers if r.get("repository") or r.get("cards")]
     links = {r["repository"] for r in projects if r.get("repository")}
     links.update(x["url"] for r in projects for x in r.get("cards",[]))
-    summary = dict(papers=len(papers),news=len(events),resources=len(links),matrix={},added={},changed={})
+    summary = dict(papers=len(papers),candidates=len(all_papers),featured=sum(x.get("level")==4 for x in papers),news=len(events),resources=len(links),matrix={},added={},changed={})
     for r in papers:
         for k in ("added","changed"):
             if r.get(k):
@@ -287,7 +301,7 @@ def views(site,catalog):
     shell.update(meta=dict(meta,health=health),summary=summary,
                  resources={k:v["id"] for k,v in entries.items()},
                  resourceAliases={a:r["id"] for r in entries.values() for a in r["aliases"]},
-                 paperAliases=aliases([r for r in papers if "url" in r]))
+                 paperAliases=aliases([r for r in all_papers if "url" in r]))
     chunks = site/"records"
     chunks.mkdir(exist_ok=True)
     allowed = set()
@@ -302,7 +316,7 @@ def views(site,catalog):
         return "./records/"+filename
     index, months = [],{}
     trim = {"ai","editorial","study","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
-    for paper in papers:
+    for paper in all_papers:
         date = paper["date"][:7]
         month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
         months.setdefault(month,[]).append(paper)
@@ -322,7 +336,7 @@ def views(site,catalog):
     shell["rows"] = [{k:v for k,v in item.items() if k in (
         "id","kind","date","title","title_zh","sources","status","directions","domains","topics","authors",
         "repository","cards","reports","event_notice","venue_code","added","changed","version","focus",
-        "level","brief","ai_state","url","action")} for item in featured.values()]
+        "display_title","level","brief","ai_state","url","action")} for item in featured.values()]
     shell["issues"] = [dict(day=x["day"],number=x["number"]) for x in catalog["issues"][:1]]
     (site/"start.json").write_bytes(encode(shell))
 
@@ -367,10 +381,14 @@ def publish(root=ROOT, persist=False):
         selected = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='readings'").fetchone():
             selected = {k:json.loads(v) for k,v in db.execute("SELECT id,labels FROM readings ORDER BY rowid")}
-        from .ai import current
+        from .ai import current, read_checked, cached_review
+        cache = read_checked(folder/"public"/"reviews.json")
+        receipts = read_checked(folder/"public"/"verification.json")
+        originals = {r["id"]:r.get("quality",{}).get("previous",baseline_labels(r)) for r in rows}
         for row in rows:
             current(row)
             if row["kind"]=="paper":
+                official(row,receipts.get(row["id"]))
                 refine(row,rules)
                 words = cues(row,rules)
                 preferred = [k for k in selected.get(row["id"],[]) if k in words]
@@ -397,10 +415,10 @@ def publish(root=ROOT, persist=False):
             if row["kind"]=="paper":
                 row["assessment"] = assessment(row,rules["scoring"])
                 row["focus"] = row["assessment"]["priority"]=="focus"
-                from .reviewer import reading_priority, transfer_question
+                from .reviewer import transfer_question
                 from .ai import evaluate
                 evaluate(row,rules)
-                row["level"],row["reason"]=reading_priority(row)
+                assess(row,rules,local(stamp),originals[row["id"]],cached_review(row,cache))
                 row.pop("transfer",None)
                 hypothesis=transfer_question(row)
                 if hypothesis:
@@ -410,6 +428,8 @@ def publish(root=ROOT, persist=False):
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
+        meta["quality"]=quality_report(rows,health,meta["gaps"])
+        print("Quality",json.dumps(meta["quality"],sort_keys=True))
         catalog = dict(checklist=rules["scoring"]["checklist"],meta=meta, rows=rows, issues=issues, version=(root/"VERSION").read_text().strip(),
                        sources={k:v["label"] for k,v in rules["sources"]["sources"].items()},
                        axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},
