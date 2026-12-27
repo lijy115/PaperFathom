@@ -186,10 +186,10 @@ function assessment(x){
  return '<h2 id="evidence">'+t('证据与评价依据','Assessment')+'</h2><dl>'+
  [[t('研究相关度','Relevance'),review?(review.R>=85?t('高度相关','Strong'):review.R>=70?t('相关','Relevant'):t('待核','Pending'))+' · '+esc(review.basis):esc(trace)+'<br>'+t('证据范围 ','Evidence interval ')+esc(a.range?.join(' – '))+t(' / 100，缺项保留为未知',' / 100 · missing fields are unknown')],
  [t('阅读推荐度','Reading priority'),review?(x.level>=3?t('优先','Priority'):t('按需','Optional'))+' · C '+esc(review.C||'—')+' · '+t('已知权重 ','Known weights ')+esc(review.coverage)+'%':'—'],
- [t('当前证据', 'Evidence used'),esc(review?.basis||'—')+' · '+(x.verification?.abstract_source==='openalex'?t('仅核对摘要索引，解读限于题名','Abstract index matched · title-level reading'):x.ai?.basis==='abstract'?t('摘要译读','Abstract reading'):t('元数据核验','Metadata'))],
+ [t('当前证据', 'Evidence used'),esc(review?.basis||'—')+' · '+(x.ai?.basis==='abstract'||x.editorial?t('摘要译读','Abstract reading'):x.signals?.source==='openalex'?t('摘要索引词，未核对摘要原文','Index terms only, abstract text unverified'):x.signals?t('核对过的摘要术语','Verified abstract terms'):x.verification?.abstract_source==='openalex'?t('仅核对摘要索引，解读限于题名','Abstract index matched · title-level reading'):t('元数据核验','Metadata'))],
  [t('七维学术价值','Academic quality'),review?.Q?.score!=null?esc(review.Q.grade+' · '+review.Q.score+' / 100 · '+t('自动双评','Automated review')):t('U · 需两份充分、一致的全文评阅','U · Full-text reviews missing or inconclusive')],
  [t('范围复评','Scope review'),esc(([review?.model,review?.second].filter(Boolean).join(' + ')||t('规则初筛','Rules'))+' · '+(review?.reviewed_at||'').slice(0,10))],
- [t('既有五维评价','Legacy assessment'),a.academic!=null?esc(x.grade+' · '+a.academic+' / 100 · '+t('模型评阅','AI reviews')):x.study?t('U · 评阅未达发布条件，待复核','U · awaiting review'):t('U · 缺少全文和独立评阅，暂不评分','U · full text and independent reviews required')],
+ [t('既有五维评价','Legacy assessment'),a.academic!=null?esc(x.grade+' · '+a.academic+' / 100 · '+t('模型评阅','AI reviews')):x.body_check&&!x.study?t('U · 已核验正文可读性，待独立评阅','U · Text verified, independent reviews pending'):x.study?t('U · 评阅未达发布条件，待复核','U · awaiting review'):t('U · 缺少全文和独立评阅，暂不评分','U · full text and independent reviews required')],
  [t('复现便利度','Reproducibility'),x.repository?t('有仓库线索，训练与评测条件待核','Repository linked, reproduction unverified'):t('材料不足','Unknown')],
  [t('社区热度','Community'),t('无同领域对照样本','No comparable cohort')],
  [t('迁移潜力','Transfer'),t('待跨领域实验验证','Needs cross-domain evidence')]].map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+
