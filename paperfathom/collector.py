@@ -277,7 +277,7 @@ def paper_page(client, name, query, start, end, n, offset):
         elif query.casefold() in ("computer vision","world model","hyperspectral image classification"):
             params={"query.title":'"'+query+'"'}
         keyed=query.startswith("ISSN ")
-        args=dict(params,filter=filters,rows=n,sort="relevance" if query.startswith("CONF ") else "published",order="desc")
+        args=dict(params,filter=filters,rows=n,sort="created" if keyed else "relevance" if query.startswith("CONF ") else "published",order="desc")
         if keyed and not offset:
             args["cursor"]="*"
         elif keyed and getattr(client,"journal_cursor",None)==(filters,offset):

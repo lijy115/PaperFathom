@@ -88,6 +88,9 @@ class Research(unittest.TestCase):
         for offset in (0,1):
             paper_page(c,"crossref","ISSN 0162-8828",date.today(),date.today(),1,offset)
         self.assertEqual(c.get.call_args.args[1]["cursor"],"abc")
+        for call in c.get.call_args_list:
+            self.assertEqual(call.args[1]["sort"],"created")
+            self.assertIn("from-pub-date:",call.args[1]["filter"])
         c.get.return_value=b'{"esearchresult":{"count":"0","idlist":[]}}'
         paper_page(c,"pubmed","ISSN 0278-0062",date.today(),date.today(),10,0)
         self.assertIn("[Journal]",c.get.call_args.args[1]["term"])
