@@ -6,6 +6,15 @@ from paperfathom.classifier import load_rules
 
 
 class Research(unittest.TestCase):
+    def test_digest_order_survives_archive(self):
+        from paperfathom.digest import feed,ordered_groups
+        g={"archive":["a"],"featured":["f"],"A01":["b"],"notice":["w"]}
+        issue=dict(day="2026-12-27",number=1,revision=2,published="2026-12-27T06:17:00+08:00",groups=g)
+        restored=dict(issue,groups=dict(sorted(g.items())))
+        rows={k:{"title":k} for k in "afbw"}
+        self.assertEqual(list(ordered_groups(issue)),["notice","featured","A01","archive"])
+        self.assertEqual(feed([issue],rows),feed([restored],rows))
+
     def test_collection_paths(self):
         from paperfathom.static import route,collections
         self.assertEqual(route("venues/cvpr/2026"),"venues/cvpr/2026/")

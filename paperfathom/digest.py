@@ -103,6 +103,13 @@ GUID_ROOT = "https://lijy115.github.io/PaperFathom/"
 LEGACY_DAYS = frozenset({"2026-12-26", "2026-12-27"})
 
 
+def ordered_groups(issue):
+    """Archived JSON sorts keys. Keep editorial order independent of serialization."""
+    order="notice featured preprints news changes A01 A02 A03 B02 B03 venues other code archive".split()
+    groups=issue["groups"]
+    return {k:groups[k] for k in order+sorted(set(groups)-set(order)) if k in groups}
+
+
 def feed(issues, by_id, base=BASE):
     root = ET.Element("rss",version="2.0")
     channel = ET.SubElement(root,"channel")
@@ -125,5 +132,5 @@ def feed(issues, by_id, base=BASE):
         ET.SubElement(entry,"guid").text = guid
         ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
         ET.SubElement(entry,"description").text = " ｜ ".join(summary(item,key) for key in dict.fromkeys(
-            key for keys in item["groups"].values() for key in keys if key in by_id))
+            key for keys in ordered_groups(item).values() for key in keys if key in by_id))
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)

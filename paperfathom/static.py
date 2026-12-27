@@ -14,7 +14,7 @@ import tempfile
 import time
 
 from .catalog import identity, digest
-from .digest import BASE, feed
+from .digest import BASE, feed, ordered_groups
 from .pipeline import inspect_file
 
 NAV = {"": "总览", "news": "热点新闻", "papers": "学术论文", "venues": "顶会顶刊",
@@ -528,6 +528,7 @@ class Site:
                  "venues":"会刊动态","code":"最新开源","other":"其他方向",**self.data["axes"]["A"],**self.data["axes"]["B"]}
         brief_issues = [dict(day=i["day"],number=i["number"],revision=i["revision"]) for i in items]
         for pos, i in enumerate(items):
+            i=dict(i,groups=ordered_groups(i))
             day = i["day"]
             name = "研海 · AI 科研日报 · "+day
             path = "daily/"+day
