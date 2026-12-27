@@ -299,7 +299,7 @@ def analysis(x):
     if x.get("body_check"):
         b=x["body_check"]
         extra='<p>'+linkout(destination(x),"查看已核验的全文")+' · '+str(b["extent"])+(
-            " 节" if b["source"]=="arxiv" else " 页")+' · 仅核验正文可读性，未据此评分</p>'
+            " 节" if b["source"] in ("arxiv","pmc") else " 页")+' · 仅核验正文可读性，未据此评分</p>'
     if x.get("signals"):
         sig=x["signals"]
         kind={"openalex":"摘要索引词","preprint":"关联预印本摘要术语"}.get(sig["source"],"摘要术语")

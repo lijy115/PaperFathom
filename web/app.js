@@ -575,9 +575,10 @@ function aiReading(x){
   const p=x.url.match(/^https:\/\/proceedings\.mlr\.press\/v(\d+)\/([a-z0-9]+)\.html$/)
   let url=x.url
   if(body.source==='arxiv'||body.source==='arxiv_pdf')url='https://arxiv.org/'+(body.source==='arxiv'?'html/':'pdf/')+x.arxiv_id+x.version
+  if(body.source==='pmc'&&body.doi===x.doi&&/^PMC[1-9][0-9]{0,11}$/.test(body.ref))url='https://pmc.ncbi.nlm.nih.gov/articles/'+body.ref+'/'
   if(body.source==='acl')url=(x.url.includes('aclanthology.org/')?x.url.replace(/\/$/,''):'https://aclanthology.org/'+x.doi.split('/')[1])+'.pdf'
   if(body.source==='pmlr'&&p)url='https://raw.githubusercontent.com/mlresearch/v'+p[1]+'/main/assets/'+p[2]+'/'+p[2]+'.pdf'
-  return '<p>'+link(url,t('查看已核验的全文','Open verified text'))+' · '+esc(body.extent)+(body.source==='arxiv'?t(' 节',' sections'):t(' 页',' pages'))+
+  return '<p>'+link(url,t('查看已核验的全文','Open verified text'))+' · '+esc(body.extent)+(['arxiv','pmc'].includes(body.source)?t(' 节',' sections'):t(' 页',' pages'))+
    ' · '+t('仅核验正文可读性，未据此评分','Text availability check only, no grade assigned')+'</p>'
  }
  const sig=x.signals

@@ -29,6 +29,24 @@ class SignalTests(unittest.TestCase):
         for wrong in ("10.18653/2026.nonacl.1","10.18653/2026.acl-long.2/unsafe","10.1111/2026.aacl-long.1"):
             self.assertIsNone(acl_origin(dict(r,doi=wrong)))
 
+    def test_pmc_uses_bounded_identifier_and_exact_doi(self):
+        r=sample()
+        r["doi"]="10.1234/example"
+        r["body_check"]=dict(source="pmc",ref="PMC123456",doi=r["doi"],extent=4,
+                             locations=["abstract","methods","results","discussion"],
+                             digest="b"*64,key=ai.source_key(r),checked=date.today().isoformat())
+        notes.check(r)
+        self.assertIn("https://pmc.ncbi.nlm.nih.gov/articles/PMC123456/",analysis(r))
+        self.assertIn("4 节",analysis(r))
+        for wrong in ("PMC123/../", "PMC123?x=1", "PMC0", "PMC1x", "PMC999999999999999"):
+            with self.assertRaises(ValueError):
+                notes.check(dict(r,body_check=dict(r["body_check"],ref=wrong)))
+        r["doi"]="10.1234/unrelated"
+        with self.assertRaises(ValueError):
+            notes.check(r)
+        notes.refresh(r)
+        self.assertNotIn("body_check",r)
+
     def test_text_receipt_has_no_review_effect(self):
         r=sample()
         r["body_check"]=dict(source="arxiv",extent=4,locations=["abstract","methods","results","discussion"],

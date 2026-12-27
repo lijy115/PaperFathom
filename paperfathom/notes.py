@@ -19,7 +19,8 @@ def active(r):
 def refresh(r):
     for field in ("signals","body_check"):
         entry=r.get(field)
-        if entry and (not active(r) or entry["key"]!=ai.source_key(r)):
+        if entry and (not active(r) or entry["key"]!=ai.source_key(r) or
+                      (field=="body_check" and entry.get("source")=="pmc" and entry.get("doi")!=r.get("doi"))):
             r.pop(field)
     if r.get("signals") and (r.get("ai",{}).get("abstract_zh") or r.get("editorial")):
         r.pop("signals")
@@ -30,6 +31,11 @@ def destination(r):
     if x["source"] in ("arxiv","arxiv_pdf"):
         from .deep import identity, url
         return url(r) if x["source"]=="arxiv" else "https://arxiv.org/pdf/"+identity(r)
+    if x["source"]=="pmc":
+        if (r.get("doi") and x.get("doi")==r["doi"]
+                and re.fullmatch(r"PMC[1-9][0-9]{0,11}",x.get("ref") or "")):
+            return "https://pmc.ncbi.nlm.nih.gov/articles/"+x["ref"]+"/"
+        raise ValueError("unmatched PMC article")
     if x["source"]=="acl":
         page=r["url"].rstrip("/")
         if re.fullmatch(r"https://aclanthology\.org/20\d\d\.[\w-]+\.\d+",page):
@@ -54,6 +60,8 @@ def check(r):
                 or date.fromisoformat(x["checked"]).isoformat()!=x["checked"]):
             raise ValueError("source receipt")
         if field=="body_check":
+            if x["source"]=="pmc":
+                common.update(("ref","doi"))
             if (set(x)!=common|{"extent","locations"} or type(x["extent"])!=int or not 1<=x["extent"]<=1000
                     or not 4<=len(set(x["locations"]))<=9 or set(x["locations"])-set(
                     "abstract introduction methods experiments results discussion conclusion limitations references".split())):
