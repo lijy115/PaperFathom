@@ -299,7 +299,16 @@ def screen(groups, rules):
                 continue
             if item.get("kind") == "news":
                 cat = news_category(item, rules)
-                if item["source"] in rules["sources"].get("daily_feeds",{}) or item["source"]=="mit":
+                outlet = rules["sources"].get("daily_feeds",{}).get(item["source"],{})
+                if outlet.get("editorial"):
+                    from .pulse import industry
+                    from .publisher import link
+                    cat = industry(item["title"], item["source"])
+                    if not cat or not link(item["url"]):
+                        audit["rejected"]["out_of_scope"] += 1
+                        continue
+                    item["abstract"] = ""
+                elif item["source"] in rules["sources"].get("daily_feeds",{}) or item["source"]=="mit":
                     title = item["title"].lower()
                     signal = re.search(r"image|vision|video|multimodal|world model|robot|satellite|"
                                        r"earth observation|weather model|eye screening|medgemma|"
@@ -368,7 +377,7 @@ def escape(title):
 def report(meta, papers, news, rules):
     audits, stats = meta["audits"], meta["totals"]
     by_id = {p["id"]: p for p in papers}
-    lines = ["# 研海 · 公开元数据检索", "", f'{meta["version"]} · {meta["collected_at"]} · UTC',
+    lines = ["# PaperFathom · 公开元数据检索", "", f'{meta["version"]} · {meta["collected_at"]} · UTC',
              "", "按主题有界抽样。arXiv 用提交日期，Crossref 和 PubMed 用出版日期。"
              "HF 按上榜日共享一次候选池，各主题在本地单独初筛，不能将各行相加。"
              "新闻只覆盖订阅源当前给出的日期窗口。未做全文核验、学术打分或人工准确率评估。",

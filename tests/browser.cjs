@@ -113,7 +113,7 @@ async function documents(browser,dir){
  if(edited){
   await plain.goto(base+'papers/'+edited.id+'/')
   const text=await plain.locator('main').innerText()
-  assert.ok(text.includes('研海校订')&&text.includes(edited.editorial.abstract_zh.slice(0,30)))
+  assert.ok(text.includes('PaperFathom 校订')&&text.includes(edited.editorial.abstract_zh.slice(0,30)))
  }
  for(const [route,body] of [[direct,paper.title_zh],['news/'+news.id+'/',news.title_zh||news.title],
      ['code/'+rid+'/','关联论文'],['daily/'+issue+'/',issue],['daily/archive/',issue],['papers/','学术论文']]){
@@ -154,11 +154,11 @@ async function documents(browser,dir){
   if(shell.collections){
    await page.setViewportSize({width:1440,height:900})
    const capture=async name=>page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'})
-   for(const key of ['venues/cvpr','venues/miccai','venues/miccai/2026','venues/tpami','papers/topics/vision-foundation','papers/topics/world-models','papers/topics/medical-3d','papers/topics/hyperspectral','papers/topics/mllm']){
+   for(const key of ['venues/cvpr','venues/cvpr/2026','venues/miccai','venues/miccai/2026','venues/tpami','papers/topics/vision-foundation','papers/topics/world-models','papers/topics/medical-3d','papers/topics/hyperspectral','papers/topics/mllm']){
     if(!shell.collections[key])continue
     await visit(key+'/')
     assert.equal(await page.locator('main article').count(),shell.collections[key].count)
-    await capture(key.split('/').pop())
+    await capture(key.startsWith('venues/cvpr/')?'cvpr-year':key.split('/').pop())
     await page.locator('main a[href*="collection="]').first().click()
     await page.waitForSelector('.results')
     assert.equal(parseInt(await page.locator('.results b').innerText()),shell.collections[key].count)
@@ -244,6 +244,28 @@ async function go(){
    assert.equal(await page.locator('main h1').count(),1)
    assert.equal(await page.locator('a[href^="#/"]').count(),0)
   }
+  await page.setViewportSize({width:1440,height:900})
+  for(const [k,f] of [['trending?platform=GitHub','github'],['trending?platform=Hugging+Face&type=models','hub-models'],['trending?platform=Hacker+News','hn'],['news?q='+encodeURIComponent('工业智能'),'industry']]){
+   await visit(k)
+   if(await page.locator('article').count())await shot(f)
+  }
+  await visit('trending')
+  assert.equal(await page.locator('.periods a').count(),7)
+  if(await page.locator('.signal').count()){
+   const a=page.locator('.signal h3 a').first()
+   const href=await a.getAttribute('href')
+   await a.click()
+   await page.waitForSelector('body[data-ready] .detail')
+   await shot('trending-detail')
+   await page.locator('.detail .star').click()
+   await visit('saved?kind=trending')
+   assert.equal(await page.locator('.signal h3 a').first().getAttribute('href'),href)
+   await page.locator('.signal .star').first().click()
+  }
+  await page.locator('aside .brand').click()
+  await page.waitForSelector('.stats')
+  assert.equal(page.url(),base)
+  assets.length=0
   await page.goto(base,{waitUntil:'networkidle',timeout:30000})
   console.log((await page.locator('body').innerText()).slice(0,230),errors)
   await page.waitForSelector('.stats')
@@ -251,7 +273,7 @@ async function go(){
   await page.locator('.brand img').evaluate(img=>img.decode())
   assert.ok(await page.locator('.brand img').evaluate(img=>img.naturalWidth>0))
   async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'})}
-  for(const k of ['home','papers','news','venues','code','daily','saved','thanks','mail','feedback','papers?mode=matrix','daily/archive']){
+  for(const k of ['home','papers','news','trending','venues','code','daily','saved','thanks','mail','feedback','papers?mode=matrix','daily/archive']){
    await visit(k)
    for(const [w,h] of widths){
     await page.setViewportSize({width:w,height:h})
@@ -259,9 +281,9 @@ async function go(){
     await page.waitForFunction(()=>!document.querySelector('main[aria-busy]'))
     const extra=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
     if(extra>1)errors.push('overflow '+k+' '+w+' +'+extra)
-    if(w===1440&&['home','papers','news','daily','code','venues','daily/archive'].includes(k))await shot(k.replace('daily/',''))
+    if(w===1440&&['home','papers','news','trending','daily','code','venues','daily/archive'].includes(k))await shot(k.replace('daily/',''))
     if(w===1440&&k==='papers?mode=matrix')await shot('matrix')
-    if(w===390&&['home','papers','daily'].includes(k))await shot('mobile-'+k)
+    if(w===390&&['home','papers','daily','trending'].includes(k))await shot('mobile-'+k)
    }
    console.log('layout',k,widths.length,errors.slice(-2))
   }
@@ -294,9 +316,11 @@ async function go(){
   await page.waitForSelector('.results b')
   assert.equal((await page.locator('.results b').innerText()).split(' ')[0],first)
   await page.locator('.mobile').click()
-  assert.equal(await page.locator('nav:first-of-type a').count(),7)
+  assert.equal(await page.locator('nav:first-of-type a').count(),6)
   assert.equal(await page.locator('nav.bottom a').count(),4)
-  await page.locator('nav a[href$="/papers/"]').click()
+  assert.deepEqual(await page.locator('aside nav:first-of-type a').allTextContents(),['热点新闻','实时热点','科研日报','顶会顶刊','开源资源','我的收藏'])
+  await page.locator('nav a[href$="/daily/"]').click()
+  await page.locator('.discovery a[href$="/papers/"]').click()
   await page.locator('select[name=A]').selectOption('A01')
   await page.waitForURL(/A=A01/)
   await page.locator('select[name=B]').selectOption('B02')
@@ -428,6 +452,7 @@ async function go(){
   await visit('home')
   await page.waitForSelector('.hero')
   await shot('dark')
+  assert.deepEqual(await page.locator('aside nav:first-of-type a').allTextContents(),['News','Trending','Research Daily','Conferences & Journals','Open Source','My Library'])
   assert.equal(await page.locator('html').getAttribute('lang'),'en')
   assert.equal(await page.locator('html').getAttribute('data-theme'),'moon')
   assert.deepEqual(errors,[])

@@ -1,5 +1,5 @@
 {
-  "version":"1.9",
+  "version":"2.0",
   "directories":{
     "pmlr": {
       "venue": "ICML",
@@ -57,7 +57,17 @@
     "msr": {"kind":"news","label":"Microsoft Research","url":"https://www.microsoft.com/en-us/research/feed/","delay":2,"date":"pubDate UTC","weight":1},
     "hf_blog": {"kind":"news","label":"Hugging Face Blog","url":"https://huggingface.co/blog/feed.xml","delay":2,"date":"pubDate UTC","weight":1}
   },
+  "community": {
+    "github":["computer-vision","multimodal","world-model","robotics","medical-imaging","remote-sensing","llm","machine-learning","developer-tools","industrial-automation"],
+    "x_pending":["OpenAI","GoogleDeepMind","NVIDIAAI","huggingface","NASA","AIatMeta","MSFTResearch"],
+    "reddit_pending":["MachineLearning","LocalLLaMA","artificial","robotics","computerVision","programming","opensource"]
+  },
   "daily_feeds": {
+    "nvidia":{"kind":"news","label":"NVIDIA","url":"https://blogs.nvidia.com/feed/","delay":3,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
+    "openai":{"kind":"news","label":"OpenAI","url":"https://openai.com/news/rss.xml","delay":3,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
+    "spectrum":{"kind":"news","label":"IEEE Spectrum","url":"https://spectrum.ieee.org/feeds/topic/robotics.rss","delay":3,"date":"pubDate UTC","weight":1,"editorial":"media","public":"headline, date and original link only"},
+    "github_blog":{"kind":"news","label":"GitHub Blog","url":"https://github.blog/feed/","delay":3,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
+    "aws":{"kind":"news","label":"AWS Machine Learning","url":"https://aws.amazon.com/blogs/machine-learning/feed/","delay":3,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
     "deepmind":{"kind":"news","label":"Google DeepMind","url":"https://deepmind.google/blog/rss.xml","delay":3,"date":"pubDate UTC","weight":1},
     "google":{"kind":"news","label":"Google Research","url":"https://research.google/blog/rss/","delay":3,"date":"pubDate UTC","weight":1},
     "nasa":{"kind":"news","label":"NASA Earth","url":"https://www.nasa.gov/earth/feed/","delay":3,"date":"pubDate UTC","weight":1}

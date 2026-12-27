@@ -305,7 +305,7 @@ def views(site,catalog):
     for k in ("added","changed"):
         summary[k] = dict(sorted(summary[k].items())[-90:])
     featured = {r["id"]:r for r in papers[:6]+focus[:4]+picks[:5]+projects[:4]}
-    shell = {k:v for k,v in catalog.items() if k not in ("rows","issues","meta")}
+    shell = {k:v for k,v in catalog.items() if k not in ("rows","issues","meta","pulse")}
     meta = catalog["meta"]
     health = {k:{n:x for n,x in h.items() if n!="queue"} for k,h in meta["health"].items()}
     entries = resources(rows)
@@ -339,12 +339,24 @@ def views(site,catalog):
         date = paper["date"][:7]
         month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
         months.setdefault(month,[]).append(paper)
-    for month,entries in months.items():
-        for start in range(0,len(entries),128):
-            page = entries[start:start+128]
+    for month,batch in months.items():
+        for start in range(0,len(batch),128):
+            page = batch[start:start+128]
             url = write(month+"-"+str(start//128),page)
             index.extend(dict({k:v for k,v in row.items() if k not in trim},part=url,groups=memberships.get(row["id"],[])) for row in page)
-    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=news)),
+    pulse = catalog.get("pulse",{})
+    events = pulse.get("events",[])
+    projects = [r for r in events if r.get("rid") and r["url"] not in entries]
+    summary["newResources"]={}
+    for date in [min((p.get("added") or "" for p in item["papers"]),default="") for item in entries.values()]+[local(r["first"]) for r in projects]:
+        if date:
+            summary["newResources"][date]=summary["newResources"].get(date,0)+1
+    summary.update(trending=sum(r["current"] for r in events),
+                   projects=len(projects), resources=len(links)+len(projects))
+    home = [r for r in events if r["current"] and not r["news"]][:8]
+    decks = home+[r for r in projects if r not in home][:5]
+    shell["pulse"] = dict(pulse,events=decks)
+    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=news,pulse=pulse)),
                  search=[write("search-"+str(i//1000),index[i:i+1000]) for i in range(0,len(index),1000)])
     for file in chunks.iterdir():
         if file.name not in allowed:
@@ -355,7 +367,7 @@ def views(site,catalog):
     shell["rows"] = [{k:v for k,v in item.items() if k in (
         "id","kind","date","title","title_zh","sources","status","directions","domains","topics","authors",
         "repository","cards","reports","event_notice","venue_code","added","changed","version","focus",
-        "display_title","level","brief","ai_state","url","action")} for item in featured.values()]
+        "display_title","level","brief","ai_state","url","action","category","event")} for item in featured.values()]
     shell["issues"] = [dict(day=x["day"],number=x["number"]) for x in catalog["issues"][:1]]
     (site/"start.json").write_bytes(encode(shell))
 
@@ -468,6 +480,8 @@ def publish(root=ROOT, persist=False):
                        sources={k:v["label"] for k,v in rules["sources"]["sources"].items()},
                        axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},
                        topics={k:v[0] for k,v in rules["watchlist"]["topics"].items()})
+        from .pulse import project
+        catalog["pulse"]=project(folder/"public"/"pulse.json",rows)
         validate_rows(rows)
         with stage(root,catalog,views,encode):
             if persist:

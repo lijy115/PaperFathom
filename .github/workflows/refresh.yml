@@ -10,6 +10,10 @@ on:
         description: Only refresh paper sources
         type: boolean
         default: false
+      trending_only:
+        description: Sample public community counters without paper collection or model calls
+        type: boolean
+        default: false
       news_only:
         description: Retry just the research feeds, keeping paper timestamps
         type: boolean
@@ -25,6 +29,8 @@ on:
         required: false
   schedule:
     - cron: '17 22 * * *'
+    - cron: '41 */2 * * *'
+    - cron: '41 1-23/2 * * *'
   push:
     branches: [main]
     paths: ['web/**', 'paperfathom/**', 'rules/**', 'VERSION']
@@ -74,32 +80,32 @@ jobs:
         if: inputs.restore_revision == ''
         run: python -m paperfathom.ai mark none
       - name: Collect bounded seven-day window and retry unfinished pages
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.collect == true && inputs.news_only != true && inputs.papers_only != true))
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.collect == true && inputs.news_only != true && inputs.papers_only != true))
         run: python -m paperfathom update
       - name: Update only paper sources
-        if: inputs.restore_revision == '' && inputs.papers_only == true
+        if: inputs.restore_revision == '' && !inputs.trending_only && inputs.papers_only == true
         run: python -m paperfathom papers
       - name: Retry the news feeds without repeating paper searches
-        if: inputs.restore_revision == '' && inputs.news_only == true
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.news_only == true || github.event.schedule == '41 */2 * * *')
         run: python -m paperfathom news
       - name: Bounded targeted catch-up only
-        if: inputs.restore_revision == '' && inputs.analysis == 'sources' && !inputs.collect && !inputs.news_only && !inputs.papers_only
+        if: inputs.restore_revision == '' && !inputs.trending_only && inputs.analysis == 'sources' && !inputs.collect && !inputs.news_only && !inputs.papers_only
         run: python -m paperfathom targets
       - name: Collect approved proceedings in bounded batches
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'directories')
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'directories')
         run: python -m paperfathom.proceedings ${{ inputs.analysis == 'directories' && '--all' || '' }}
       - name: Recover metadata and item permissions
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
         run: python -m paperfathom.ai materials "$TASK"
       - name: Audit open proceedings in bounded batches
-        if: inputs.restore_revision == '' && (inputs.analysis == 'sources' || inputs.analysis == 'scope')
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.analysis == 'sources' || inputs.analysis == 'scope')
         run: python -m paperfathom.collector
       - name: Reserve shared quota before any request
         id: meter
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -115,7 +121,7 @@ jobs:
           python -m paperfathom.ai reserve "$TASK"
           git -C data/public add -- usage.json
           if ! git -C data/public diff --cached --quiet; then
-            git -C data/public commit -m '预留研海本轮处理总配额'
+            git -C data/public commit -m '预留 PaperFathom 本轮处理总配额'
             git -C data/public push origin HEAD:public-data
           fi
       - name: Generate verified Chinese reading
@@ -126,22 +132,25 @@ jobs:
           TASK: ${{ inputs.analysis || 'daily' }}
         run: python -m paperfathom.ai process "$TASK"
       - name: Validate daily settlement before shared semantic quota
-        if: github.event_name == 'schedule' && steps.meter.outputs.reserved == 'yes'
+        if: (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') && steps.meter.outputs.reserved == 'yes'
         run: |
           python -c "from paperfathom.ai import ROOT,load_ledger,ledger_file;load_ledger(ledger_file(ROOT))"
           test "$(git -C data/public rev-parse HEAD)" = "$(git -C data/public ls-remote origin refs/heads/public-data | cut -f1)"
           git -C data/public add -- usage.json
-          git -C data/public commit -m '结算研海日常译读费用'
+          git -C data/public commit -m '结算 PaperFathom 日常译读费用'
           git -C data/public push origin HEAD:public-data
       - name: Process historical waves with independent checkpoints
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          MODE: ${{ (github.event_name == 'schedule' || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
+          MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
           python -m paperfathom.ai "$MODE"
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai challenge-daily; fi
-          if [ "${{ github.event_name }}" = "schedule" ]; then python -m paperfathom.ai deep-daily; fi
+          if [ "${{ github.event.schedule }}" = "17 22 * * *" ]; then python -m paperfathom.ai deep-daily; fi
+      - name: Observe public community signals without model credentials
+        if: inputs.restore_revision == '' && (inputs.trending_only == true || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
+        run: python -m paperfathom.pulse
       - name: Generate public site and validate before persistence
         id: check
         run: |
@@ -158,9 +167,10 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if [ -f usage.json ]; then git add -- usage.json; fi
           test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/public-data | cut -f1)"
+          if [ -f pulse.json ]; then git add -- pulse.json; fi
           git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
           if ! git diff --cached --quiet; then
-            git commit -m '更新研海公开题录、检查点与日报修订'
+            git commit -m '更新 PaperFathom 公开题录、检查点与日报修订'
             git push origin HEAD:public-data
           fi
       - uses: actions/upload-pages-artifact@v5
@@ -211,7 +221,9 @@ jobs:
                   rss = ET.fromstring(fetch('rss.xml'))
                   assert rss.tag == 'rss' and rss.findtext('channel/link') == base+'daily/'
                   paper = next(x for x in data['rows'] if x['kind']=='paper')
-                  paths = ['papers/'+paper['id']+'/', 'daily/archive/']
+                  paths = ['papers/'+paper['id']+'/', 'daily/archive/', 'trending/', 'daily/', 'news/', 'code/']
+                  if data['pulse']['events']:
+                      paths.append('trending/'+data['pulse']['events'][0]['id']+'/')
                   if data['issues']:
                       paths.append('daily/'+data['issues'][0]['day']+'/')
                   for path in paths:

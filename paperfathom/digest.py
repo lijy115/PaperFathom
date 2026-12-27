@@ -113,7 +113,7 @@ def ordered_groups(issue):
 def feed(issues, by_id, base=BASE):
     root = ET.Element("rss",version="2.0")
     channel = ET.SubElement(root,"channel")
-    ET.SubElement(channel,"title").text = "研海 · AI 科研日报"
+    ET.SubElement(channel,"title").text = "PaperFathom 科研日报"
     ET.SubElement(channel,"link").text = base+"daily/"
     ET.SubElement(channel,"description").text = "PaperFathom Research Daily · 论文、科研动态与代码线索"
     def summary(item,key):

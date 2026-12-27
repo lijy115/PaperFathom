@@ -17,18 +17,18 @@ from .catalog import identity, digest
 from .digest import BASE, feed, ordered_groups
 from .pipeline import inspect_file
 
-NAV = {"": "总览", "news": "热点新闻", "papers": "学术论文", "venues": "顶会顶刊",
-       "code": "开源资源", "daily": "科研日报", "saved": "我的收藏"}
+NAV = {"news":"热点新闻","trending":"实时热点","daily":"科研日报","venues":"顶会顶刊",
+       "code":"开源资源","saved":"我的收藏"}
 AUX = {"mail": "邮件订阅", "thanks": "致谢", "feedback": "反馈"}
-LABEL = {**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
-BRAND = "PaperFathom · 研海"
+LABEL = {"":"首页","papers":"学术论文",**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
+BRAND = "PaperFathom"
 REPO = "https://github.com/lijy115/PaperFathom"
 ASSETS = ("app.js", "style.css", "mark.svg", "share.png")
 NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 # Reviewed historical identifiers not recoverable from a current external identifier.
 REDIRECTS = {}
 PAPER = r"paper-[a-f0-9]{24}"
-ROUTE = re.compile(r"(?:news/news-[a-f0-9]{24}|papers/"+PAPER+
+ROUTE = re.compile(r"(?:trending/event-[a-f0-9]{24}|news/news-[a-f0-9]{24}|papers/"+PAPER+
                    r"|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
                    r"|code/r-[a-f0-9]{24}|daily/\d{4}-\d\d-\d\d|(?:papers|news|code)/page/[1-9]\d*)")
 CHUNK = re.compile(r"records/(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
@@ -294,7 +294,7 @@ def analysis(x):
     ai = x.get("editorial") or x.get("ai") or {}
     if not ai:
         return "<p>规则阅读线索 · "+e(x["guide"])+"</p>" if x.get("guide") else ""
-    label = "研海校订 · 依据摘要" if x.get("editorial") else "AI 导读 · "+("依据摘要" if ai.get("abstract_zh") else "仅依据题名")
+    label = "PaperFathom 校订 · 依据摘要" if x.get("editorial") else "AI 导读 · "+("依据摘要" if ai.get("abstract_zh") else "仅依据题名")
     body = f'<div class="evidence"><b>{label}</b><p>{e(ai["one_line"])}</p></div>'
     if ai.get("abstract_zh"):
         body += '<h2>中文摘要</h2><p>'+e(ai["abstract_zh"].replace("\\%","%"))+'</p>'
@@ -353,12 +353,12 @@ class Site:
                 raise ValueError("duplicate canonical")
             self.urls[canonical] = modified
         def nav(items):
-            return "".join(f'<a href="{prefix+route(k)}" class="{"active" if k==key.split("/")[0] else ""}">{v}</a>'
+            return "".join(f'<a href="{prefix+route(k)}" class="{"active" if k==key.split("/")[0] or (k=="daily" and key.startswith("papers")) else ""}">{v}</a>'
                            for k,v in items.items())
-        logo = f'<a class="brand" href="{prefix}"><img width="38" height="38" src="{prefix}mark.svg" alt="">PaperFathom <span>研海</span></a>'
+        logo = f'<a class="brand" href="{prefix}"><img width="38" height="38" src="{prefix}mark.svg" alt="">PaperFathom</a>'
         sidebar = logo+'<nav>'+nav(NAV)+'</nav><nav class="bottom">'+a(REPO,"GitHub")+nav(AUX)+'</nav>'
-        header = '<nav class="plain-nav">'+a(prefix,"研海")+nav(NAV)+nav(AUX)+a(REPO,"GitHub")+'</nav>'
-        header += '<div class="trail">'+a(prefix,"研海")+(' / '+a(prefix+route(key.split("/")[0]),LABEL[key.split("/")[0]]) if key and key not in ("404","home") else "")+'</div>'
+        header = '<nav class="plain-nav">'+a(prefix,"PaperFathom")+nav(NAV)+nav(AUX)+a(REPO,"GitHub")+'</nav>'
+        header += '<div class="trail">'+a(prefix,"PaperFathom")+(' / '+a(prefix+route(key.split("/")[0]),LABEL[key.split("/")[0]]) if key and key not in ("404","home") else "")+'</div>'
         if forward is not None:
             header += f'<a id="forward" href="{prefix+route(forward)}">打开规范页面</a>'
         meta = metadata(key,name,description,canonical,entity or {},index,tags)
@@ -488,7 +488,7 @@ class Site:
             body += "<h2>延伸阅读</h2>"+"".join("<p>"+self.item(y)+"</p>" for y in siblings)
         issues = []
         for i in self.bulletins[uid]:
-            body += "<p>"+a("./daily/"+i["day"]+"/","研海日报 · "+i["day"])+"</p>"
+            body += "<p>"+a("./daily/"+i["day"]+"/","PaperFathom 日报 · "+i["day"])+"</p>"
             issues.append(dict(day=i["day"],number=i["number"],groups={"mentions":[uid]}))
         # Auxiliary cards carry only their small display projection.
         keys = ("id","kind","title","title_zh","url","date","directions","domains","topics","sources",
@@ -530,7 +530,7 @@ class Site:
         for pos, i in enumerate(items):
             i=dict(i,groups=ordered_groups(i))
             day = i["day"]
-            name = "研海 · AI 科研日报 · "+day
+            name = "PaperFathom 科研日报 · "+day
             path = "daily/"+day
             months[day[:7]].append('<article>'+a("./"+route(path),f'{day} · 第 {i["number"]} 期 · r{i["revision"]}')+"</article>")
             body = f'<article class="detail daily"><h1>{name}</h1><p>第 {int(i["number"])} 期 · 修订 {int(i["revision"])} · '
@@ -566,14 +566,14 @@ class Site:
                            issues=neighbors)
             self.page(path,name,desc,body,entity=entity,modified=i["updated"][:10],context=context)
             if not pos:
-                self.page("daily","研海 · AI 科研日报", "最新一期和历史目录 · "+desc,
-                          '<p>'+a("./"+route(path),"本期永久链接 · "+day)+'</p>'+body,entity={"@type":"CollectionPage"},context=context)
+                self.page("daily","PaperFathom 科研日报", "最新一期和历史目录 · "+desc,
+                          '<p>'+a("./papers/","全部论文")+' · '+a("./"+route(path),"本期永久链接 · "+day)+'</p>'+body,entity={"@type":"CollectionPage"},context=context)
         if not items:
             self.page("daily","科研日报","日刊发布记录",'<h1>科研日报</h1>'+nav+"<p>暂无已编发的日报。</p>")
         archive = '<h1>日报历史合订本</h1><section class="detail">'
         for month, articles in months.items():
             archive += "<details open><summary>"+e(month)+"</summary>"+"".join(articles)+"</details>"
-        self.page("daily/archive","日报历史合订本","按年月与日期浏览研海科研日报、期号和修订记录。",archive+"</section>",
+        self.page("daily/archive","日报历史合订本","按年月与日期浏览PaperFathom 科研日报、期号和修订记录。",archive+"</section>",
                   entity={"@type":"CollectionPage"}, context=dict(rows=[],issues=brief_issues))
 
     def shelves(self):
@@ -625,15 +625,51 @@ class Site:
             self.page(key,g["zh"],g["zh"]+" · "+desc,body+"</section>",entity={"@type":"CollectionPage"})
         return {k:'<div class="pills">'+v+'</div>' for k,v in menu.items()}
 
+    def trending(self):
+        pulse=self.data.get("pulse",{})
+        events=pulse.get("events",[])
+        cards=[]
+        projects=[]
+        for x in events:
+            key="trending/"+x["id"]
+            cards.append('<article>'+a("./"+route(key),x["title"])+'<p>'+e(" · ".join(x["platforms"]))+' · '+e(x["seen"])+'</p></article>')
+            desc=" · ".join(x["platforms"])+" · "+x["title"]+" · 公开互动快照"
+            body='<section class="detail"><h1>'+e(x["title"])+'</h1><p>社区观测 · '+e(x["seen"])+' · 定时采样，未经独立核实。</p>'
+            for obs in x["items"]:
+                platform=obs["platform"]
+                body+='<h2>'+e(platform)+'</h2><p>'+linkout(obs["url"],obs["title"])+'</p>'
+                if obs.get("discussion"):
+                    body+='<p>'+linkout(obs["discussion"],"查看社区讨论")+'</p>'
+                body+=fields([(k,str(n)) for k,n in zip(pulse["units"][platform],obs["counts"]) if n is not None])
+                body+='<p>'+e(obs.get("description") or obs.get("task") or "")+'</p>'
+            for uid in x["papers"]+([x["news"]] if x["news"] else []):
+                body+='<p>'+a("./"+slug(self.rows[uid])+"/",title(self.rows[uid]))+'</p>'
+            if x["rid"]:
+                target="code/"+x["rid"]
+                if x["url"] not in self.resources:
+                    projects.append('<article>'+a("./"+route(target),x["title"])+'</article>')
+                    self.page(target,x["title"]+" · 开源资源",desc,body+a("./"+route(key),"查看社区观测")+"</section>",
+                              modified=x["updated"][:10])
+                body+=a("./"+route(target),"查看资源")
+            self.page(key,x["title"]+" · 实时热点",desc,body+"</section>",modified=x["seen"][:10])
+        self.page("trending","实时热点","公开开发项目、模型、数据与技术讨论的定时采样。",
+                  '<h1>实时热点</h1><p>定时采集 · 最近观测 '+e(pulse.get("stamp") or "暂无数据")+'</p><section>'+"".join(cards)+'</section>',
+                  entity={"@type":"CollectionPage"})
+        return "".join(cards[:4]),"".join(projects)
+
     def sections(self):
+        trending,projects=self.trending()
         menus=self.shelves()
         papers, news = self.papers, self.news
         ranked = sorted(papers,key=lambda x:x.get("level",0),reverse=True)
         links = ''.join('<article>'+a("./code/"+r["id"]+"/",r["name"])+'</article>' for r in self.resources.values())
-        lead = '<div class="hero"><div><small>PaperFathom · 研海</small><h1>科研总览</h1></div>'+a("./daily/","最新科研日报")+'</div>'
+        lead = '<div class="hero"><div><small>PaperFathom</small><h1>科研总览</h1></div>'+a("./daily/","最新科研日报")+'</div>'
         lead += f'<p>{len(papers)} 篇论文 · {len(news)} 条报道 · {len(self.resources)} 个资源</p>'
         lead += '<div class="cols"><section><h2>论文选读</h2>'+self.listing(ranked[:6])+'</section>'
         lead += '<section><h2>科研动态</h2>'+self.listing(news[:4])+'</section></div>'
+        lead+='<section><h2>'+a("./trending/","实时热点")+'</h2>'+trending+'</section>'
+        lead+='<section><h2>'+a("./code/","开源项目与模型")+'</h2>'+projects.split("</article>")[0]+("</article>" if projects else "")+'</section>'
+        lead+='<p>'+a("./papers/","全部论文")+' · '+a("./venues/","重点会刊")+'</p>'
         self.page("",BRAND,"探索学术之海，洞见科研前沿。每日追踪计算机视觉、多模态、世界模型、医学影像和遥感影像论文。",lead)
         for section, rows, brief in [("papers",papers,"学术研究目录，按稳定论文标识聚合多个来源。"),
                                       ("news",news,"按时间浏览科研动态、原始报道与事件进展。")]:
@@ -653,18 +689,18 @@ class Site:
         self.page("venues","计算机视觉与人工智能顶会顶刊","按会刊匹配的已发表论文，预印本单独标记。",
                   "<h1>顶会顶刊</h1>"+menus["venues"]+"<section>"+self.listing(selected[:36])+"</section>",entity={"@type":"CollectionPage"})
         self.page("code","开源资源","与论文相关的代码仓库、模型和数据集，标注许可及核验信息。",
-                  "<h1>开源资源</h1><section>"+links+"</section>", entity={"@type":"CollectionPage"})
+                  "<h1>开源资源</h1><section>"+links+projects+"</section>", entity={"@type":"CollectionPage"})
         for k,desc,extra in [
             ("saved","收藏与阅读进度只存储在本机浏览器，请启用 JavaScript 查看。",""),
             ("search","启用 JavaScript 即可搜索论文、作者、模型和 DOI。",a("./papers/","浏览论文")),
             ("mail","邮件服务尚未启用，不收集邮箱。可订阅科研日报。",a("./rss.xml","订阅 RSS")),
             ("feedback","可通过本项目 Issues 纠错、补充公开资源和反馈网站问题。",a(REPO+"/issues","前往 GitHub Issues")),
-            ("thanks","研海独立开发，代码使用 MIT 许可。论文、新闻与资源归原权利人所有。",
+            ("thanks","PaperFathom 独立开发，代码使用 MIT 许可。论文、新闻与资源归原权利人所有。",
              " · ".join(a("https://github.com/"+s,s) for s in ("KKKKhazix/AIHOT","ChunXiaostudy/AI4Health-Hub","wuyoscar/AISafetyHot"))+
              "<p>"+e(" · ".join(self.data["sources"][k] for k in sorted(self.data["sources"])))+"</p>")]:
             self.page(k,LABEL[k],desc,f'<section class="detail"><h1>{LABEL[k]}</h1><p>{desc}</p>{extra}</section>')
         self.page("404","页面未找到","此网址没有对应的公开内容。",
-                  '<section class="detail lost"><img src="'+self.base+'mark.svg" width="56" alt="研海"><small>404　/　PaperFathom</small>'
+                  '<section class="detail lost"><img src="'+self.base+'mark.svg" width="56" alt="PaperFathom"><small>404　/　PaperFathom</small>'
                   '<h1>没有找到这一页</h1><p>请核对论文、新闻、资源标识或日报日期。你也可以通过题名或 DOI 查找。</p>'
                   '<div class="actions">'+a("./","返回首页")+a("./search/","站内搜索")+a("./papers/","学术论文")+a("./daily/","最新日报")+"</div></section>")
 
@@ -689,7 +725,7 @@ class Site:
             self.resource(url,r)
         redirects = {"home":"", **{"papers/"+k:"papers/"+v for k,v in aliases(self.data["rows"]).items()}}
         for key, new in redirects.items():
-            self.page(key,"访问研海","该页面已合并到规范网址。","<h1>访问研海</h1>"+a("./"+route(new),"打开页面"),forward=new)
+            self.page(key,"访问PaperFathom ","该页面已合并到规范网址。","<h1>访问PaperFathom </h1>"+a("./"+route(new),"打开页面"),forward=new)
         for name,raw in sitemap(self.urls).items():
             ET.fromstring(raw)
             self.write(name,raw)
@@ -711,7 +747,7 @@ class Site:
         if total>=750_000_000:
             print("::warning::Review Pages capacity before expanding coverage")
         html = [v for k,v in sizes.items() if k.endswith(".html")]
-        return dict(html=len(html),papers=len(self.all_papers),indexed=len(self.papers),news=len(self.news),resources=len(self.resources),
+        return dict(html=len(html),trending=len(self.data.get("pulse",{}).get("events",[])),papers=len(self.all_papers),indexed=len(self.papers),news=len(self.news),resources=sum(s.startswith("code/r-") for s in sizes),
                     issues=len(self.issues),urls=len(self.urls),sitemaps=sum(k.startswith("sitemap") for k in sizes),
                     bytes=total,average_html=sum(html)//len(html),max_html=max(html),
                     home=sum(sizes[k] for k in ("index.html","style.css","app.js","mark.svg","start.json")))
@@ -779,6 +815,6 @@ def stage(root, catalog, views, encode):
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary and os.environ.get("GITHUB_ACTIONS")=="true":
         with open(summary,"a",encoding="utf8") as report:
-            report.write("### 研海静态构建\n\n|指标|结果|\n|---|---:|\n")
+            report.write("### PaperFathom 静态构建\n\n|指标|结果|\n|---|---:|\n")
             for key,value in stats.items():
                 report.write(f"|{key}|{value}|\n")

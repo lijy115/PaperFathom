@@ -258,3 +258,26 @@ main,.cols>*,.stats a,.actions,.tabs,.toc,.detail,.filters,article,form,select,i
 #research-map .caption{font-size:11px;fill:var(--ink)}
 @media(max-width:560px){#research-map .caption{display:none}#research-map text{font-size:22px}}
 .review meter{max-width:100%;accent-color:var(--sea)}
+
+.mobile-logo{display:none}
+nav a svg{flex:none}
+:lang(en) aside nav a{line-height:1.28;font-size:14px;padding:0 12px;gap:10px}
+.landing .brief{padding:12px 0;overflow-wrap:anywhere}
+.landing .brief small{font-size:12px}
+.landing .brief a{font-size:16px}
+.landing .pulse-row{display:grid;grid-template-columns:28px minmax(0,1fr);gap:5px}
+.pulse-row b{font-size:14px;color:var(--sea);font-variant-numeric:tabular-nums}
+.landing .pulse-row a{margin:0 0 4px;font-size:15px}
+.signal .meta b{color:var(--sea)}
+.signal h3,.signal p,.detail dd,.signal span{overflow-wrap:anywhere}
+.signal .actions small{margin-inline-start:auto}
+.issue-stats{padding-block:12px}
+.issue-stats p{margin:3px 0 9px;color:var(--muted)}
+.issue-stats a{color:var(--blue)}
+.interests .pills span{display:inline-flex;align-items:center;padding-right:8px;gap:4px}
+.interests .pills .star{position:static;float:none}
+.tabs.discovery,.tabs.periods{display:flex;flex-wrap:wrap;gap:5px 14px}
+.tabs.discovery a,.tabs.periods a{padding:8px 10px;font-size:14px}
+@media(min-width:1001px){.landing{grid-template-columns:minmax(0,1.52fr) minmax(318px,1fr)}}
+@media(max-width:1000px){.mobile-logo{display:inline-flex;flex:none}header form{min-width:0}header{gap:7px}}
+@media(max-width:680px){.landing .brief a{font-size:15px}.tabs.discovery,.tabs.periods{gap:1px 12px}.tabs.discovery a{font-size:13px;padding:8px 6px}.hero h1{font-size:23px}.signal .actions small{margin:0}}

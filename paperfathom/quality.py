@@ -309,7 +309,7 @@ def assess(r,rules,day,previous,semantic=None,second=None):
     if r.get("venue_kind")=="conference" and r.get("track")=="unknown":
         reasons.append("track_unknown")
     state="NOTICE" if notice else ["EXCLUDED","REVIEW","INDEXED","RECOMMENDED","FEATURED"][level]
-    labels=["该论文当前未纳入研海重点研究范围。","研究范围、来源或贡献仍需核对。","研究任务与追踪方向相关，具体贡献请核对原文。"]
+    labels=["该论文当前未纳入 PaperFathom 重点研究范围。","研究范围、来源或贡献仍需核对。","研究任务与追踪方向相关，具体贡献请核对原文。"]
     reason=("请先核对出版方通知。" if notice else "题名相关，等待补充摘要证据。" if "need_abstract" in reasons
             else "保留为方法研究记录，既有全文评价限制推荐。" if "grade_cap" in reasons
             else a["reason"] if level>=3 else labels[level])
