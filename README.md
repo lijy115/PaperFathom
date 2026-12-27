@@ -45,7 +45,7 @@ Bibliography (E0) and abstract (E1) alone cannot support a full academic grade. 
 
 ## AI-assisted analysis
 
-An optional trusted workflow prepares Chinese titles, evidence-limited guides and paired reviews. It reuses compatible receipts and requires eligible material. Title-only notes cannot establish methods or results. Public documents are untrusted inputs. The site remains usable without model credentials.
+An optional trusted workflow prepares Chinese titles, evidence-limited guides and paired reviews. It reuses compatible receipts and requires eligible material. Title-only notes cannot establish methods or results. Where translation rights are unconfirmed, the site can show verified abstract terms and reading questions. It distinguishes term matches from translated abstracts and checks for readable text from paired academic reviews. Public documents are untrusted inputs. The site remains usable without model credentials.
 
 The existing project limits are USD 1.50 per day, USD 50 over 32 days, USD 10 for historical work and USD 0.50 for the pilot. The ledger tracks estimated cost and reservations. Verify pricing before extending the current review window. Do not publish API keys, model inputs, restricted text or private databases.
 
@@ -101,4 +101,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.6.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.6.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

@@ -1,5 +1,12 @@
 # 版本记录
 
+## V1.6.1 · 2026-12-27
+
+- Verified the full sequence of pages for 68 pending search windows. Kept all original identifiers and the daily archive.
+- Added version-bound evidence for the 323 historical title-only records. Separate abstract terms, index terms, translation permissions, full-text availability and academic reviews.
+- The manual backfill processes pending reading prompts in metered waves using verified terms and titles only. No raw text is added to the public archive. The existing daily limits and automatic schedules are unchanged.
+- Regression coverage includes stale versions, untrusted fields, quote safety and separate accounting for prompts. The availability check does not assign a grade.
+
 ## V1.6.0 · 2026-12-27
 
 - 统一公开品牌和英文项目说明。六个一级入口，科研日报下保留完整论文库、八个二级入口、历史地址和本地阅读记录。

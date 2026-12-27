@@ -294,6 +294,23 @@ def analysis(x):
     ai = x.get("editorial") or x.get("ai") or {}
     if not ai:
         return "<p>规则阅读线索 · "+e(x["guide"])+"</p>" if x.get("guide") else ""
+    from .notes import LABELS, destination
+    extra=""
+    if x.get("body_check"):
+        b=x["body_check"]
+        extra='<p>'+linkout(destination(x),"查看已核验的全文")+' · '+str(b["extent"])+(
+            " 节" if b["source"]=="arxiv" else " 页")+' · 仅核验正文可读性，未据此评分</p>'
+    if x.get("signals"):
+        sig=x["signals"]
+        kind={"openalex":"摘要索引词","preprint":"关联预印本摘要术语"}.get(sig["source"],"摘要术语")
+        credit=e(LABELS[sig["source"]])
+        if sig.get("related"):
+            credit=linkout("https://arxiv.org/abs/"+sig["related"],credit)
+        note=sig.get("note",{})
+        lead=('<p>'+e(note["guide"])+'</p><p>'+e(note["question"])+'</p>' if note else "")
+        by=("AI 阅读提示 · "+e(note["model"])+" · " if note else "")
+        return ('<div class="evidence"><b>'+by+kind+'</b>'+lead+'<p>'+e(" · ".join(sig["terms"]))+
+                '</p><small>'+credit+' · '+e(sig["checked"])+' · 术语仅供定位，方法与结论请核对原文。</small></div>'+extra)
     label = "PaperFathom 校订 · 依据摘要" if x.get("editorial") else "AI 导读 · "+("依据摘要" if ai.get("abstract_zh") else "仅依据题名")
     body = f'<div class="evidence"><b>{label}</b><p>{e(ai["one_line"])}</p></div>'
     if ai.get("abstract_zh"):
@@ -304,7 +321,7 @@ def analysis(x):
                 "contribution":"主要贡献","experiments":"实验设置","findings":"作者报告的发现",
                 "scope":"适用范围","limitations":"作者指出的局限","gap":"待核查问题","reason":"阅读理由"}
         body += fields((label,ai.get(k)) for k,label in keys.items())
-    return body
+    return body+extra
 
 class Site:
     def __init__(self, root, dest, catalog):

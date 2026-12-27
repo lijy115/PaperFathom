@@ -467,6 +467,82 @@ def lookup(group, source):
             yield (x["DOI"].lower(),(x.get("title") or [""])[0],plaintext(x.get("abstract")),open_by(links),None)
 
 
+
+def acl_materials(rows):
+    """Match individual ACL papers to the Anthology grant, never to a third-party venue."""
+    import hashlib
+    from .classifier import normalized
+    from .pipeline import inspect_text
+    todo=[r for r in rows if r.get("kind")=="paper" and r.get("authors") and
+          r.get("ai",{}).get("basis")=="title" and r.get("level",0)>=2 and not r.get("alerts")
+          and r.get("status") not in ("notice","retracted","withdrawn")
+          and re.fullmatch(r"https://aclanthology\.org/202[0-9]\.acl-long\.\d+/",r.get("url",""))]
+    for r in todo[:8]:
+        time.sleep(2.1)
+        try:
+            url=r["url"]
+            req=Request(url,headers={"User-Agent":"PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
+            with urlopen(req,timeout=15) as resp:
+                if resp.geturl()!=url:
+                    continue
+                page=decode_body(resp.read(1000001),1000000).decode()
+            title=re.search(r"<title>(.*?) - ACL Anthology</title>",page,re.S)
+            section=re.search(r'(?is)(?:<div[^>]*(?:id|class)=["\x27]?(?:acl-)?abstract[^>]*>|<h[2-6][^>]*>\s*Abstract\s*</h[2-6]>)(.*?)(?:</div>|<h[2-6]|</section>)',page)
+            if (not title or not section or normalized(plaintext(title[1]))!=normalized(r["title"])
+                    or "creativecommons.org/licenses/by/4.0/" not in page
+                    or normalized(r["authors"][0]) not in normalized(plaintext(page))):
+                continue
+            body=plaintext(section[1])
+            if not body or not 100<=len(body)<=7000 or re.search(r"[\w.+-]+@[\w.-]+\.\w+",body):
+                continue
+            inspect_text(body)
+            r["_licensed"]=body
+            r["evidence"]="E1"
+            r["material"]=dict(source="acl",checked=date.today().isoformat(),found=True,
+                               title=hashlib.sha256(r["title"].encode()).hexdigest(),version=r.get("version"),
+                               fingerprint=hashlib.sha256(body.encode()).hexdigest(),license="CC BY 4.0")
+        except HTTPError as err:
+            if err.code in (403,429):
+                break
+        except (ValueError,OSError,HTTPException):
+            continue
+
+
+def arxiv_materials(rows):
+    """Recheck the exact HTML version for prior version-bound CC BY receipts."""
+    from . import deep
+    import hashlib
+    todo=[r for r in rows if r.get("arxiv_id") and r.get("authors") and r.get("version")
+          and r.get("material",{}).get("source")=="arxiv" and r["material"].get("license")=="CC BY 4.0"
+          and r.get("ai",{}).get("basis")=="title" and not r.get("alerts")
+          and r.get("status") not in ("notice","retracted","withdrawn")]
+    for r in todo[:6]:
+        time.sleep(3.5)
+        try:
+            url=deep.url(r)
+            req=Request(url,headers={"User-Agent":"PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
+            with urlopen(req,timeout=25) as resp:
+                if resp.geturl()!=url:
+                    continue
+                page=decode_body(resp.read(12000001)).decode()
+            title=re.search(r"<title>(.*?)</title>",page,re.S)
+            norm=lambda t:re.sub(r"[\W_]","",t.lower())
+            section=re.search(r'class="ltx_abstract"[^>]*>(.*?)</div>',page,re.S)
+            if (not title or norm(deep.clean(title[1]))!=norm(r["title"]) or not section
+                    or "arXiv:"+deep.identity(r) not in page
+                    or not re.search(r"License:\s+CC BY 4\.0\s*</a>",page.split("<article",1)[0])):
+                continue
+            body=re.sub(r"^Abstract\s*","",deep.clean(section[1]))
+            if (100<=len(body)<=7000 and hashlib.sha256(body.encode()).hexdigest()==r["material"]["fingerprint"]
+                    and not re.search(r"[\w.+-]+@[\w.-]+\.\w+",body)):
+                r["_licensed"]=body
+        except HTTPError as err:
+            if err.code in (403,429):
+                break
+        except (OSError,ValueError,HTTPException):
+            continue
+
+
 def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
     """Keep protected text out of exports. Store only attribution and checksums in public rows."""
     import hashlib
@@ -496,6 +572,9 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                 continue
             if (old.get("found") or old.get("source")=="unavailable") and not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") and not (r.get("level",0)>=2 and r.get("ai",{}).get("basis")=="title") else 2)).isoformat():
                 continue
+        if old.get("source")=="arxiv" and old.get("license") and old.get("version")==r.get("version") and old.get("title")==hashlib.sha256(r["title"].encode()).hexdigest():
+            r.pop("_licensed",None)
+            continue
         k = (r.get("arxiv_id") or r.get("doi") or "").lower()
         if k and re.fullmatch(r"[\w./();:+-]+",k):
             pending[k] = r

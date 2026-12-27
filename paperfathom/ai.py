@@ -63,10 +63,12 @@ def validate_fields(obj, full):
 
 
 def check_public(r):
+    from .notes import check
+    check(r)
     m = r.get("material")
     if m is not None:
         if (set(m)!={"source","checked","found","license","fingerprint","version","title"}
-                or m["source"] not in (None,"datacite","crossref","epmc","catalog","unavailable")
+                or m["source"] not in (None,"datacite","crossref","epmc","catalog","unavailable","acl","arxiv","pmlr","miccai","journal","springer")
                 or m["license"] not in (None,"CC BY 4.0") or type(m["found"])!=bool
                 or not re.fullmatch(r"\d{4}-\d\d-\d\d",m["checked"])
                 or not re.fullmatch("[a-f0-9]{64}",m["title"])
@@ -106,6 +108,8 @@ INCOMPLETE_STUDY = "aaf394004ab939fb1827d40573b268c792d4231ad6a10f462019fe1a63cd
 
 
 def current(r):
+    from .notes import refresh
+    refresh(r)
     if r.get("deep") and (r["deep"]["source_key"]!=source_key(r) or r.get("alerts")
                          or r.get("status") in ("notice","withdrawn","retracted")):
         r.pop("deep")
@@ -243,6 +247,9 @@ def parse(r, job, response):
     if len(msgs)!=1 or len(msgs[0]["content"])!=1 or msgs[0]["content"][0]["type"]!="output_text":
         raise ValueError("refusal")
     obj = json.loads(msgs[0]["content"][0]["text"])
+    if job["revision"]=="cues-1":
+        from .notes import parse as parse_note
+        return parse_note(r,job,obj)
     if job["revision"]==SCOPE_VERSION:
         return parse_scope(obj,job)
     full = job["full"]
@@ -305,7 +312,7 @@ def load_ledger(path):
         if entry["task"] in ("study","study_tables","qreview","deep"):
             template["reviews"]=0
         if (set(entry)!=set(template) or entry["accepted"]+entry["failed"]!=entry["calls"]
-                or entry["accepted"]!=entry["titles"]+entry["abstracts"]+entry.get("reviews",0)
+                or entry["accepted"]!=entry["titles"]+entry["abstracts"]+entry.get("reviews",0)+entry.get("notes",0)
                 or entry["held"]>entry["amount"] or entry["cached"]+entry["writes"]>entry["input"]
                 or entry["amount"]!=entry["held"]+sum(n*rate for n,rate in zip(
                     (entry["input"]-entry["cached"]-entry["writes"],entry["cached"],entry["writes"],entry["output"]),
@@ -313,7 +320,7 @@ def load_ledger(path):
             raise ValueError("quota mismatch")
         if (entry["price"]!=PRICE or entry["model"] not in PRICES or
                 any(type(v)!=int or v<0 for k,v in entry.items() if k not in ("day","model","price","task"))
-                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study","study_tables","scope","challenge","qreview","deep")
+                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study","study_tables","scope","challenge","qreview","deep","insights")
                 or entry["history"]>entry["amount"] or entry["pilot"]>entry["amount"]
                 or entry["day"]>now()[:10] or entry["open"]):
             raise ValueError("unsettled or invalid ledger")
@@ -359,6 +366,12 @@ def select(rows, entries, task, day):
         current(r)
         if task in ("new","daily") and r["kind"]=="paper" and r.get("quality",{}).get("state") in ("EXCLUDED","NOTICE"):
             continue
+        if task=="insights":
+            from .notes import job as note_job
+            if (r.get("signals") and not r["signals"].get("note") and r.get("level",0)>=2
+                    and r.get("ai",{}).get("basis")=="title"):
+                pool.append((r,note_job(r)))
+            continue
         precision=task=="precision"
         if r.get("ai_state")=="edited":
             hits+=1
@@ -398,6 +411,8 @@ def select(rows, entries, task, day):
         pool.append((r,job))
     print("AI cache hits",hits,"eligible",len(pool))
     pool.sort(key=lambda t:(bool(t[0].get("focus")),t[0].get("date","")),reverse=True)
+    if task=="details" and any(r.get("signals") for r,_ in pool):
+        pool=[(r,j) for r,j in pool if r.get("signals") and r.get("level",0)>=2]
     if task in ("pilot","expand"):
         sample = []
         for pattern in ["world model","multimodal|vision.language","3d.*(medic|ct |mri)","medical|lesion",
@@ -422,18 +437,21 @@ def select(rows, entries, task, day):
     elif task=="new":
         pool.sort(key=lambda t:t[0]["kind"]=="news",reverse=True)
         news = [t for t in pool if t[0]["kind"]=="news"]
-        pool=news[:5]+pool[len(news):]+news[5:]
+        papers=pool[len(news):]
+        papers.sort(key=lambda t:(-t[0].get("level",0),bool(t[0].get("title_zh"))))
+        pool=news[:5]+papers+news[5:]
     else:
         pool.sort(key=lambda t:(bool(t[0].get("title_zh")),not t[1]["full"]))
     limit = {"pilot":15,"expand":42,"precision":12,"new":48,"news":30}.get(task,90)
     totals = balance(entries,day)
     selected = []
     for r,job in pool:
-        keys = ["day","month"]+(["history"] if r.get("baseline") else [])+(["pilot"] if task=="pilot" else [])
+        keys = ["day","month"]+(["history"] if r.get("baseline") or task=="insights" else [])+(["pilot"] if task=="pilot" else [])
         fraction = max(totals[k]/LIMITS[k] for k in keys)
         if (fraction>=.90 or (fraction>=.8 and not r.get("focus"))
                 or any((totals[k]+job["upper"])*100>LIMITS[k]*95 for k in keys)):
-            r["ai_state"]="deferred"
+            if task!="insights":
+                r["ai_state"]="deferred"
             continue
         for k in keys:
             totals[k]+=job["upper"]
@@ -471,7 +489,7 @@ def reserve(jobs, task, day):
     which="gpt-6.1-terra" if task in ("precision","challenge") else MODEL
     if task not in ("study","study_tables","qreview","deep") and any(job["model"]!=which for _,job in jobs):
         raise ValueError("mixed models")
-    return dict(day=day,model=which,price=PRICE,task=task,open=sum(j["upper"] for r,j in jobs),
+    return dict(day=day,model=which,price=PRICE,task=task,**({"notes":0} if task=="insights" else {}),open=sum(j["upper"] for r,j in jobs),
                 amount=0,history=0,pilot=0,accepted=0,calls=0,failed=0,held=0,input=0,output=0,
                 cached=0,writes=0,elapsed=0,titles=0,abstracts=0)
 
@@ -481,6 +499,7 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
     if not key or bucket!=reserve(jobs,bucket["task"],now()[:10]):
         raise ValueError("reservation")
     start = time.monotonic()
+    aid = bucket["task"]=="insights"
     errors = Counter()
     for i,(r,job) in enumerate(jobs):
         if time.monotonic()-start>850 or now()[:10]!=bucket["day"] or now()[11:16]>="23:58":
@@ -503,7 +522,8 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
                 stop = True
                 if status in (400,401,403,404,422,429):
                     amount=0
-                    r["ai_state"]="retryable"
+                    if not aid:
+                        r["ai_state"]="retryable"
                 else:
                     raise ValueError("unknown")
             else:
@@ -517,22 +537,29 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
                 for k,v in charges.items():
                     bucket[k]+=v
                 try:
-                    r["ai"]=parse(r,job,reply)
-                    r["ai_state"]="completed" if job["full"] else "title_only"
+                    parsed=parse(r,job,reply)
+                    if aid:
+                        r["signals"]["note"]=parsed
+                        bucket["notes"]+=1
+                    else:
+                        r["ai"]=parsed
+                        r["ai_state"]="completed" if job["full"] else "title_only"
+                        bucket["abstracts" if job["full"] else "titles"]+=1
                     bucket["accepted"]+=1
-                    bucket["abstracts" if job["full"] else "titles"]+=1
                 except (ValueError,TypeError,KeyError,IndexError,AttributeError) as exc:
                     reason = str(exc)
                     errors[reason if reason in ("title numbers","unsupported number","negation","measurement",
                                                 "unsafe field","refusal","incomplete","taxonomy","title claim") else "schema"]+=1
-                    r["ai_state"]="needs_review"
+                    if not aid:
+                        r["ai_state"]="needs_review"
         except (OSError,HTTPException,ValueError,TypeError,KeyError,AttributeError):
             bucket["held"]+=job["upper"]
-            r["ai_state"]="blocked"
+            if not aid:
+                r["ai_state"]="blocked"
             errors["pending"]+=1
             stop=True
         bucket["amount"]+=amount
-        if r.get("baseline"):
+        if r.get("baseline") or aid:
             bucket["history"]+=amount
         if bucket["task"]=="pilot":
             bucket["pilot"]+=amount
@@ -563,10 +590,12 @@ def controlled(jobs,bucket,key,send=call,pace=.75):
                 time.sleep(pace)
             for part,future in group:
                 future.result()
+                if "notes" in part:
+                    bucket["notes"]+=part["notes"]
                 for k in ("calls","amount","history","pilot","input","output","cached","writes","held",
                           "accepted","failed","titles","abstracts"):
                     bucket[k]+=part[k]
-            if (bucket["held"] or any(x.get("ai_state")=="retryable" for x,j in jobs[offset:offset+3])
+            if (bucket["held"] or any(p["failed"] and p["amount"]==0 for p,_ in group) or any(x.get("ai_state")=="retryable" for x,j in jobs[offset:offset+3])
                     or bucket["failed"]>=max(5,bucket["calls"]//3)):
                 break
     bucket.update(open=0,elapsed=int(time.monotonic()-start))
@@ -577,7 +606,7 @@ def write_rows(db,rows):
     for r in rows:
         if r.get("_restored"):
             out = r["_restored"]
-            for k in ("ai","ai_state","baseline","material","evidence","title_zh","rechecked","proofread","second_opinion","study","qstudy"):
+            for k in ("signals","body_check","ai","ai_state","baseline","material","evidence","title_zh","rechecked","proofread","second_opinion","study","qstudy"):
                 out.pop(k,None)
                 if k in r:
                     out[k]=r[k]
@@ -607,6 +636,10 @@ def run(stage,task,root=ROOT,credential=None):
             return
         if stage=="materials":
             recover_material(rows,seconds=55 if task=="pilot" else 230)
+            if task in ("details","daily"):
+                from .collector import acl_materials, arxiv_materials
+                acl_materials(rows)
+                arxiv_materials(rows)
             for r in rows:
                 current(r)
                 r.setdefault("ai_state","ready")
@@ -1031,20 +1064,24 @@ def backfill(root=ROOT):
     git("config","user.name","github-actions[bot]")
     git("config","user.email","41898282+github-actions[bot]@users.noreply.github.com")
     start = time.monotonic()
+    with closing(connect(root/"data"/"paperfathom.sqlite3")) as db:
+        rows=[json.loads(x[0]) for x in db.execute("SELECT payload FROM entries")]
+    task="insights" if any(r.get("signals") and not r["signals"].get("note") and
+                          r.get("level",0)>=2 and r.get("ai",{}).get("basis")=="title" for r in rows) else "history"
     for wave in range(8):
         if time.monotonic()-start>1320 or now()[11:16]>="23:40":
             break
-        if not run("reserve","history",root):
+        if not run("reserve",task,root):
             break
         push(["usage.json"],"预留历史阅读小批配额")
-        run("process","history",root,key)
+        run("process",task,root,key)
         publish(root,True)
         verify(root)
         rows,_,_=read_archive(path.parent)
         files = ["coverage.json","issues.json","manifest.json","usage.json"]+sorted({r["added"][:7]+".jsonl" for r in rows})
         entry=load_ledger(path)[-1]
         push(files,"保存历史阅读结果并结算本批配额")
-        if entry["held"] or entry["calls"]<90 or entry["failed"]>=max(5,entry["calls"]//3):
+        if entry["held"] or not entry["accepted"] or (task!="insights" and entry["calls"]<90) or entry["failed"]>=max(5,entry["calls"]//3):
             break
 
 

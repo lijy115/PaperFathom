@@ -46,12 +46,12 @@ def link(value):
 def public_row(raw, rules):
     if raw.get("_restored"):
         row = dict(raw["_restored"])
-        for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
+        for key in ("signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
             if key in raw:
                 row[key] = raw[key]
         return row
     row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
-    for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
+    for key in ("signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
         if key in raw:
             row[key]=raw[key]
     row["url"] = link(raw["url"])
@@ -113,7 +113,7 @@ def apply_edit(row,edits):
 
 
 def validate_rows(rows):
-    allowed = set(FIELDS) | set("""url sources added date changed quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
+    allowed = set(FIELDS) | set("""url sources added date changed signals body_check quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
         grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history assessment
         question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
@@ -330,7 +330,7 @@ def views(site,catalog):
             dest.write_bytes(raw)
         return "./records/"+filename
     index, months = [],{}
-    trim = {"ai","editorial","study","qstudy","deep","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    trim = {"signals","body_check","ai","editorial","study","qstudy","deep","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
     memberships={}
     for key,g in shelves.items():
         for uid in g["ids"]:
@@ -450,6 +450,8 @@ def publish(root=ROOT, persist=False):
                 row.setdefault("translation","ai")
                 row["title_zh"]=row["title_zh"] if row.get("translation")=="reference" else row["ai"]["title_zh"]
                 row["brief"]=row["ai"]["one_line"]
+                if row.get("signals",{}).get("note"):
+                    row["brief"]=row["signals"]["note"]["guide"]
         reports = group([r for r in rows if r["kind"] == "news"], stamp,
                         rules["scoring"].get("event_attention"))
         related(rows)
