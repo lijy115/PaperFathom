@@ -124,6 +124,7 @@ jobs:
         id: check
         run: |
           python -m paperfathom publish --archive
+          test -s site/sitemap.xml && test -s site/404.html && test -s site/share.png
           python -m paperfathom verify
           python -c "import json; print('stamp='+json.load(open('site/catalog.json'))['meta']['stamp'])" >> "$GITHUB_OUTPUT"
           echo "checksum=$(sha256sum site/catalog.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
@@ -179,8 +180,21 @@ jobs:
                   for url in (shell['reading'],shell['search'][0]):
                       assert url.startswith('./records/') and '..' not in url
                       assert hashlib.sha256(fetch(url[2:])).hexdigest().startswith(url[-21:-5])
-                  assert b'PaperFathom' in fetch('')
-                  assert ET.fromstring(fetch('rss.xml')).tag == 'rss'
+                  home = fetch('')
+                  assert b'PaperFathom' in home and b'rel="canonical"' in home
+                  assert b'application/ld+json' in home and b'<h1>' in home
+                  tree = ET.fromstring(fetch('sitemap.xml'))
+                  assert tree.tag.endswith(('urlset','sitemapindex'))
+                  rss = ET.fromstring(fetch('rss.xml'))
+                  assert rss.tag == 'rss' and rss.findtext('channel/link') == base+'daily/'
+                  paper = next(x for x in data['rows'] if x['kind']=='paper')
+                  paths = ['papers/'+paper['id']+'/', 'daily/archive/']
+                  if data['issues']:
+                      paths.append('daily/'+data['issues'][0]['day']+'/')
+                  for path in paths:
+                      doc = fetch(path)
+                      assert b'<h1>' in doc and ('rel="canonical" href="'+base+path+'"').encode() in doc
+                  print('Verified pre-rendered paths',len(paths))
                   print('Live metadata records',len(data['rows']),'issues',len(data['issues']))
                   break
               except (OSError, ValueError, AssertionError, ET.ParseError):

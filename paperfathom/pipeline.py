@@ -30,7 +30,7 @@ def inspect_text(text):
 
 
 def inspect_file(name, data):
-    if name.endswith(".png") and name.startswith(("data/screens/", "data/live/", "web/previews/")):
+    if name.endswith(".png") and (name in {"web/share.png","site/share.png"} or name.startswith(("data/screens/", "data/live/", "web/previews/"))):
         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError("unexpected screenshot")
         pos = 8

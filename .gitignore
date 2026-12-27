@@ -41,3 +41,4 @@ bookmarks/
 .vscode/
 .DS_Store
 Thumbs.db
+.ssg-*/

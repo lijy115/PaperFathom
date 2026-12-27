@@ -63,9 +63,24 @@ def main():
     if args.action == "serve":
         from functools import partial
         from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-        SimpleHTTPRequestHandler.extensions_map[".svg"] = "image/svg+xml"
+        from .static import public_base
+
+        class Preview(SimpleHTTPRequestHandler):
+            def send_error(self, code, *args):
+                missing = ROOT/"site"/"404.html"
+                if code != 404 or not missing.exists():
+                    return super().send_error(code,*args)
+                html = missing.read_bytes().replace(public_base().encode(), b"/")
+                self.send_response(404)
+                self.send_header("Content-Type","text/html; charset=utf-8")
+                self.send_header("Content-Length",str(len(html)))
+                self.end_headers()
+                if self.command!="HEAD":
+                    self.wfile.write(html)
+
+        Preview.extensions_map[".svg"] = "image/svg+xml"
         with ThreadingHTTPServer(("127.0.0.1", args.port),
-                                 partial(SimpleHTTPRequestHandler, directory=ROOT/"site")) as server:
+                                 partial(Preview, directory=ROOT/"site")) as server:
             server.serve_forever()
     if args.action == "update":
         args.days, args.pages = 7, 1

@@ -207,3 +207,30 @@ article .guide{font-size:14px;line-height:1.75}
 .study h3{line-height:1.55}
 .study .reading{font-size:14px;line-height:1.75}
 }
+
+/* Static documents stay readable when scripts or the network are unavailable. */
+.prebuilt .plain-nav{display:none}
+.prebuilt .detail,.prebuilt .mini,.lost,#failure{overflow-wrap:anywhere}
+.prebuilt .detail a,.prebuilt .trail a,.prebuilt .pager a,.prebuilt section a{color:var(--blue)}
+.prebuilt .detail{margin:0 auto 22px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:clamp(16px,3vw,36px)}
+.prebuilt .trail{color:var(--muted)}
+.prebuilt .hero{background:#0a345b}
+.prebuilt .hero a{color:white}
+.prebuilt pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.prebuilt .lost small{display:block;margin-top:24px;letter-spacing:2px}
+.alert,#failure{padding:12px;border-inline-start:4px solid #cf831a;background:var(--shade);font-weight:600}
+#failure{margin-bottom:15px}
+@media(max-width:1000px){
+.prebuilt .trail{display:none}
+.prebuilt .plain-nav{display:flex;align-items:center;gap:15px;white-space:nowrap;overflow-x:auto;max-width:100%}
+.prebuilt .plain-nav a{padding:6px 0}
+}
+@media(max-width:370px){
+body{--gap:10px}
+header{gap:2px;padding-inline:6px}
+header button{padding:4px}
+main,.cols>*,.stats a,.actions,.tabs,.toc,.detail,.filters,article,form,select,input{min-width:0;max-width:100%}
+.hero{padding:15px}
+.hero .cta{font-size:12px;padding:6px 8px}
+.detail,.mini,.report,.resource,h1,h2,h3,dd,.tags{overflow-wrap:anywhere}
+}

@@ -91,11 +91,16 @@ def issue(db, rows, stamp):
     db.execute("INSERT INTO issues VALUES(?,?,?)",(day,record["revision"],json.dumps(record)))
 
 
-def feed(issues, by_id):
+# Published identifiers remain stable even if the public site changes domain.
+GUID_ROOT = "https://lijy115.github.io/PaperFathom/"
+LEGACY_DAYS = frozenset({"2026-12-26", "2026-12-27"})
+
+
+def feed(issues, by_id, base=BASE):
     root = ET.Element("rss",version="2.0")
     channel = ET.SubElement(root,"channel")
     ET.SubElement(channel,"title").text = "研海 · AI 科研日报"
-    ET.SubElement(channel,"link").text = BASE+"#/daily"
+    ET.SubElement(channel,"link").text = base+"daily/"
     ET.SubElement(channel,"description").text = "PaperFathom Research Daily · 论文、科研动态与代码线索"
     def summary(item,key):
         row=by_id[key]
@@ -106,9 +111,11 @@ def feed(issues, by_id):
     for item in issues[:30]:
         entry = ET.SubElement(channel,"item")
         ET.SubElement(entry,"title").text = f'第 {item["number"]} 期 · {item["day"]} · 修订 {item["revision"]}'
-        link = BASE+"#/daily/"+item["day"]
+        link = base+"daily/"+item["day"]+"/"
         ET.SubElement(entry,"link").text = link
-        ET.SubElement(entry,"guid").text = link
+        day = item["day"]
+        guid = GUID_ROOT+("#/daily/"+day if day in LEGACY_DAYS else "daily/"+day+"/")
+        ET.SubElement(entry,"guid").text = guid
         ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
         ET.SubElement(entry,"description").text = " ｜ ".join(summary(item,key) for key in dict.fromkeys(
             key for keys in item["groups"].values() for key in keys if key in by_id))

@@ -7,11 +7,11 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 from urllib.parse import urlsplit
-from xml.etree import ElementTree as ET
 
 from .catalog import connect, identity, doi_key
 from .classifier import ROOT, load_rules
-from .digest import issue, local, feed
+from .digest import issue, local
+from .static import stage, resources, aliases
 from .pipeline import inspect_text, snapshot
 from .reviewer import annotate, refine, assessment
 from .news import group, related
@@ -19,7 +19,6 @@ from .reading import cues, question, title_guide
 
 FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
 version_at version first_seen_at last_substantive_update category directions domains topics evidence""".split()
-ASSETS = ("index.html", "app.js", "style.css", "mark.svg")
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
 
@@ -284,7 +283,11 @@ def views(site,catalog):
     shell = {k:v for k,v in catalog.items() if k not in ("rows","issues","meta")}
     meta = catalog["meta"]
     health = {k:{n:x for n,x in h.items() if n!="queue"} for k,h in meta["health"].items()}
-    shell.update(meta=dict(meta,health=health),summary=summary)
+    entries = resources(rows)
+    shell.update(meta=dict(meta,health=health),summary=summary,
+                 resources={k:v["id"] for k,v in entries.items()},
+                 resourceAliases={a:r["id"] for r in entries.values() for a in r["aliases"]},
+                 paperAliases=aliases([r for r in papers if "url" in r]))
     chunks = site/"records"
     chunks.mkdir(exist_ok=True)
     allowed = set()
@@ -316,8 +319,11 @@ def views(site,catalog):
                 raise ValueError("unexpected deployment payload")
             # Only generated, content-addressed public projections. Never touch the archive.
             file.unlink()
-    shell["rows"] = [{k:v for k,v in item.items() if k not in ("ai","editorial","study","material","links","transfer")} for item in featured.values()]
-    shell["issues"] = catalog["issues"][:1]
+    shell["rows"] = [{k:v for k,v in item.items() if k in (
+        "id","kind","date","title","title_zh","sources","status","directions","domains","topics","authors",
+        "repository","cards","reports","event_notice","venue_code","added","changed","version","focus",
+        "level","brief","ai_state","url","action")} for item in featured.values()]
+    shell["issues"] = [dict(day=x["day"],number=x["number"]) for x in catalog["issues"][:1]]
     (site/"start.json").write_bytes(encode(shell))
 
 
@@ -409,24 +415,13 @@ def publish(root=ROOT, persist=False):
                        axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},
                        topics={k:v[0] for k,v in rules["watchlist"]["topics"].items()})
         validate_rows(rows)
-        site = root/"site"
-        site.mkdir(exist_ok=True)
-        expected = set(ASSETS) | {"catalog.json","rss.xml","start.json","records"}
-        if set(f.name for f in site.iterdir()) - expected:
-            raise ValueError("unexpected deployment files")
-        for asset in ASSETS:
-            inspect_text((root/"web"/asset).read_text("utf8"))
-            shutil.copyfile(root/"web"/asset, site/asset)
-        (site/"catalog.json").write_bytes(encode(catalog))
-        views(site,catalog)
-        (site/"rss.xml").write_bytes(feed(issues,{x["id"]:x for x in rows}))
-        ET.parse(site/"rss.xml")
-        if persist:
-            target = folder/"public"
-            if (target/"manifest.json").exists():
-                prior, history, _ = read_archive(target)
-                if {x["id"] for x in prior}-{x["id"] for x in rows} or any(i not in revisions for i in history):
-                    raise ValueError("archive regression")
-            archive(target, rows, revisions, checks, meta)
-            read_archive(target)
+        with stage(root,catalog,views,encode):
+            if persist:
+                target = folder/"public"
+                if (target/"manifest.json").exists():
+                    prior, history, _ = read_archive(target)
+                    if {x["id"] for x in prior}-{x["id"] for x in rows} or any(i not in revisions for i in history):
+                        raise ValueError("archive regression")
+                archive(target, rows, revisions, checks, meta)
+                read_archive(target)
     print("published", len(rows), "records", len(issues), "issues", len(revisions), "revisions",meta["gaps"],"gaps")

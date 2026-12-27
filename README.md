@@ -2,7 +2,7 @@
 
 # PaperFathom · 研海
 
-[访问研海](https://lijy115.github.io/PaperFathom/) · [科研日报](https://lijy115.github.io/PaperFathom/#/daily) · [RSS](https://lijy115.github.io/PaperFathom/rss.xml) · [更新记录](CHANGELOG.md) · [MIT](LICENSE)
+[访问研海](https://lijy115.github.io/PaperFathom/) · [科研日报](https://lijy115.github.io/PaperFathom/daily/) · [RSS](https://lijy115.github.io/PaperFathom/rss.xml) · [更新记录](CHANGELOG.md) · [MIT](LICENSE)
 
 PaperFathom tracks computer vision, multimodal AI and world models in general research, medical imaging and remote sensing.
 
@@ -18,11 +18,21 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 截图取自 2026-12-27 的正式站点。数据量随每日更新变化。
 
+## 永久网址与检索
+
+[论文库](https://lijy115.github.io/PaperFathom/papers/) · [新闻](https://lijy115.github.io/PaperFathom/news/) · [会刊](https://lijy115.github.io/PaperFathom/venues/) · [资源](https://lijy115.github.io/PaperFathom/code/) · [日报归档](https://lijy115.github.io/PaperFathom/daily/archive/) · [Sitemap](https://lijy115.github.io/PaperFathom/sitemap.xml)
+
+Python 在发布时从已审核的题录生成可独立打开的 HTML。论文和新闻使用稳定 ID，资源使用经校验的公开链接摘要，日报使用北京时间出刊日。同日修订共用地址。旧式分享链接由浏览器校验后替换为目录地址。关闭脚本仍能阅读正文、查阅引用和浏览目录，筛选、历史链接转换、收藏及导出需要脚本。收藏保存在原站浏览器的 pf1 键中。迁移到其他域名前请先导出收藏。
+
+每个可索引页面包含标题、描述、规范网址、结构化数据和品牌分享卡片。学术引文信息只复用原作记录。收藏、搜索、跳转与错误页排除在站点地图外。沿用原有两期 RSS 身份，链接指向新地址。未接管域名根目录，也未提交站长平台，实际抓取与收录由搜索服务决定。
+
+构建时可设置 PAPERFATHOM_SITE 为目标公开 HTTPS 基址。默认使用本项目 Pages 网址。正文和公共资源按目录深度生成相对路径。日常发布确定性全量生成，临时目录通过清单、链接及内容扫描后再替换预览。站点地图达到 45,000 条或接近 45 MB 时自动分片。产物达到 750 MB 时提醒检查容量。[GitHub Pages 限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits)和[站点地图规范](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap)是当前容量规划依据。
+
 ## 浏览与性能
 
-七种视口已在本机 Chrome、Edge 检查。浏览器验证包括收藏确认与重新导入、紧凑列表、组合筛选、矩阵与趋势点击、目录、复制引用、导出和断网重试。首页展示分源动态和最近检查结果。原有 65 条参考译名与新增校对译名均按原文指纹对应，数据更新后以实际可用数为准。更正与撤回依赖 Crossref 明示关联，按 DOI 对应后标记原论文并从重点跟踪移除。未覆盖的通知仍需查阅出版方。
+九种视口已在本机 Chrome、Edge 检查。浏览器验证包括收藏确认与重新导入、紧凑列表、组合筛选、矩阵与趋势点击、目录、复制引用、导出和断网重试。首页展示分源动态和最近检查结果。原有 65 条参考译名与新增校对译名均按原文指纹对应，数据更新后以实际可用数为准。更正与撤回依赖 Crossref 明示关联，按 DOI 对应后标记原论文并从重点跟踪移除。未覆盖的通知仍需查阅出版方。
 
-首页只加载 start.json，摘要、矩阵和统计由完整目录去重产生。进入论文、搜索等内容页后加载含一句话导读的紧凑索引和新闻日报，长摘要按需读取，论文详情按年月和每 128 条一组读取。索引每千篇一片，以内容指纹标记版本。catalog.json 保留为可核对的完整公开数据。全站搜索仍在浏览器内对完整索引执行，规模增长后需要继续评估移动设备内存。
+首页提供真实 HTML，并只请求 start.json 作为数据补充。论文、资源、报道和单期日报在本页携带相关条目。列表、搜索、收藏按需加载紧凑索引。公开完整分片仍保留按年月、每片至多 128 篇的组织方式。索引每千篇一片，以内容指纹标记版本。catalog.json 保留为可核对的完整公开数据。全站搜索仍在浏览器内对完整索引执行，规模增长后需要继续评估移动设备内存。
 
 本地先构建并启动 serve。使用 node tests/browser.cjs 检查真实视口和主要交互，使用 node tests/scale.cjs 在临时浏览器内对 1 千至 10 万条合成测试记录计时。测试不输出合成题录，时间只涵盖内存筛选、搜索和 12 条列表构造，不包含网络下载或整页绘制。
 
@@ -40,7 +50,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 参考译名按原题指纹匹配，优先于模型译名。AI 内容标明模型、时间及题名或摘要依据。严格限定输出字段和编号，拒绝新增链接和不受材料支持的数字。题名级导读只解释主题。原始摘要不进入公开库，中文摘要译文仅采用逐篇核准的 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 材料，保留作者、来源、许可及译文说明。原作者和发布机构保有各自权利。
 
-一篇获准摘要包含大量日期和统计量，自动翻译在数值校验时被拦截。[研海校订稿](https://lijy115.github.io/PaperFathom/#/papers?analysis=edited)由 Codex 辅助，逐项核对原文数字。来源、许可、版本与作者绑定在 rules/edits.yaml，独立于自动模型计数。正文评阅按节号与原文位置定位，证据片段只保留偏移和校验指纹。
+一篇获准摘要包含大量日期和统计量，自动翻译在数值校验时被拦截。[研海校订稿](https://lijy115.github.io/PaperFathom/papers/?analysis=edited)由 Codex 辅助，逐项核对原文数字。来源、许可、版本与作者绑定在 rules/edits.yaml，独立于自动模型计数。正文评阅按节号与原文位置定位，证据片段只保留偏移和校验指纹。
 
 研海在可信主分支使用 [Responses API](https://developers.openai.com/api/docs/quickstart) 和 [严格结构化输出](https://developers.openai.com/api/docs/guides/structured-outputs)。请求使用 store=false、默认服务层、无工具。请留意[平台保留说明](https://developers.openai.com/api/docs/guides/your-data)。优先采用同步小批以便逐批核算，未使用 Batch。网页、预览、PR、历史重建与普通推送不触发付费请求。
 
@@ -70,7 +80,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V1.0.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V1.1.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -129,13 +139,13 @@ python -m venv --without-pip .venv
 
 ## 日报与个人阅读
 
-[日报合订本](https://lijy115.github.io/PaperFathom/#/daily/archive)按北京时间日期检索。同一期有实质选材变化才增加修订号，RSS GUID 保持稳定。未生成期次的日期不补造空报。页面可跳转栏目、恢复阅读和下载 Markdown，旧修订保存在 public-data 的 issues.json 中。
+[日报合订本](https://lijy115.github.io/PaperFathom/daily/archive/)按北京时间日期检索。同一期有实质选材变化才增加修订号，RSS GUID 保持稳定。未生成期次的日期不补造空报。页面可跳转栏目、恢复阅读和下载 Markdown，旧修订保存在 public-data 的 issues.json 中。
 
 收藏、关注专题、稍后阅读、已读和浏览进度只保存在本机。导出或换设备时使用收藏页上的 JSON 导入导出，分享前请核对是否含个人阅读记录。无邮件服务，不收集邮箱。
 
 ## 研究矩阵与趋势
 
-[研究矩阵](https://lijy115.github.io/PaperFathom/#/papers?mode=matrix)按研究 ID 统计，方向和领域均可多选，交叉格的数值不能直接相加。收录趋势可切换 7、30、90 天。方向、应用、专题、模型与数据集提及、机构署名均可点击查看明细。缺失日期和历史补录不作增长证据。
+[研究矩阵](https://lijy115.github.io/PaperFathom/papers/?mode=matrix)按研究 ID 统计，方向和领域均可多选，交叉格的数值不能直接相加。收录趋势可切换 7、30、90 天。方向、应用、专题、模型与数据集提及、机构署名均可点击查看明细。缺失日期和历史补录不作增长证据。
 
 ## 评价边界
 
@@ -167,9 +177,9 @@ python -m paperfathom serve
 
 ## 综合验收
 
-历史基线 612 篇均有中文题名。保留了 65 条原始参考译名，新增研究单独统计。基线有 205 份自动摘要解读、1 份单列校订稿、404 条仅依据题名的导读及 2 条出版方通知。已复核的[全文试点](https://lijy115.github.io/PaperFathom/#/paper/paper-989d1bdaa0c7463e6cd8cb66)包含正文、11 张表、10 幅图的图注。曾漏读独立图表区的评阅已撤回。未核对原始图片、补充材料和实验复现。[更正后的复评](https://github.com/lijy115/PaperFathom/actions/runs/52055973738)中，两份模型评阅的十个引文位置均已对照原文核验。
+历史基线 612 篇均有中文题名。保留了 65 条原始参考译名，新增研究单独统计。基线有 205 份自动摘要解读、1 份单列校订稿、404 条仅依据题名的导读及 2 条出版方通知。已复核的[全文试点](https://lijy115.github.io/PaperFathom/papers/paper-989d1bdaa0c7463e6cd8cb66/)包含正文、11 张表、10 幅图的图注。曾漏读独立图表区的评阅已撤回。未核对原始图片、补充材料和实验复现。[更正后的复评](https://github.com/lijy115/PaperFathom/actions/runs/52055973738)中，两份模型评阅的十个引文位置均已对照原文核验。
 
-[云端完整流程](https://github.com/lijy115/PaperFathom/actions/runs/52053517221)于 2026-12-27 人工触发，完成恢复、五个论文源与六个新闻源检查、AI 增量处理、日报修订、归档和部署。新增 5 篇，复用 586 条分析结果。仍有 52 个 Crossref 和 2 个 arXiv 补查窗口。这是一次实际运行的记录，后续结果以[来源状态](https://lijy115.github.io/PaperFathom/#/thanks)为准。
+[云端完整流程](https://github.com/lijy115/PaperFathom/actions/runs/52053517221)于 2026-12-27 人工触发，完成恢复、五个论文源与六个新闻源检查、AI 增量处理、日报修订、归档和部署。新增 5 篇，复用 586 条分析结果。仍有 52 个 Crossref 和 2 个 arXiv 补查窗口。这是一次实际运行的记录，后续结果以[来源状态](https://lijy115.github.io/PaperFathom/thanks/)为准。
 
 40 项场景的覆盖范围和限制见[统一规划](paper_fathom_plan.md)。连续多日调度、长周期队列变化、跨版本出版关系及撤回链仍待验证。当次交付覆盖七个主页面、四个辅助入口和新运行器恢复，邮件服务保持关闭。
 

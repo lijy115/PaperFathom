@@ -1,0 +1,631 @@
+"""Static public documents. Only the validated projection enters this module."""
+from collections import defaultdict
+from datetime import date
+from hashlib import sha256
+from html import escape, unescape
+from pathlib import Path
+from urllib.parse import urlsplit, urljoin, quote
+from xml.etree import ElementTree as ET
+import json
+import os
+import re
+from contextlib import contextmanager
+import tempfile
+import time
+
+from .catalog import identity, digest
+from .digest import BASE, feed
+from .pipeline import inspect_file
+
+NAV = {"": "总览", "news": "热点新闻", "papers": "学术论文", "venues": "顶会顶刊",
+       "code": "开源资源", "daily": "科研日报", "saved": "我的收藏"}
+AUX = {"mail": "邮件订阅", "thanks": "致谢", "feedback": "反馈"}
+LABEL = {**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
+BRAND = "PaperFathom · 研海"
+REPO = "https://github.com/lijy115/PaperFathom"
+ASSETS = ("app.js", "style.css", "mark.svg", "share.png")
+NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
+# Reviewed historical identifiers not recoverable from a current external identifier.
+REDIRECTS = {}
+PAPER = r"paper-[a-f0-9]{24}"
+ROUTE = re.compile(r"(?:news/news-[a-f0-9]{24}|papers/"+PAPER+
+                   r"|code/r-[a-f0-9]{24}|daily/\d{4}-\d\d-\d\d|(?:papers|news|code)/page/[1-9]\d*)")
+CHUNK = re.compile(r"records/(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
+
+
+def e(value):
+    return escape(str(value), quote=True)
+
+
+def text(value):
+    return re.sub(r"</?(?:scp|sub|sup|i|b)>", "", unescape(value), flags=re.I)
+
+
+def jsdata(obj):
+    return (json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            .replace("&", r"\u0026").replace("<", r"\u003c").replace(">", r"\u003e"))
+
+
+def public_base():
+    value = os.environ.get("PAPERFATHOM_SITE", BASE).rstrip("/")+"/"
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9_-]+)*/", value) or ".." in value:
+        raise ValueError("invalid public base")
+    return value
+
+
+def external(url):
+    parsed = urlsplit(url)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
+            or re.search(r'[\x00-\x20\\<>"\x7f]', url)):
+        raise ValueError("invalid public URL")
+    return url
+
+
+def route(key):
+    if key not in LABEL and key not in ("home", "404") and not ROUTE.fullmatch(key):
+        raise ValueError("unapproved route")
+    if key.startswith("daily/") and key != "daily/archive":
+        date.fromisoformat(key[6:])
+    return key+"/" if key else ""
+
+
+def a(url, label):
+    return f'<a href="{e(url)}">{e(label)}</a>'
+
+
+def linkout(url, label):
+    return a(external(url), label)
+
+
+def title(row):
+    return row.get("title_zh") or text(row["title"])
+
+
+def slug(row):
+    return ("papers/" if row["kind"] == "paper" else "news/")+row["id"]
+
+
+def resources(rows):
+    found = {}
+    for x in rows:
+        if x["kind"] != "paper":
+            continue
+        pairs = [(v["url"], v) for v in x.get("cards", [])]
+        if x.get("repository"):
+            pairs.append((x["repository"], None))
+        for url, card in pairs:
+            external(url)
+            name = "/".join(url.rstrip("/").split("/")[-2:])
+            rid = "r-"+digest(url)
+            old = ("hf-"+card["kind"]+"-"+"~".join(quote(p, safe="~!*'()") for p in name.split("/"))
+                   if card else "code-"+x["id"])
+            item = found.setdefault(url, dict(id=rid, name=name, papers=[], card=card, aliases=[]))
+            item["papers"].append(x)
+            item["aliases"].append(old)
+    if len({r["id"] for r in found.values()}) != len(found):
+        raise ValueError("resource collision")
+    return found
+
+
+def aliases(rows, redirects=REDIRECTS):
+    keys = {x["id"] for x in rows if x["kind"] == "paper"}
+    targets = dict(redirects)
+    for x in rows:
+        if x["kind"] != "paper":
+            continue
+        for key in identity(x)[0]:
+            alias = "paper-"+digest("paper:"+key)
+            if alias != x["id"] and targets.setdefault(alias, x["id"]) != x["id"]:
+                raise ValueError("ambiguous paper alias")
+    for old, new in targets.items():
+        if not re.fullmatch(PAPER, old) or old in keys or new not in keys:
+            raise ValueError("unsafe or conflicting paper alias")
+    return targets
+
+
+def sitemap(urls, limit=45000, size=45_000_000):
+    """Conservative raw byte and URL caps, also applied to the index."""
+    def document(tag, entries):
+        return (f'<?xml version="1.0" encoding="UTF-8"?>\n<{tag} xmlns="{NAMESPACE}">\n'.encode()
+                + b"".join(entries)+f"</{tag}>\n".encode())
+    parts, lines, total = {}, [], 256
+    base = public_base()
+    def flush():
+        name = f"sitemap-{len(parts)+1:03}.xml"
+        parts[name] = document("urlset", lines)
+    for url, modified in sorted(urls.items()):
+        if not url.startswith(base) or not url.endswith("/") or any(t in url for t in "?#"):
+            raise ValueError("noncanonical URL")
+        when = f"<lastmod>{date.fromisoformat(modified)}</lastmod>" if modified else ""
+        row = f"<url><loc>{e(url)}</loc>{when}</url>\n".encode()
+        if len(row)+256 > size:
+            raise ValueError("oversized sitemap entry")
+        if len(lines) >= limit or total+len(row) > size:
+            flush()
+            lines, total = [], 256
+        lines.append(row)
+        total += len(row)
+    flush()
+    if len(parts) == 1:
+        return {"sitemap.xml": next(iter(parts.values()))}
+    index = document("sitemapindex", [f"<sitemap><loc>{e(base+k)}</loc></sitemap>\n".encode() for k in parts])
+    if len(parts)>50000 or len(index)>50_000_000:
+        raise ValueError("sitemap index limit")
+    return {**parts, "sitemap.xml": index}
+
+
+def citation(row):
+    """Highwire fields refer to the original publication, never to the portal."""
+    authors = row.get("authors", [])
+    result = {"@type": "ScholarlyArticle", "url": external(row["url"]), "name": text(row["title"])}
+    meta = []
+    if authors:
+        result["author"] = [{"@type": "Person", "name": name} for name in authors]
+        meta = [("title", result["name"]), *(("author", name) for name in authors)]
+    when = (row.get("published_at") or "")[:10]
+    if when and re.fullmatch(r"\d{4}(-\d\d(-\d\d)?)?", when):
+        result["datePublished"] = when
+        meta.append(("publication_date", when.replace("-", "/")))
+    if row.get("doi"):
+        result["identifier"] = {"@type": "PropertyValue", "propertyID": "DOI", "value": row["doi"]}
+        meta.append(("doi", row["doi"]))
+    if row.get("arxiv_id"):
+        meta.append(("arxiv_id", row["arxiv_id"]))
+    if row.get("venue") and row.get("status")=="published":
+        result["isPartOf"] = {"@type": "CreativeWork", "name": row["venue"]}
+        if row.get("issn"):
+            meta.append(("journal_title", row["venue"]))
+    if row.get("pdf") and re.fullmatch(r"https://arxiv\.org/pdf/\d{4}\.\d{4,5}(?:v\d+)?(?:\.pdf)?", row["pdf"]):
+        meta.append(("pdf_url", row["pdf"]))
+    return result, "".join(f'<meta name="citation_{k}" content="{e(v)}">' for k,v in meta) if authors else ""
+
+
+def metadata(key, name, description, canonical, entity, index, citation_tags):
+    base = public_base()
+    description = " ".join(description.split())[:168] or name
+    heading = name+"｜"+BRAND if key else BRAND+"｜计算机视觉、多模态与世界模型论文追踪"
+    section = key.split("/")[0]
+    og_type = "article" if entity.get("@type") in ("Article","ScholarlyArticle") else "website"
+    tags = [f"<title>{e(heading)}</title>", f'<link rel="canonical" href="{e(canonical)}">',
+            f'<meta name="description" content="{e(description)}">', citation_tags]
+    if not index:
+        tags.append('<meta name="robots" content="noindex,follow">')
+    for prefix, attr in (("og", "property"), ("twitter", "name")):
+        data = dict(title=heading, description=description, image=base+"share.png")
+        data.update(dict(site_name=BRAND, type=og_type, url=canonical) if prefix=="og" else dict(card="summary_large_image"))
+        tags.extend(f'<meta {attr}="{prefix}:{k}" content="{e(v)}">' for k,v in data.items())
+    page = {"@type": "WebPage", "name": name, "url": canonical, "description": description}
+    if entity:
+        page["mainEntity"] = entity
+    graph = [page]
+    if not key:
+        graph.extend([{"@type":"WebSite","name":BRAND,"url":base},
+                      {"@type":"Organization","name":BRAND,"url":base,"logo":base+"mark.svg"}])
+    elif section in LABEL:
+        trail = [(BRAND, base)]
+        if key != section:
+            trail.append((LABEL[section], base+route(section)))
+        trail.append((name, canonical))
+        graph.append({"@type":"BreadcrumbList","itemListElement":[
+            {"@type":"ListItem","position":i,"name":label,"item":url}
+            for i,(label,url) in enumerate(trail,1)]})
+    data = jsdata({"@context":"https://schema.org","@graph":graph})
+    tags.append(f'<script type="application/ld+json">{data}</script>')
+    return "\n".join(tags)
+
+
+def fields(items):
+    return "<dl>"+"".join(f"<dt>{e(k)}</dt><dd>{e(v)}</dd>" for k,v in items if v)+"</dl>"
+
+
+def warning(row):
+    return (row.get("alerts") or row.get("event_notice") or row.get("status")=="notice"
+            or row.get("action") in ("correction","withdrawal"))
+
+
+def analysis(x):
+    if warning(x):
+        return ""
+    ai = x.get("editorial") or x.get("ai") or {}
+    if not ai:
+        return "<p>规则阅读线索 · "+e(x["guide"])+"</p>" if x.get("guide") else ""
+    label = "研海校订 · 依据摘要" if x.get("editorial") else "AI 导读 · "+("依据摘要" if ai.get("abstract_zh") else "仅依据题名")
+    body = f'<div class="evidence"><b>{label}</b><p>{e(ai["one_line"])}</p></div>'
+    if ai.get("abstract_zh"):
+        body += '<h2>中文摘要</h2><p>'+e(ai["abstract_zh"].replace("\\%","%"))+'</p>'
+        body += '<small>译自上列作者的摘要，译文有改动。'+linkout(x["url"],"原文")+" · "+linkout(
+            "https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")+"</small>"
+        keys = {"background":"研究背景","question":"研究问题","method":"核心方法","approach":"方法",
+                "contribution":"主要贡献","experiments":"实验设置","findings":"作者报告的发现",
+                "scope":"适用范围","limitations":"作者指出的局限","gap":"待核查问题","reason":"阅读理由"}
+        body += fields((label,ai.get(k)) for k,label in keys.items())
+    return body
+
+class Site:
+    def __init__(self, root, dest, catalog):
+        self.root, self.dest, self.data = root, dest, catalog
+        self.base = public_base()
+        self.template = (root/"web/index.html").read_text("utf8")
+        for asset in ("style.css","app.js"):
+            token = sha256((root/"web"/asset).read_bytes()).hexdigest()[:12]
+            self.template = self.template.replace("./"+asset, "./"+asset+"?v="+token)
+        self.urls, self.files, self.targets = {}, set(), set()
+        self.rows = {r["id"]:r for r in catalog["rows"]}
+        self.issues = catalog["issues"]
+        self.resources = resources(catalog["rows"])
+        self.by_paper, self.topics, self.bulletins = defaultdict(list), defaultdict(list), defaultdict(list)
+        for url, item in self.resources.items():
+            for paper in item["papers"]:
+                self.by_paper[paper["id"]].append((url,item))
+        ordered = sorted(self.rows.values(), key=lambda x:(x["date"],bool(x.get("focus"))),reverse=True)
+        self.papers = [r for r in ordered if r["kind"]=="paper"]
+        self.news = [r for r in ordered if r["kind"]=="news"]
+        for x in self.papers:
+            for key in x["topics"]:
+                self.topics[key].append(x)
+        for issue in self.issues:
+            for uid in dict.fromkeys(v for keys in issue["groups"].values() for v in keys):
+                self.bulletins[uid].append(issue)
+
+    def write(self, name, data):
+        if name in self.files or not permitted(name):
+            raise ValueError("unapproved or duplicate site output")
+        path = self.dest/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        self.files.add(name)
+
+    def page(self, key, name, description, body, *, entity=None, tags="", modified=None,
+             forward=None, context=None, index=True):
+        path = route(key)
+        prefix = self.base if key=="404" else "../"*path.count("/") or "./"
+        index = index and key not in ("saved","search","mail","feedback","404") and forward is None
+        canonical = self.base+("404.html" if key=="404" else route(forward if forward is not None else key))
+        if index:
+            if canonical in self.urls:
+                raise ValueError("duplicate canonical")
+            self.urls[canonical] = modified
+        def nav(items):
+            return "".join(f'<a href="{prefix+route(k)}" class="{"active" if k==key.split("/")[0] else ""}">{v}</a>'
+                           for k,v in items.items())
+        logo = f'<a class="brand" href="{prefix}"><img width="38" height="38" src="{prefix}mark.svg" alt="">PaperFathom <span>研海</span></a>'
+        sidebar = logo+'<nav>'+nav(NAV)+'</nav><nav class="bottom">'+a(REPO,"GitHub")+nav(AUX)+'</nav>'
+        header = '<nav class="plain-nav">'+a(prefix,"研海")+nav(NAV)+nav(AUX)+a(REPO,"GitHub")+'</nav>'
+        header += '<div class="trail">'+a(prefix,"研海")+(' / '+a(prefix+route(key.split("/")[0]),LABEL[key.split("/")[0]]) if key and key not in ("404","home") else "")+'</div>'
+        if forward is not None:
+            header += f'<a id="forward" href="{prefix+route(forward)}">打开规范页面</a>'
+        meta = metadata(key,name,description,canonical,entity or {},index,tags)
+        payload = f'<script type="application/json" id="reader">{jsdata(context)}</script>' if context else ""
+        # Expand template tokens once. Untrusted text cannot introduce another template substitution.
+        values = {"metadata":meta,"navigation":sidebar,"header":header,"route":key,
+                  "article":body.replace('href="./','href="'+prefix),"context":payload}
+        html = re.sub(r"<!--(\w+)-->",lambda m:values[m[1]], self.template.replace('="./','="'+prefix))
+        if html.count("<h1>")!=1 or 'href="#/' in html or not description:
+            raise ValueError("incomplete document")
+        for href in re.findall(r' (?:href|src)="([^"]*)"',html):
+            address = urlsplit(urljoin(self.base+path,unescape(href)))
+            if address.scheme!="https":
+                raise ValueError("bad link scheme")
+            if address.netloc==urlsplit(self.base).netloc:
+                rootpath = urlsplit(self.base).path
+                if not address.path.startswith(rootpath):
+                    raise ValueError("link outside project")
+                rel = address.path[len(rootpath):]
+                self.targets.add(rel+("index.html" if not rel or rel.endswith("/") else ""))
+        self.write("404.html" if key=="404" else path+"index.html",html.encode())
+
+    def item(self, x):
+        return a("./"+route(slug(x)),title(x))
+
+    def tags(self, x):
+        labels = {**self.data["axes"]["A"],**self.data["axes"]["B"]}
+        return " · ".join(labels.get(k,k) for k in x["directions"]+x["domains"])
+
+    def listing(self, rows):
+        return "".join('<article class="mini"><small>'+e(x["date"])+" · "+e(self.tags(x))+
+                       '</small><h3>'+self.item(x)+'</h3><p>'+e("更正或撤回提示" if warning(x) else
+                       x.get("brief") or ", ".join(x.get("authors",[])[:3]))+'</p></article>' for x in rows)
+
+    def document(self, x, position=None):
+        p, uid = x["kind"]=="paper", x["id"]
+        refs = [z["id"] for z in x.get("links",[]) if z["id"] in self.rows]
+        refs.extend(x.get("reports",[]))
+        name, original = title(x), text(x["title"])
+        desc = x.get("brief") or original
+        by = " · ".join(self.data["sources"].get(k,k) for k in x["sources"])
+        body = f'<article class="detail"><small>{e(by)}　{e(x["date"])}</small><h1>{e(name)}</h1>'
+        if warning(x):
+            body += '<p class="alert">更正或撤回提示 · 请先核查原始来源。</p>'
+            desc = "更正或撤回提示 · "+original
+        if name != original:
+            body += f'<h2>{e(original)}</h2>'
+        if x.get("authors"):
+            body += '<p>'+e(", ".join(x["authors"]))+'</p>'
+        body += '<p class="guide">'+e(self.tags(x))+'</p><div class="actions">'+linkout(x["url"],"原文")
+        if x.get("pdf"):
+            body += linkout(x["pdf"],"PDF")
+        for url,r in self.by_paper[uid]:
+            body += a("./code/"+r["id"]+"/",r["name"])+linkout(url,"访问资源")
+        body += "</div>"+analysis(x)
+        tags = ""
+        if p:
+            entity,tags = citation(x)
+            status = {"preprint":"预印本","published":"正式发表","notice":"更正或撤回通知"}
+            publication = [("发表状态",status.get(x.get("status"),"待核实")),("机构"," · ".join(x["institutions"])),
+                           ("首次公开",x.get("first_public_at")),("出版 / 发布",x.get("published_at")),
+                           ("收录",x["added"]),("实质更新",x.get("changed")),("会刊",x.get("venue")),
+                           ("DOI",x.get("doi")),("arXiv",x.get("arxiv_id")),("PMID",x.get("pmid")),
+                           ("版本",x.get("version")),("版次记录"," · ".join(f"{v} {d}" for v,d in x.get("versions",{}).items())),
+                           ("证据等级",x.get("evidence")),("学术评价",x.get("grade")),("模型"," · ".join(x.get("models",[]))),
+                           ("数据集"," · ".join(x.get("datasets",[])))]
+            publication.extend((k," · ".join(v)) for k,v in x.get("facets",{}).items())
+            body += '<h2 id="record">出版与版次</h2>'+fields(publication)
+            if not warning(x):
+                body += '<h2 id="evidence">阅读依据</h2><p>'+e(x.get("reason") or x.get("question",""))+'</p>'
+                if x.get("study"):
+                    body += '<h2>全文文字评阅</h2><p>模型试评依据正文、表格文字与图注，未核查原图或补充材料。</p>'
+                    for review in x["study"]["reviews"]:
+                        body += '<h3>'+e(review["model"])+'</h3>'+fields((k,review["reasons"][k]) for k in "PIEGT")
+            year = x["date"][:4]
+            bib = ",\n".join(k+" = {"+v.replace("{","").replace("}","")+"}" for k,v in (
+                ("title",original),("author"," and ".join(x["authors"])),("year",year),("doi",x.get("doi")),("url",x["url"])) if v)
+            ris = ["TY  - GEN","TI  - "+original,*("AU  - "+s for s in x["authors"])]
+            if year:
+                ris.append("PY  - "+year)
+            if x.get("doi"):
+                ris.append("DO  - "+x["doi"])
+            ris.extend(["UR  - "+x["url"],"ER  - "])
+            body += '<details><summary>BibTeX · RIS</summary><pre>'+e("@misc{"+uid+",\n"+bib+"\n}\n\n"+"\n".join(ris))+"</pre></details>"
+            if position+1<len(self.papers):
+                refs.append(self.papers[position+1]["id"])
+            peers = dict.fromkeys(y["id"] for k in x["topics"] for y in self.topics[k][:4] if y!=x)
+            refs.extend(list(peers)[:3])
+        else:
+            entity = {"@type":"Article","headline":original,"url":x["url"]}
+            if x.get("published_at"):
+                entity["datePublished"] = x["published_at"]
+            body += fields([("类别",x.get("category")),("发布时间",x.get("published_at")),
+                            ("最近进展",x.get("event_at")),("独立来源链",x.get("chains"))])
+            body += "<h2>事件时间线</h2>"
+            for k in x.get("reports",[]):
+                r = self.rows[k]
+                body += "<p>"+e(r["date"])+" · "+linkout(r["url"],r["title"])+"</p>"
+        siblings = [self.rows[k] for k in dict.fromkeys(refs) if k!=uid]
+        if siblings:
+            body += "<h2>延伸阅读</h2>"+"".join("<p>"+self.item(y)+"</p>" for y in siblings)
+        issues = []
+        for i in self.bulletins[uid]:
+            body += "<p>"+a("./daily/"+i["day"]+"/","研海日报 · "+i["day"])+"</p>"
+            issues.append(dict(day=i["day"],number=i["number"],groups={"mentions":[uid]}))
+        # Auxiliary cards carry only their small display projection.
+        keys = ("id","kind","title","title_zh","url","date","directions","domains","topics","sources",
+                "level","authors","status","focus","brief","ai_state","repository","venue_code","version")
+        others = [{k:y[k] for k in keys if k in y} for y in siblings]
+        context = dict(rows=[x,*others],issues=issues)
+        if p:
+            context["next"] = self.papers[position+1]["id"] if position+1<len(self.papers) else None
+        stamps = [x.get("changed"),x.get("added"),(x.get("ai") or {}).get("at"),
+                  (x.get("study") or {}).get("checked"),(x.get("editorial") or {}).get("edited")]
+        modified = max((s[:10] for s in stamps if s and re.fullmatch(r"\d{4}-\d\d-\d\d",s[:10])),default=None)
+        self.page(slug(x),name,desc,body+"</article>",entity=entity,tags=tags,modified=modified,context=context)
+
+    def resource(self, url, item):
+        x = item["papers"][0]
+        card, name = item["card"], item["name"]
+        info = card or x.get("repo_info") or {}
+        category = ("模型卡" if card["kind"]=="models" else "数据集") if card else "GitHub 仓库"
+        desc = category+" · "+name+" · 关联研究 "+title(x)
+        body = '<article class="detail"><small>'+category+'</small><h1>'+e(name)+'</h1><p>'+e(self.tags(x))+'</p>'
+        body += '<div class="actions">'+linkout(url,"访问资源")+'</div>'
+        body += fields([("许可",info.get("license") or "待核实"),("最近推送",info.get("pushed") or info.get("updated")),
+                        ("核验时间",info.get("checked") or x.get("cards_checked")),
+                        ("访问条件","需要申请" if info.get("gated") else "以来源页面为准")])
+        body += '<p>关联链接不代表官方身份或复现结果。</p><h2>关联论文</h2>'+self.listing(item["papers"])+"</article>"
+        entity = {"@type":("Dataset" if card["kind"]=="datasets" else "CreativeWork") if card else "SoftwareSourceCode",
+                  "name":name,"url":url}
+        if not card:
+            entity["codeRepository"] = url
+        self.page("code/"+item["id"],name+" · "+category,desc,body,entity=entity,context=dict(rows=item["papers"],issues=[]))
+
+    def journal(self):
+        items = self.issues
+        nav = '<div class="actions">'+a("./daily/archive/","历史合订本")+a("./rss.xml","RSS")+'</div>'
+        months = defaultdict(list)
+        names = {"notice":"更正与撤回","news":"科研热点","changes":"实质更新","archive":"历史补录",
+                 "venues":"会刊动态","code":"最新开源","other":"其他方向",**self.data["axes"]["A"],**self.data["axes"]["B"]}
+        brief_issues = [dict(day=i["day"],number=i["number"],revision=i["revision"]) for i in items]
+        for pos, i in enumerate(items):
+            day = i["day"]
+            name = "研海 · AI 科研日报 · "+day
+            path = "daily/"+day
+            months[day[:7]].append('<article>'+a("./"+route(path),f'{day} · 第 {i["number"]} 期 · r{i["revision"]}')+"</article>")
+            body = f'<article class="detail daily"><h1>{name}</h1><p>第 {int(i["number"])} 期 · 修订 {int(i["revision"])} · '
+            body += '发布 <time>'+e(i["published"])+'</time> · 更新 <time>'+e(i["updated"])+'</time></p>'+nav
+            for offset, caption in ((1,"上一期"),(-1,"下一期")):
+                if 0<=pos+offset<len(items):
+                    body += a("./"+route("daily/"+items[pos+offset]["day"]), caption)+"　"
+            for k, keys in i["groups"].items():
+                body += '<h2 id="part-'+e(k)+'">'+e(names.get(k,k))+'</h2>'
+                for uid in keys:
+                    x = self.rows[uid]
+                    label = i.get("headlines",{}).get(uid,title(x))
+                    target = slug(x)
+                    if k=="code" and x.get("repository"):
+                        r = self.resources[x["repository"]]
+                        target,label = "code/"+r["id"],r["name"]
+                    alert = "【更正或撤回提示】" if warning(x) else ""
+                    body += '<div class="brief">'+a("./"+route(target),alert+label)
+                    if not alert and k!="code" and uid in i.get("briefs",{}):
+                        body += '<p>AI 导读 · '+e(i["briefs"][uid]["text"])+'</p>'
+                    body += '<small>'+linkout(x["url"],"来源")+'</small></div>'
+            body += "</article>"
+            desc = f'{day} 第 {i["number"]} 期 · '+"、".join(names.get(k,k) for k in i["groups"])
+            entity = {"@type":"Article","headline":name,"datePublished":i["published"],"dateModified":i["updated"]}
+            keys = ("id","kind","title","url","sources","date","repository","question","status","event_notice","action","evidence")
+            picked = dict.fromkeys(uid for group in i["groups"].values() for uid in group)
+            neighbors = [*brief_issues[max(0,pos-1):pos],i,*brief_issues[pos+1:pos+2]]
+            context = dict(rows=[{k:self.rows[uid][k] for k in keys if k in self.rows[uid]} for uid in picked],
+                           issues=neighbors)
+            self.page(path,name,desc,body,entity=entity,modified=i["updated"][:10],context=context)
+            if not pos:
+                self.page("daily","研海 · AI 科研日报", "最新一期和历史目录 · "+desc,
+                          '<p>'+a("./"+route(path),"本期永久链接 · "+day)+'</p>'+body,entity={"@type":"CollectionPage"},context=context)
+        if not items:
+            self.page("daily","科研日报","日刊发布记录",'<h1>科研日报</h1>'+nav+"<p>暂无已编发的日报。</p>")
+        archive = '<h1>日报历史合订本</h1><section class="detail">'
+        for month, articles in months.items():
+            archive += "<details open><summary>"+e(month)+"</summary>"+"".join(articles)+"</details>"
+        self.page("daily/archive","日报历史合订本","按年月与日期浏览研海科研日报、期号和修订记录。",archive+"</section>",
+                  entity={"@type":"CollectionPage"}, context=dict(rows=[],issues=brief_issues))
+
+    def sections(self):
+        papers, news = self.papers, self.news
+        ranked = sorted(papers,key=lambda x:x.get("level",0),reverse=True)
+        links = ''.join('<article>'+a("./code/"+r["id"]+"/",r["name"])+'</article>' for r in self.resources.values())
+        lead = '<div class="hero"><div><small>PaperFathom · 研海</small><h1>科研总览</h1></div>'+a("./daily/","最新科研日报")+'</div>'
+        lead += f'<p>{len(papers)} 篇论文 · {len(news)} 条报道 · {len(self.resources)} 个资源</p>'
+        lead += '<div class="cols"><section><h2>论文选读</h2>'+self.listing(ranked[:6])+'</section>'
+        lead += '<section><h2>科研动态</h2>'+self.listing(news[:4])+'</section></div>'
+        self.page("",BRAND,"探索学术之海，洞见科研前沿。每日追踪计算机视觉、多模态、世界模型、医学影像和遥感影像论文。",lead)
+        for section, rows, brief in [("papers",papers,"学术研究目录，按稳定论文标识聚合多个来源。"),
+                                      ("news",news,"按时间浏览科研动态、原始报道与事件进展。")]:
+            count = max(1,(len(rows)+11)//12)
+            def index(n):
+                return section if n==1 else f"{section}/page/{n}"
+            for n in range(1,count+1):
+                name = LABEL[section]+(f" · 第 {n} 页" if n>1 else "")
+                content = '<h1>'+name+'</h1><section>'+self.listing(rows[(n-1)*12:n*12])+'</section><div class="pager">'
+                for j,caption in ((n-1,"上一页"),(n+1,"下一页")):
+                    if 1<=j<=count:
+                        content += a("./"+route(index(j)),caption)
+                self.page(index(n),name,brief+f"第 {n} 页。",content+"</div>",entity={"@type":"CollectionPage"})
+        selected = [r for r in papers if r.get("venue_code") and r["status"]=="published"]
+        self.page("venues","计算机视觉与人工智能顶会顶刊","按会刊匹配的已发表论文，预印本单独标记。",
+                  "<h1>顶会顶刊</h1><section>"+self.listing(selected[:36])+"</section>",entity={"@type":"CollectionPage"})
+        self.page("code","开源资源","与论文相关的代码仓库、模型和数据集，标注许可及核验信息。",
+                  "<h1>开源资源</h1><section>"+links+"</section>", entity={"@type":"CollectionPage"})
+        for k,desc,extra in [
+            ("saved","收藏与阅读进度只存储在本机浏览器，请启用 JavaScript 查看。",""),
+            ("search","启用 JavaScript 即可搜索论文、作者、模型和 DOI。",a("./papers/","浏览论文")),
+            ("mail","邮件服务尚未启用，不收集邮箱。可订阅科研日报。",a("./rss.xml","订阅 RSS")),
+            ("feedback","可通过本项目 Issues 纠错、补充公开资源和反馈网站问题。",a(REPO+"/issues","前往 GitHub Issues")),
+            ("thanks","研海独立开发，代码使用 MIT 许可。论文、新闻与资源归原权利人所有。",
+             " · ".join(a("https://github.com/"+s,s) for s in ("KKKKhazix/AIHOT","ChunXiaostudy/AI4Health-Hub","wuyoscar/AISafetyHot"))+
+             "<p>"+e(" · ".join(self.data["sources"][k] for k in sorted(self.data["sources"])))+"</p>")]:
+            self.page(k,LABEL[k],desc,f'<section class="detail"><h1>{LABEL[k]}</h1><p>{desc}</p>{extra}</section>')
+        self.page("404","页面未找到","此网址没有对应的公开内容。",
+                  '<section class="detail lost"><img src="'+self.base+'mark.svg" width="56" alt="研海"><small>404　/　PaperFathom</small>'
+                  '<h1>没有找到这一页</h1><p>请核对论文、新闻、资源标识或日报日期。你也可以通过题名或 DOI 查找。</p>'
+                  '<div class="actions">'+a("./","返回首页")+a("./search/","站内搜索")+a("./papers/","学术论文")+a("./daily/","最新日报")+"</div></section>")
+
+    def build(self):
+        for file in ASSETS:
+            raw = (self.root/"web"/file).read_bytes()
+            self.write(file,raw)
+        records = json.loads((self.dest/"start.json").read_bytes())
+        self.files.update({"catalog.json","start.json",records["reading"][2:],*(s[2:] for s in records["search"])})
+        for url in records["search"]:
+            self.files.update(r["part"][2:] for r in json.loads((self.dest/url).read_bytes()))
+        self.sections()
+        self.journal()
+        for n,x in enumerate(self.papers):
+            self.document(x,n)
+        for x in self.news:
+            self.document(x)
+        for url, r in self.resources.items():
+            self.resource(url,r)
+        redirects = {"home":"", **{"papers/"+k:"papers/"+v for k,v in aliases(self.data["rows"]).items()}}
+        for key, new in redirects.items():
+            self.page(key,"访问研海","该页面已合并到规范网址。","<h1>访问研海</h1>"+a("./"+route(new),"打开页面"),forward=new)
+        for name,raw in sitemap(self.urls).items():
+            ET.fromstring(raw)
+            self.write(name,raw)
+        raw = feed(self.issues,self.rows,self.base)
+        ET.fromstring(raw)
+        self.write("rss.xml",raw)
+        if self.targets-self.files:
+            raise ValueError("missing internal link "+str(sorted(self.targets-self.files)[:2]))
+        if inventory(self.dest)!=self.files:
+            raise ValueError("site manifest mismatch")
+        sizes = {}
+        for name in sorted(self.files):
+            raw = (self.dest/name).read_bytes()
+            sizes[name] = len(raw)
+            inspect_file("site/"+name,raw)
+        total = sum(sizes.values())
+        if total >= 1_000_000_000:
+            raise ValueError("published site size limit")
+        if total>=750_000_000:
+            print("::warning::Review Pages capacity before expanding coverage")
+        html = [v for k,v in sizes.items() if k.endswith(".html")]
+        return dict(html=len(html),papers=len(self.papers),news=len(self.news),resources=len(self.resources),
+                    issues=len(self.issues),urls=len(self.urls),sitemaps=sum(k.startswith("sitemap") for k in sizes),
+                    bytes=total,average_html=sum(html)//len(html),max_html=max(html),
+                    home=sum(sizes[k] for k in ("index.html","style.css","app.js","mark.svg","start.json")))
+
+
+def permitted(name):
+    if name in (*ASSETS,"catalog.json","start.json","rss.xml","404.html"):
+        return True
+    if CHUNK.fullmatch(name) or re.fullmatch(r"sitemap(?:-\d{3,})?\.xml",name):
+        return True
+    if name=="index.html":
+        return True
+    if not name.endswith("/index.html"):
+        return False
+    key = name[:-11]
+    return key in LABEL or key=="home" or bool(ROUTE.fullmatch(key))
+
+
+def inventory(root):
+    files = set()
+    todo = [root]
+    while todo:
+        path = todo.pop()
+        if path.is_symlink() or getattr(path.lstat(),"st_file_attributes",0)&1024:
+            raise ValueError("link in publication directory")
+        name = path.relative_to(root).as_posix()
+        if path.is_dir():
+            children = list(path.iterdir())
+            if not children and path!=root:
+                raise ValueError("unexpected empty directory")
+            todo.extend(children)
+        elif path.is_file() and permitted(name):
+            files.add(name)
+        else:
+            raise ValueError("unexpected deployment files")
+    return files
+
+
+@contextmanager
+def stage(root, catalog, views, encode):
+    """Build beside site. Never remove an unknown file or follow a directory link."""
+    start = time.monotonic()
+    target = root/"site"
+    if target.exists() or target.is_symlink():
+        inventory(target)
+    with tempfile.TemporaryDirectory(dir=root,prefix=".ssg-") as folder:
+        stage = Path(folder)/"next"
+        stage.mkdir()
+        (stage/"catalog.json").write_bytes(encode(catalog))
+        views(stage,catalog)
+        stats = Site(root,stage,catalog).build()
+        yield stats
+        old = Path(folder)/"previous"
+        if target.exists():
+            inventory(target)
+            target.rename(old)
+        try:
+            stage.rename(target)
+        except OSError:
+            if old.exists():
+                old.rename(target)
+            raise
+    stats["seconds"] = round(time.monotonic()-start,2)
+    print("Static publication",json.dumps(stats,sort_keys=True))
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary and os.environ.get("GITHUB_ACTIONS")=="true":
+        with open(summary,"a",encoding="utf8") as report:
+            report.write("### 研海静态构建\n\n|指标|结果|\n|---|---:|\n")
+            for key,value in stats.items():
+                report.write(f"|{key}|{value}|\n")
