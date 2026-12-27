@@ -27,9 +27,9 @@ def refresh(r):
 
 def destination(r):
     x=r["body_check"]
-    if x["source"]=="arxiv":
-        from .deep import url
-        return url(r)
+    if x["source"] in ("arxiv","arxiv_pdf"):
+        from .deep import identity, url
+        return url(r) if x["source"]=="arxiv" else "https://arxiv.org/pdf/"+identity(r)
     if x["source"]=="acl":
         page=r["url"].rstrip("/")
         if re.fullmatch(r"https://aclanthology\.org/20\d\d\.[\w-]+\.\d+",page):

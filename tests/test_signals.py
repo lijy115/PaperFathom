@@ -16,6 +16,13 @@ def sample():
 
 
 class SignalTests(unittest.TestCase):
+    def test_acl_origin_binds_publisher_identifier(self):
+        from paperfathom.collector import acl_origin
+        r=dict(doi="10.18653/2026.emnlp-main.2167",url="https://example.org/untrusted")
+        self.assertEqual(acl_origin(r),"https://aclanthology.org/2026.emnlp-main.2167/")
+        for wrong in ("10.18653/2026.nonacl.1","10.18653/2026.acl-long.2/unsafe","10.1111/2026.aacl-long.1"):
+            self.assertIsNone(acl_origin(dict(r,doi=wrong)))
+
     def test_text_receipt_has_no_review_effect(self):
         r=sample()
         r["body_check"]=dict(source="arxiv",extent=4,locations=["abstract","methods","results","discussion"],
@@ -23,6 +30,9 @@ class SignalTests(unittest.TestCase):
         notes.check(r)
         self.assertIn("2301.11000v1",analysis(r))
         self.assertNotIn("全文评价",analysis(r))
+        r["body_check"]["source"]="arxiv_pdf"
+        self.assertEqual(notes.destination(r),"https://arxiv.org/pdf/2301.11000v1")
+        self.assertIn("4 页",analysis(r))
         self.assertEqual(r["evidence"],"E1")
         r["version"]="v2"
         notes.refresh(r)

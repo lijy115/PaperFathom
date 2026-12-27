@@ -574,7 +574,7 @@ function aiReading(x){
   if(!body)return ''
   const p=x.url.match(/^https:\/\/proceedings\.mlr\.press\/v(\d+)\/([a-z0-9]+)\.html$/)
   let url=x.url
-  if(body.source==='arxiv')url='https://arxiv.org/html/'+x.arxiv_id+x.version
+  if(body.source==='arxiv'||body.source==='arxiv_pdf')url='https://arxiv.org/'+(body.source==='arxiv'?'html/':'pdf/')+x.arxiv_id+x.version
   if(body.source==='acl')url=(x.url.includes('aclanthology.org/')?x.url.replace(/\/$/,''):'https://aclanthology.org/'+x.doi.split('/')[1])+'.pdf'
   if(body.source==='pmlr'&&p)url='https://raw.githubusercontent.com/mlresearch/v'+p[1]+'/main/assets/'+p[2]+'/'+p[2]+'.pdf'
   return '<p>'+link(url,t('查看已核验的全文','Open verified text'))+' · '+esc(body.extent)+(body.source==='arxiv'?t(' 节',' sections'):t(' 页',' pages'))+

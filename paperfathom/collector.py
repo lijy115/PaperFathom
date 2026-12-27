@@ -468,6 +468,16 @@ def lookup(group, source):
 
 
 
+def acl_origin(r):
+    url=r.get("url","")
+    if re.fullmatch(r"https://aclanthology\.org/202[0-9]\.acl-long\.\d+/",url):
+        return url
+    doi=r.get("doi") or ""
+    if re.fullmatch(r"10\.18653/202[0-9]\.(?:acl-long|aacl-long|emnlp-main)\.\d+",doi):
+        return "https://aclanthology.org/"+doi.split("/")[1]+"/"
+    return None
+
+
 def acl_materials(rows):
     """Match individual ACL papers to the Anthology grant, never to a third-party venue."""
     import hashlib
@@ -476,11 +486,11 @@ def acl_materials(rows):
     todo=[r for r in rows if r.get("kind")=="paper" and r.get("authors") and
           r.get("ai",{}).get("basis")=="title" and r.get("level",0)>=2 and not r.get("alerts")
           and r.get("status") not in ("notice","retracted","withdrawn")
-          and re.fullmatch(r"https://aclanthology\.org/202[0-9]\.acl-long\.\d+/",r.get("url",""))]
+          and acl_origin(r)]
     for r in todo[:8]:
         time.sleep(2.1)
         try:
-            url=r["url"]
+            url=acl_origin(r)
             req=Request(url,headers={"User-Agent":"PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
             with urlopen(req,timeout=15) as resp:
                 if resp.geturl()!=url:
@@ -489,6 +499,7 @@ def acl_materials(rows):
             title=re.search(r"<title>(.*?) - ACL Anthology</title>",page,re.S)
             section=re.search(r'(?is)(?:<div[^>]*(?:id|class)=["\x27]?(?:acl-)?abstract[^>]*>|<h[2-6][^>]*>\s*Abstract\s*</h[2-6]>)(.*?)(?:</div>|<h[2-6]|</section>)',page)
             if (not title or not section or normalized(plaintext(title[1]))!=normalized(r["title"])
+                    or (r.get("doi") and r["doi"].lower() not in page.lower())
                     or "creativecommons.org/licenses/by/4.0/" not in page
                     or normalized(r["authors"][0]) not in normalized(plaintext(page))):
                 continue
