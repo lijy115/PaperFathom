@@ -179,6 +179,7 @@ async function documents(browser,dir){
    }
    for(const mode of ['focus','trends','graph','matrix&pair=VA']){
     await visit('papers/?mode='+mode)
+    if(mode==='graph')await page.locator('#research-map').scrollIntoViewIfNeeded()
     await capture(mode.split('&')[0]+'-v15')
     if(mode==='graph'){
      assert.ok(await page.locator('#research-map a').count()>1)

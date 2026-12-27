@@ -287,7 +287,7 @@ function explore(){
 }
 
 function constellation(){
- const origin=papers.find(r=>r.id===q.center)||papers.find(r=>r.evidence==='E2')||papers[0]
+ const origin=papers.find(r=>r.id===q.center)||papers.find(r=>r.evidence==='E2'&&(r.models?.length||r.datasets?.length))||papers.find(r=>r.evidence==='E2')||papers[0]
  if(!origin)return head(t('暂无可用记录','No indexed records'))
  const group=['T','M','D','C','A','G','author'].includes(q.edge)?q.edge:''
  const relations=(r)=>{
@@ -309,8 +309,9 @@ function constellation(){
  const points=nodes.map(([row,why],i)=>{
   const angle=2*Math.PI*(i%14)/Math.min(14,nodes.length)+(i>=14?.22:0)
   const x=320+Math.round(Math.cos(angle)*(i>=14?142:255)),y=195+Math.round(Math.sin(angle)*(i>=14?86:158))
-  const caption=namesFor(...why[0]).slice(0,10)
-  return '<line x1="320" y1="195" x2="'+x+'" y2="'+y+'"/>'+tile(x,y,i+1,row.title+' · '+edgeName(...why[0]),hop(row))+(q.expand?'':'<text class="caption" x="'+x+'" y="'+(y<195?y-23:y+32)+'" text-anchor="middle">'+esc(caption)+'</text>')
+  const name=en()?row.title:row.title_zh||row.title
+  const caption=name.slice(0,7)+(name.length>7?'…':'')
+  return '<line x1="320" y1="195" x2="'+x+'" y2="'+y+'"/>'+tile(x,y,i+1,row.title+' · '+edgeName(...why[0]),hop(row))+(q.expand?'':'<text class="caption" x="'+x+'" y="'+(y<195?y-23:y+29)+'" text-anchor="middle">'+esc(caption)+'</text>')
  }).join('')
  let context=''
  for(const k of ['M','D','C','A','V'])for(const v of lens(origin,k).slice(0,2))
