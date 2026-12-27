@@ -24,35 +24,44 @@ def issue(db, rows, stamp):
     if not candidates:
         return
     groups = {}
-    for x in sorted(candidates, key=lambda p: (p.get("focus",False),p["date"],p["id"]), reverse=True):
-        if x.get("status") == "notice":
+    seen = set()
+    for x in sorted(candidates, key=lambda p: (p.get("focus",False),p.get("assessment",{}).get("range",[0])[0],p["date"],p["id"]), reverse=True):
+        if x.get("event"):
+            if x["event"] in seen or x["id"]!=x["reports"][0] and not x.get("progress"):
+                continue
+            seen.add(x["event"])
+        if x.get("status") == "notice" or x.get("action") in ("withdrawal","correction"):
             section = "notice"
         elif x["added"] != day:
             section = "changes"
         elif x["kind"] == "news":
-            section = "news"
+            section = "news" if x["date"] and x["date"] >= (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat() else "archive"
         elif not x["date"] or x["date"] < (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat():
             section = "archive"
-        elif x.get("venue_code"):
+        elif x.get("venue_code") and x.get("status")=="published":
             section = "venues"
         else:
             section = next((k for k in ["B02","B03","A03","A02","A01"]
                             if k in x["domains"]+x["directions"]), "other")
         if len(groups.setdefault(section, [])) < 6:
             groups[section].append(x["id"])
-        if x.get("repository"):
+        if x.get("repository") and section!="archive":
             refs = groups.setdefault("code", [])
             if len(refs) < 6:
                 refs.append(x["id"])
+    if not groups:
+        return
     by_id = {x["id"]:x for x in candidates}
     facts = [[k, by_id[k]["title"], by_id[k].get("version"), by_id[k].get("repository"),
-              by_id[k].get("status")] for keys in groups.values() for k in keys]
+              by_id[k].get("status"),by_id[k].get("title_zh"),by_id[k].get("changed")] for keys in groups.values() for k in keys]
     fingerprint = hashlib.sha256(json.dumps([groups, facts], sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
         return
     number = first.get("number") or 1+db.execute("SELECT count(distinct day) FROM issues").fetchone()[0]
     record = dict(day=day, number=number, revision=len(previous)+1, published=first.get("published",stamp),
-                  updated=stamp, groups=groups, hash=fingerprint)
+                  updated=stamp, groups=groups, hash=fingerprint,
+                  headlines={k:by_id[k].get("title_zh") or by_id[k]["title"] for k in dict.fromkeys(
+                      k for keys in groups.values() for k in keys)})
     db.execute("INSERT INTO issues VALUES(?,?,?)",(day,record["revision"],json.dumps(record)))
 
 
@@ -69,6 +78,6 @@ def feed(issues, by_id):
         ET.SubElement(entry,"link").text = link
         ET.SubElement(entry,"guid").text = link
         ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
-        ET.SubElement(entry,"description").text = " ｜ ".join(by_id[key]["title"] for keys in
-            item["groups"].values() for key in keys[:1] if key in by_id)
+        ET.SubElement(entry,"description").text = " ｜ ".join(item.get("headlines",{}).get(key,by_id[key]["title"]) for key in dict.fromkeys(
+            key for keys in item["groups"].values() for key in keys if key in by_id))
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)

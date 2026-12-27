@@ -24,6 +24,7 @@ def main():
     build = commands.add_parser("publish", help="build public site from the catalog")
     build.add_argument("--archive", action="store_true")
     commands.add_parser("restore", help="reconstruct an absent catalog from public metadata")
+    commands.add_parser("digest", help="compile the Beijing bulletin and RSS from the latest verified batch")
     commands.add_parser("news", help="refresh only research RSS feeds")
     commands.add_parser("update", help="refresh seven days and pending windows")
     serve = commands.add_parser("serve", help="preview the static build on loopback")
@@ -43,6 +44,14 @@ def main():
             raise ValueError("missing catalog")
         with closing(connect(path)) as db, db:
             print(review(db,load_rules(),args.model,args.port,args.budget))
+        return 0
+    if args.action == "digest":
+        publish()
+        issues = json.loads((ROOT/"site"/"catalog.json").read_bytes())["issues"]
+        if not issues:
+            print("no eligible issue")
+            return 0
+        print("digest",issues[0]["day"],"revision",issues[0]["revision"])
         return 0
     if args.action == "publish":
         publish(persist=args.archive)

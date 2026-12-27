@@ -13,7 +13,7 @@ from .catalog import connect, identity
 from .classifier import ROOT, load_rules
 from .digest import issue, local, feed
 from .pipeline import inspect_text, snapshot
-from .reviewer import annotate, refine
+from .reviewer import annotate, refine, assessment
 from .news import group
 from .reading import cues, question, title_guide
 
@@ -82,7 +82,7 @@ def public_row(raw, rules):
 
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
-        grade venue_code status versions event reports chains event_at progress heat heat_history assessment
+        grade venue_code status versions event reports chains event_at action signal heat_parts progress heat heat_history assessment
         question guided clues repo_info primary cautions title_zh guide goal_terms track issn cards cards_checked resource_changes""".split())
     for row in rows:
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
@@ -236,18 +236,14 @@ def publish(root=ROOT, persist=False):
                        (report["event"],stamp,json.dumps(report["heat"])))
         for row in rows:
             if row["kind"]=="paper":
-                row["assessment"] = {
-                    "evidence": row["evidence"], "grade":"U",
-                    "relevance": "title" if row["focus"] else "candidate",
-                    "reproducibility": "repository" if row.get("repository") else None,
-                    "community": None, "transfer": None,
-                }
+                row["assessment"] = assessment(row,rules["scoring"])
+                row["focus"] = row["assessment"]["priority"]=="focus"
         issue(db, rows, stamp)
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
-        catalog = dict(meta=meta, rows=rows, issues=issues, version=(root/"VERSION").read_text().strip(),
+        catalog = dict(checklist=rules["scoring"]["checklist"],meta=meta, rows=rows, issues=issues, version=(root/"VERSION").read_text().strip(),
                        sources={k:v["label"] for k,v in rules["sources"]["sources"].items()},
                        axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},
                        topics={k:v[0] for k,v in rules["watchlist"]["topics"].items()})

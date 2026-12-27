@@ -80,6 +80,7 @@ def validate(r):
              and len(score["axes"]) == len(set(score["axes"])) == 5
              and score["eligibility"]["minimum"] == "E2"
              and score["eligibility"]["require_all_dimensions"] is True, "evidence gate")
+    _require(score["scope"]==dict(title=25,goal=30,method=20,task=15,support=10),"scope")
     gate = score["eligibility"]
     _require(type(gate.get("independent_reviews")) is int and gate["independent_reviews"] >= 2
              and type(gate.get("review_gap")) is int and 0 < gate["review_gap"] <= 100,

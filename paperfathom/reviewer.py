@@ -32,7 +32,7 @@ TERMS = {
            "对比学习":"contrastive learning","强化学习":"reinforcement learning"},
     "机制": {"注意力":"attention","扩散":"diffusion","蒸馏":"distillation","对齐":"alignment",
            "视觉令牌压缩":"visual token compression","掩码建模":"masked modeling"},
-    "类型": {"综述":"survey","文献回顾":"review","基准":"benchmark","数据集":"dataset"},
+    "类型": {"综述":"survey","文献回顾":"review","基准":"benchmark","数据集":"dataset","系统":"system"},
     "对象": {"病灶":"lesion","场景":"scene","地表":"land surface","器官":"organ","智能体":"agent"}
 }
 
@@ -137,3 +137,56 @@ def refine(row,rules):
     row.update(directions=list(dict.fromkeys([x for x in core if x in axes]+axes)),domains=domains,
                models=sorted(models),topics=topics,cautions=notes,focus=bool(row["focus"] and axes and not notes))
     row["primary"] = next((k for k in core if k in axes),axes[0] if len(axes)==1 else None)
+
+def assessment(row,policy):
+    """Partial evidence yields a lower bound, never an imputed full score."""
+    values = {}
+    clues = list(row.get("clues",{}))
+    facets = row.get("facets",{})
+    flags = row.get("cautions",[])
+    if clues:
+        values["title"] = .5 if flags else 1 if row.get("focus") else .75
+    if row.get("goal_terms"):
+        values["goal"] = .5
+    if any(k in facets for k in ["机制","架构","学习"]):
+        values["method"] = .75 if "application" not in flags else .5
+    if facets.get("任务") or facets.get("对象"):
+        values["task"] = .25 if "auxiliary" in flags else .75
+    if row.get("venue_code") or row.get("datasets") or row.get("models"):
+        values["support"] = .5
+    weights = policy["scope"]
+    dimensions = {k:values[k]*w if k in values else None for k,w in weights.items()}
+    known = sum(x for x in dimensions.values() if x is not None)
+    unknown = sum(w for k,w in weights.items() if k not in values)
+    kinds = facets.get("类型",[])
+    topics = list(row["domains"])+list(row["directions"])
+    rubrics = [k for k in kinds+topics if k in policy["checklist"]]
+    resources = (["repository"] if row.get("repository") else []) + (["license"] if
+        row.get("repo_info",{}).get("license") else [])+sorted({r["kind"] for r in row.get("cards",[])})
+    eligible = row.get("status")!="notice" and not flags and row.get("focus") and bool(clues)
+    return dict(evidence=row["evidence"],grade="U",academic=None,version=row.get("version"),
+                relevance=dimensions,range=[known,known+unknown],rule=policy["version"],
+                priority="notice" if row.get("status")=="notice" else "focus" if eligible else "candidate",
+                reproducibility=resources,community=None,transfer="hypothesis" if
+                len(set(row["domains"]) & {"B02","B03"})==2 else None,
+                rubric=rubrics or ["A01"])
+
+
+def reviewed_score(row,reviews,rules):
+    # Full records require attributable, dated, version-specific evidence, independently reviewed.
+    identity = [(r.get("reviewer"),r.get("version")) for r in reviews]
+    if (not row.get("version") or not reviews or row.get("status")=="notice"
+        or len({a for a,b in identity if a and b==row["version"]})!=len(reviews)):
+        return None
+    for r in reviews:
+        if not all(r.get(k) for k in ("date","material","verified","confidence")) or r.get("missing"):
+            return None
+        if not all(r.get("reasons",{}).get(k) for k in "PIEGT"):
+            return None
+    result,grade = academic(row["evidence"],[r["scores"] for r in reviews],rules)
+    if result is None:
+        return None
+    if (grade=="S" or any(abs(result-limit)<1 for limit in (55,70,80,90))) and not all(
+            r.get("confirmed") for r in reviews):
+        return None
+    return dict(score=result,grade=grade,reviews=reviews,rule=rules["scoring"]["version"])
