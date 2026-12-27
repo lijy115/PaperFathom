@@ -46,12 +46,12 @@ def link(value):
 def public_row(raw, rules):
     if raw.get("_restored"):
         row = dict(raw["_restored"])
-        for key in ("ai","material","baseline","ai_state","rechecked","proofread","study"):
+        for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study"):
             if key in raw:
                 row[key] = raw[key]
         return row
     row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
-    for key in ("ai","material","baseline","ai_state","rechecked","proofread","study"):
+    for key in ("ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study"):
         if key in raw:
             row[key]=raw[key]
     row["url"] = link(raw["url"])
@@ -89,9 +89,12 @@ def public_row(raw, rules):
 
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
-        grade venue_code status versions event reports chains event_at action signal heat_parts progress heat heat_history assessment
-        question guided clues ai rechecked proofread study material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history assessment
+        question guided clues ai rechecked proofread second_opinion study material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+    notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
+        if "event_notice" in row and (row.get("kind")!="news" or row["event_notice"] not in notices):
+            raise ValueError("invalid notice reference")
         from .ai import check_public
         check_public(row)
         if (proposal:=row.get("transfer")) is not None:

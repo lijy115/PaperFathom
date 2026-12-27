@@ -32,6 +32,34 @@ class EventTests(unittest.TestCase):
         group(rows,"2026-01-01T20:00:00Z")
         self.assertIsNone(rows[0]["heat"]["24"])
 
+    def test_later_notice_in_history(self):
+        from paperfathom.digest import feed
+        stamp="2026-01-02T00:00:00+00:00"
+        lead=dict(id="a",title="Introducing Gemini 3",url="https://example.org/a",published_at=stamp)
+        other=dict(lead,id="b",title="Introducing Gemini 3.1")
+        note=dict(lead,id="c",url="https://example.org/c",title="Correction to Gemini 3",published_at="2026-01-02T02:00:00Z")
+        independent=dict(lead,id="d",url="https://elsewhere.org/d",title="Introducing Gemini 4")
+        records=[lead,other,note,independent,dict(note,id="e",title="Correction to Gemini 4")]
+        group(records,"2026-01-02T04:00:00Z")
+        self.assertEqual(lead["event_notice"],"c")
+        self.assertNotEqual(note["event"],lead["event"])
+        self.assertIsNone(lead["heat"]["24"])
+        for r in (other,independent):
+            self.assertNotIn("event_notice",r)
+        old=dict(day="2026-01-02",published=stamp,number=1,revision=1,groups={"news":["a"]},
+                 briefs={"a":{"text":"旧结论"}})
+        rss=feed([old],{"a":lead}).decode()
+        self.assertIn("更正或撤回提示",rss)
+        self.assertNotIn("旧结论",rss)
+        self.assertEqual(old["briefs"]["a"]["text"],"旧结论")
+
+    def test_technical_correction_is_not_notice(self):
+        item=dict(id="id",url="https://example.org/a",published_at="2026-01-01T12:00:00Z",
+                  title="Color correction for image generation with Gemma 3")
+        group([item],"2026-01-01T20:00:00Z")
+        self.assertIsNotNone(item["heat"]["24"])
+        self.assertNotIn("event_notice",item)
+
     def test_resource_lookup(self):
         db=connect(":memory:")
         self.addCleanup(db.close)

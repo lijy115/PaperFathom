@@ -23,8 +23,9 @@ def identify(x):
     """Require a named release and explicit version + action before cross-linking publishers."""
     title = x.get("title","")
     name = re.search(r"(?i)\b(gemma|gpt|claude|qwen|gemini|llama|granite|dino|medgemma)[ -]?(\d+(?:\.\d+)*(?:[- ](?:pro|flash|mini|nano|turbo|ultra))?)\b",title)
+    x.pop("signal",None)
     action = next((a for a,p in [
-        ("correction",r"correction|erratum|更正|纠正"),
+        ("correction",r"^(?:correction(?: |:|：|$)|erratum|更正|纠正)|\bcorrection to (?:the |our )?(?:release|announcement)"),
         ("withdrawal",r"withdrawn|retracted|撤回|撤稿"),
         ("weights",r"open weights|weights released|开放权重"),
         ("code",r"code release|code available|代码开源"),
@@ -45,9 +46,20 @@ def identify(x):
 def group(reports, stamp, policy=None):
     policy = policy or {"windows":[24,72,168,720]}
     buckets = {}
+    notices = {}
     for x in reports:
-        key,_ = identify(x)
+        x.pop("event_notice",None)
+        key,origin = identify(x)
         buckets.setdefault(key, []).append(x)
+        if x.get("signal") and x.get("action") in ("withdrawal","correction"):
+            notices.setdefault((origin,x["signal"]),[]).append(x)
+    # Flag the linked release, never collapse different actions, dates or publishers.
+    for x in reports:
+        if x.get("action")=="release" and x.get("signal"):
+            candidates=[n for n in notices.get((identify(x)[1],x["signal"]),[])
+                        if instant(n["published_at"])>=instant(x["published_at"])]
+            if candidates:
+                x["event_notice"]=max(candidates,key=lambda n:instant(n["published_at"]))["id"]
     for key, entries in buckets.items():
         entries.sort(key=lambda x:(x["published_at"],x["id"]))
         origins = {identify(x)[1] for x in entries}
@@ -55,6 +67,11 @@ def group(reports, stamp, policy=None):
         last = (advances or entries[:1])[-1]
         hours = (instant(stamp)-instant(last["published_at"])).total_seconds()/3600
         disputed = any(x.get("action") in ("withdrawal","correction") or x.get("disputed") or x.get("withdrawn") for x in entries)
+        warning=next((x["event_notice"] for x in entries if x.get("event_notice")),None)
+        if warning:
+            disputed=True
+            for x in entries:
+                x["event_notice"]=warning
         record = dict(event="event-"+digest(key), reports=[x["id"] for x in entries],
                       chains=len(origins), event_at=last["published_at"], progress=bool(advances))
         heat,parts = {},{}

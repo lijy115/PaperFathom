@@ -72,7 +72,7 @@ def check_public(r):
                 or not re.fullmatch("[a-f0-9]{64}",m["title"])
                 or (m["fingerprint"] is not None and not re.fullmatch("[a-f0-9]{64}",m["fingerprint"]))):
             raise ValueError("material")
-    if (any(type(r.get(k,False))!=bool for k in ("baseline","rechecked","proofread"))
+    if (any(type(r.get(k,False))!=bool for k in ("baseline","rechecked","proofread","second_opinion"))
             or r.get("ai_state","ready") not in STATES):
         raise ValueError("state")
     if r.get("study"):
@@ -151,7 +151,11 @@ def restore_numbers(obj,job):
 
 
 def request_for(r, model=MODEL, repair=False):
-    if model not in (MODEL,"gpt-5-nano"):
+    precision = model=="gpt-6.1-terra"
+    if precision and not (repair and r.get("ai_state")=="needs_review" and r.get("_licensed")
+                          and not r.get("second_opinion")):
+        raise ValueError("review only")
+    if model not in (MODEL,"gpt-5-nano","gpt-6.1-terra"):
         raise ValueError("unknown price")
     body = r.get("_licensed")
     title = r["title"]
@@ -183,13 +187,17 @@ def request_for(r, model=MODEL, repair=False):
     revision="zh-2" if repair else PROMPT
     extra={}
     if repair and body:
-        revision="zh-3"
+        revision="zh-4" if precision else "zh-3"
         material["title"],material["abstract"],numbers=protect_numbers(title,body)
         extra=dict(numbers=numbers,marks={k+"_zh":MARKER.findall(v) for k,v in material.items() if k!="kind"})
         instructions += ("\n数值校对。方括号内以 N 开头的三字母标记代表封存的原文数字。"
                          "标题、摘要各自逐句翻译，标记必须在对应位置原样保留，各恰好一次，不调换数值对应关系。"
                          "保留标记外的单位、百分号、大小关系和否定。英文数词只写成中文汉字。"
                          "除标题与摘要译文外，其余解释均使用不含数字的定性表述。所有中文文本严禁输出阿拉伯数字。")
+        if precision:
+            instructions += ("\n重新独立译读。保留标记时特别留意区间、重复测量和小数精度。"
+                             "先核验每个标记所在句、量纲与条件，再核对标记的完整性。只在对应的标题和摘要译文中使用标记。"
+                             "模型名若含标记，其他字段可用中文简称。可选字段不适用时填 null。")
     elif repair:
         digits = sorted(set(re.findall(r"\d+(?:\.\d+)?",title+" "+(body or ""))))
         instructions += ("\n复查版。切勿添加编号或额外数字，禁止对数值进行换算、取整或省略小数位。"
@@ -198,7 +206,7 @@ def request_for(r, model=MODEL, repair=False):
     cap = (4700 if repair else 3400) if body else 480
     payload = dict(model=model,input=encode(material).decode(),instructions=instructions,
                    store=False,service_tier="default",max_output_tokens=cap,
-                   reasoning=dict(effort="none" if model==MODEL else "minimal"),
+                   reasoning=dict(effort="none" if model!="gpt-5-nano" else "minimal"),
                    text=dict(format=dict(type="json_schema",name="reading",strict=True,schema=schema)))
     raw = encode(payload)
     if len(raw)>30000:
@@ -217,7 +225,7 @@ def parse(r, job, response):
         raise ValueError("refusal")
     obj = json.loads(msgs[0]["content"][0]["text"])
     full = job["full"]
-    if job["revision"]=="zh-3":
+    if job["revision"] in ("zh-3","zh-4"):
         restore_numbers(obj,job)
     validate_fields(obj,full)
     def numbers(value):
@@ -281,7 +289,7 @@ def load_ledger(path):
             raise ValueError("quota mismatch")
         if (entry["price"]!=PRICE or entry["model"] not in PRICES or
                 any(type(v)!=int or v<0 for k,v in entry.items() if k not in ("day","model","price","task"))
-                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","study")
+                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study")
                 or entry["history"]>entry["amount"] or entry["pilot"]>entry["amount"]
                 or entry["day"]>now()[:10] or entry["open"]):
             raise ValueError("unsettled or invalid ledger")
@@ -325,8 +333,12 @@ def select(rows, entries, task, day):
     pool, hits = [],0
     for r in rows:
         current(r)
-        repair = task=="repair"
-        if repair and (r.get("ai_state")!="needs_review" or r.get("proofread")
+        precision=task=="precision"
+        repair = task=="repair" or precision
+        if precision and (r.get("ai_state")!="needs_review" or r.get("second_opinion")
+                          or not r.get("_licensed")):
+            continue
+        if task=="repair" and (r.get("second_opinion") or r.get("ai_state")!="needs_review" or r.get("proofread")
                        or (r.get("rechecked") and not r.get("_licensed"))):
             continue
         if repair and r.get("material",{}).get("license") and not r.get("_licensed"):
@@ -343,11 +355,11 @@ def select(rows, entries, task, day):
         if task=="titles":
             r.pop("_licensed",None)
         old = r.get("ai")
-        if old and (old["basis"]=="abstract" or not r.get("_licensed")) and old["prompt"] in (PROMPT,"zh-2","zh-3"):
+        if old and (old["basis"]=="abstract" or not r.get("_licensed")) and old["prompt"] in (PROMPT,"zh-2","zh-3","zh-4"):
             hits+=1
             continue
         try:
-            job = request_for(r,repair=repair)
+            job = request_for(r,model="gpt-6.1-terra" if precision else MODEL,repair=repair)
         except ValueError:
             r["ai_state"]="needs_review"
             continue
@@ -381,7 +393,7 @@ def select(rows, entries, task, day):
         pool=news[:5]+pool[len(news):]+news[5:]
     else:
         pool.sort(key=lambda t:(bool(t[0].get("title_zh")),not t[1]["full"]))
-    limit = {"pilot":15,"expand":42,"new":48,"news":30}.get(task,90)
+    limit = {"pilot":15,"expand":42,"precision":12,"new":48,"news":30}.get(task,90)
     totals = balance(entries,day)
     selected = []
     for r,job in pool:
@@ -424,7 +436,10 @@ def call(raw,key):
 
 
 def reserve(jobs, task, day):
-    return dict(day=day,model=MODEL,price=PRICE,task=task,open=sum(j["upper"] for r,j in jobs),
+    which="gpt-6.1-terra" if task=="precision" else MODEL
+    if task!="study" and any(job["model"]!=which for _,job in jobs):
+        raise ValueError("mixed models")
+    return dict(day=day,model=which,price=PRICE,task=task,open=sum(j["upper"] for r,j in jobs),
                 amount=0,history=0,pilot=0,accepted=0,calls=0,failed=0,held=0,input=0,output=0,
                 cached=0,writes=0,elapsed=0,titles=0,abstracts=0)
 
@@ -440,6 +455,8 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
             break
         if i:
             sleep(.75)
+        if job["revision"]=="zh-4":
+            r["second_opinion"]=True
         if job["revision"]=="zh-3":
             r["proofread"]=True
         if job["revision"]=="zh-2":
@@ -528,7 +545,7 @@ def write_rows(db,rows):
     for r in rows:
         if r.get("_restored"):
             out = r["_restored"]
-            for k in ("ai","ai_state","baseline","material","evidence","title_zh","rechecked","proofread","study"):
+            for k in ("ai","ai_state","baseline","material","evidence","title_zh","rechecked","proofread","second_opinion","study"):
                 out.pop(k,None)
                 if k in r:
                     out[k]=r[k]

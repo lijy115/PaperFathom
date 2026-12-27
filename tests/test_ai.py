@@ -142,6 +142,29 @@ class EvidenceTests(unittest.TestCase):
         r["proofread"]=True
         self.assertFalse(ai.select([r],tasks,"repair","2026-12-27"))
 
+    def test_second_opinion_requires_failed_licensed_material(self):
+        r=dict(paper(),arxiv_id="2301.10000",authors=["Researcher"])
+        def lookup(keys,source):
+            yield keys[0],r["title"],"Study of 1,205 images with 0.10% change across datasets in an independent study.",True,None
+        tasks=[dict(task=k,accepted=40,open=0,history=0,day="2026-12-27",amount=0,pilot=0)
+               for k in ("pilot","expand")]
+        pick=lambda:ai.select([r],tasks,"precision","2026-12-27")
+        self.assertFalse(pick())
+        ai.recover_material([r],fetch=lookup,sleep=lambda _:None)
+        self.assertFalse(pick())
+        r.update(ai_state="needs_review",proofread=True)
+        jobs=pick()
+        self.assertEqual(jobs[0][1]["revision"],"zh-4")
+        b=ai.reserve(jobs,"precision",ai.now()[:10])
+        self.assertEqual(b["model"],"gpt-6.1-terra")
+        self.assertGreater(b["open"],ai.request_for(r,repair=True)["upper"])
+        with self.assertRaises(ValueError):
+            ai.reserve(jobs,"history",ai.now()[:10])
+        ai.execute(jobs,b,"test",lambda raw,key:(429,{}))
+        self.assertTrue(r["second_opinion"])
+        r["ai_state"]="needs_review"
+        self.assertFalse(pick())
+
     def test_rights_endpoint_outage(self):
         r=dict(paper(),doi="10.1234/test",authors=["Researcher"])
         def licensed(keys,source):

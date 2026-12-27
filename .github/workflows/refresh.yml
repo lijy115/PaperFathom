@@ -17,7 +17,7 @@ on:
       analysis:
         description: Metered reading on trusted main only
         type: choice
-        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, study, backfill]
+        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill]
         default: off_mode
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment

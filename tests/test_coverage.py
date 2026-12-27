@@ -32,6 +32,17 @@ class Coverage(unittest.TestCase):
         self.assertFalse(self.classify("Image recognition using foundation models")["focus"])
         self.assertFalse(self.classify("Medical image segmentation as a downstream task")["focus"])
 
+    def test_domain_counterexamples(self):
+        for title in ("Speaker Verification via a Structured Speaker World Model",
+                      "A Unified World Model in Human Posterior Parietal Cortex"):
+            row=self.classify(title)
+            self.assertNotIn("A03",row["directions"])
+            self.assertNotIn("T04",row["topics"])
+            self.assertFalse(row["focus"])
+        self.assertIn("A03",self.classify("Speaker verification in a robotics environment simulator")["directions"])
+        self.assertNotIn("B02",self.classify("Vision-based foot gesture recognition")["domains"])
+        self.assertIn("B02",self.classify("Foot gesture recognition for patient rehabilitation")["domains"])
+
     def test_ambiguous_models(self):
         self.assertNotIn("MAE",self.classify("MAE mean absolute error")["models"])
         self.assertIn("MAE",self.classify("MAE masked autoencoder")["models"])

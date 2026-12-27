@@ -111,8 +111,9 @@ def refine(row,rules):
     if has("video clip","movie clip","clip duration","surgical clip"):
         models.discard("CLIP")
     notes = []
-    if has("financial","financial markets","cognitive science","human cognition","macroeconomic","microbiome") and not has(
-            "action conditioned","latent dynamics","robotics","autonomous driving"):
+    if has("financial","financial markets","cognitive science","human cognition","macroeconomic",
+           "microbiome","speaker verification","human posterior parietal cortex","说话人验证","后顶叶皮层") and not has(
+            "action conditioned","latent dynamics","robotics","autonomous driving","visual navigation","environment simulator"):
         axes = [x for x in axes if x!="A03"]
         notes.append("peripheral")
     if "peripheral" not in notes and has("bibliometric","spin orbit coupling","microbiome world model","nanopore signals"):
@@ -123,6 +124,11 @@ def refine(row,rules):
     if has("hyperspectral","高光谱") and "B02" in domains and not has(*rules["keywords"]["context"]["B03"]):
         domains = [x for x in domains if x!="B03"]
         notes.append("clinical-spectrum")
+    if "B02" in domains and has("foot gesture recognition","hand gesture recognition") and not has(
+            "clinical","medical","radiology","patient","rehabilitation","surgical","ultrasound","MRI","CT","医学","康复"):
+        domains = [x for x in domains if x!="B02"]
+        if not domains and axes:
+            domains.append("B01")
     if "B02" in domains and has("segmentation benchmark","downstream segmentation","segmentation as a downstream task"):
         notes.append("auxiliary")
     if "A04" in axes and has("using","via","evaluating","evaluation of","benchmarking","adapting","with","基于"):

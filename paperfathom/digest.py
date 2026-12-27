@@ -30,7 +30,7 @@ def issue(db, rows, stamp):
             if x["event"] in seen or x["id"]!=x["reports"][0] and not x.get("progress"):
                 continue
             seen.add(x["event"])
-        if x.get("status") == "notice" or x.get("action") in ("withdrawal","correction"):
+        if x.get("event_notice") or x.get("status") == "notice" or x.get("action") in ("withdrawal","correction"):
             section = "notice"
         elif x["added"] != day:
             section = "changes"
@@ -97,6 +97,12 @@ def feed(issues, by_id):
     ET.SubElement(channel,"title").text = "研海 · AI 科研日报"
     ET.SubElement(channel,"link").text = BASE+"#/daily"
     ET.SubElement(channel,"description").text = "PaperFathom Research Daily · 论文、科研动态与代码线索"
+    def summary(item,key):
+        row=by_id[key]
+        title=item.get("headlines",{}).get(key,row["title"])
+        if row.get("status")=="notice" or row.get("event_notice") or row.get("action") in ("withdrawal","correction"):
+            return "[更正或撤回提示] "+title
+        return title+(" — AI · "+item["briefs"][key]["text"] if key in item.get("briefs",{}) else "")
     for item in issues[:30]:
         entry = ET.SubElement(channel,"item")
         ET.SubElement(entry,"title").text = f'第 {item["number"]} 期 · {item["day"]} · 修订 {item["revision"]}'
@@ -104,6 +110,6 @@ def feed(issues, by_id):
         ET.SubElement(entry,"link").text = link
         ET.SubElement(entry,"guid").text = link
         ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
-        ET.SubElement(entry,"description").text = " ｜ ".join(("[更正或撤回提示] " if by_id[key].get("status")=="notice" else "")+item.get("headlines",{}).get(key,by_id[key]["title"])+(" — AI · "+item["briefs"][key]["text"] if key in item.get("briefs",{}) else "") for key in dict.fromkeys(
+        ET.SubElement(entry,"description").text = " ｜ ".join(summary(item,key) for key in dict.fromkeys(
             key for keys in item["groups"].values() for key in keys if key in by_id))
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)
