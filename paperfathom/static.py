@@ -248,7 +248,7 @@ def citation(row):
 def metadata(key, name, description, canonical, entity, index, citation_tags):
     base = public_base()
     description = " ".join(description.split())[:168] or name
-    heading = name+"｜"+BRAND if key else BRAND+"｜计算机视觉、多模态与世界模型论文追踪"
+    heading = (name if name.startswith(BRAND+" ") else name+"｜"+BRAND) if key else BRAND+"｜计算机视觉、多模态与世界模型论文追踪"
     section = key.split("/")[0]
     og_type = "article" if entity.get("@type") in ("Article","ScholarlyArticle") else "website"
     tags = [f"<title>{e(heading)}</title>", f'<link rel="canonical" href="{e(canonical)}">',
@@ -573,7 +573,7 @@ class Site:
         archive = '<h1>日报历史合订本</h1><section class="detail">'
         for month, articles in months.items():
             archive += "<details open><summary>"+e(month)+"</summary>"+"".join(articles)+"</details>"
-        self.page("daily/archive","日报历史合订本","按年月与日期浏览PaperFathom 科研日报、期号和修订记录。",archive+"</section>",
+        self.page("daily/archive","日报历史合订本","按年月与日期浏览 PaperFathom 科研日报、期号和修订记录。",archive+"</section>",
                   entity={"@type":"CollectionPage"}, context=dict(rows=[],issues=brief_issues))
 
     def shelves(self):
@@ -725,7 +725,7 @@ class Site:
             self.resource(url,r)
         redirects = {"home":"", **{"papers/"+k:"papers/"+v for k,v in aliases(self.data["rows"]).items()}}
         for key, new in redirects.items():
-            self.page(key,"访问PaperFathom ","该页面已合并到规范网址。","<h1>访问PaperFathom </h1>"+a("./"+route(new),"打开页面"),forward=new)
+            self.page(key,"访问 PaperFathom","该页面已合并到规范网址。","<h1>访问 PaperFathom</h1>"+a("./"+route(new),"打开页面"),forward=new)
         for name,raw in sitemap(self.urls).items():
             ET.fromstring(raw)
             self.write(name,raw)

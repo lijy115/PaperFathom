@@ -147,7 +147,7 @@ const priority=x=>(x.level||0)+0.7*[...(x.domains||[]),...(x.directions||[]),...
 const warned=x=>x.status==='notice'||x.event_notice||['withdrawal','correction'].includes(x.action)
 function quick(x){
  if(x.event_notice)return '<p class="why">'+link(url('news/'+x.event_notice),t('发布方已更新说明，查看原始通知','Read the publisher update'))+'</p>'
- if(en() || !x.brief)return ''
+ if(en()||!x.brief)return ''
  return '<p class="reading"><span>AI · '+(x.ai_state==='completed'?'摘要':'题名')+'</span>'+esc(x.brief.replaceAll('\\%','%'))+'</p>'
 }
 function materials(x){
@@ -372,24 +372,33 @@ function constellation(){
  }
  const near=papers.filter(r=>r.id!==origin.id).map(r=>[r,relations(r)]).filter(x=>x[1].length)
  near.sort((a,b)=>b[1].length-a[1].length||b[0].level-a[0].level)
- const nodes=near.slice(0,q.expand?28:12)
+ const nodes=near.slice(0,q.expand?28:20)
  const hop=(row,extra={})=>url('papers',{mode:'graph',center:row.id,edge:group,...extra})
  const edgeName=(k,v)=>(k==='author'?t('作者同名','Name match'):axesLabels()[k])+' · '+namesFor(k,v)
  const controls=['','T','M','D','C','G','A','author'].map(k=>link(hop(origin,{edge:k}),k?(k==='author'?t('作者','Author'):axesLabels()[k]):t('全部关联','All'),k===group?'chosen':'')).join('')
  const tile=(x,y,name,text,href,size=18)=>'<a href="'+esc(href)+'"><title>'+esc(text)+'</title><circle cx="'+x+'" cy="'+y+'" r="'+size+'"/><text x="'+x+'" y="'+(y+5)+'" text-anchor="middle">'+esc(name)+'</text></a>'
  const points=nodes.map(([row,why],i)=>{
-  const angle=2*Math.PI*(i%14)/Math.min(14,nodes.length)+(i>=14?.22:0)
-  const x=320+Math.round(Math.cos(angle)*(i>=14?142:255)),y=195+Math.round(Math.sin(angle)*(i>=14?86:158))
+  const angle=2*Math.PI*i/nodes.length
+  const x=320+Math.round(Math.cos(angle)*265),y=195+Math.round(Math.sin(angle)*154)
   const name=en()?row.title:row.title_zh||row.title
-  const caption=name.slice(0,7)+(name.length>7?'…':'')
-  return '<line x1="320" y1="195" x2="'+x+'" y2="'+y+'"/>'+tile(x,y,i+1,row.title+' · '+edgeName(...why[0]),hop(row))+(q.expand?'':'<text class="caption" x="'+x+'" y="'+(y<195?y-23:y+29)+'" text-anchor="middle">'+esc(caption)+'</text>')
+  const caption=name.slice(0,5)+(name.length>5?'…':'')
+  return '<line x1="320" y1="195" x2="'+x+'" y2="'+y+'"/>'+tile(x,y,i+1,row.title+' · '+edgeName(...why[0]),hop(row),q.expand?14:16)+(q.expand||Math.abs(Math.cos(angle))>.76?'':'<text class="caption" x="'+x+'" y="'+(y<195?y-23:y+29)+'" text-anchor="middle">'+esc(caption)+'</text>')
  }).join('')
- let context=''
- for(const k of ['M','D','C','A','V'])for(const v of lens(origin,k).slice(0,2))
-  context+=link(url('papers',{field:k,value:v}),esc(edgeName(k,v)))
- if(origin.repository)context+=link(origin.repository,'GitHub')
+ const facts=[]
+ for(const k of ['M','D','C','A','V','J','B','T']){
+  const v=lens(origin,k).find(value=>value!=='B00')
+  if(v)facts.push([k,edgeName(k,v),url('papers',{field:k,value:v})])
+ }
+ const resource=origin.repository||origin.cards?.[0]?.url
+ if(resource&&db.resources[resource])facts.push(['R',t('项目','Project')+' · '+resource.split('/').at(-1),url('code/'+db.resources[resource])])
+ const context=facts.map(([k,name,target])=>link(target,'<b>'+k+'</b> '+esc(name))).join('')
+ const orbit=facts.map(([k,name,target],i)=>{
+  const theta=2*Math.PI*i/facts.length
+  const x=320+Math.round(Math.cos(theta)*134),y=195+Math.round(Math.sin(theta)*78)
+  return '<line x1="320" y1="195" x2="'+x+'" y2="'+y+'"/><g class="fact">'+tile(x,y,k,name,target,17)+'</g>'
+ }).join('')
  const list=nodes.map(([r,why],i)=>'<article><small>'+(i+1)+'　'+esc(why.slice(0,3).map(p=>edgeName(...p)).join(' / '))+'</small><h3>'+link(path(r),esc(r.title_zh||r.title))+'</h3>'+link(hop(r),t('设为中心','Recenter'),'btn')+(prefs.saved.includes(r.id)?' ★':'')+(prefs.read.includes(r.id)?' ✓':'')+'</article>').join('')
- return '<div class="pills">'+controls+'</div><section class="lab"><small>'+t('当前中心 · 点击编号展开相邻论文','Focus · select a number to recenter')+'</small><h2>'+link(path(origin),esc(origin.title_zh||origin.title))+'</h2><div class="pills">'+context+'</div><p>'+t('连线表示共享标签或同名线索，不代表真实引用、方法继承或作者身份已核验。','Shared labels or names only. No citation, lineage or author identity is inferred.')+'</p><div class="actions">'+link(hop(origin,{expand:q.expand?'':'1'}),q.expand?t('收起','Fewer'):t('展开邻域','More'),'btn')+'<button id="plus">＋</button><button id="minus">−</button><button id="reset-view">'+t('复位','Reset')+'</button></div><svg role="group" aria-label="Local research graph" id="research-map" viewBox="0 0 640 390">'+points+tile(320,195,'PF',origin.title,path(origin),28)+'</svg></section><section>'+(list||t('没有匹配的邻居','No matching neighbors'))+'</section>'
+ return '<div class="pills">'+controls+'</div><section class="lab"><small>'+t('数字为相邻论文，字母为中心论文的标签与资源','Numbers open neighboring studies. Letters open topics or resources.')+'</small><h2>'+link(path(origin),esc(origin.title_zh||origin.title))+'</h2><div class="pills">'+context+'</div><p>'+t('连线表示共享标签或同名线索，不代表真实引用、方法继承或作者身份已核验。','Shared labels or names only. No citation, lineage or author identity is inferred.')+'</p><div class="actions">'+link(hop(origin,{expand:q.expand?'':'1'}),q.expand?t('收起','Fewer'):t('展开邻域','More'),'btn')+'<button id="plus">＋</button><button id="minus">−</button><button id="reset-view">'+t('复位','Reset')+'</button></div><svg role="group" aria-label="Local research graph" id="research-map" viewBox="0 0 640 390">'+points+orbit+tile(320,195,'PF',origin.title,path(origin),28)+'</svg></section><section>'+(list||t('没有匹配的邻居','No matching neighbors'))+'</section>'
 }
 function bindGraph(){
  const el=$('#research-map')
@@ -800,7 +809,7 @@ function install(data){
  code=[...new Map(papers.filter(x=>x.repository).map(x=>[x.repository,{...x,kind:'resource',paper:x,pdf:null,doi:null,pmid:null,arxiv_id:null,grade:null,status:null,venue:null,published_at:x.repo_info?.created,id:'code-'+x.id,title:x.repository.split('/').slice(-2).join('/'),url:x.repository}])).values()]
  const cards=new Map()
  for(const x of papers)for(const r of x.cards||[]){
-  const key = 'hf-'+r.kind+'-'+r.url.split('/').slice(-2).map(encodeURIComponent).join('~')
+  const key='hf-'+r.kind+'-'+r.url.split('/').slice(-2).map(encodeURIComponent).join('~')
   if(!cards.has(key))cards.set(key,{...x,kind:'resource',id:key,paper:x,title:r.url.split('/').slice(-2).join('/'),url:r.url,hub:r,repository:null,pdf:null,doi:null,pmid:null,arxiv_id:null,grade:null,status:null,venue:null,repo_info:null,published_at:null})
  }
  code.push(...cards.values())

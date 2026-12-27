@@ -255,7 +255,10 @@ main,.cols>*,.stats a,.actions,.tabs,.toc,.detail,.filters,article,form,select,i
 #research-map a:hover circle,#research-map a:last-child circle{fill:var(--blue)}
 #research-map line{stroke:var(--muted);opacity:.55}
 #research-map text{font-size:15px;font-weight:600;fill:var(--card);stroke:none}
-#research-map .caption{font-size:11px;fill:var(--ink)}
+#research-map .caption{font-size:11px;fill:var(--ink);pointer-events:none}
+#research-map .fact a circle{fill:var(--pale);stroke:var(--blue);stroke-width:1.5}
+#research-map .fact a text{fill:var(--blue)}
+#research-map .fact a:hover circle{stroke-width:3}
 @media(max-width:560px){#research-map .caption{display:none}#research-map text{font-size:22px}}
 .review meter{max-width:100%;accent-color:var(--sea)}
 
