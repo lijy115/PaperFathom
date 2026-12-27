@@ -127,6 +127,37 @@ async function documents(browser,dir){
    assert.ok((await plain.locator('main a').evaluateAll(nodes=>nodes.map(n=>n.href))).includes(paper.url))
   }
  }
+ if(data.meta.quality){
+  const population=data.rows.filter(x=>x.kind==='paper')
+  assert.equal(shell.summary.papers,population.filter(x=>x.level>=2).length)
+  const archived=population.find(x=>x.level===0&&x.status!=='notice'&&x.doi)
+  if(archived){
+   await visit('papers/'+archived.id+'/')
+   assert.ok(await page.locator('meta[name=robots][content^=noindex]').count())
+   await page.locator('section.detail > .star').first().click()
+   await visit('saved/')
+   assert.ok(await page.locator('a[href*="'+archived.id+'"]').count())
+   await visit('papers/?q='+encodeURIComponent(archived.doi))
+   assert.equal(await page.locator('a[href*="'+archived.id+'"]').count(),0)
+  }
+  for(const [k,val,name] of [['A','A03','world'],['B','B02','medical'],['B','B03','remote']]){
+   await visit('papers/?'+k+'='+val)
+   const n=population.filter(x=>x.level>=2&&x[k==='B'?'domains':'directions'].includes(val)).length
+   assert.equal(Number((await page.locator('.results b').innerText()).split(' ')[0]),n)
+   await page.screenshot({path:dir+'/'+name+'.png'})
+  }
+  for(const flag of ['conference','journal','full','rated']){
+   await visit('papers/?qualification='+flag)
+   const n=population.filter(x=>x.level>=2&&(flag==='full'?x.evidence>='E2':flag==='rated'?x.grade!=='U':x.venue_kind===flag)).length
+   assert.equal(Number((await page.locator('.results b').innerText()).split(' ')[0]),n)
+  }
+  const featured=population.find(x=>x.level>=3)
+  if(featured){
+   await visit('papers/'+featured.id+'/')
+   await page.locator('.detail .why').first().scrollIntoViewIfNeeded()
+   await page.screenshot({path:dir+'/reason.png'})
+  }
+ }
  await plain.close()
  await ctx.close()
  console.log('PASS legacy',Object.keys(jobs).length,'home aliases, identity, anchor, deep paths, search, state, 404, JS off')

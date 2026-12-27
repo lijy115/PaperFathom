@@ -121,7 +121,7 @@ def consolidate(db, selected, now, rules, batch=None):
         # Prefer the newest explicit arXiv version; keep alternate observations.
         newer = version and (not row.get("version") or int(version[1:]) > int(row["version"][1:]))
         for k in ("title", "abstract", "first_public_at", "version_at", "published_at",
-                  "pdf", "authors", "venue", "issn", "url", "repository", "institutions", "type"):
+                  "pdf", "authors", "index_hash", "venue", "issn", "url", "repository", "institutions", "type"):
             if k == "venue" and item.get("published_at") and item.get("venue"):
                 row[k] = item[k]
             elif k not in row or not row[k] or (newer and item.get(k) and k != "first_public_at"):
@@ -132,7 +132,7 @@ def consolidate(db, selected, now, rules, batch=None):
             row["version"] = version
         row.setdefault("version", None)
         row.update(doi=keys.get("doi"), arxiv_id=keys.get("arxiv"), pmid=keys.get("pmid"),
-                   kind="paper", evidence="E1" if row["abstract"] else "E0", grade="U",
+                   kind="paper", evidence="E1" if row["abstract"] or row.get("index_hash") else "E0", grade="U",
                    last_substantive_update=row.get("last_substantive_update"), publication_status=None)
     for row in records.values():
         previous = history[row["id"]]

@@ -69,6 +69,13 @@ def public_row(raw, rules):
             if url and urlsplit(url).hostname == host:
                 row[name] = url.rstrip("/")
         annotate(raw, row, rules)
+        if raw.get("quality"):
+            row["quality"]=raw["quality"]
+        if raw.get("verification"):
+            row["verification"]=raw["verification"]
+        if raw.get("index_hash"):
+            row["verification"]=dict(via=["crossref","openalex"],abstract_source="openalex",
+                                     fingerprint=raw["index_hash"],checked=row["added"])
         if raw.get("abstract") and row["evidence"]=="E1":
             phrases = re.split(r"[.!?。]",raw["abstract"][:4000])
             aim = [s for s in phrases if re.search(
@@ -117,7 +124,7 @@ def validate_rows(rows):
         check_public(row)
         if "quality" in row:
             q=row["quality"]
-            if (set(q)!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+            if (set(q)-{"second"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
                     or set(q["previous"])!=set(baseline_labels({})) or q["level"]!=row["level"]
                     or any(not 0<=q[k]<=100 for k in ("R","P","coverage"))
                     or q["state"] not in ("NOTICE","INDEXED","REVIEW","RECOMMENDED","FEATURED","EXCLUDED")
@@ -418,7 +425,7 @@ def publish(root=ROOT, persist=False):
                 from .reviewer import transfer_question
                 from .ai import evaluate
                 evaluate(row,rules)
-                assess(row,rules,local(stamp),originals[row["id"]],cached_review(row,cache))
+                assess(row,rules,local(stamp),originals[row["id"]],cached_review(row,cache),cached_review(row,cache,True))
                 row.pop("transfer",None)
                 hypothesis=transfer_question(row)
                 if hypothesis:

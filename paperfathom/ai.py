@@ -300,7 +300,7 @@ def load_ledger(path):
             raise ValueError("quota mismatch")
         if (entry["price"]!=PRICE or entry["model"] not in PRICES or
                 any(type(v)!=int or v<0 for k,v in entry.items() if k not in ("day","model","price","task"))
-                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study","study_tables","scope")
+                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study","study_tables","scope","challenge")
                 or entry["history"]>entry["amount"] or entry["pilot"]>entry["amount"]
                 or entry["day"]>now()[:10] or entry["open"]):
             raise ValueError("unsettled or invalid ledger")
@@ -452,7 +452,7 @@ def call(raw,key):
 
 
 def reserve(jobs, task, day):
-    which="gpt-6.1-terra" if task=="precision" else MODEL
+    which="gpt-6.1-terra" if task in ("precision","challenge") else MODEL
     if task not in ("study","study_tables") and any(job["model"]!=which for _,job in jobs):
         raise ValueError("mixed models")
     return dict(day=day,model=which,price=PRICE,task=task,open=sum(j["upper"] for r,j in jobs),
@@ -1024,8 +1024,24 @@ def context_for(r):
     return material
 
 
-def scope_key(r):
-    return sha(SCOPE_VERSION+MODEL+source_key(r)+encode(context_for(r)).decode())
+SECOND="gpt-6.1-terra"
+CHALLENGE="""
+This is an independent skeptical review. Use only the supplied translation and title. High confidence
+and track together mean an unusually useful contribution with concrete validation, not simply relevance.
+Identify a genuine mechanism, substantial analytical finding, dataset or credible negative result.
+Require a fair comparator and specific validation (ablations, multiple datasets, distribution shifts
+or a compelling controlled analysis). For medical AI look for patient separation and external or
+multi-center evidence. For hyperspectral and remote sensing look for spatial isolation or cross-scene
+testing; high single-dataset accuracy alone is inadequate. For world dynamics look for causal action,
+rollout or planning evidence. For multimodal ask whether visual information is tested. Routine vertical
+uses without transferable mechanisms are ancillary or outside. For a plausible core paper with missing
+validation choose review, not track. Assign low confidence to unresolved contradictions. Never infer
+full text. This is reading advice, not an academic grade."""
+
+
+def scope_key(r,second=False):
+    tag="challenge-1"+SECOND if second else SCOPE_VERSION+MODEL
+    return sha(tag+source_key(r)+encode(context_for(r)).decode())
 
 
 def checked_labels(item):
@@ -1033,7 +1049,8 @@ def checked_labels(item):
         raise ValueError("scope labels")
 
 
-def scope_job(rows):
+def scope_job(rows,second=False):
+    model=SECOND if second else MODEL
     props={k:dict(type="string",enum=v.split()) for k,v in SCOPE.items()}
     def schema(fields):
         return dict(type="object",properties=fields,required=list(fields),additionalProperties=False)
@@ -1043,13 +1060,13 @@ def scope_job(rows):
     output=dict(schema({k:{"$ref":"#/$defs/record"} for k in sources}),
                 **{"$defs":{"record":schema(props)}})
     cap=320*len(rows)+200
-    raw=encode(dict(model=MODEL,input=encode(sources).decode(),instructions=INSTRUCTION,store=False,
+    raw=encode(dict(model=model,input=encode(sources).decode(),instructions=INSTRUCTION+(CHALLENGE if second else ""),store=False,
                     service_tier="default",reasoning=dict(effort="none"),max_output_tokens=cap,
                     text=dict(format=dict(type="json_schema",name="scope",strict=True,schema=output))))
     if len(raw)>46000:
         raise ValueError("batch size")
-    return dict(model=MODEL,raw=raw,revision=SCOPE_VERSION,full=False,sources=sources,
-                upper=((len(raw)+4096)*250+cap*PRICES[MODEL][3])*11//10)
+    return dict(model=model,raw=raw,revision=SCOPE_VERSION,full=False,sources=sources,
+                upper=((len(raw)+4096)*max(250,PRICES[model][2])+cap*PRICES[model][3])*11//10)
 
 
 def parse_scope(obj,job):
@@ -1077,17 +1094,17 @@ def write_checked(path,items):
     dest.replace(path)
 
 
-def cached_review(row,cache):
-    value=cache.get(scope_key(row))
+def cached_review(row,cache,second=False):
+    value=cache.get(scope_key(row,second))
     if not value or not value.get("labels"):
         return None
-    if set(value)!={"labels","at","model"} or value["model"]!=MODEL or not datetime.fromisoformat(value["at"]).tzinfo:
+    if set(value)!={"labels","at","model"} or value["model"]!=(SECOND if second else MODEL) or not datetime.fromisoformat(value["at"]).tzinfo:
         raise ValueError("review receipt")
     checked_labels(value["labels"])
     return dict(value["labels"],model=value["model"],at=value["at"])
 
 
-def scope_waves(root=ROOT, daily=False):
+def scope_waves(root=ROOT, daily=False,second=False):
     import subprocess
     from .quality import cleaned
     from .classifier import load_rules,normalized,contains
@@ -1114,9 +1131,15 @@ def scope_waves(root=ROOT, daily=False):
     pending=[]
     for r in rows:
         current(r)
-        if r.get("status")=="notice" or r.get("alerts") or cached_review(r,cache):
+        if r.get("status")=="notice" or r.get("alerts") or cached_review(r,cache,second):
             continue
-        old=cache.get(scope_key(r),{})
+        if second:
+            first=cached_review(r,cache)
+            if (not first or first["scope"]!="core" or first["routine"]=="yes"
+                    or first["advice"]=="skip" or "abstract" not in context_for(r)
+                    or r.get("grade")=="D" or not r.get("ai",{}).get("reason")):
+                continue
+        old=cache.get(scope_key(r,second),{})
         if old.get("attempts",0)>=2 or old.get("at","")[:10]==now()[:10]:
             continue
         title=normalized(cleaned(r["title"]))
@@ -1133,9 +1156,9 @@ def scope_waves(root=ROOT, daily=False):
             break
         totals=balance(entries,day)
         jobs=[]
-        for pos in range(0,min(42,len(pending)),6):
+        for pos in range(0,min(18 if second else 42,len(pending)),6):
             batch=pending[pos:pos+6]
-            j=scope_job(batch)
+            j=scope_job(batch,second)
             if any((totals[k]+j["upper"])*100>LIMITS[k]*80 for k in ("day","month","history")):
                 break
             for k in ("day","month","history"):
@@ -1144,7 +1167,7 @@ def scope_waves(root=ROOT, daily=False):
         if not jobs:
             print("Semantic budget pause")
             break
-        bucket=reserve(jobs,"scope",day)
+        bucket=reserve(jobs,"challenge" if second else "scope",day)
         entries.append(bucket)
         save(path,entries)
         write_checked(folder/"reviews.json",cache)
@@ -1154,9 +1177,9 @@ def scope_waves(root=ROOT, daily=False):
             if "ai_state" not in temp:
                 continue
             for i,r in enumerate(temp["batch"]):
-                token=scope_key(r)
+                token=scope_key(r,second)
                 if temp.get("ai"):
-                    cache[token]=dict(labels=temp["ai"]["p"+str(i)],model=MODEL,at=now())
+                    cache[token]=dict(labels=temp["ai"]["p"+str(i)],model=j["model"],at=now())
                 else:
                     cache[token]=dict(at=now(),attempts=cache.get(token,{}).get("attempts",0)+1)
         save(path,entries)
@@ -1171,7 +1194,9 @@ def scope_waves(root=ROOT, daily=False):
 
 if __name__=="__main__":
     try:
-        if sys.argv[1:] in (["scope"],["scope-daily"]):
+        if sys.argv[1:] in (["challenge"],["challenge-daily"]):
+            scope_waves(daily=sys.argv[1]=="challenge-daily",second=True)
+        elif sys.argv[1:] in (["scope"],["scope-daily"]):
             scope_waves(daily=sys.argv[1]=="scope-daily")
         elif sys.argv[1:]==["backfill"]:
             backfill()

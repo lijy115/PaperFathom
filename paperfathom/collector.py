@@ -575,5 +575,32 @@ def probe():
         list(pool.map(scan,PROCEEDINGS))
 
 
+def abstract_index(rows):
+    """Verify existence and identity without retaining or publishing the lexical index."""
+    import hashlib
+    from .classifier import normalized
+    pending={r["doi"].lower():r for r in rows if r.get("doi") and not r.get("abstract")
+             and re.fullmatch(r"10\.\d{4,9}/[\w./()+:-]+",r["doi"])}
+    for start in range(0,min(40,len(pending)),10):
+        if start:
+            time.sleep(1.5)
+        ids=list(pending)[start:start+10]
+        params={"filter":"doi:"+"|".join(ids),"per_page":len(ids),"select":"doi,title,abstract_inverted_index"}
+        req=Request("https://api.openalex.org/works?"+urlencode(params),headers={
+            "User-Agent":"PaperFathom/1.2 (+https://github.com/lijy115/PaperFathom)"})
+        try:
+            with urlopen(req,timeout=16) as response:
+                for result in json.loads(response.read(2000000))["results"]:
+                    key=result["doi"].lower().removeprefix("https://doi.org/")
+                    index=result.get("abstract_inverted_index")
+                    if (key in ids and normalized(result["title"])==normalized(pending[key]["title"])
+                            and isinstance(index,dict) and len(index)>30):
+                        pending[key]["index_hash"]=hashlib.sha256(json.dumps(index,sort_keys=True).encode()).hexdigest()
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,HTTPException):
+            print("Supplementary abstract index unavailable")
+            break
+    print("Verified abstract indices",sum("index_hash" in r for r in pending.values()),"of",len(pending))
+
+
 if __name__=="__main__":
     probe()

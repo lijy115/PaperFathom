@@ -25,6 +25,7 @@ def main():
     build.add_argument("--archive", action="store_true")
     commands.add_parser("restore", help="reconstruct an absent catalog from public metadata")
     commands.add_parser("digest", help="compile the Beijing bulletin and RSS from the latest verified batch")
+    commands.add_parser("targets", help="one bounded proceedings and journal catch-up")
     commands.add_parser("papers", help="refresh the paper sources only")
     commands.add_parser("news", help="refresh only research RSS feeds")
     commands.add_parser("update", help="refresh seven days and pending windows")
@@ -82,7 +83,7 @@ def main():
         with ThreadingHTTPServer(("127.0.0.1", args.port),
                                  partial(Preview, directory=ROOT/"site")) as server:
             server.serve_forever()
-    if args.action == "update":
+    if args.action in ("update","targets"):
         args.days, args.pages = 7, 1
     if args.action == "recover":
         from .pipeline import recover
@@ -96,11 +97,11 @@ def main():
         return 0
     dest, meta = run(end=getattr(args, "end", None), days=getattr(args, "days", None),
                      pages=getattr(args, "pages", None), daily=args.action in ("update","papers"), paper_only=args.action=="papers",
-                     news_only=args.action=="news")
+                     news_only=args.action=="news",targets_only=args.action=="targets")
     print(dest.relative_to(ROOT).as_posix())
     print(json.dumps(meta["health"], ensure_ascii=False))
     print(json.dumps(meta["totals"], ensure_ascii=False))
-    if args.action in ("news","papers"):
+    if args.action in ("news","papers","targets"):
         return 0 if any(a["status"]=="ok" for a in meta["audits"]) else 1
     if args.action == "update":
         from contextlib import closing

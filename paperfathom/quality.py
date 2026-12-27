@@ -172,7 +172,7 @@ def evaluate_q(row,reviews,policy):
     return dict(score=q,grade=next(k for k,v in policy["bands"].items() if q>=v))
 
 
-def assess(r,rules,day,previous,semantic=None):
+def assess(r,rules,day,previous,semantic=None,second=None):
     policy = rules["scoring"]["quality"]
     flags = resolve(r,rules,semantic)
     model = semantic or {}
@@ -185,6 +185,7 @@ def assess(r,rules,day,previous,semantic=None):
     core = bool(r["directions"] and (flags["theme"] or model.get("scope")=="core"))
     ordinary = flags["vertical"]
     unrelated = flags["peripheral"]
+    dissent=bool(second and (second["scope"]!="core" or second["routine"]=="yes" or second["advice"]=="skip"))
     notice = r.get("status") in ("notice","withdrawn","retracted") or r.get("alerts")
     origin = bool(r.get("sources") and r.get("url") and (r.get("doi") or r.get("arxiv_id") or r.get("pmid")))
     conflicted = model.get("scope") in ("ancillary","outside") or model.get("advice")=="skip"
@@ -228,11 +229,14 @@ def assess(r,rules,day,previous,semantic=None):
             reasons.append("contribution_uncertain")
         if not reasons and relevance>=policy["levels"]["2"][0] and specific:
             level=2
-            if contribution and "D" not in grades and model.get("scope")=="core" and typed and model.get("confidence")!="low":
+            if dissent:
+                reasons.append("second_review")
+            if contribution and not dissent and "D" not in grades and model.get("scope")=="core" and typed and model.get("confidence")!="low":
                 for tier in (3,4):
                     minimum,cut=policy["levels"][str(tier)]
                     if relevance>=minimum and priority>=cut and (tier!=4 or (
-                            experiments and "C" not in grades and model["confidence"]=="high"
+                            second and second["basis"]=="abstract" and second["confidence"]=="high"
+                            and second["advice"]=="track" and experiments and "C" not in grades and model["confidence"]=="high"
                             and model["advice"]=="track" and coverage>=80)):
                         level=tier
             if "D" in grades:
@@ -242,6 +246,8 @@ def assess(r,rules,day,previous,semantic=None):
             reasons.append("review")
     else:
         reasons.append("outside")
+    if second and second["advice"]=="review":
+        reasons.append("validation_pending")
     if r.get("venue_kind")=="conference" and r.get("track")=="unknown":
         reasons.append("track_unknown")
     state="NOTICE" if notice else ["EXCLUDED","REVIEW","INDEXED","RECOMMENDED","FEATURED"][level]
@@ -252,7 +258,8 @@ def assess(r,rules,day,previous,semantic=None):
     review = dict(version=policy["version"],previous=previous,state=state,level=level,codes=reasons,
                   basis=r["evidence"],R=relevance,P=priority,coverage=coverage,Q=q,
                   confidence="title" if not research else "abstract" if body else "metadata",
-                  model=model.get("model"),reviewed_at=model.get("at") or day,
+                  model=model.get("model"),second=(second or {}).get("model"),
+                  reviewed_at=(second or {}).get("at") or model.get("at") or day,
                   semantic=model.get("scope","pending" if not notice else "notice"),
                   checks=[key for key in dict.fromkeys(r["directions"]+r["domains"]+r.get("facets",{}).get("类型",[]))
                           if key in rules["scoring"]["checklist"]])

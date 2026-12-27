@@ -215,6 +215,8 @@ def by_source(args):
     if kind == "news":
         width = policy["feed_days"] if kind == "news" else policy["daily_days"]
         return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
+    if policy.get("targets_only") and name=="crossref":
+        queries=[]
     if name=="epmc":
         queries = [q for q in queries if "Medical" in q[0]]
     from .tracker import compact
@@ -229,13 +231,16 @@ def by_source(args):
         result.append((label,*collect(client,name,left,end,query)))
     if name=="crossref" and policy.get("incremental") and policy.get("targets"):
         # One independent journal window and one conference backlog per update.
+        special=Client(dict(policy,pages=1,page_size=policy["targeted"]["page"],request_budget=5,time_budget=90))
+        special.next_time=client.next_time
+        special.blocked=client.blocked
         for label, query, left, right in policy["targets"]:
             queue=policy.get("catchup",{}).get((name,label),[])
             if queue:
                 l,r,offset=queue[0]
-                result.append((label,*collect(client,name,date.fromisoformat(l),date.fromisoformat(r),query,offset,True)))
+                result.append((label,*collect(special,name,date.fromisoformat(l),date.fromisoformat(r),query,offset,True)))
             else:
-                result.append((label,*collect(client,name,left,right,query)))
+                result.append((label,*collect(special,name,left,right,query)))
     historical = []
     for label, query, *_ in queries:
         gaps = compact(policy.get("catchup", {}).get((name, label),[]))
@@ -312,7 +317,8 @@ def summarize(rules, audits, papers, news, conflicts, mentions):
     topics, totals = [], {}
     for label, *_ in rules["keywords"]["queries"]:
         counts = [dict(audit=i, returned=a["returned"], kept=mentions[i, label])
-                  for i, a in enumerate(audits) if a["topic"] == label or a["source"] == "hf"]
+                  for i, a in enumerate(audits) if a["topic"] == label or a["source"] == "hf"
+                  or (a["topic"] or "").startswith("target/") and mentions[i,label]]
         matching = [row for row in papers if label in row["matched_topics"]]
         matching.sort(key=lambda row: (row["evidence"], row.get("first_public_at")
                                       or row.get("published_at") or ""), reverse=True)
@@ -391,7 +397,7 @@ def write_batch(path, objects):
     (path / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode())
 
 
-def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False, paper_only=False):
+def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False, paper_only=False, targets_only=False):
     rules = load_rules(root)
     policy = rules["sources"]
     if daily or news_only:
@@ -425,13 +431,19 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
             with closing(connect(path)) as current:
                 policy["catchup"] = pending(current)
                 policy["last_ok"] = {(s,t):d for s,t,d in current.execute("SELECT source,topic,last_ok FROM checkpoints")}
-    if daily and not news_only:
+    if targets_only:
+        policy["sources"]={"crossref":policy["sources"]["crossref"]}
+        policy.update(targets_only=True,incremental=True)
+    if (daily or targets_only) and not news_only:
         policy["targets"]=target_windows(rules,end)
     config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
     with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
         groups = [g for group in pool.map(fetch, config) for g in group]
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     audits, selected, mentions = screen(groups, rules)
+    if policy.get("targets"):
+        from .collector import abstract_index
+        abstract_index([x for x,_,idx in selected if (audits[idx].get("topic") or "").startswith("target/")])
     with closing(connect(folder / "paperfathom.sqlite3")) as db, db:
         db.execute("BEGIN IMMEDIATE")
         all_rows, conflicts = consolidate(db, selected, stamp, rules, dest.name)
