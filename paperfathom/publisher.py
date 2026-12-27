@@ -382,6 +382,11 @@ def rate_paper(row,rules,day,previous,cache):
     row["assessment"] = {}
     evaluate(row,rules)
     assess(row,rules,day,previous,cached_review(row,cache),cached_review(row,cache,True))
+    # Derive prompts and cautions from the resolved axes on both ingestion and replay.
+    final=dict(row,models=row.get("models",[]))
+    refine(final,rules)
+    row["cautions"]=final["cautions"]
+    row["question"]=question(row)
     row["assessment"] = {**assessment(row,rules["scoring"]),**row["assessment"]}
 
 
@@ -438,7 +443,6 @@ def publish(root=ROOT, persist=False):
                 words = cues(row,rules)
                 preferred = [k for k in selected.get(row["id"],[]) if k in words]
                 row["clues"] = {k:words[k] for k in dict.fromkeys(preferred+list(words))}
-                row["question"] = question(row)
                 row["guide"] = title_guide(row,translations)
                 row["guided"] = preferred
             apply_edit(row,edits)
