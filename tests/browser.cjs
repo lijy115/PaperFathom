@@ -93,7 +93,7 @@ async function documents(browser,dir){
  await page.evaluate(()=>scrollTo(0,0))
  await page.waitForFunction(()=>!document.querySelector('#toast').textContent)
  await page.screenshot({path:dir+'/permanent.png'})
- for(const width of [320,375,390,768,1024,1366,1440,1920]){
+ for(const width of [320,375,390,430,768,1024,1366,1440,1920]){
   await page.setViewportSize({width,height:820})
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'detail overflow '+width)
  }
@@ -146,10 +146,64 @@ async function documents(browser,dir){
    assert.equal(Number((await page.locator('.results b').innerText()).split(' ')[0]),n)
    await page.screenshot({path:dir+'/'+name+'.png'})
   }
-  for(const flag of ['conference','journal','full','rated']){
+  for(const flag of ['conference','journal','full','rated','seven']){
    await visit('papers/?qualification='+flag)
-   const n=population.filter(x=>x.level>=2&&(flag==='full'?x.evidence>='E2':flag==='rated'?x.grade!=='U':x.venue_kind===flag)).length
+   const n=population.filter(x=>x.level>=2&&(flag==='full'?x.evidence>='E2':flag==='seven'?x.quality?.Q?.score!=null:flag==='rated'?x.grade!=='U':x.venue_kind===flag)).length
    assert.equal(Number((await page.locator('.results b').innerText()).split(' ')[0]),n)
+  }
+  if(shell.collections){
+   await page.setViewportSize({width:1440,height:900})
+   const capture=async name=>page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'})
+   for(const key of ['venues/cvpr','venues/miccai','venues/tpami','papers/topics/vision-foundation','papers/topics/world-models','papers/topics/medical-3d','papers/topics/hyperspectral','papers/topics/mllm']){
+    if(!shell.collections[key])continue
+    await visit(key+'/')
+    assert.equal(await page.locator('main article').count(),shell.collections[key].count)
+    await capture(key.split('/').pop())
+    await page.locator('main a[href*="collection="]').first().click()
+    await page.waitForSelector('.results')
+    assert.equal(parseInt(await page.locator('.results b').innerText()),shell.collections[key].count)
+    await page.goBack()
+    await ready()
+   }
+   const target=population.find(x=>x.deep&&x.quality.Q.score!=null)
+   if(target){
+    const uri='papers/'+target.id+'/'
+    await visit(uri)
+    await page.locator('#reading').scrollIntoViewIfNeeded()
+    assert.equal(await page.locator('#reading meter').count(),14)
+    await capture('seven')
+    await page.locator('#reading details').last().scrollIntoViewIfNeeded()
+    await capture('deep')
+    await plain.goto(base+uri)
+    assert.ok((await plain.locator('main').innerText()).includes(target.deep.reviews[0].gap))
+   }
+   for(const mode of ['focus','trends','graph','matrix&pair=VA']){
+    await visit('papers/?mode='+mode)
+    await capture(mode.split('&')[0]+'-v15')
+    if(mode==='graph'){
+     assert.ok(await page.locator('#research-map a').count()>1)
+     await page.locator('#plus').click()
+     assert.notEqual(await page.locator('#research-map').getAttribute('viewBox'),'0 0 640 390')
+     await page.locator('#reset-view').click()
+     await page.locator('#research-map a').first().click()
+     await page.waitForURL(/center=paper-/)
+     await page.goBack()
+     await ready()
+    }
+    if(mode.startsWith('matrix')&&await page.locator('.grid-scroll td a').count()){
+     const cell=page.locator('.grid-scroll td a').first(),n=Number(await cell.innerText())
+     await cell.click()
+     await page.waitForSelector('.results')
+     assert.equal(parseInt(await page.locator('.results b').innerText()),n)
+     await page.goBack()
+    }
+    for(const width of [320,375,390,430,768,1024,1366,1440,1920]){
+     await page.setViewportSize({width,height:900})
+     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),mode+' '+width)
+    }
+    await page.setViewportSize({width:1440,height:900})
+   }
+   assert.deepEqual(network,[])
   }
   const featured=population.find(x=>x.level>=3)
   if(featured){
@@ -177,7 +231,7 @@ async function go(){
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,140))})
   page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())})
   page.setDefaultTimeout(15000)
-  const widths=[[1920,1080],[1440,900],[1366,768],[1024,768],[768,1024],[390,844],[375,812],[360,800],[320,720]]
+  const widths=[[1920,1080],[1440,900],[1366,768],[1024,768],[768,1024],[430,932],[390,844],[375,812],[360,800],[320,720]]
   async function visit(k){
    const [name,query]=k.split('?')
    const href=base+(name==='home'?'':name+'/')+(query?'?'+query:'')
