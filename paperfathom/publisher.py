@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
-from .catalog import connect, identity
+from .catalog import connect, identity, doi_key
 from .classifier import ROOT, load_rules
 from .digest import issue, local, feed
 from .pipeline import inspect_text, snapshot
@@ -68,7 +68,7 @@ def public_row(raw, rules):
                 r"\b(we (?:propose|study|investigate|present|introduce|aim)|our (?:goal|objective)|this (?:work|study|paper))\b|本文",s,re.I)]
             if aim:
                 row["goal_terms"] = list(cues({"title":" ".join(aim)[:1500]},rules))[:4]
-        for key in ("versions","repo_info","cards","cards_checked","resource_changes"):
+        for key in ("updates","versions","repo_info","cards","cards_checked","resource_changes"):
             if raw.get(key):
                 row[key] = raw[key]
         if raw.get("preserve_labels"):
@@ -83,7 +83,7 @@ def public_row(raw, rules):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
         grade venue_code status versions event reports chains event_at action signal heat_parts progress heat heat_history assessment
-        question guided clues repo_info primary cautions title_zh guide goal_terms track issn cards cards_checked resource_changes""".split())
+        question guided clues repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     for row in rows:
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
             raise ValueError("unexpected public field")
@@ -96,6 +96,8 @@ def validate_rows(rows):
                 raise ValueError("unsafe public link")
         if set(row.get("repo_info",{}))-{"license","created","pushed","archived","checked"}:
             raise ValueError("unexpected repository field")
+        if any(set(x)!={"type","doi"} for x in row.get("updates",[])) or any(set(x)!={"id","reason"} for x in row.get("alerts",[])):
+            raise ValueError("unexpected notice")
         for card in row.get("cards",[]):
             if (set(card)!={"url","kind","updated","relation","license","gated"}
                     or card["relation"]!="cites" or card["kind"] not in ("models","datasets")
@@ -183,6 +185,91 @@ def rebuild(path, rows, issues, coverage):
         db.execute("INSERT INTO runs VALUES(?,?,?)",("restored",meta["stamp"],json.dumps(meta["health"])))
 
 
+def attach_notices(rows):
+    """Only apply publisher notices with an exact target DOI and distinct notice identity."""
+    by_doi = {doi_key(r["doi"]):r for r in rows if r.get("doi") and r["kind"]=="paper"}
+    for notice in rows:
+        if "crossref" not in notice.get("sources",[]) or not doi_key(notice.get("doi")):
+            continue
+        for update in notice.get("updates",[]):
+            identifier = doi_key(update.get("doi"))
+            if not identifier or update.get("type") not in ("withdrawal","correction","retraction","expression_of_concern"):
+                continue
+            notice.update(status="notice",focus=False)
+            target = by_doi.get(identifier)
+            if target and target is not notice:
+                alert = dict(id=notice["id"],reason=update["type"])
+                if alert not in target.setdefault("alerts",[]):
+                    target["alerts"].append(alert)
+                target.update(focus=False,status="notice",grade="U")
+
+
+def views(site,catalog):
+    """Only send the landing selections at startup. Detail payloads are separate by month."""
+    rows = sorted(catalog["rows"],key=lambda x:(x["date"],bool(x.get("focus"))),reverse=True)
+    papers = [r for r in rows if r["kind"]=="paper"]
+    news = [r for r in rows if r["kind"]=="news"]
+    events = [r for r in news if r["id"]==r["reports"][0]]
+    sources = {}
+    for r in events:
+        sources.setdefault(r["sources"][0],r)
+    picks = list(sources.values())[:5]
+    picks.extend(r for r in events[:5] if r not in picks)
+    focus = [r for r in papers if r.get("focus")]
+    projects = [r for r in papers if r.get("repository") or r.get("cards")]
+    links = {r["repository"] for r in projects if r.get("repository")}
+    links.update(x["url"] for r in projects for x in r.get("cards",[]))
+    summary = dict(papers=len(papers),news=len(events),resources=len(links),matrix={},added={},changed={})
+    for r in papers:
+        for k in ("added","changed"):
+            if r.get(k):
+                summary[k][r[k]] = summary[k].get(r[k],0)+1
+        for a in set(r["directions"]):
+            for b in set(r["domains"]):
+                summary["matrix"][a+b] = summary["matrix"].get(a+b,0)+1
+    for k in ("added","changed"):
+        summary[k] = dict(sorted(summary[k].items())[-90:])
+    featured = {r["id"]:r for r in papers[:6]+focus[:4]+picks[:5]+projects[:4]}
+    shell = {k:v for k,v in catalog.items() if k not in ("rows","issues","meta")}
+    meta = catalog["meta"]
+    health = {k:{n:x for n,x in h.items() if n!="queue"} for k,h in meta["health"].items()}
+    shell.update(meta=dict(meta,health=health),summary=summary)
+    chunks = site/"records"
+    chunks.mkdir(exist_ok=True)
+    allowed = set()
+    def write(name,value):
+        raw = encode(value)
+        token = hashlib.sha256(raw).hexdigest()[:16]
+        filename = name+"-"+token+".json"
+        allowed.add(filename)
+        dest = chunks/filename
+        if not dest.exists() or dest.read_bytes()!=raw:
+            dest.write_bytes(raw)
+        return "./records/"+filename
+    index, months = [],{}
+    trim = {"assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    for paper in papers:
+        date = paper["date"][:7]
+        month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
+        months.setdefault(month,[]).append(paper)
+    for month,entries in months.items():
+        for start in range(0,len(entries),128):
+            page = entries[start:start+128]
+            url = write(month+"-"+str(start//128),page)
+            index.extend(dict({k:v for k,v in row.items() if k not in trim},part=url) for row in page)
+    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=news)),
+                 search=[write("search-"+str(i//1000),index[i:i+1000]) for i in range(0,len(index),1000)])
+    for file in chunks.iterdir():
+        if file.name not in allowed:
+            if file.is_symlink() or not re.fullmatch(r"(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json",file.name):
+                raise ValueError("unexpected deployment payload")
+            # Only generated, content-addressed public projections. Never touch the archive.
+            file.unlink()
+    shell["rows"] = list(featured.values())
+    shell["issues"] = catalog["issues"][:1]
+    (site/"start.json").write_bytes(encode(shell))
+
+
 def publish(root=ROOT, persist=False):
     rules = load_rules(root)
     rules["sources"]["sources"].update(rules["sources"].get("daily_feeds",{}))
@@ -206,6 +293,7 @@ def publish(root=ROOT, persist=False):
                 break
         rows = [public_row(json.loads(payload),rules)
                 for payload, in db.execute("SELECT payload FROM entries ORDER BY id")]
+        attach_notices(rows)
         versions = {}
         for uid, event, detail, observed in db.execute(
                 "SELECT id,event,detail,stamp FROM lifecycle ORDER BY stamp,event"):
@@ -250,13 +338,14 @@ def publish(root=ROOT, persist=False):
         validate_rows(rows)
         site = root/"site"
         site.mkdir(exist_ok=True)
-        expected = set(ASSETS) | {"catalog.json","rss.xml"}
+        expected = set(ASSETS) | {"catalog.json","rss.xml","start.json","records"}
         if set(f.name for f in site.iterdir()) - expected:
             raise ValueError("unexpected deployment files")
         for asset in ASSETS:
             inspect_text((root/"web"/asset).read_text("utf8"))
             shutil.copyfile(root/"web"/asset, site/asset)
         (site/"catalog.json").write_bytes(encode(catalog))
+        views(site,catalog)
         (site/"rss.xml").write_bytes(feed(issues,{x["id"]:x for x in rows}))
         ET.parse(site/"rss.xml")
         if persist:

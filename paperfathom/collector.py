@@ -40,7 +40,10 @@ def cross_date(record, key):
 def parse_crossref(data):
     message = json.loads(data)["message"]
     for x in message["items"]:
-        yield dict(title=clean((x.get("title") or [None])[0]), doi=x.get("DOI"),
+        updates = [{"type":m["type"],"doi":m["DOI"]} for m in x.get("update-to",[])
+                   if isinstance(m,dict) and m.get("type") in ("retraction","correction","withdrawal","expression_of_concern")
+                   and isinstance(m.get("DOI"),str)]
+        yield dict(title=clean((x.get("title") or [None])[0]), doi=x.get("DOI"), updates=updates,
                    url=x.get("URL"), issn=x.get("ISSN",[]), venue=clean((x.get("container-title") or [None])[0]),
                    abstract=plaintext(x.get("abstract")), type=x.get("type"),
                    institutions=sorted({a["name"] for person in x.get("author", [])

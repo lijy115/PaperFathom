@@ -78,6 +78,6 @@ def feed(issues, by_id):
         ET.SubElement(entry,"link").text = link
         ET.SubElement(entry,"guid").text = link
         ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
-        ET.SubElement(entry,"description").text = " ｜ ".join(item.get("headlines",{}).get(key,by_id[key]["title"]) for key in dict.fromkeys(
+        ET.SubElement(entry,"description").text = " ｜ ".join(("[更正或撤回提示] " if by_id[key].get("status")=="notice" else "")+item.get("headlines",{}).get(key,by_id[key]["title"]) for key in dict.fromkeys(
             key for keys in item["groups"].values() for key in keys if key in by_id))
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)

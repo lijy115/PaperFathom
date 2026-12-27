@@ -18,6 +18,14 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 截图取自 2026-12-26 的正式站点。数据量随每日更新变化。
 
+## 浏览与性能
+
+七种视口已在本机 Chrome、Edge 检查。浏览器验证包括收藏确认与重新导入、紧凑列表、组合筛选、矩阵与趋势点击、目录、复制引用、导出和断网重试。首页展示分源动态和最近检查结果。65 条参考译名与原文指纹对应，数据更新后以实际可用数为准。更正与撤回依赖 Crossref 明示关联，按 DOI 对应后标记原论文并从重点跟踪移除。未覆盖的通知仍需查阅出版方。
+
+首页只加载 start.json，摘要、矩阵和统计由完整目录去重产生。进入论文、搜索等内容页后加载带摘要信息的紧凑索引和新闻日报，论文详情按年月和每 128 条一组读取。索引每千篇一片，以内容指纹标记版本。catalog.json 保留为可核对的完整公开数据。全站搜索仍在浏览器内对完整索引执行，规模增长后需要继续评估移动设备内存。
+
+本地先构建并启动 serve。使用 node tests/browser.cjs 检查真实视口和主要交互，使用 node tests/scale.cjs 在临时浏览器内对 1 千至 10 万条合成测试记录计时。测试不输出合成题录，时间只涵盖内存筛选、搜索和 12 条列表构造，不包含网络下载或整页绘制。
+
 ## 证据与科研日报
 
 2026-12-27 样本 30 条新闻按来源链形成 30 个事件，没有强行合并。用 8.9 试算规则逐窗口排序，保留分项和原始时间。72 小时旧式权重配置仅作历史兼容，不与当前分数混算。同日添加的历史新闻单列。资源卡首次观测与实际发布日期分开。
@@ -50,7 +58,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.9.6。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V0.9.7。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -71,7 +79,7 @@ python -m venv --without-pip .venv
 已激活项目环境时，日常手动运行 `python -m paperfathom` 等价于 `python -m paperfathom collect`。运行 serve 后访问浏览器的本机回环地址 8765 端口，Ctrl+C 退出后再测试或备份。首次操作可先跑 verify，不消耗网络。collect 将下方公开检索词发给相应学术接口，读取订阅源，不发送其他项目材料。
 
 - 默认截至 UTC 当日。可用 `collect --days 7 --pages 1` 缩小三路检索窗口和分页预算，或指定 `--end YYYY-MM-DD`，首尾日均包含。HF 与新闻使用规则中的独立天数。历史日期无法让 RSS 回放已经移出 feed 的内容。
-- 在 [sources.yaml](rules/sources.yaml) 配置窗口、分页和超时。只启用 sources 中经过审核的公开 HTTPS 来源。candidates 仅为待研究清单。手动 collect 默认每个主题每个学术搜索源最多两页，每页八条。update 按七天窗口检索，每页 24 条，每组可另补一页历史缺口。成功完整覆盖的旧窗口从待补队列移除。HF 每日最多两页，每页五十条。每个源独立串行，按最短间隔和失败退避执行。请勿同时运行多个采集任务。
+- 在 [sources.yaml](rules/sources.yaml) 配置窗口、分页和超时。按运行模式启用 sources、daily_feeds 和 extensions 中的公开 HTTPS 来源。candidates 仅为待研究清单。手动 collect 默认每个主题每个学术搜索源最多两页，每页八条。update 采用重叠增量与错峰七日回查，每页 arXiv 和 Europe PMC 各 100 条、Crossref 120 条、PubMed 24 条。成功完整覆盖的旧窗口从待补队列移除。HF 在 update 每次每日期请求一页，每页五十条，待补游标另算。每个源独立串行，按最短间隔和失败退避执行。请勿同时运行多个采集任务。
 - 在 [keywords.yaml](rules/keywords.yaml) 修改检索短语和本地中英文筛选词。[分类](rules/taxonomy.yaml)、[追踪](rules/watchlist.yaml)与[评价](rules/scoring.yaml)分开维护。规则采用 YAML 1.2 中的 JSON 写法，不支持注释或锚点。修改后跑 verify 和离线测试。校验检查字段与引用，不能判断来源权属或研究结论。
 - 每次采集打印新的 `data/runs/<UTC批次>/`。打开 report.md 阅读中文报告。papers.json、news.json 为独立条目，status.json 包含每个主题的候选、保留、唯一数和代表项。observations 中的 audit 是该批次 audits 数组的零基下标。查看 calls 可还原请求与失败重试。limited 表示受分页预算限制。共享 HF 池只计一次全局返回，各方向为多标签。
 - 正常完成退出码为 0，来源失败或部分成功保存可用结果并返回 2。配置、输入或存储错误为 1，参数语法错误由 argparse 返回 2。未知日期不以采集日代替。空源不能推断该日没有研究。若网络不通，保留原批次，修复后按同一截止日重新采集。
@@ -136,6 +144,8 @@ python -m paperfathom serve
 ```
 
 ## 综合验收
+
+稳定版前的 40 项场景对照见[统一规划](paper_fathom_plan.md)。连续多日调度、长周期队列变化、跨版本出版关系及撤回链仍待验证。当前发布按开发版本管理。
 
 [V0.9.0 完整检索](https://github.com/lijy115/PaperFathom/actions/runs/51966533777)在 451 条基础上新增 81 条。部分新闻源返回 gzip 时解析失败，已加入受限解压及独立新闻补查。保留历史新闻，来源状态显示每一路的实际检查时间。
 

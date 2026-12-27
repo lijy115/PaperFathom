@@ -119,6 +119,12 @@ jobs:
                   assert hashlib.sha256(raw).hexdigest() == os.environ['CHECKSUM']
                   data = json.loads(raw)
                   assert data['meta']['stamp'] == os.environ['EXPECTED'] and data['rows']
+                  shell = json.loads(fetch('start.json'))
+                  assert shell['version']==data['version'] and shell['meta']['stamp']==data['meta']['stamp']
+                  assert shell['summary']['papers']==sum(x['kind']=='paper' for x in data['rows'])
+                  for url in (shell['reading'],shell['search'][0]):
+                      assert url.startswith('./records/') and '..' not in url
+                      assert hashlib.sha256(fetch(url[2:])).hexdigest().startswith(url[-21:-5])
                   assert b'PaperFathom' in fetch('')
                   assert ET.fromstring(fetch('rss.xml')).tag == 'rss'
                   print('Live metadata records',len(data['rows']),'issues',len(data['issues']))

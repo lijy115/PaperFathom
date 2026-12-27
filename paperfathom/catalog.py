@@ -126,6 +126,8 @@ def consolidate(db, selected, now, rules, batch=None):
                 row[k] = item[k]
             elif k not in row or not row[k] or (newer and item.get(k) and k != "first_public_at"):
                 row[k] = item.get(k) or row.get(k)
+        if item.get("updates"):
+            row["updates"] = item["updates"]
         if newer:
             row["version"] = version
         row.setdefault("version", None)
