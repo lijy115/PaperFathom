@@ -66,7 +66,7 @@ def check_public(r):
     m = r.get("material")
     if m is not None:
         if (set(m)!={"source","checked","found","license","fingerprint","version","title"}
-                or m["source"] not in (None,"datacite","crossref","epmc","catalog")
+                or m["source"] not in (None,"datacite","crossref","epmc","catalog","unavailable")
                 or m["license"] not in (None,"CC BY 4.0") or type(m["found"])!=bool
                 or not re.fullmatch(r"\d{4}-\d\d-\d\d",m["checked"])
                 or not re.fullmatch("[a-f0-9]{64}",m["title"])
@@ -127,7 +127,8 @@ def request_for(r, model=MODEL):
     fields = BRIEF+(DETAIL if body else ())
     props = {k:dict(type="string" if k in ("title_zh","one_line","abstract_zh") else ["string","null"]) for k in fields}
     for k in ("technical","application"):
-        props[k] = dict(type="array",items=dict(type="string"))
+        codes = ["A%02d"%i for i in range(1,11)] if k=="technical" else ["B01","B02","B03"]
+        props[k] = dict(type="array",items=dict(type="string",enum=codes),maxItems=3)
     schema = dict(type="object",properties=props,required=list(fields),additionalProperties=False)
     instructions = (ROOT/"rules"/"prompts.md").read_text("utf8").split("<!-- cloud -->")[1].strip()
     material = dict(title=title,kind=r["kind"])
@@ -209,7 +210,7 @@ def load_ledger(path):
     for entry in entries:
         if (entry["price"]!=PRICE or entry["model"] not in PRICES or
                 any(type(v)!=int or v<0 for k,v in entry.items() if k not in ("day","model","price","task"))
-                or entry["task"] not in ("pilot","expand","history","new","news","titles","details")
+                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily")
                 or entry["history"]>entry["amount"] or entry["pilot"]>entry["amount"]
                 or entry["day"]>now()[:10] or entry["open"]):
             raise ValueError("unsettled or invalid ledger")
@@ -256,7 +257,7 @@ def select(rows, entries, task, day):
         if r.get("status")=="notice" or r.get("ai_state") in ("needs_review","blocked"):
             continue
         isnews = r["kind"]=="news"
-        if isnews!=(task=="news") and not (task=="new" and isnews):
+        if isnews!=(task=="news") and not (task in ("new","daily") and isnews):
             continue
         if task=="history" and not r.get("baseline") or task=="new" and r.get("baseline"):
             continue
@@ -289,7 +290,14 @@ def select(rows, entries, task, day):
                 sample.append(match)
                 pool.remove(match)
         pool.sort(key=lambda t:t[0].get("evidence")=="E0",reverse=True)
+        if task=="pilot":
+            sample.sort(key=lambda t:t[0].get("material",{}).get("source")=="crossref",reverse=True)
         pool=sample+pool
+    elif task=="daily":
+        news = [t for t in pool if t[0]["kind"]=="news"]
+        history = [t for t in pool if t[0].get("baseline")]
+        fresh = [t for t in pool if not t[0].get("baseline") and t[0]["kind"]=="paper"]
+        pool=fresh[:24]+history[:24]+news[:6]+fresh[24:]+history[24:]+news[6:]
     elif task=="new":
         pool.sort(key=lambda t:t[0]["kind"]=="news",reverse=True)
         news = [t for t in pool if t[0]["kind"]=="news"]
@@ -406,6 +414,35 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
           "categories",dict(errors))
 
 
+def controlled(jobs,bucket,key,send=call,pace=1.3):
+    """At most three outstanding requests, one quota writer, no speculative retries."""
+    from concurrent.futures import ThreadPoolExecutor
+    if bucket!=reserve(jobs,bucket["task"],now()[:10]) or not key:
+        raise ValueError("reservation")
+    if len(jobs)<3 or bucket["task"]=="pilot":
+        return execute(jobs,bucket,key,send)
+    start = time.monotonic()
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for offset in range(0,len(jobs),3):
+            if time.monotonic()-start>750 or now()[:10]!=bucket["day"] or now()[11:16]>="23:57":
+                break
+            group = []
+            for item in jobs[offset:offset+3]:
+                part=reserve([item],bucket["task"],bucket["day"])
+                group.append((part,pool.submit(execute,[item],part,key,send)))
+                time.sleep(pace)
+            for part,future in group:
+                future.result()
+                for k in ("calls","amount","history","pilot","input","output","cached","writes","held",
+                          "accepted","failed","titles","abstracts"):
+                    bucket[k]+=part[k]
+            if (bucket["held"] or any(x.get("ai_state")=="retryable" for x,j in jobs[offset:offset+3])
+                    or bucket["failed"]>=max(5,bucket["calls"]//3)):
+                break
+    bucket.update(open=0,elapsed=int(time.monotonic()-start))
+    print("AI totals",bucket["calls"],bucket["accepted"],bucket["abstracts"],bucket["elapsed"])
+
+
 def write_rows(db,rows):
     for r in rows:
         if r.get("_restored"):
@@ -433,7 +470,11 @@ def run(stage,task,root=ROOT):
             write_rows(db,rows)
             return
         if stage=="materials":
-            recover_material(rows)
+            if task=="pilot":
+                for r in rows:
+                    if r.get("ai_state")=="needs_review" and not r.get("ai"):
+                        r["ai_state"]="ready"
+            recover_material(rows,seconds=55 if task=="pilot" else 230)
             for r in rows:
                 current(r)
                 r.setdefault("ai_state","ready")
@@ -464,7 +505,7 @@ def run(stage,task,root=ROOT):
         jobs = select(rows,entries[:-1],task,day)
         key = os.environ.pop("OPENAI_API_KEY","")
         if key:
-            execute(jobs,bucket,key)
+            controlled(jobs,bucket,key)
         else:
             print("AI secret unavailable")
             bucket["open"]=0

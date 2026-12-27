@@ -360,7 +360,7 @@ def write_batch(path, objects):
     (path / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode())
 
 
-def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False):
+def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False, paper_only=False):
     rules = load_rules(root)
     policy = rules["sources"]
     if daily or news_only:
@@ -373,6 +373,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         policy["sources"].update(policy.get("extensions",{}))
     if news_only:
         policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="news"}
+    if paper_only:
+        policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="paper"}
     if pages is not None:
         policy["pages"] = pages
     now = datetime.now(timezone.utc)

@@ -63,5 +63,7 @@
   "bc994de123984f6b": "采用数据高效视觉 Transformer 的隐私保护联邦学习，用于显微真菌图像分类",
   "d25ae97349146d96": "用视觉 Transformer 进行在线学习视频的可解释情绪识别初探",
   "1d2d51608d715f2e": "DSConv-SwinUNETR：面向资源有限临床环境的轻量 CNN 与 Transformer 混合框架，用于乳腺 MRI 纤维腺体组织分割",
-  "acede58801889ecb": "MedDriftWM：通过多正样本漂移进行治疗规划的单步医学世界模型"
+  "acede58801889ecb": "MedDriftWM：通过多正样本漂移进行治疗规划的单步医学世界模型",
+  "b79266e8a218dd2f": "撤稿通知：《基于混合自适应差分进化与小龙虾优化算法的医学图像分割方法》[Computers in Biology and Medicine 180 (2024) 109011]",
+  "ca8b79eb22ceeb19": "已撤回：面向复杂建筑布局施工安全疏散建模的人工智能与计算机视觉框架"
 }

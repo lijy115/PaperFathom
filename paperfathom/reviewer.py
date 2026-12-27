@@ -190,3 +190,26 @@ def reviewed_score(row,reviews,rules):
             r.get("confirmed") for r in reviews):
         return None
     return dict(score=result,grade=grade,reviews=reviews,rule=rules["scoring"]["version"])
+
+
+def reading_priority(row):
+    """Reading triage independent of both media attention and academic scores."""
+    a = row.get("ai") or {}
+    abstract = a.get("basis")=="abstract"
+    concordant = sorted(set(a.get("technical",[])) & set(row["directions"]))
+    applied = sorted(set(a.get("application",[])) & set(row["domains"])-{"B01"})
+    evidence = [*concordant,*applied]
+    if row["status"]=="notice" or row.get("alerts"):
+        return 0, "请先核对出版方通知。"
+    if row.get("cautions"):
+        return 1, row.get("question") or "模型角色或应用范围有待核对。"
+    if abstract and evidence and a.get("method") and a.get("reason"):
+        return (4 if a.get("experiments") and a.get("findings") and (row.get("focus") or applied) else 3), a["reason"]
+    if not row.get("directions"):
+        return 0, "主题与当前追踪范围的关联尚不明确。"
+    terms = list(row.get("clues",{}).values())[:2]
+    if not terms:
+        terms = list(row.get("models",[]))[:2]
+    if terms:
+        return (2 if row.get("focus") or concordant else 1), "题名线索 · "+" / ".join(terms)
+    return 1, row.get("question") or "当前仅有题名线索，方法和实验有待核对。"

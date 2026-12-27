@@ -427,21 +427,25 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
         if old.get("version")==r.get("version") and old.get("title")==hashlib.sha256(r["title"].encode()).hexdigest():
             if old.get("license") and r.get("ai",{}).get("abstract_zh"):
                 continue
-            if not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") else 2)).isoformat():
+            if (old.get("found") or old.get("source")=="unavailable") and not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") else 2)).isoformat():
                 continue
         k = (r.get("arxiv_id") or r.get("doi") or "").lower()
         if k and re.fullmatch(r"[\w./();:+-]+",k):
             pending[k] = r
     errors = 0
-    for source in ("datacite","crossref","epmc"):
+    checked = set()
+    for source in ("crossref","datacite","epmc") if seconds<=55 else ("datacite","crossref","epmc"):
         keys = [k for k,r in pending.items() if bool(r.get("arxiv_id"))==(source=="datacite")
                 and (source!="epmc" or k not in found)]
-        keys.sort(key=lambda k:(pending[k].get("material",{}).get("checked",""), k))
-        for i in range(0,len(keys),18):
+        keys.sort(key=lambda k:(not pending[k].get("material",{}).get("license"),pending[k].get("material",{}).get("checked",""), k))
+        size = 8 if source=="datacite" else 16
+        if seconds<=55 and source=="crossref":
+            keys=[k for k in keys if pending[k].get("material",{}).get("license")]
+        for i in range(0,len(keys),size):
             if time.monotonic()-begin>seconds:
                 break
             sleep(.6)
-            batch = keys[i:i+18]
+            batch = keys[i:i+size]
             try:
                 for key,title,abstract,allowed,version in fetch(batch,source):
                     if key not in batch or norm(title)!=norm(pending[key]["title"]):
@@ -453,12 +457,16 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                         permits.add(key)
                     if abstract and len(abstract)>70:
                         found[key] = (source,abstract)
+                if source=='epmc':
+                    checked.update(batch)
             except (OSError,ValueError,TypeError,KeyError,IndexError,HTTPException):
                 errors += 1
     for key,r in pending.items():
         src,body = found.get(key,(None,None))
         if not body and r.get("abstract") and len(r["abstract"])>70:
             src,body = "catalog",r["abstract"]
+        if not body and key not in checked and not r.get("abstract"):
+            continue
         if not body and r.get("material",{}).get("found"):
             continue
         allow = bool(body and key in permits and r.get("authors") and len(body)<=7000)
@@ -470,7 +478,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                 r["_licensed"] = body
             except ValueError:
                 allow = False
-        r["material"] = dict(source=src,found=bool(body),checked=today.isoformat(),
+        r["material"] = dict(source=src or "unavailable",found=bool(body),checked=today.isoformat(),
                              title=hashlib.sha256(r["title"].encode()).hexdigest(),version=r.get("version"),
                              fingerprint=hashlib.sha256(body.encode()).hexdigest() if body else None,
                              license="CC BY 4.0" if allow else None)

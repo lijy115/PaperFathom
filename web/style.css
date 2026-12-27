@@ -189,3 +189,21 @@ article .guide{font-size:14px;line-height:1.75}
  .daily .brief{padding:13px 0}
  .detail dd{overflow-wrap:anywhere}
 }
+
+.reading{color:var(--ink);line-height:1.85;margin:9px 0;max-width:72ch}
+.reading span{display:inline-block;margin-right:10px;color:var(--sea);font-size:12px;font-weight:650}
+.study .meta span:first-child,.recommended .meta span:first-child{color:var(--sea);font-weight:650}
+.why{border-left:3px solid var(--sea);padding-left:12px;color:var(--muted)}
+.detail details,.interests{background:var(--shade);padding:14px 18px;margin:18px 0;border-radius:9px;overflow-wrap:anywhere}
+.detail details p,.ai p{line-height:2;font-size:16px;max-width:72ch}
+.interests summary,.detail details summary{color:var(--blue);font-weight:600;cursor:pointer}
+.interests .pills button{background:var(--card);font-size:13px;padding:5px 10px}
+.interests .pills button.chosen{background:var(--blue);color:var(--card)}
+.compact .reading,.compact article .why{display:none}
+
+@media(max-width:680px){
+.interests:not([open]){padding:4px 2px;margin:4px 0 10px;background:transparent;font-size:13px}
+.interests[open] .pills{flex-wrap:wrap;max-height:265px;overflow:auto}
+.study h3{line-height:1.55}
+.study .reading{font-size:14px;line-height:1.75}
+}

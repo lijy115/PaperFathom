@@ -25,7 +25,7 @@ def issue(db, rows, stamp):
         return
     groups = {}
     seen = set()
-    for x in sorted(candidates, key=lambda p: (p.get("focus",False),p.get("assessment",{}).get("range",[0])[0],p["date"],p["id"]), reverse=True):
+    for x in sorted(candidates, key=lambda p: (p.get('level',0),p.get("focus",False),p.get("assessment",{}).get("range",[0])[0],p["date"],p["id"]), reverse=True):
         if x.get("event"):
             if x["event"] in seen or x["id"]!=x["reports"][0] and not x.get("progress"):
                 continue
@@ -54,7 +54,22 @@ def issue(db, rows, stamp):
     by_id = {x["id"]:x for x in candidates}
     facts = [[k, by_id[k]["title"], by_id[k].get("version"), by_id[k].get("repository"),
               by_id[k].get("status"),by_id[k].get("title_zh"),by_id[k].get("changed")] for keys in groups.values() for k in keys]
-    fingerprint = hashlib.sha256(json.dumps([groups, facts], sort_keys=True).encode()).hexdigest()
+    # Freeze the exact sentences, source IDs and scope printed in this revision.
+    briefs = {}
+    highlights = []
+    for section, keys in groups.items():
+        if section in ("notice","code","archive"):
+            continue
+        for key in keys:
+            row = by_id[key]
+            a = row.get("ai")
+            if not a or row.get("alerts") or row.get("status")=="notice":
+                continue
+            briefs[key] = dict(text=a["one_line"],basis=a["basis"],model=a["model"],at=a["at"])
+            if row.get("level",0)>=3 and len(highlights)<3 and a.get("reason"):
+                highlights.append(dict(id=key,reason=a["reason"],idea=a.get("transfer")))
+    material = [groups, facts]+([briefs,highlights] if briefs else [])
+    fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
         return
     number = first.get("number") or 1+db.execute("SELECT count(distinct day) FROM issues").fetchone()[0]
@@ -62,6 +77,10 @@ def issue(db, rows, stamp):
                   updated=stamp, groups=groups, hash=fingerprint,
                   headlines={k:by_id[k].get("title_zh") or by_id[k]["title"] for k in dict.fromkeys(
                       k for keys in groups.values() for k in keys)})
+    if briefs:
+        record.update(briefs=briefs,highlights=highlights)
+        record["updated"]=max([stamp,*(datetime.fromisoformat(v["at"]).astimezone(timezone.utc).isoformat()
+                                         for v in briefs.values())],key=lambda s:datetime.fromisoformat(s.replace("Z","+00:00")))
     db.execute("INSERT INTO issues VALUES(?,?,?)",(day,record["revision"],json.dumps(record)))
 
 
@@ -78,6 +97,6 @@ def feed(issues, by_id):
         ET.SubElement(entry,"link").text = link
         ET.SubElement(entry,"guid").text = link
         ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
-        ET.SubElement(entry,"description").text = " ｜ ".join(("[更正或撤回提示] " if by_id[key].get("status")=="notice" else "")+item.get("headlines",{}).get(key,by_id[key]["title"]) for key in dict.fromkeys(
+        ET.SubElement(entry,"description").text = " ｜ ".join(("[更正或撤回提示] " if by_id[key].get("status")=="notice" else "")+item.get("headlines",{}).get(key,by_id[key]["title"])+(" — AI · "+item["briefs"][key]["text"] if key in item.get("briefs",{}) else "") for key in dict.fromkeys(
             key for keys in item["groups"].values() for key in keys if key in by_id))
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)

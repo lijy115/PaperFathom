@@ -6,6 +6,10 @@ on:
         description: Fetch public sources before building
         type: boolean
         default: true
+      papers_only:
+        description: Only refresh paper sources
+        type: boolean
+        default: false
       news_only:
         description: Retry just the research feeds, keeping paper timestamps
         type: boolean
@@ -13,7 +17,7 @@ on:
       analysis:
         description: Metered reading on trusted main only
         type: choice
-        options: [off_mode, materials, pilot, expand, history, titles, details, news, new]
+        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily]
         default: off_mode
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
@@ -33,7 +37,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 34
     permissions:
       contents: write
     outputs:
@@ -70,21 +74,26 @@ jobs:
         if: inputs.restore_revision == ''
         run: python -m paperfathom.ai mark none
       - name: Collect bounded seven-day window and retry unfinished pages
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.collect == true && inputs.news_only != true))
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.collect == true && inputs.news_only != true && inputs.papers_only != true))
         run: python -m paperfathom update
+      - name: Update only paper sources
+        if: inputs.restore_revision == '' && inputs.papers_only == true
+        run: python -m paperfathom papers
       - name: Retry the news feeds without repeating paper searches
         if: inputs.restore_revision == '' && inputs.news_only == true
         run: python -m paperfathom news
       - name: Recover metadata and item permissions
-        if: inputs.restore_revision == '' && inputs.analysis && inputs.analysis != 'off_mode'
-        continue-on-error: true
-        run: python -m paperfathom.ai materials none
-      - name: Reserve shared quota before any request
-        id: meter
-        if: inputs.restore_revision == '' && inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials'
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles'))
         continue-on-error: true
         env:
-          TASK: ${{ inputs.analysis }}
+          TASK: ${{ inputs.analysis || 'daily' }}
+        run: python -m paperfathom.ai materials "$TASK"
+      - name: Reserve shared quota before any request
+        id: meter
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials'))
+        continue-on-error: true
+        env:
+          TASK: ${{ inputs.analysis || 'daily' }}
         run: |
           git -C data/public config user.name 'github-actions[bot]'
           git -C data/public config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -104,7 +113,7 @@ jobs:
         continue-on-error: true
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          TASK: ${{ inputs.analysis }}
+          TASK: ${{ inputs.analysis || 'daily' }}
         run: python -m paperfathom.ai process "$TASK"
       - name: Generate public site and validate before persistence
         id: check

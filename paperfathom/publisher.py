@@ -90,7 +90,7 @@ def public_row(raw, rules):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
         grade venue_code status versions event reports chains event_at action signal heat_parts progress heat heat_history assessment
-        question guided clues ai material baseline ai_state repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        question guided clues ai material baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     for row in rows:
         from .ai import check_public
         check_public(row)
@@ -224,7 +224,7 @@ def views(site,catalog):
         sources.setdefault(r["sources"][0],r)
     picks = list(sources.values())[:5]
     picks.extend(r for r in events[:5] if r not in picks)
-    focus = [r for r in papers if r.get("focus")]
+    focus = sorted((r for r in papers if r.get('focus') or r.get('level',0)>=3),key=lambda r:r.get('level',0),reverse=True)
     projects = [r for r in papers if r.get("repository") or r.get("cards")]
     links = {r["repository"] for r in projects if r.get("repository")}
     links.update(x["url"] for r in projects for x in r.get("cards",[]))
@@ -328,8 +328,14 @@ def publish(root=ROOT, persist=False):
                 row["question"] = question(row)
                 row["guide"] = title_guide(row,translations)
                 row["guided"] = preferred
+            row.pop("brief",None)
+            row.pop("translation",None)
+            if row.get("title_zh") and row["kind"]=="paper":
+                row["translation"]="reference"
             if row.get("ai"):
-                row.setdefault("title_zh",row["ai"]["title_zh"])
+                row.setdefault("translation","ai")
+                row["title_zh"]=row["title_zh"] if row.get("translation")=="reference" else row["ai"]["title_zh"]
+                row["brief"]=row["ai"]["one_line"]
         reports = group([r for r in rows if r["kind"] == "news"], stamp,
                         rules["scoring"].get("event_attention"))
         for report in reports:
@@ -339,6 +345,8 @@ def publish(root=ROOT, persist=False):
             if row["kind"]=="paper":
                 row["assessment"] = assessment(row,rules["scoring"])
                 row["focus"] = row["assessment"]["priority"]=="focus"
+                from .reviewer import reading_priority
+                row["level"],row["reason"]=reading_priority(row)
         issue(db, rows, stamp)
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))

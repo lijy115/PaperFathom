@@ -91,3 +91,85 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(self.r["ai_state"],"blocked")
         self.assertEqual(self.b["held"],self.b["amount"])
         self.assertGreater(self.b["held"],0)
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_material_and_translation(self):
+        r = dict(paper(),arxiv_id="2301.10000",authors=["Researcher"])
+        text = "The 3D segmentation model did not improve on the baseline on our second dataset."
+        def lookup(keys,source):
+            yield keys[0],r["title"],text,True,None
+        ai.recover_material([r],fetch=lookup,sleep=lambda _:None)
+        self.assertEqual(r["material"]["license"],"CC BY 4.0")
+        job = ai.request_for(r)
+        resp = answer()
+        block = resp["output"][0]["content"][0]
+        fields = dict(json.loads(block["text"]),**dict.fromkeys(ai.DETAIL))
+        for wrong in ("分割与基线一致","3D 模型优于基线","3D 模型未提升 8%"):
+            fields["abstract_zh"]=wrong
+            block["text"]=json.dumps(fields)
+            with self.assertRaises(ValueError):
+                ai.parse(r,job,resp)
+        fields["abstract_zh"]="第二个数据集上，3D 分割模型未优于基线。"
+        block["text"]=json.dumps(fields)
+        r["ai"]=ai.parse(r,job,resp)
+        ai.check_public(r)
+        r["version"]="v2"
+        ai.current(r)
+        self.assertNotIn("ai",r)
+        self.assertNotIn("material",r)
+
+    def test_unlicensed(self):
+        r = dict(paper(),arxiv_id="2301.10001",authors=["Researcher"])
+        def lookup(keys,source):
+            yield keys[0],r["title"],"a"*120,False,None
+        ai.recover_material([r],fetch=lookup,sleep=lambda _:None)
+        self.assertTrue(r["material"]["found"])
+        self.assertFalse(r["material"]["license"])
+        self.assertFalse(ai.request_for(r)["full"])
+        self.assertNotIn("a"*120,ai.request_for(r)["raw"].decode())
+
+    def test_malformed(self):
+        r = paper()
+        job = ai.request_for(r)
+        for status,kind,text in [("incomplete","output_text","{}"),("completed","refusal",""),
+                                 ("completed","output_text","{"),("completed","output_text","{}")]:
+            resp = answer()
+            resp["status"]=status
+            resp["output"][0]["content"]=[dict(type=kind,text=text)]
+            with self.assertRaises(ValueError):
+                ai.parse(r,job,resp)
+
+    def test_future_price(self):
+        with self.assertRaises(ValueError):
+            ai.select([paper()],[],"pilot","2028-01-01")
+
+    def test_cache_dependencies(self):
+        r=paper()
+        key=ai.request_for(r)["key"]
+        self.assertEqual(ai.request_for(dict(r,repository="changed",citations=40))["key"],key)
+        for data in [dict(version="v3"),dict(title="Another title"),dict(id="other")]:
+            self.assertNotEqual(ai.request_for(dict(r,**data))["key"],key)
+        self.assertNotEqual(ai.request_for(r,"gpt-5-nano")["key"],key)
+
+    def test_reading_not_grade(self):
+        from paperfathom.reviewer import reading_priority
+        r=dict(paper(),status="published",directions=["A01"],domains=["B02"],grade="U")
+        r["ai"]=dict(technical=["A01"],application=["B02"],basis="abstract",
+                     experiments="实验",findings="发现",reason="核对方法",method="方法")
+        self.assertEqual(reading_priority(r),(4,"核对方法"))
+        self.assertEqual(r["grade"],"U")
+        r["status"]="notice"
+        self.assertEqual(reading_priority(r)[0],0)
+
+    def test_split_day(self):
+        item = dict(open=0,amount=200,day="2026-12-26",history=100,pilot=100)
+        total = ai.balance([item],"2026-12-27")
+        self.assertEqual(total,dict(day=0,month=200,history=100,pilot=100))
+        self.assertEqual(ai.balance([item],"2027-02-01")["month"],0)
+
+    def test_unknown_usage(self):
+        with self.assertRaises(ValueError):
+            ai.meter(dict(input_tokens=3,output_tokens=1,input_tokens_details=dict(cached_tokens=4)),ai.MODEL)
+        with self.assertRaises(ValueError):
+            ai.balance([dict(open=1)],"2026-12-27")
