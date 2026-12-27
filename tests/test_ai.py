@@ -380,7 +380,7 @@ class FullTextChecks(unittest.TestCase):
         existing=self.result("gpt-6.1-terra")
         existing["prompt"]="review-1"
         partial=self.evaluate(existing)
-        attempt=dict(task="study",model=ai.MODEL,calls=1,accepted=0,held=0,open=0)
+        attempt=dict(task="study_tables",model=ai.MODEL,calls=1,accepted=0,held=0,open=0)
         self.assertEqual(ai.missing_reviews(partial,[attempt]),[ai.MODEL])
         for key in ("held","open","accepted"):
             self.assertFalse(ai.missing_reviews(partial,[dict(attempt,**{key:1})]))
@@ -394,6 +394,17 @@ class FullTextChecks(unittest.TestCase):
         reply["output"][0]["content"][0]["text"]=json.dumps(obj)
         with self.assertRaises(ValueError):
             ai.verify_assessment(reply,ai.MODEL,{"1":"other evidence"})
+
+    def test_missing_float_material(self):
+        doc=("<article><front><article-meta><article-id pub-id-type='doi'>"+ai.ARTICLE[2]+
+             "</article-id><article-id pub-id-type='pmid'>"+ai.ARTICLE[1]+
+             "</article-id><title-group><article-title>Open</article-title></title-group><permissions>"+
+             "<license xmlns:xlink='http://www.w3.org/1999/xlink' xlink:href='https://creativecommons.org/licenses/by/4.0/'/>"+
+             "</permissions><abstract>Abstract</abstract></article-meta></front><body>"+
+             "<sec><p>"+("content "*6000)+"</p></sec>"+"<sec><p>Body</p></sec>"*3+
+             "<sec><title>Conclusions</title></sec></body></article>")
+        with self.assertRaisesRegex(ValueError,"floats coverage"):
+            ai.article_text(doc.encode(),dict(self.record(),title="Open"))
 
     def test_no_overrun(self):
         with self.assertRaises(ValueError):
