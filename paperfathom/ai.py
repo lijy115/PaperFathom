@@ -95,8 +95,14 @@ def check_public(r):
     validate_fields({k:v for k,v in a.items() if k not in META},full)
 
 
+# A superseded JATS extraction skipped the publisher's separate floats group.
+# Its original review remains traceable in the data branch history only.
+INCOMPLETE_STUDY = "aaf394004ab939fb1827d40573b268c792d4231ad6a10f462019fe1a63cd950d"
+
+
 def current(r):
-    if r.get("study") and (r["study"]["source_key"]!=source_key(r) or r.get("status")=="notice"):
+    if r.get("study") and (r["study"]["source_key"]!=source_key(r) or r.get("status")=="notice"
+                           or r["study"]["fingerprint"]==INCOMPLETE_STUDY):
         r.pop("study")
         r["grade"]="U"
         r["evidence"]="E1" if r.get("material",{}).get("found") else "E0"
@@ -760,8 +766,9 @@ def evaluate(r,rules):
     if not s:
         return
     validate_study(s,r)
-    if r.get("alerts") or r.get("status")!="published":
+    if s["fingerprint"]==INCOMPLETE_STUDY or r.get("alerts") or r.get("status")!="published":
         r["grade"]="U"
+        r["assessment"].update(academic=None,grade="U")
         return
     if not s["reviews"]:
         r["grade"]="U"

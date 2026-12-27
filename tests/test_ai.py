@@ -360,6 +360,16 @@ class FullTextChecks(unittest.TestCase):
         self.assertNotIn("study",x)
         self.assertEqual(x["grade"],"U")
 
+    def test_recalled_material_is_ungraded(self):
+        from paperfathom.classifier import load_rules
+        x=self.evaluate(self.result(ai.MODEL),self.result("gpt-6.1-terra"))
+        x["study"]["fingerprint"]=ai.INCOMPLETE_STUDY
+        ai.evaluate(x,load_rules())
+        self.assertIsNone(x["assessment"]["academic"])
+        ai.current(x)
+        self.assertNotIn("study",x)
+        self.assertEqual(x["grade"],"U")
+
     def test_disagreement(self):
         self.assertEqual(self.evaluate(self.result(ai.MODEL))["grade"],"U")
         self.assertEqual(self.evaluate(self.result(ai.MODEL),self.result("gpt-6.1-terra",5))["grade"],"U")
