@@ -70,7 +70,7 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 ## 当前范围
 
-当前正式版本 V0.9.9。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前正式版本 V1.0.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 
@@ -167,9 +167,11 @@ python -m paperfathom serve
 
 ## 综合验收
 
+历史基线 612 篇均有中文题名。保留了 65 条原始参考译名，新增研究单独统计。基线有 205 份自动摘要解读、1 份单列校订稿、404 条仅依据题名的导读及 2 条出版方通知。已复核的[全文试点](https://lijy115.github.io/PaperFathom/#/paper/paper-989d1bdaa0c7463e6cd8cb66)包含正文、11 张表、10 幅图的图注。曾漏读独立图表区的评阅已撤回。未核对原始图片、补充材料和实验复现。[更正后的复评](https://github.com/lijy115/PaperFathom/actions/runs/52055973738)中，两份模型评阅的十个引文位置均已对照原文核验。
+
 [云端完整流程](https://github.com/lijy115/PaperFathom/actions/runs/52053517221)于 2026-12-27 人工触发，完成恢复、五个论文源与六个新闻源检查、AI 增量处理、日报修订、归档和部署。新增 5 篇，复用 586 条分析结果。仍有 52 个 Crossref 和 2 个 arXiv 补查窗口。这是一次实际运行的记录，后续结果以[来源状态](https://lijy115.github.io/PaperFathom/#/thanks)为准。
 
-40 项场景的覆盖范围和限制见[统一规划](paper_fathom_plan.md)。连续多日调度、长周期队列变化、跨版本出版关系及撤回链仍待验证。当前发布按开发版本管理。
+40 项场景的覆盖范围和限制见[统一规划](paper_fathom_plan.md)。连续多日调度、长周期队列变化、跨版本出版关系及撤回链仍待验证。当次交付覆盖七个主页面、四个辅助入口和新运行器恢复，邮件服务保持关闭。
 
 [V0.9.0 完整检索](https://github.com/lijy115/PaperFathom/actions/runs/51966533777)在 451 条基础上新增 81 条。部分新闻源返回 gzip 时解析失败，已加入受限解压及独立新闻补查。保留历史新闻，来源状态显示每一路的实际检查时间。
 
