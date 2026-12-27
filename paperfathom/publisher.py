@@ -348,6 +348,15 @@ def views(site,catalog):
     (site/"start.json").write_bytes(encode(shell))
 
 
+def rate_paper(row,rules,day,previous,cache):
+    """Use the final labels for the rubric on both first publish and replay."""
+    from .ai import evaluate, cached_review
+    row["assessment"] = {}
+    evaluate(row,rules)
+    assess(row,rules,day,previous,cached_review(row,cache),cached_review(row,cache,True))
+    row["assessment"] = {**assessment(row,rules["scoring"]),**row["assessment"]}
+
+
 def publish(root=ROOT, persist=False):
     rules = load_rules(root)
     rules["sources"]["sources"].update(rules["sources"].get("daily_feeds",{}))
@@ -388,7 +397,7 @@ def publish(root=ROOT, persist=False):
         selected = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='readings'").fetchone():
             selected = {k:json.loads(v) for k,v in db.execute("SELECT id,labels FROM readings ORDER BY rowid")}
-        from .ai import current, read_checked, cached_review
+        from .ai import current, read_checked
         cache = read_checked(folder/"public"/"reviews.json")
         receipts = read_checked(folder/"public"/"verification.json")
         originals = {r["id"]:r.get("quality",{}).get("previous",baseline_labels(r)) for r in rows}
@@ -420,12 +429,8 @@ def publish(root=ROOT, persist=False):
                        (report["event"],stamp,json.dumps(report["heat"])))
         for row in rows:
             if row["kind"]=="paper":
-                row["assessment"] = assessment(row,rules["scoring"])
-                row["focus"] = row["assessment"]["priority"]=="focus"
                 from .reviewer import transfer_question
-                from .ai import evaluate
-                evaluate(row,rules)
-                assess(row,rules,local(stamp),originals[row["id"]],cached_review(row,cache),cached_review(row,cache,True))
+                rate_paper(row,rules,local(stamp),originals[row["id"]],cache)
                 row.pop("transfer",None)
                 hypothesis=transfer_question(row)
                 if hypothesis:

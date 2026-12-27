@@ -290,6 +290,7 @@ def report(rows, health, gaps):
              evidence=Counter(x["evidence"] for x in papers),published=sum(x.get("status")=="published" for x in papers),
              venues=sum(bool(x.get("venue_kind")) for x in papers),reviewed=sum(bool(x["quality"]["model"]) for x in papers),
              failures=sum(not h["statuses"].get("ok") for h in health.values()),gaps=gaps,warnings=[])
+    q["partial_failures"]=sorted(k for k,h in health.items() if h["statuses"].get("ok") and h["statuses"].get("failed"))
     q.update(secondary=sum(bool(x["quality"].get("second")) for x in papers),
              evidence_rate=round(1-q["evidence"]["E0"]/len(papers),4),
              publication_rate=round(q["published"]/len(papers),4),
@@ -302,7 +303,8 @@ def report(rows, health, gaps):
         if not q["published"] or q["evidence"]["E0"]>len(papers)*.5:
             q["warnings"].append("metadata")
         q["warnings"] += [k for k,(n,a) in per.items() if n>=20 and a/n<.15]
-        q["warnings"] += [k for k,v in health.items() if v.get("returned")==0]
+        q["warnings"] += sorted(k for k,v in health.items() if v.get("returned")==0)
+        q["warnings"] += ["partial/"+k for k in q["partial_failures"]]
         q["warnings"] += [k for k in ("A01","A02","A03") if not q["axes"].get(k)]
     return q
 

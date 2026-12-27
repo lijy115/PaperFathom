@@ -51,6 +51,20 @@ class Admission(unittest.TestCase):
     def decide(self,r,model=None):
         return quality.assess(r,self.rules,"2026-12-27",quality.prior(r),model)
 
+    def test_replay_uses_final_rubric(self):
+        from paperfathom.publisher import rate_paper
+        from paperfathom.reviewer import assessment
+        r=self.paper("World model for visual navigation in dynamic scenes")
+        r.update(clues={"model":"world model"},focus=True,facets={},directions=["A01"])
+        old=quality.prior(r)
+        rate_paper(r,self.rules,"2026-12-27",old,{})
+        self.assertEqual(r["assessment"],assessment(r,self.rules["scoring"]))
+        initial=json.dumps(r,sort_keys=True)
+        rate_paper(r,self.rules,"2026-12-27",old,{})
+        self.assertEqual(initial,json.dumps(r,sort_keys=True))
+        health={"paper":{"statuses":{"ok":1,"failed":1}}}
+        self.assertEqual(quality.report([r],health,0)["partial_failures"],["paper"])
+
     def test_confounds(self):
         for title in ("Our vision for hospital management","Mean absolute error of clip duration",
                       "Philosophy of world models","Multimodal sensor fusion","SAM as a clinical abbreviation"):
