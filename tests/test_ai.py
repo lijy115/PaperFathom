@@ -221,3 +221,148 @@ class ControlledTests(unittest.TestCase):
             ai.save(path,[b])
             with self.assertRaises(ValueError):
                 ai.load_ledger(path)
+
+
+class EditorialTests(unittest.TestCase):
+    def test_link_provenance(self):
+        from paperfathom.news import related
+        x=dict(paper(),doi="10.1000/data",arxiv_id="2601.12345",models=["VisionModel"],title="VisionModel")
+        news=[dict(kind="news",id="news-"+str(i)*24,title=title,url="https://example.org/news")
+              for i,title in enumerate(["10.1000/data","2601.12345v2","VisionModel update","Other"])]
+        rows=[x,*news]
+        related(rows)
+        related(rows)
+        self.assertEqual([r["by"] for r in x["links"]],["doi","arxiv_id","mention"])
+        self.assertNotIn("links",news[-1])
+
+    def test_hypothesis_scope(self):
+        from paperfathom.reviewer import transfer_question
+        r=dict(paper(),level=4,domains=["B01"],title="Visual token compression",
+               ai=dict(application=["B01"],method="融合",basis="abstract"))
+        self.assertEqual(transfer_question(r)["kind"],"rule")
+        self.assertEqual(r["domains"],["B01"])
+        r["domains"]=["B03"]
+        self.assertIsNone(transfer_question(r))
+        r["ai"].update(basis="title",transfer="待核")
+        self.assertIsNone(transfer_question(r))
+
+    def test_issue_revision(self):
+        from paperfathom.digest import issue,feed
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE TABLE issues(day,revision,payload)")
+            a=dict(method="分割",question="如何评估",reason="核对边界",one_line="题录导读",model=ai.MODEL,
+                   basis="abstract",at="2026-12-27T09:00:00+08:00")
+            r=dict(paper(),level=4,added="2026-12-27",date="2026-12-26",ai=a,domains=["B02"],
+                   directions=["A01"],url="https://example.org")
+            def build():
+                issue(db,[r],"2026-12-27T00:00:00+00:00")
+            build()
+            build()
+            a["one_line"]="修订导读"
+            build()
+            issues=[json.loads(x[0]) for x in db.execute("SELECT payload FROM issues")]
+            self.assertEqual(len(issues),2)
+            self.assertEqual(issues[0]["briefs"][r["id"]]["text"],"题录导读")
+            self.assertEqual(issues[0]["number"],issues[1]["number"])
+            self.assertIn("修订导读",feed(issues,{r["id"]:r}).decode())
+
+
+class FullTextChecks(unittest.TestCase):
+    def record(self):
+        return dict(paper(),pmid=ai.ARTICLE[1],doi=ai.ARTICLE[2],status="published",assessment={},grade="U")
+
+    def result(self,model,score=3):
+        item=dict(score=score,section="2",anchor="exact phrase from the text",reason="文字依据")
+        obj=dict.fromkeys("PIEGT",item)
+        obj.update(gap="未复现",sufficient=True)
+        reply=answer()
+        reply["output"][0]["content"][0]["text"]=json.dumps(obj)
+        return ai.verify_assessment(reply,model,{"2":item["anchor"]})
+
+    def evaluate(self,*reviews):
+        from paperfathom.classifier import load_rules
+        r=self.record()
+        r["study"]=dict(pmc=ai.ARTICLE[0],fingerprint="c"*64,checked=ai.now(),
+                        source_key=ai.source_key(r),reviews=list(reviews))
+        ai.evaluate(r,load_rules())
+        return r
+
+    def test_independent(self):
+        x=self.evaluate(self.result(ai.MODEL),self.result("gpt-6.1-terra"))
+        self.assertEqual(x["grade"],"C")
+        self.assertEqual(x["assessment"]["academic"],60)
+        self.assertEqual(x["evidence"],"E2")
+        ai.check_public(x)
+        x["version"]="v4"
+        ai.current(x)
+        self.assertNotIn("study",x)
+        self.assertEqual(x["grade"],"U")
+
+    def test_disagreement(self):
+        self.assertEqual(self.evaluate(self.result(ai.MODEL))["grade"],"U")
+        self.assertEqual(self.evaluate(self.result(ai.MODEL),self.result("gpt-6.1-terra",5))["grade"],"U")
+        with self.assertRaises(ValueError):
+            self.evaluate(self.result(ai.MODEL),self.result(ai.MODEL))
+
+    def test_quotation_required(self):
+        reply=answer()
+        obj=dict.fromkeys("PIEGT",dict(score=3,section="1",anchor="not in the paper",reason="依据"))
+        obj.update(gap="未核验",sufficient=True)
+        reply["output"][0]["content"][0]["text"]=json.dumps(obj)
+        with self.assertRaises(ValueError):
+            ai.verify_assessment(reply,ai.MODEL,{"1":"other evidence"})
+
+    def test_no_overrun(self):
+        with self.assertRaises(ValueError):
+            ai.review_job(paper(),{"1":"x"*90000},ai.MODEL)
+        with self.assertRaises(ValueError):
+            ai.article_text(b"<article/>",paper())
+        with self.assertRaises(ValueError):
+            ai.request_for(paper(),"gpt-6.1-terra")
+
+    def test_repair(self):
+        r=paper()
+        tasks=[dict(task="pilot",accepted=12,open=0,history=0,day="2026-12-27",amount=0,pilot=0),
+               dict(task="expand",accepted=33,open=0,history=0,day="2026-12-27",amount=0,pilot=0)]
+        self.assertFalse(ai.select([r],tasks,"repair","2026-12-27"))
+        r["ai_state"]="needs_review"
+        self.assertEqual(ai.select([r],tasks,"repair","2026-12-27")[0][1]["revision"],"zh-2")
+        r["rechecked"]=True
+        self.assertFalse(ai.select([r],tasks,"repair","2026-12-27"))
+
+
+class TrustedWorkflow(unittest.TestCase):
+    def test_secret_scope(self):
+        folder=ai.ROOT/".github"/"workflows"
+        refresh=(folder/"refresh.yml").read_text("utf8")
+        verify=(folder/"verify.yml").read_text("utf8")
+        name="OPENAI_API_KEY"
+        self.assertNotIn(name,verify)
+        self.assertNotIn("pull_request",refresh)
+        self.assertEqual(refresh.count("secrets."+name),2)
+        for step in refresh.split("      - name: "):
+            if "secrets."+name in step:
+                self.assertIn("github.ref == 'refs/heads/main'",step)
+                self.assertIn("github.repository == 'lijy115/PaperFathom'",step)
+                self.assertIn("python -m paperfathom.ai",step)
+                self.assertNotIn("unittest",step)
+                self.assertNotIn("paperfathom publish",step)
+        self.assertIn("cancel-in-progress: false",refresh)
+        self.assertLess(refresh.index("push origin HEAD:public-data"),refresh.index("secrets."+name))
+        for file in (ai.ROOT/"web").glob("*"):
+            if file.suffix in (".js",".html"):
+                text=file.read_text("utf8")
+                self.assertNotIn(name,text)
+                self.assertNotIn("api.openai.com",text)
+
+    def test_title_only_does_not_accept_new_links(self):
+        r=paper()
+        resp=answer()
+        part=resp["output"][0]["content"][0]
+        data=json.loads(part["text"])
+        data["one_line"]="新链接 https://example.org"
+        part["text"]=json.dumps(data)
+        with self.assertRaises(ValueError):
+            ai.parse(r,ai.request_for(r),resp)

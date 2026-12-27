@@ -14,7 +14,7 @@ from .classifier import ROOT, load_rules
 from .digest import issue, local, feed
 from .pipeline import inspect_text, snapshot
 from .reviewer import annotate, refine, assessment
-from .news import group
+from .news import group, related
 from .reading import cues, question, title_guide
 
 FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
@@ -46,12 +46,12 @@ def link(value):
 def public_row(raw, rules):
     if raw.get("_restored"):
         row = dict(raw["_restored"])
-        for key in ("ai","material","baseline","ai_state"):
+        for key in ("ai","material","baseline","ai_state","rechecked","study"):
             if key in raw:
                 row[key] = raw[key]
         return row
     row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
-    for key in ("ai","material","baseline","ai_state"):
+    for key in ("ai","material","baseline","ai_state","rechecked","study"):
         if key in raw:
             row[key]=raw[key]
     row["url"] = link(raw["url"])
@@ -90,10 +90,18 @@ def public_row(raw, rules):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed repository pdf models datasets facets focus
         grade venue_code status versions event reports chains event_at action signal heat_parts progress heat heat_history assessment
-        question guided clues ai material baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        question guided clues ai rechecked study material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     for row in rows:
         from .ai import check_public
         check_public(row)
+        if (proposal:=row.get("transfer")) is not None:
+            if (set(proposal)!={"kind","question"} or proposal["kind"] not in ("rule","model")
+                    or not isinstance(proposal["question"],str) or len(proposal["question"])>420):
+                raise ValueError("invalid hypothesis")
+        for relation in row.get("links",[]):
+            if (set(relation)!={"id","by"} or relation["by"] not in ("arxiv_id","doi","repository","mention")
+                    or not re.fullmatch(r"(paper|news)-[a-f0-9]{24}",relation["id"])):
+                raise ValueError("invalid relation")
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
             raise ValueError("unexpected public field")
         if not re.fullmatch(row["kind"] + r"-[a-f0-9]{24}",row["id"]):
@@ -256,7 +264,7 @@ def views(site,catalog):
             dest.write_bytes(raw)
         return "./records/"+filename
     index, months = [],{}
-    trim = {"ai","material","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    trim = {"ai","study","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
     for paper in papers:
         date = paper["date"][:7]
         month = date if re.fullmatch(r"\d{4}-\d{2}",date) else "unknown"
@@ -274,7 +282,7 @@ def views(site,catalog):
                 raise ValueError("unexpected deployment payload")
             # Only generated, content-addressed public projections. Never touch the archive.
             file.unlink()
-    shell["rows"] = [{k:v for k,v in item.items() if k not in ("ai","material")} for item in featured.values()]
+    shell["rows"] = [{k:v for k,v in item.items() if k not in ("ai","study","material","links","transfer")} for item in featured.values()]
     shell["issues"] = catalog["issues"][:1]
     (site/"start.json").write_bytes(encode(shell))
 
@@ -338,6 +346,7 @@ def publish(root=ROOT, persist=False):
                 row["brief"]=row["ai"]["one_line"]
         reports = group([r for r in rows if r["kind"] == "news"], stamp,
                         rules["scoring"].get("event_attention"))
+        related(rows)
         for report in reports:
             db.execute("INSERT OR IGNORE INTO heat VALUES(?,?,?)",
                        (report["event"],stamp,json.dumps(report["heat"])))
@@ -345,8 +354,14 @@ def publish(root=ROOT, persist=False):
             if row["kind"]=="paper":
                 row["assessment"] = assessment(row,rules["scoring"])
                 row["focus"] = row["assessment"]["priority"]=="focus"
-                from .reviewer import reading_priority
+                from .reviewer import reading_priority, transfer_question
+                from .ai import evaluate
+                evaluate(row,rules)
                 row["level"],row["reason"]=reading_priority(row)
+                row.pop("transfer",None)
+                hypothesis=transfer_question(row)
+                if hypothesis:
+                    row["transfer"]=hypothesis
         issue(db, rows, stamp)
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))

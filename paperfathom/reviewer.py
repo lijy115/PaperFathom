@@ -111,9 +111,11 @@ def refine(row,rules):
     if has("video clip","movie clip","clip duration","surgical clip"):
         models.discard("CLIP")
     notes = []
-    if has("financial","financial markets","cognitive science","human cognition","macroeconomic") and not has(
+    if has("financial","financial markets","cognitive science","human cognition","macroeconomic","microbiome") and not has(
             "action conditioned","latent dynamics","robotics","autonomous driving"):
         axes = [x for x in axes if x!="A03"]
+        notes.append("peripheral")
+    if "peripheral" not in notes and has("bibliometric","spin orbit coupling","microbiome world model","nanopore signals"):
         notes.append("peripheral")
     if has("our vision","a vision for","future vision") and not has("computer vision","visual","vision language","video","image"):
         axes = [x for x in axes if x not in ("A01","A04")]
@@ -213,3 +215,30 @@ def reading_priority(row):
     if terms:
         return (2 if row.get("focus") or concordant else 1), "题名线索 · "+" / ".join(terms)
     return 1, row.get("question") or "当前仅有题名线索，方法和实验有待核对。"
+
+
+def transfer_question(row):
+    """Conditional research questions, never used for application counts or scores."""
+    a=row.get("ai") or {}
+    if row.get("level",0)<3 or a.get("basis")!="abstract" or not a.get("method") or row.get("alerts"):
+        return None
+    if a.get("transfer"):
+        return {"kind":"model","question":a["transfer"]}
+    text = normalized(row["title"])
+    conditions = [
+        (r"token (compression|pruning|merging)", "B03",
+         "若压缩准则能区分背景与小目标，能否减少高分辨率遥感影像的计算量？应在同一算力预算下分目标尺度验证召回率，特别检查小目标丢失。"),
+        (r"world model|world simulator", "B03",
+         "若状态变化可由历史观测约束，能否用于地表时序预测？须按地区和年份划分，分离云遮与真实变化并检查多步漂移。"),
+        (r"self supervised|contrastive learning", "B02",
+         "若预训练保留微小病灶纹理，能否减少医学分割所需标注？需按患者和中心隔离验证，并检查增强是否抹去病灶。"),
+        (r"vision language|multimodal", "B02",
+         "若图文对齐能定位局部结构，能否帮助三维影像与报告配对？须按患者拆分，单独核验否定描述与跨切片定位。"),
+        (r"foundation model|visual representation", "B02",
+         "若特征在相邻切片间保持一致，能否迁移到三维影像？需与逐切片基线比较，并检验不同扫描协议下的偏差。"),
+        (r"segmentation", "B03",
+         "若分割机制能保持细长边界，能否迁移到遥感地物分割？可按地理区域隔离训练与测试，并考察分辨率变化下的边界误差。")]
+    for pattern,target,question in conditions:
+        if target not in row["domains"]+a["application"] and re.search(pattern,text):
+            return {"kind":"rule","question":question}
+    return None

@@ -66,8 +66,15 @@ def issue(db, rows, stamp):
             if not a or row.get("alerts") or row.get("status")=="notice":
                 continue
             briefs[key] = dict(text=a["one_line"],basis=a["basis"],model=a["model"],at=a["at"])
-            if row.get("level",0)>=3 and len(highlights)<3 and a.get("reason"):
-                highlights.append(dict(id=key,reason=a["reason"],idea=a.get("transfer")))
+            if row.get("level",0)>=3 and a.get("reason") and a.get("question") and a.get("method"):
+                highlights.append(dict(id=key,reason=a["reason"],idea=(row.get("transfer") or {}).get("question"),question=a["question"],
+                                       method=a["method"],gap=a.get("gap"),section=section))
+    # One lead per field first. Short text is extractive, so no new model claims enter the daily.
+    highlights.sort(key=lambda h:(by_id[h["id"]]["level"],by_id[h["id"]]["date"]),reverse=True)
+    chosen = {}
+    for highlight in highlights:
+        chosen.setdefault(highlight["section"],highlight)
+    highlights=(list(chosen.values())+[h for h in highlights if h not in chosen.values()])[:3]
     material = [groups, facts]+([briefs,highlights] if briefs else [])
     fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
@@ -79,7 +86,7 @@ def issue(db, rows, stamp):
                       k for keys in groups.values() for k in keys)})
     if briefs:
         record.update(briefs=briefs,highlights=highlights)
-        record["updated"]=max([stamp,*(datetime.fromisoformat(v["at"]).astimezone(timezone.utc).isoformat()
+        record["updated"]=max([stamp,*(i["updated"] for i in previous),*(datetime.fromisoformat(v["at"]).astimezone(timezone.utc).isoformat()
                                          for v in briefs.values())],key=lambda s:datetime.fromisoformat(s.replace("Z","+00:00")))
     db.execute("INSERT INTO issues VALUES(?,?,?)",(day,record["revision"],json.dumps(record)))
 

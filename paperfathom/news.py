@@ -72,3 +72,31 @@ def group(reports, stamp, policy=None):
                 history[stamp[:10]] = heat
             x["heat_history"] = {k:history[k] for k in sorted(history)[-31:]}
     return reports
+
+
+def related(rows):
+    """Exact public identifiers link records. A model mention alone stays a candidate."""
+    papers = [p for p in rows if p["kind"]=="paper" and p.get("status")!="notice"]
+    for r in rows:
+        r.pop("links",None)
+    def add(x,y,why):
+        x.setdefault("links",[]).append({"id":y["id"],"by":why})
+    for n in (r for r in rows if r["kind"]=="news"):
+        title = n["title"].casefold()
+        ids = {i.casefold().rstrip(".,") for i in re.findall(
+            r"(?i)(?:10\.\d{4,9}/[^ \t\n]+|\d{4}\.\d{4,5}(?:v\d+)?)",title)}
+        ids |= {re.sub(r"v\d+$","",x) for x in ids}
+        for p in papers:
+            match = next((f for f in ("arxiv_id","doi") if p.get(f) and p[f].casefold() in ids),None)
+            if match:
+                add(n,p,match)
+                add(p,n,match)
+            elif p.get("repository") and p["repository"].rstrip("/")==n["url"].rstrip("/"):
+                add(n,p,"repository")
+                add(p,n,"repository")
+            elif any(len(name)>=5 and re.search(r"(?<!\w)"+re.escape(name.casefold())+r"(?!\w)",title)
+                     and re.search(r"(?<!\w)"+re.escape(name.casefold())+r"(?!\w)",p["title"].casefold())
+                     for name in p.get("models",[])):
+                if sum(i["by"]=="mention" for i in n.get("links",[]))<4:
+                    add(n,p,"mention")
+                    add(p,n,"mention")
