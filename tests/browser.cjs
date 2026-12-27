@@ -154,7 +154,7 @@ async function documents(browser,dir){
   if(shell.collections){
    await page.setViewportSize({width:1440,height:900})
    const capture=async name=>page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'})
-   for(const key of ['venues/cvpr','venues/miccai','venues/tpami','papers/topics/vision-foundation','papers/topics/world-models','papers/topics/medical-3d','papers/topics/hyperspectral','papers/topics/mllm']){
+   for(const key of ['venues/cvpr','venues/miccai','venues/miccai/2026','venues/tpami','papers/topics/vision-foundation','papers/topics/world-models','papers/topics/medical-3d','papers/topics/hyperspectral','papers/topics/mllm']){
     if(!shell.collections[key])continue
     await visit(key+'/')
     assert.equal(await page.locator('main article').count(),shell.collections[key].count)
@@ -182,6 +182,7 @@ async function documents(browser,dir){
     await capture(mode.split('&')[0]+'-v15')
     if(mode==='graph'){
      assert.ok(await page.locator('#research-map a').count()>1)
+     assert.ok((await page.locator('#research-map').boundingBox()).height>=300)
      await page.locator('#plus').click()
      assert.notEqual(await page.locator('#research-map').getAttribute('viewBox'),'0 0 640 390')
      await page.locator('#reset-view').click()

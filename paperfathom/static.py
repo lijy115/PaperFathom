@@ -89,6 +89,13 @@ def focus_match(r,slug,pattern):
 
 
 def edition_year(r):
+    # Proceedings often carry a copyright year after the actual meeting.
+    if r.get("venue_kind")=="conference":
+        years=set(re.findall(r"\b(?:19|20)\d{2}\b",r.get("venue") or ""))
+        if len(years)==1:
+            return next(iter(years))
+        if re.match(r"(19|20)\d\d",r.get("published_at") or ""):
+            return r["published_at"][:4]
     for key in ("issue_at","published_at","online_at","date"):
         if re.match(r"(19|20)\d\d",r.get(key) or ""):
             return r[key][:4]
@@ -430,7 +437,7 @@ class Site:
                            ("收录",x["added"]),("实质更新",x.get("changed")),("会刊",x.get("venue")),
                            ("DOI",x.get("doi")),("arXiv",x.get("arxiv_id")),("PMID",x.get("pmid")),
                            ("版本",x.get("version")),("版次记录"," · ".join(f"{v} {d}" for v,d in x.get("versions",{}).items())),
-                           ("证据等级",x.get("evidence")),("学术评价",x.get("grade")),("模型"," · ".join(x.get("models",[]))),
+                           ("证据等级",x.get("evidence")),("既有五维评价",x.get("grade")),("模型"," · ".join(x.get("models",[]))),
                            ("数据集"," · ".join(x.get("datasets",[])))]
             publication.extend((k," · ".join(v)) for k,v in x.get("facets",{}).items())
             body += '<h2 id="record">出版与版次</h2>'+fields(publication)
@@ -575,6 +582,9 @@ class Site:
         watch=load_rules(self.root)["watchlist"]
         hosts={x[0]:x for x in watch["conference_identity"]}
         groups=collections(self.all_papers)
+        if "venues/miccai/2026" in groups and "venues/miccai/2027" not in groups:
+            self.page("venues/miccai/2027","MICCAI 年度更正","早期档案按卷期年份归组，已更正为会议年份。",
+                      "<h1>MICCAI 会议年度已校正</h1>",forward="venues/miccai/2026")
         menu={"venues":"","papers":""}
         for key,g in groups.items():
             if key.startswith("venues/") and key.count("/")>1:

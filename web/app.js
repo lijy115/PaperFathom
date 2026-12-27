@@ -277,7 +277,7 @@ function explore(){
  const dates=new Map()
  for(const row of rows){const s=axisDate(row,basis).slice(0,units);dates.set(s,(dates.get(s)||0)+1)}
  const peak=Math.max(...dates.values(),1)
- out+='<div class="spark">'+[...dates].sort().map(([s,n])=>link(visit({bucket:s}),'<b>'+n+'</b><i style="height:'+Math.ceil(108*n/peak)+'px"></i><small>'+esc(s)+'</small>')).join('')+'</div><p class="guide">'+t('仅显示有样本的日期，按研究 ID 去重。来源扩展、历史补录与 RQ-2 筛选调整会影响覆盖。收录时间不可用于判断研究爆发。待补查窗口 ','Only observed periods. Source expansion, RQ-2 and backfill affect coverage. Indexing dates do not measure research growth. Open gaps ')+db.meta.gaps+'</p></section>'
+ out+='<div class="spark">'+[...dates].sort().map(([s,n])=>link(visit({bucket:s}),'<b>'+n+'</b><i style="height:'+Math.ceil(108*n/peak)+'px"></i><small>'+esc(s.length===10?s.slice(5):s)+'</small>')).join('')+'</div><p class="guide">'+t('仅显示有样本的日期，按研究 ID 去重。来源扩展、历史补录与 RQ-2 筛选调整会影响覆盖。收录时间不可用于判断研究爆发。待补查窗口 ','Only observed periods. Source expansion, RQ-2 and backfill affect coverage. Indexing dates do not measure research growth. Open gaps ')+db.meta.gaps+'</p></section>'
  const old=new Map(counts(before,field))
  const hot=counts(rows,field).map(([v,n])=>[v,n,old.get(v)||0])
  const enough=rows.length>=10&&before.length>=10&&basis!=='add'
@@ -309,7 +309,8 @@ function constellation(){
  const points=nodes.map(([row,why],i)=>{
   const angle=2*Math.PI*(i%14)/Math.min(14,nodes.length)+(i>=14?.22:0)
   const x=320+Math.round(Math.cos(angle)*(i>=14?142:255)),y=195+Math.round(Math.sin(angle)*(i>=14?86:158))
-  return '<line x1="320" y1="195" x2="'+x+'" y2="'+y+'"/>'+tile(x,y,i+1,row.title+' · '+edgeName(...why[0]),hop(row))
+  const caption=namesFor(...why[0]).slice(0,10)
+  return '<line x1="320" y1="195" x2="'+x+'" y2="'+y+'"/>'+tile(x,y,i+1,row.title+' · '+edgeName(...why[0]),hop(row))+(q.expand?'':'<text class="caption" x="'+x+'" y="'+(y<195?y-23:y+32)+'" text-anchor="middle">'+esc(caption)+'</text>')
  }).join('')
  let context=''
  for(const k of ['M','D','C','A','V'])for(const v of lens(origin,k).slice(0,2))
