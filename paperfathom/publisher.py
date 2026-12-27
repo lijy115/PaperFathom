@@ -365,6 +365,7 @@ def publish(root=ROOT, persist=False):
     rules = load_rules(root)
     rules["sources"]["sources"].update(rules["sources"].get("daily_feeds",{}))
     rules["sources"]["sources"].update(rules["sources"].get("extensions",{}))
+    rules["sources"]["sources"].update(rules["sources"].get("directories",{}))
     folder = root/"data"
     path = folder/"paperfathom.sqlite3"
     if not path.exists():

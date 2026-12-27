@@ -17,7 +17,7 @@ on:
       analysis:
         description: Metered reading on trusted main only
         type: choice
-        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill, scope, sources, challenge, qreview]
+        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill, scope, sources, challenge, qreview, directories]
         default: off_mode
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
@@ -85,8 +85,11 @@ jobs:
       - name: Bounded targeted catch-up only
         if: inputs.restore_revision == '' && inputs.analysis == 'sources' && !inputs.collect && !inputs.news_only && !inputs.papers_only
         run: python -m paperfathom targets
+      - name: Collect approved proceedings in bounded batches
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || inputs.analysis == 'directories')
+        run: python -m paperfathom.proceedings ${{ inputs.analysis == 'directories' && '--all' || '' }}
       - name: Recover metadata and item permissions
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -96,7 +99,7 @@ jobs:
         run: python -m paperfathom.collector
       - name: Reserve shared quota before any request
         id: meter
-        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && (github.event_name == 'schedule' || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}

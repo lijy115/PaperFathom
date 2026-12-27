@@ -1,5 +1,51 @@
 {
-  "version":"1.8",
+  "version":"1.9",
+  "directories":{
+    "pmlr": {
+      "venue": "ICML",
+      "year": "2025",
+      "url": "https://proceedings.mlr.press/v267/",
+      "label": "PMLR",
+      "kind": "paper",
+      "delay": 2,
+      "license": "metadata only",
+      "mode": "html",
+      "timeout": 18
+    },
+    "ecva": {
+      "venue": "ECCV",
+      "year": "2024",
+      "url": "https://www.ecva.net/papers.php",
+      "label": "ECVA",
+      "kind": "paper",
+      "delay": 2,
+      "license": "metadata only",
+      "mode": "html",
+      "timeout": 18
+    },
+    "acl": {
+      "venue": "ACL",
+      "year": "2025",
+      "url": "https://aclanthology.org/volumes/2025.acl-long/",
+      "label": "ACL Anthology",
+      "kind": "paper",
+      "delay": 2,
+      "license": "metadata only",
+      "mode": "html",
+      "timeout": 18
+    },
+    "ijcai": {
+      "venue": "IJCAI",
+      "year": "2025",
+      "url": "https://ijcai.org/proceedings/2025/",
+      "label": "IJCAI Proceedings",
+      "kind": "paper",
+      "delay": 2,
+      "license": "metadata only",
+      "mode": "html",
+      "timeout": 18
+    }
+  },
   "layers":{"proceedings":["cvf","openreview","pmlr","acl","dblp"],"journals":["crossref","pubmed","epmc"],"preprints":["arxiv","hf","openreview"],"metadata":["crossref","epmc","datacite","dblp"],"resources":["github","huggingface"]},
   "targeted":{"venues":["CVPR","ICCV","ECCV","NeurIPS","ICML","ICLR","ACM MM","MICCAI","IGARSS","ACL","EMNLP"],"window":30,"page":20,"per_run":2}, "catchup_budget": 18, "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
   "timeout": 22, "retries": 1, "page_size": 8, "daily_page_size": 24, "pages": 2,

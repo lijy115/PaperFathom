@@ -4,6 +4,7 @@ import html
 import json
 import re
 from collections import Counter
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta
 
 from .classifier import classify, contains, normalized
@@ -226,7 +227,9 @@ def assess(r,rules,day,previous,semantic=None,second=None):
     unrelated = flags["peripheral"]
     dissent=bool(second and (second["scope"]!="core" or second["routine"]=="yes" or second["advice"]=="skip"))
     notice = r.get("status") in ("notice","withdrawn","retracted") or r.get("alerts")
-    origin = bool(r.get("sources") and r.get("url") and (r.get("doi") or r.get("arxiv_id") or r.get("pmid")))
+    origin = bool(r.get("sources") and r.get("url") and (r.get("doi") or r.get("arxiv_id") or r.get("pmid")
+                  or any(s in rules["sources"].get("directories",{}) and urlsplit(r["url"]).hostname==
+                      urlsplit(rules["sources"]["directories"][s]["url"]).hostname for s in r["sources"])))
     conflicted = model.get("scope") in ("ancillary","outside") or model.get("advice")=="skip"
     specific = bool(core and not ordinary and not unrelated and not conflicted)
     contribution = bool(body and a.get("method") and a.get("contribution") and a.get("reason")
