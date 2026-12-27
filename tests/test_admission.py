@@ -12,10 +12,11 @@ from paperfathom.pipeline import target_windows
 from paperfathom.publisher import read_archive
 
 
-def compare(rows):
+def compare(rows,extended=False):
     by={r["id"]:r for r in rows}
     totals={}
-    for line in (ROOT/"tests/reference.tsv").read_text("utf8").splitlines():
+    for line in ((ROOT/"tests/reference.tsv").read_text("utf8").splitlines()+
+                 ((ROOT/"tests/blind.tsv").read_text("utf8").splitlines() if extended else [])):
         uid,label,venue,split=line.split()
         r=by[uid]
         def count(metric,ok):
@@ -162,6 +163,26 @@ class Admission(unittest.TestCase):
         self.assertEqual(mentions[0,items[0][1]],1)
         topics,_=summarize(self.rules,audits,[],[],[],mentions)
         self.assertEqual(sum(t["kept"] for t in topics),1)
+
+    def test_separate_samples(self):
+        seen=set()
+        for name,count in (("reference",173),("blind",132)):
+            labels=(ROOT/("tests/"+name+".tsv")).read_text("utf8").splitlines()
+            self.assertEqual(len(labels),count)
+            for line in labels:
+                uid,label,venue,split=line.split()
+                self.assertNotIn(uid,seen)
+                seen.add(uid)
+        self.assertEqual(len(seen),305)
+
+    def test_missing_coverage(self):
+        r=self.paper("Visual token compression for multimodal large language models")
+        m=dict(scope="core",axis="A09",contribution="method",confidence="high",advice="track")
+        v=self.decide(r,m)
+        self.assertLess(v["P"],75)
+        self.assertIn("follow",v["shelves"])
+        self.assertNotIn("academic",v["shelves"])
+        self.assertEqual(self.decide(dict(r,status="notice"),m)["shelves"],[])
 
     def test_fixed_reference(self):
         lines=(ROOT/"tests/reference.tsv").read_text("utf8").splitlines()

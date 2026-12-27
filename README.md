@@ -34,6 +34,8 @@ V1.2.3　由 Crossref 逐项匹配 60 种期刊、95 个 ISSN。journal_registry
 
 V1.2.4　按正式身份与材料等级补查，Europe PMC 逐项核对 DOI 与 JATS 许可。维护十七项科研术语和量纲检查，复用有效旧译。手动 daily 与每日流程均执行范围复核。未能确认授权时只保留题名线索，摘要空缺继续排队。
 
+V1.2.5　RQ-2 使用固定权重分母，首次公开时间参与时效判断。P 按阅读顺序展示，C 反映材料与意见一致性。L4 不代表正式学术评级。五个入口分开呈现预印本与学术精选等集合。保留原 173 条参考标注，新增 132 条按题名独立进行的 AI 辅助范围判断，cal 用于校准，blind 留作评测。未获专家复核，不能外推全库。
+
 每日北京时间 06:17 按现有预算运行。手动工作流用 `collect=false`、`analysis=scope` 进行按批语义复核，开销计入原账本。每批最多 42 篇，每次最多 6 篇，输入限公开题名和已获准的中文摘要。复用分支中的 reviews.json 与 verification.json。高推荐二次核查使用 `analysis=challenge`，与七维全文评阅 `analysis=qreview` 分开。后者限已核验许可和全文指纹的试点，逐维定位证据，保留既有评价。仅补查会刊可用 `python -m paperfathom targets` 或手动 `collect=false` 和 `analysis=sources`。重建使用 `analysis=off_mode`，不会发起模型调用。tests/reference.tsv 是开发前按标题独立标注的 AI 辅助范围样本，dev 用于校准，hold 留作评估，不能代表全库准确率。
 
 ## 永久网址与检索
@@ -98,7 +100,7 @@ Python 在发布时从已审核的题录生成可独立打开的 HTML。论文�
 
 ## 当前范围
 
-当前版本 V1.2.4。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前版本 V1.2.5。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 

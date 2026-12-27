@@ -243,14 +243,27 @@ def assess(r,rules,day,previous,semantic=None,second=None):
         relevance=min(relevance,45)
     elif conflicted or not specific:
         relevance=min(relevance,69)
-    recent = ((datetime.fromisoformat(day)-timedelta(days=30)).date().isoformat()<=r["date"]<=day
-              if len(r.get("date",""))==10 else None)
-    pparts = dict(relevance=relevance/100,contribution=(.94 if typed else .84) if contribution else .56 if typed else None,
-                  support=.85 if experiments else .55 if body else None,
-                  publication=1 if r.get("status") in ("published","accepted") else .6 if r.get("status")=="preprint" else None,
-                  materials=1 if r.get("repo_info") and not r["repo_info"].get("archived") else .6 if r.get("repository") else None,
-                  transfer=1 if flags["transfer"] else None,recent=None if recent is None else float(recent))
-    priority,coverage = scale(policy["P"],pparts)
+    # A publication or a database backfill cannot rejuvenate an older preprint.
+    dates=[s[:10] for s in (r.get("first_public_at"),r.get("date"),r.get("online_at"))
+           if s and re.fullmatch(r"\d{4}-\d\d-\d\d",s[:10])]
+    try:
+        age=(datetime.fromisoformat(day)-datetime.fromisoformat(min(dates))).days
+    except ValueError:
+        age=-1
+    current=0<=age<=30
+    # Ignore prose length, model names, generated field count and social attention.
+    agreed=bool(second and not dissent and second.get("basis")=="abstract" and second.get("advice")=="track")
+    strength=(.58+.16*(model.get("advice")=="track")+.12*(model.get("confidence")=="high")+
+              .14*agreed) if typed and model.get("scope")=="core" else None
+    resources=bool(r.get("repo_info") and not r["repo_info"].get("archived"))
+    pparts=dict(relevance=relevance/100,contribution=strength,
+                support=1 if r.get("evidence") in ("E2","E3","E4") else .88 if experiments and agreed
+                else .68 if body and experiments else .35 if research else None,
+                publication=1 if r.get("status") in ("published","accepted") else .5 if r.get("status")=="preprint" else None,
+                materials=.8 if resources else .35 if r.get("repository") else None,
+                transfer=.8 if flags["transfer"] else None,recent=max(0,1-age/30) if age>=0 else None)
+    coverage=sum(policy["P"][k] for k,v in pparts.items() if v is not None)
+    priority=round(sum(policy["P"][k]*(v or 0) for k,v in pparts.items()))
     manuscript=r.get("qstudy",{})
     reviews=[dict(reviewer=x["model"],verified=x["sufficient"],scores=x["scores"],
                   evidence=x["anchors"],fingerprint=manuscript["fingerprint"]) for x in manuscript.get("reviews",[])]
@@ -300,8 +313,21 @@ def assess(r,rules,day,previous,semantic=None,second=None):
     reason=("请先核对出版方通知。" if notice else "题名相关，等待补充摘要证据。" if "need_abstract" in reasons
             else "保留为方法研究记录，既有全文评价限制推荐。" if "grade_cap" in reasons
             else a["reason"] if level>=3 else labels[level])
+    shelves=[]
+    confidence="high" if q["score"] is not None else "medium" if agreed and body else "limited"
+    if level>=2 and "D" not in grades and not dissent:
+        if q["grade"] in ("S","A","B") and contribution and "C" not in grades:
+            shelves.append("academic")
+        if current and r.get("status")=="preprint" and relevance>=80 and q["grade"]=="U":
+            shelves.append("frontier")
+        if r.get("venue_code") and r.get("status")=="published":
+            shelves.append("venues")
+        if resources and r.get("repository"):
+            shelves.append("open")
+    if level>=1 and relevance>=75 and origin and (not body or level>=3 and q["grade"]=="U"):
+        shelves.append("follow")
     review = dict(version=policy["version"],previous=previous,state=state,level=level,codes=reasons,
-                  basis=r["evidence"],R=relevance,P=priority,coverage=coverage,Q=q,
+                  basis=r["evidence"],C=confidence,shelves=shelves,R=relevance,P=priority,coverage=coverage,Q=q,
                   confidence="title" if not research else "abstract" if body else "metadata",
                   model=model.get("model"),second=(second or {}).get("model"),
                   reviewed_at=(second or {}).get("at") or model.get("at") or day,

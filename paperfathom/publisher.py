@@ -124,7 +124,9 @@ def validate_rows(rows):
         check_public(row)
         if "quality" in row:
             q=row["quality"]
-            if (set(q)-{"second"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+            if (set(q)-{"C","shelves","second"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+                    or q.get("C","limited") not in ("limited","medium","high")
+                    or set(q.get("shelves",[]))-{"academic","frontier","venues","open","follow"}
                     or set(q["previous"])!=set(baseline_labels({})) or q["level"]!=row["level"]
                     or any(not 0<=q[k]<=100 for k in ("R","P","coverage"))
                     or q["state"] not in ("NOTICE","INDEXED","REVIEW","RECOMMENDED","FEATURED","EXCLUDED")

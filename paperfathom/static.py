@@ -355,9 +355,9 @@ class Site:
             if q:=x.get("quality"):
                 if x["level"]<2 and not warning(x):
                     body += '<p class="alert">'+e(x["reason"])+'</p>'
-                body += '<h2>阅读判断</h2>'+fields([("推荐等级","L"+str(x["level"])),("研究相关度",str(q["R"])),
-                         ("阅读推荐度",str(q["P"])),("七维学术价值",q["Q"]["grade"]),("会议轨道",x.get("track")),
-                         ("评阅依据",q["basis"]+" · "+(" + ".join(filter(None,[q.get("model"),q.get("second")])) or "规则初筛")),("复核日期",q["reviewed_at"][:10])])
+                body += '<h2>阅读判断</h2>'+fields([("推荐等级","L"+str(x["level"])),("研究相关度","高度相关" if q["R"]>=85 else "相关" if q["R"]>=70 else "待核"),
+                         ("阅读推荐度","优先" if x["level"]>=3 else "按需"),("七维学术价值",q["Q"]["grade"]),("会议轨道",x.get("track")),
+                         ("置信与已知权重",q.get("C","—")+" · "+str(q["coverage"])+"%"),("评阅依据",q["basis"]+" · "+(" + ".join(filter(None,[q.get("model"),q.get("second")])) or "规则初筛")),("复核日期",q["reviewed_at"][:10])])
                 if x.get("proceedings"):
                     body+=linkout(x["proceedings"],"会议来源")
                     if x.get("verification",{}).get("camera"):

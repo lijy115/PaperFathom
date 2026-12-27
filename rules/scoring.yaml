@@ -1,12 +1,12 @@
 {
   "version":"1.4",
   "quality":{
-    "version":"RQ-1",
+    "version":"RQ-2",
     "R":{"theme":25,"objective":25,"method":20,"task":15,"domain":10,"topic":5},
     "Q":{"problem":15,"innovation":25,"soundness":15,"rigour":20,"generality":10,"reproduction":10,"transparency":5},
     "P":{"relevance":30,"contribution":25,"support":15,"publication":10,"materials":10,"transfer":5,"recent":5},
-    "levels":{"4":[85,85],"3":[80,75],"2":[70,0],"1":[50,0]},
-    "missing":"omit_and_report_coverage"
+    "levels":{"4":[85,81],"3":[80,70],"2":[70,0],"1":[50,0]},
+    "missing":"fixed_denominator_and_report_coverage"
   },
   "scope":{"title":25,"goal":30,"method":20,"task":15,"support":10},
   "checklist":{
