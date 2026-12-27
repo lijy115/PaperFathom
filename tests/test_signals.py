@@ -16,6 +16,12 @@ def sample():
 
 
 class SignalTests(unittest.TestCase):
+    def test_contact_filter_preserves_only_bounded_keypoint_metrics(self):
+        from paperfathom.collector import contains_contact
+        self.assertFalse(contains_contact("PCK@0.10 and PCK@0.5."))
+        for bad in ("user@example.org","PCK@0.10.example","other@0.10","x.PCK@0.10","PCK@0.10 author@example.com"):
+            self.assertTrue(contains_contact(bad))
+
     def test_acl_origin_binds_publisher_identifier(self):
         from paperfathom.collector import acl_origin
         r=dict(doi="10.18653/2026.emnlp-main.2167",url="https://example.org/untrusted")

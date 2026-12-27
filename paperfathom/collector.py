@@ -468,6 +468,12 @@ def lookup(group, source):
 
 
 
+def contains_contact(text):
+    """A bounded keypoint metric such as PCK@0.10 is not an address. Keep the original text."""
+    scan=re.sub(r"(?<![\w.+@-])PCK@0\.[0-9]{1,4}(?![\w@-]|\.[\w-])","",text)
+    return bool(re.search(r"[\w.+-]+@[\w.-]+\.\w+",scan))
+
+
 def acl_origin(r):
     url=r.get("url","")
     if re.fullmatch(r"https://aclanthology\.org/202[0-9]\.acl-long\.\d+/",url):
@@ -504,7 +510,7 @@ def acl_materials(rows):
                     or normalized(r["authors"][0]) not in normalized(plaintext(page))):
                 continue
             body=plaintext(section[1])
-            if not body or not 100<=len(body)<=7000 or re.search(r"[\w.+-]+@[\w.-]+\.\w+",body):
+            if not body or not 100<=len(body)<=7000 or contains_contact(body):
                 continue
             inspect_text(body)
             r["_licensed"]=body
@@ -545,7 +551,7 @@ def arxiv_materials(rows):
                 continue
             body=re.sub(r"^Abstract\s*","",deep.clean(section[1]))
             if (100<=len(body)<=7000 and hashlib.sha256(body.encode()).hexdigest()==r["material"]["fingerprint"]
-                    and not re.search(r"[\w.+-]+@[\w.-]+\.\w+",body)):
+                    and not contains_contact(body)):
                 r["_licensed"]=body
         except HTTPError as err:
             if err.code in (403,429):
@@ -645,7 +651,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
         if allow:
             try:
                 inspect_text(body)
-                if re.search(r"[\w.+-]+@[\w.-]+\.\w+",body):
+                if contains_contact(body):
                     raise ValueError
                 r["_licensed"] = body
             except ValueError:
