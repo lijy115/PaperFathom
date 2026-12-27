@@ -216,7 +216,12 @@ def by_source(args):
         width = policy["feed_days"] if kind == "news" else policy["daily_days"]
         return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
     if policy.get("targets_only") and name=="crossref":
+        # Resume small windows first. Keep the request budget separate from the two venue queries.
+        pending=[(label,q,w) for label,q,*_ in queries for w in policy.get("catchup",{}).get((name,label),[])]
+        queued=sorted(pending,key=lambda x:(x[2][0]!=x[2][1],x[2][0],x[2][2],x[0]))[:4]
         queries=[]
+    else:
+        queued=[]
     if name=="epmc":
         queries = [q for q in queries if "Medical" in q[0]]
     from .tracker import compact
@@ -231,7 +236,7 @@ def by_source(args):
         result.append((label,*collect(client,name,left,end,query)))
     if name=="crossref" and policy.get("incremental") and policy.get("targets"):
         # One independent journal window and one conference backlog per update.
-        special=Client(dict(policy,pages=1,page_size=policy["targeted"]["page"],request_budget=5,time_budget=90))
+        special=Client(dict(policy,pages=1,page_size=policy["targeted"]["page"],request_budget=7,time_budget=90))
         special.next_time=client.next_time
         special.blocked=client.blocked
         for label, query, left, right in policy["targets"]:
@@ -241,6 +246,10 @@ def by_source(args):
                 result.append((label,*collect(special,name,date.fromisoformat(l),date.fromisoformat(r),query,offset,True)))
             else:
                 result.append((label,*collect(special,name,left,right,query)))
+    for label,q,(left,right,offset) in queued:
+        if name in special.blocked:
+            break
+        result.append((label,*collect(special,name,date.fromisoformat(left),date.fromisoformat(right),q,offset,True)))
     historical = []
     for label, query, *_ in queries:
         gaps = compact(policy.get("catchup", {}).get((name, label),[]))

@@ -113,7 +113,7 @@ def apply_edit(row,edits):
 
 
 def validate_rows(rows):
-    allowed = set(FIELDS) | set("""url sources added date changed quality display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
+    allowed = set(FIELDS) | set("""url sources added date changed quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
         grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history assessment
         question guided clues ai editorial rechecked proofread second_opinion study qstudy material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
@@ -130,8 +130,10 @@ def validate_rows(rows):
                     or q["state"] not in ("NOTICE","INDEXED","REVIEW","RECOMMENDED","FEATURED","EXCLUDED")
                     or formal(row)!=(row["level"]>=2)):
                 raise ValueError("quality")
-        if set(row.get("verification",{}))-set("via type published issn venue fingerprint abstract_source related preprint_fingerprint doi title checked".split()):
+        if set(row.get("verification",{}))-set("via type published issn venue fingerprint abstract_source related preprint_fingerprint doi title checked camera lead lncs access".split()):
             raise ValueError("source receipt")
+        if "reading_state" in row and row["reading_state"] not in ("read","licensed","rights","index","restricted","missing","record"):
+            raise ValueError("reading state")
         if row.get("proceedings") and link(row["proceedings"])!=row["proceedings"]:
             raise ValueError("proceedings")
         if row.get("ai_state")=="edited" or "editorial" in row:
@@ -351,6 +353,8 @@ def views(site,catalog):
 def rate_paper(row,rules,day,previous,cache):
     """Use the final labels for the rubric on both first publish and replay."""
     from .ai import evaluate, cached_review
+    from .quality import material_state
+    row["reading_state"]=material_state(row)
     row["assessment"] = {}
     evaluate(row,rules)
     assess(row,rules,day,previous,cached_review(row,cache),cached_review(row,cache,True))

@@ -26,6 +26,8 @@ An Automated Platform for Scholarly Discovery, Analysis and Tracking
 
 首轮复评固定于 public-data 的 `e81bac907604306be64d97a2017d95f383ca88c5`。Crossref 核对 DOI 与出版类型，OpenAlex 只保存倒排摘要校验结果，DataCite 同名作者匹配仅供关联核查。会议轨道与展示形式独立处理。会议目录运行 `python -m paperfathom.collector` 做限量可用性核查，目录命中不会自动收录。检索采用滚动期刊和会议补查，题录覆盖不代表整届覆盖。
 
+V1.2.1　按题名、第一作者、DOI 和 LNCS 卷号复核 MICCAI 主会记录。区分摘要定位、权利待核、可分析材料和已解读。定向补查同时限量续查四个旧窗口。访问验证页不代替摘要，许可不明时不生成译文。
+
 每日北京时间 06:17 按现有预算运行。手动工作流用 `collect=false`、`analysis=scope` 进行按批语义复核，开销计入原账本。每批最多 42 篇，每次最多 6 篇，输入限公开题名和已获准的中文摘要。复用分支中的 reviews.json 与 verification.json。高推荐二次核查使用 `analysis=challenge`，与七维全文评阅 `analysis=qreview` 分开。后者限已核验许可和全文指纹的试点，逐维定位证据，保留既有评价。仅补查会刊可用 `python -m paperfathom targets` 或手动 `collect=false` 和 `analysis=sources`。重建使用 `analysis=off_mode`，不会发起模型调用。tests/reference.tsv 是开发前按标题独立标注的 AI 辅助范围样本，dev 用于校准，hold 留作评估，不能代表全库准确率。
 
 ## 永久网址与检索
@@ -90,7 +92,7 @@ Python 在发布时从已审核的题录生成可独立打开的 HTML。论文�
 
 ## 当前范围
 
-当前版本 V1.2.0。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
+当前版本 V1.2.1。已核验[完整规划](paper_fathom_plan.md)，合入 22 项工程核对、扩展词表与会刊池。参见[检索质量复核](CHANGELOG.md#历史批次复核)和[调研](REFERENCE_REVIEW.md)。
 
 七个入口覆盖总览、新闻、论文、会刊、开源线索、日报和私人阅读。可组合筛选方向、领域及证据，搜索题名、作者、DOI，使用减号排除关键词，分享检索，下载 BibTeX、RIS 和 Markdown。主题、语言及收藏仅保存在浏览器。
 

@@ -360,6 +360,8 @@ class Site:
                          ("评阅依据",q["basis"]+" · "+(" + ".join(filter(None,[q.get("model"),q.get("second")])) or "规则初筛")),("复核日期",q["reviewed_at"][:10])])
                 if x.get("proceedings"):
                     body+=linkout(x["proceedings"],"会议来源")
+                    if x.get("verification",{}).get("camera"):
+                        body+="<p>MICCAI 主会 · LNCS "+e(x["verification"]["lncs"])+" · 作者终稿与评审入口 · 摘要与译文使用许可待确认</p>"
                 if x.get("verification",{}).get("related"):
                     body+=linkout("https://doi.org/"+x["verification"]["related"],"相关预印本")
             status = {"preprint":"预印本","published":"正式发表","notice":"更正或撤回通知"}

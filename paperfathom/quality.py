@@ -46,6 +46,38 @@ def identify(row, watch):
         row["venue_year"] = year[0] if year else None
 
 
+    verification=row.get("verification",{})
+    if verification.get("camera") and row.get("venue_code")=="MICCAI" and row.get("venue_year")=="2026":
+        page=verification["camera"]
+        match=re.fullmatch(r"\d{4}-Paper(\d{4,6})\.html",page)
+        if (not match or not re.fullmatch(r"\d{5}",verification["lncs"]) or
+                verification["doi"]!=row.get("doi") or verification["title"]!=hashlib.sha256(row["title"].encode()).hexdigest()
+                or verification["lead"]!=normalized(row["authors"][0])):
+            raise ValueError("conference identity")
+        root="https://papers.miccai.org/miccai-2026/"
+        row.update(track="main",proceedings=root+page,pdf=root+"paper/"+match[1]+"_paper.pdf")
+
+
+def material_state(r):
+    """Rights and level of record evidence are different properties."""
+    receipt=r.get("verification",{})
+    material=r.get("material",{})
+    ai=r.get("ai",{})
+    read=ai.get("basis")=="abstract" or bool(r.get("editorial"))
+    licensed=bool(material.get("license")=="CC BY 4.0" and material.get("fingerprint"))
+    if read:
+        return "read"
+    if licensed:
+        return "licensed"
+    if material.get("found") or receipt.get("abstract_source")=="miccai":
+        return "rights"
+    if receipt.get("abstract_source"):
+        return "index"
+    if receipt.get("camera"):
+        return "restricted"
+    return "missing" if r.get("evidence")=="E0" else "record"
+
+
 def formal(row):
     return row.get("quality",{}).get("state","INDEXED") in ("INDEXED","RECOMMENDED","FEATURED")
 
