@@ -482,7 +482,7 @@ function trend(){
  const group=['B02','B03','resource','fresh','archive'].includes(q.series)?q.series:''
  let series=papers
  if(group)series=papers.filter(x=>seriesMatch(x,group))
- let counts=Array.from({length:n},(_,i)=>{let d=new Date(Date.parse(day())-(n-1-i)*86400000).toISOString().slice(0,10);let n=group?series.filter(x=>x.added===d).length:db.summary.added[d];return [d,n||null]})
+ let counts=Array.from({length:n},(_,i)=>{let d=new Date(Date.parse(day())-(n-1-i)*86400000).toISOString().slice(0,10);let sample=group?series.filter(x=>x.added===d).length:db.summary.added[d];return [d,sample||null]})
  return '<section>'+section(t('首次发现趋势','Discovery dates'))+'<div class="pills">'+[7,30,90].map(k=>link(url('papers',{mode:'matrix',days:k}),k+t(' 天',' days'),k===n?'chosen':'')).join('')+'</div>'+(route==='papers'?'<div class="pills">'+[['',t('全部','All')],['B02',label('B02')],['B03',label('B03')],['fresh',t('同日公开','Same day')],['archive',t('补录','Backfills')],['resource',t('有资源','With resources')]].map(([key,name])=>link(url('papers',{mode:'matrix',days:n,series:key}),name,group===key?'chosen':'')).join('')+'</div>':'')+'<div class="bars">'+counts.map(([d,c])=>'<a href="'+esc(url('papers',{added:d,...(group?{series:group}:{})}))+'" title="'+d+' · '+(c??'—')+'" style="height:'+Math.max(3,c/Math.max(1,...counts.map(x=>x[1]))*96)+'px">'+(n===7?c??'—':'')+'</a>').join('')+'</div><p>'+counts[0][0]+' — '+day()+'<br>'+t('按当前正式库的首次发现日统计，含补录。无记录日留空。','Includes backfills. Missing days are unobserved.')+'</p></section>'
 }
 function select(k,name,values){
