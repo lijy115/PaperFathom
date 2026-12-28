@@ -168,6 +168,14 @@ class EditionTests(unittest.TestCase):
         with patch.object(ai,"now",return_value=STAMP),patch.object(ai,"execute") as send:
             ai.plan_bulletin([],[],{key:hit},None,None,None,data)
             send.assert_not_called()
+        values={name:"" for name in job["labels"]}
+        values.update(s0="报道关注视觉模型。",s1="这个社区项目正在跟踪。",s2="模型提升42%")
+        parsed=ai.digest_sentences(values,job)
+        self.assertEqual([p["source"] for p in parsed],["s0","s1"])
+        with self.assertRaises(ValueError):
+            ai.digest_sentences(dict(values,extra="other"),job)
+        with self.assertRaises(ValueError):
+            ai.digest_sentences(dict(values,s1=""),job)
         data["columns"]["lead"][0]["title"]="Other news"
         self.assertNotEqual(ai.digest_job(data)["key"],key)
 

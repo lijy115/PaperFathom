@@ -98,7 +98,7 @@ def compose(day, rows, stats, pulse, projects, work, sources):
                       (x.get("heat",{}).get("72") or 0),x["id"]),reverse=True)
     for r in candidates:
         x=groups[r["event"]][0]
-        if re.search("优惠|限时|补贴|预约|预热|轻薄|手机|获刑|招聘|financial management|customer story",x["title"],re.I):
+        if re.search("优惠|限时|补贴|预约|预热|轻薄|手机|获刑|招聘|突发！|震惊|financial management|customer story",x["title"],re.I):
             continue
         if not columns["lead"]:
             section="lead"
@@ -145,7 +145,7 @@ def compose(day, rows, stats, pulse, projects, work, sources):
     for x in signals:
         if len(columns["live"])>=4:
             break
-        if local(x.get("first"))!=day or x.get("news") or x.get("event") in groups or x.get("rid") in seen:
+        if local(x.get("first"))!=day or x.get("news") or x.get("event") in groups or x.get("rid") in seen or x.get("rid") in stats.get("resources",[]):
             continue
         add("live",x["id"],x["title"]," / ".join(x["platforms"]),x["first"],
             x["items"][0].get("description"),basis="community")
