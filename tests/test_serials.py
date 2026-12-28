@@ -61,6 +61,17 @@ class PublicationTests(unittest.TestCase):
         quality.identify(old,self.watch)
         self.assertNotIn("venue_code",old)
 
+    def test_kdd_requires_conference_identity(self):
+        for prefix in ("IEE Colloquium on", "2010 Third International Conference on"):
+            row=dict(venue=prefix+" Knowledge Discovery and Data Mining",status="published",
+                     venue_code="KDD",venue_kind="conference",track="unknown")
+            quality.identify(row,self.watch)
+            self.assertNotIn("venue_code",row)
+        row=dict(venue="Proceedings of the 32nd ACM SIGKDD Conference on Knowledge Discovery and Data Mining",status="published")
+        quality.identify(row,self.watch)
+        self.assertEqual(row["venue_code"],"KDD")
+        self.assertEqual(row["track"],"unknown")
+
     def test_specific_imaging_terms(self):
         for title in ("A Surgical VFM for procedure recognition", "Deep learning for human radiographs",
                       "Visual thyroid nodule classification with multimodal reasoning"):
