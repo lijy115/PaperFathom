@@ -22,6 +22,30 @@ class EventTests(unittest.TestCase):
         self.assertGreater(items[0]["heat"]["720"],20)
         self.assertNotIn("grade",items[0])
 
+    def test_story_identity_and_review(self):
+        clock="2026-01-02T14:00:00Z"
+        sample=[dict(id=str(i),url="https://m"+str(i)+".example.org/launch",
+                 published_at="2026-01-02T10:00:00Z",title=s) for i,s in enumerate([
+                 "Introducing Gemini 3.2","谷歌发布Gemini 3.2","Introducing Gemini 3.3",
+                 "Official release of the new vision framework on Linux",
+                 "Official release of the new vision framework on Linux"])]
+        scheme=load_rules()["scoring"]["event_attention"]
+        group(sample,clock,scheme)
+        self.assertEqual(sample[0]["reports"],["0","1"])
+        self.assertNotEqual(sample[0]["event"],sample[2]["event"])
+        self.assertEqual(sample[4]["attribution"]["copy"],"3")
+        self.assertEqual(sample[4]["chains"],1)
+        self.assertEqual(len(sample[0]["heat"]),7)
+        self.assertGreater(sample[0]["heat"]["24"],sample[2]["heat"]["24"])
+        self.assertEqual(sample[0]["advances"],[])
+        self.assertEqual(len(sample[0]["samples"]),1)
+        original=sample[0]["event"]
+        group(sample,clock,dict(scheme,bindings={"1":{"key":"separate"}}))
+        self.assertEqual(sample[0]["reports"],["0"])
+        group(sample,clock,scheme)
+        self.assertEqual(sample[0]["event"],original)
+        self.assertEqual(len(sample[0]["samples"]),1)
+
     def test_shared_origin(self):
         rows=[dict(id=str(i),url="https://example.org/"+str(i),origin="A",event_key="B",
                    published_at="2026-01-01T12:00:00Z") for i in range(3)]

@@ -92,8 +92,10 @@ def public_row(raw, rules):
             for key in ("directions","domains","topics","models","datasets","facets","focus","status"):
                 if key in raw:
                     row[key] = raw[key]
-    elif raw.get("heat_history"):
-        row["heat_history"] = raw["heat_history"]
+    else:
+        for name in ("samples","heat_history"):
+            if raw.get(name):
+                row[name]=raw[name]
     return row
 
 
@@ -117,7 +119,7 @@ def apply_edit(row,edits):
 
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed signals body_check quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
-        grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history assessment
+        grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history samples attribution advances evidence_chains discussions latest_report publishers assessment
         question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
@@ -519,8 +521,13 @@ def publish(root=ROOT, persist=False):
                 row["brief"]=row["ai"]["one_line"]
                 if row.get("signals",{}).get("note"):
                     row["brief"]=row["signals"]["note"]["guide"]
-        reports = group([r for r in rows if r["kind"] == "news"], stamp,
-                        rules["scoring"].get("event_attention"))
+        from .pulse import project
+        for r in rows:
+            if r["kind"]=="news":
+                r.setdefault("event","event-"+r["id"].split("-")[-1])
+        community=project(folder/"public"/"pulse.json",rows)["events"]
+        policy=dict(rules["scoring"]["event_attention"],sources=rules["sources"]["sources"])
+        reports = group([r for r in rows if r["kind"] == "news"],stamp,policy,community)
         related(rows)
         for report in reports:
             db.execute("INSERT OR IGNORE INTO heat VALUES(?,?,?)",
@@ -536,8 +543,12 @@ def publish(root=ROOT, persist=False):
         from .catalog import counterpart_review
         counterpart_review(rows)
         from .health import tasks
-        from .pulse import project
         pulse=project(folder/"public"/"pulse.json",rows)
+        threads={link:r for r in reports for link in r["discussions"] if r["reports"][0]==r["id"]}
+        for hit in pulse["events"]:
+            match=next((threads[i["discussion"]] for i in hit["items"] if i.get("discussion") in threads),None)
+            if match:
+                hit.update(news=match["id"],event=match["event"])
         previous_file=folder/"public"/"coverage.json"
         prior_meta=json.loads(previous_file.read_bytes())["meta"] if previous_file.is_file() else {}
         old_tasks=prior_meta.get("tasks",{})

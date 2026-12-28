@@ -359,7 +359,7 @@ function discovery(picks,hot){
   return '<path d="'+d+'" opacity="'+(.18+n/peak*.66)+'" stroke-width="'+(.7+3*n/peak)+'"><title>'+u.label+' × '+v.label+' · '+n+'</title></path>'+(n>peak*.36?'<path class="flow" d="'+d+'"/>':'')
  }).join('')
  let nodes=points.map(({k,n,x,y,r,label,href})=>'<a href="'+esc(href)+'" aria-label="'+label+' '+n+'"><title>'+label+' · '+n+'</title><g transform="translate('+x+' '+y+')"><circle r="'+(r+6)+'" opacity=".17"/><circle r="'+r+'"/><text y="'+(y<72?r+21:-r-10)+'">'+label+' '+n+'</text></g></a>').join('')
- const cards=[...picks.slice(0,1),...news.filter(x=>x.date>=w.start).slice(0,2),...hot.slice(0,2),...picks.slice(1)].slice(0,5)
+ const cards=[...picks.slice(0,1),...news.filter(x=>x.date>=w.start&&!/financial management|财务管理|客户案例|sale|gaming|轻薄|手机|预约|预热|争议言论/i.test(x.title+" "+x.title_zh)).slice(0,2),...hot.slice(0,2),...picks.slice(1)].slice(0,5)
  const five=cards.map((x,i)=>'<a href="'+esc(path(x))+'"><b>0'+(i+1)+'</b><span><strong>'+esc(en()?x.title:x.title_zh||x.title)+'</strong><small>'+esc(x.items?x.platforms.join(' · '):source(x))+' · '+esc(x.items?stamp(x.first):x.date)+' · '+(x.items?t('观测','Observed'):x.kind==='paper'?t('论文','Paper'):t('报道','Report'))+'</small></span></a>').join('')
  const follow=prefs.interests.map(k=>link(url('papers',{[k[0]]:k,sort:'latest'}),esc(db.topics[k]||db.axes[k[0]]?.[k]||k))).join('')
  return '<div class="observatory"><div class="atlas"><div class="atlas-head"><h2>'+t('研究共现图','Research map')+'</h2><div>'+[7,30].map(d=>link(url('home',{span:d}),d+t(' 天','d'),days===d?'chosen':'')).join('')+'</div></div><small>'+w.start+' — '+w.end+' · '+w.sample+t(' 篇首次公开 · 连线表示共现，非引用',' first releases · Links show co-occurrence')+'</small>'+

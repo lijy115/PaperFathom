@@ -91,6 +91,8 @@ def validate(r):
              "independent review policy")
     if "event_attention" in score:
         scheme = score["event_attention"]
+        if "balance" in scheme:
+            _require(sum(scheme["balance"].values())==100 and scheme["periods"]==[1,6,12,24,72,168,720], "event windows")
         _require(scheme["windows"] == [24,72,168,720] and
                  scheme["weights"] == dict(recency=40, independent=30, progress=20,evidence=10),
                  "event attention")
