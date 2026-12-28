@@ -475,7 +475,12 @@ dialog.paper-reader[open]{display:flex;flex-direction:column;height:90dvh;paddin
 .permalink{font-size:13px}
 .pdfbox iframe{display:block;width:100%;height:calc(100% - 58px);border:none}
 .pdfbox p{margin:0 0 12px}
-dialog.reader:has(.eventpage) form{position:sticky;top:0;text-align:right}
+dialog.reader:has(.eventpage) form{position:sticky;top:0;text-align:right;z-index:1;background:var(--bg)}
+.event-reader .eventpage{margin-top:0}
+.eventpage .tabs.by-kind{margin-top:0;font-size:13px}
+.eventpage .by-kind a,.eventpage .by-source a{padding:6px 10px}
+.eventpage .event-tabs{margin-bottom:16px}
+.eventpage .chron p{margin:4px 0}
 @media(max-width:1170px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.gallery{grid-template-columns:minmax(0,1fr)}dialog.paper-reader[open]{width:100vw;height:100dvh;max-height:100dvh;max-width:100vw;border-radius:0}.bar{gap:3px;padding:7px;font-size:12px}.bar button{padding:6px 5px}.guidebox,.pdfbox{padding:8px;scrollbar-gutter:auto}.bar.foot span{display:none}.bar.foot{justify-content:space-evenly}.guidebox h1{font-size:19px}}
 .writeup,.logbook{max-width:850px;margin:15px auto;background:var(--card)}

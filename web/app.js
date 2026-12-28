@@ -302,7 +302,7 @@ function samples(x,h,col=1,large=false){
   return stroke+'<circle cx="'+u+'" cy="'+v+'" r="3"><title>'+stamp(p[0])+' · '+p[col]+'</title></circle>'
  }).join('')
  const diff=pts.at(-1)[col]-pts[0][col]
- return '<div class="tide '+(large?'full':'')+'"><svg viewBox="0 0 300 80" role="img" aria-label="'+t('观测序列','Samples')+'">'+chart+'</svg><small>'+(diff>0?'↑ +':diff<0?'↓ ':'― ')+(+diff.toFixed(2))+(large?' · '+t('峰值 ','Peak ')+Math.max(...pts.map(p=>p[col]))+' · '+stamp(pts[0][0])+' — '+stamp(pts.at(-1)[0])+(gap?t(' · 采样缺口',' · Gaps'):''):'')+'</small></div>'
+ return '<div class="tide '+(large?'full':'')+'"><svg viewBox="0 0 300 80" role="img" aria-label="'+t('观测序列','Samples')+'">'+chart+'</svg><small>'+(diff>0?'↑ +':diff<0?'↓ ':'― ')+(+diff.toFixed(2))+(large?'':t(' · 30天口径',' · 30d score'))+(large?' · '+t('峰值 ','Peak ')+Math.max(...pts.map(p=>p[col]))+' · '+stamp(pts[0][0])+' — '+stamp(pts.at(-1)[0])+(gap?t(' · 采样缺口',' · Gaps'):''):'')+'</small></div>'
 }
 function overviewNote(x){
  const r=reportsOf(x),multi=x.ai?.prompt==='zh-6'&&r.length>1
@@ -315,8 +315,8 @@ function boardCard(x,i,h,live=false){
  '<div class="actions"><details><summary>'+t('解读与出处','Reading & sources')+'</summary>'+overviewNote(x)+'</details>'+link(eventUrl(x),t('事件详情','Event'))+button('quick',t('速读','Preview'),x.id)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'</div></div>'+
  '<div class="scorebox"><strong>'+(points??'—')+'</strong><small>'+t('关注度','Attention')+'</small>'+samples(x,h)+'<small>'+t('24h 新来源 ','New · 24h ')+(x.heat_parts?.[24]?.added??'—')+'</small></div></article>'
 }
-function windowLinks(name,range,h){
- return '<div class="tabs periods">'+range.map(n=>link(url(name,{...q,hours:n,page:1}),n>24?n/24+' d':n+' h',n===h?'selected':'')).join('')+'</div>'
+function windowLinks(name,range,h,params=q){
+ return '<div class="tabs periods">'+range.map(n=>link(url(name,{...params,hours:n,page:1}),n>24?n/24+' d':n+' h',n===h?'selected':'')).join('')+'</div>'
 }
 function headlines(){
  const h=[24,72,168,720].includes(+q.hours)?+q.hours:72
@@ -344,19 +344,61 @@ function feedView(){
  return head(t('实时热点','Live signals'),'UTC+8 · J / K · Enter · X · /')+streamTabs()+f+windowLinks('trending',[1,6,12,24,72,168,720],h)+
  '<div class="newsfeed">\n'+([...days.keys()].sort().reverse().map(d=>'<h2>'+d+'</h2>'+days.get(d).map(x=>boardCard(x,4,h,true)).join('')).join('')||'<p>'+t('没有可比较的记录','No matching observations')+'</p>')+'</div>'
 }
-function eventView(x,tab=q.tab||'summary'){
+function reportKind(y){
+ if(y.attribution?.copy)return 'repeat'
+ if(warned(y))return 'notice'
+ return y.attribution?.step?'progress':y.attribution?.role==='media'?'media':'official'
+}
+function chronology(x,r,opts){
+ const kinds={repeat:t('重复报道','Repeat'),notice:t('更正或撤回','Correction or withdrawal'),progress:t('进展','Development'),media:t('媒体','Media'),official:t('官方','Official')}
+ const filter=(key,values,label,all)=>'<div class="tabs by-'+(key==='by'?'source':key)+'">'+[...new Set(['',...values])].map(value=>{
+  const args={tab:'timeline',by:opts.by||'',kind:opts.kind||'',[key]:value}
+  return link(eventUrl(x,args),esc(value?label(value):all),value===(opts[key]||'')?'selected':'')
+ }).join('')+'</div>'
+ const rows=r.filter(y=>(!opts.by||opts.by===source(y))&&(!opts.kind||opts.kind===reportKind(y)))
+ return filter('by',r.map(source),s=>s,t('全部来源','All sources'))+
+  filter('kind',r.map(reportKind),k=>kinds[k],t('全部类型','All types'))+
+  (rows.length?'<ol class="chron">'+rows.map(y=>'<li><time>'+stamp(y.published_at)+'</time><small>'+esc(source(y))+' · '+kinds[reportKind(y)]+'</small><p>'+
+    link(path(y),titleOf(y))+' '+link(y.url,icon('up'))+'</p></li>').join('')+'</ol>':
+    '<p>'+t('没有匹配的报道。','No matching reports.')+' '+link(eventUrl(x,{tab:'timeline'}),t('清空筛选','Clear filters'))+'</p>')
+}
+function eventView(x,opts=q,dialog=false){
  if(!x)return '<p>'+link(url('news'),t('返回热点','Back to news'))+'</p>'
- const r=reportsOf(x),h=+q.hours||72,latest=map[x.advances?.at(-1)]||x
- const timeline=r.map(y=>'<li><time>'+stamp(y.published_at)+'</time><small>'+esc(source(y))+' · '+(y.attribution?.copy?t('重复报道','Repeat'):y.attribution?.step?t('进展','Development'):y.attribution?.role==='media'?t('媒体','Media'):t('官方','Official'))+'</small><p>'+link(path(y),titleOf(y))+' '+link(y.url,icon('up'))+'</p></li>')
+ const tab=opts.tab||'summary',r=reportsOf(x),h=+opts.hours||72,latest=map[x.advances?.at(-1)]||x
  const tabs={summary:t('事件概览','Overview'),timeline:t('后续时间线','Timeline'),threads:t('相关讨论','Discussion'),history:t('关注度走势','History')}
  const related=[...new Set(r.flatMap(y=>y.links||[]).map(l=>l.id))].map(k=>map[k]).filter(Boolean)
  const fallback=t('尚无可核验的关联','No verified links yet')
- let html=overviewNote(x)+(x.attribution?.reference?link(x.attribution.reference,t('原始资料','Primary reference')+icon('up')):'')+
- '<h2>'+t('评分依据','Score breakdown')+'</h2><p>'+Object.entries(x.heat_parts?.[72]?.points||{}).map(([k,v])=>esc(k)+' '+v).join(' · ')+'</p><small>'+t('关注度衡量传播量，不代表真实性或学术价值。','Attention measures reach, not accuracy or quality.')+'</small>'
- if(tab==='timeline')html='<div class="tabs">'+[...new Set(['',...r.map(source)])].map(s=>link(eventUrl(x,{tab,by:s}),esc(s||t('全部','All')),s===(q.by||'')?'selected':'')).join('')+'</div><ol class="chron">'+timeline.filter((_,i)=>!q.by||source(r[i])===q.by).join('')+'</ol>'
+ const refs=[...new Set(r.map(y=>y.attribution?.reference).filter(u=>u?.startsWith('https://')))]
+ const labels={coverage:t('机构覆盖','Outlets'),velocity:t('新增来源','New sources'),growth:t('近期报道','Recent coverage'),community:t('社区变化','Community'),freshness:t('时效','Recency'),progress:t('进展','Developments')}
+ let html=overviewNote(x)+'<div class="actions">'+refs.map((u,i)=>link(u,t('原始资料 ','Reference ')+(i+1)+icon('up'))).join('')+'</div>'+
+  '<h2>'+t('评分依据','Score breakdown')+'</h2><p>'+Object.entries(x.heat_parts?.[72]?.points||{}).map(([k,v])=>esc(labels[k]||k)+' '+v).join(' · ')+'</p><small>'+
+  (x.chains<=1?t('单一机构样本，最高 40 分。','Single organization, capped at 40. '):'')+
+  t('关注度衡量传播量，不代表真实性或学术价值。','Attention measures reach, not accuracy or quality.')+'</small>'
+ if(tab==='timeline')html=chronology(x,r,opts)
  if(tab==='threads')html=x.discussions?.map(s=>link(s,'Hacker News ↗')).join(' ')||fallback
- if(tab==='history')html=windowLinks('events/'+x.event,[1,6,12,24,72,168,720],h)+[t('30 天口径关注度','30-day score'),t('来源','Sources'),t('报道','Reports'),t('进展','Updates'),t('讨论','Discussion')].map((v,i)=>'<h3>'+v+'</h3>'+samples(x,h,i+1,true)).join('')
- return '<section class="detail eventpage">'+link(url('news'),'← '+t('热点新闻','News'))+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'<h1>'+titleOf(latest)+'</h1>'+mediaStack(x)+'<p>'+t('首次报道 ','First report ')+stamp(x.published_at)+' · '+t('最近进展 ','Last development ')+stamp(x.event_at)+' · '+t('证据链 ','Evidence chains ')+x.evidence_chains+' · '+t('72h 关注度 ','72h score ')+(x.heat?.[72]??'—')+'</p><div class="tabs">'+Object.entries(tabs).map(([k,v])=>link(eventUrl(x,{tab:k}),v,k===tab?'selected':'')).join('')+'</div>'+html+'<h2>'+t('相关研究线索','Research leads')+'</h2>'+(related.map(y=>link(path(y),titleOf(y))).join('<br>')||fallback)+'</section>'
+ if(tab==='history')html=windowLinks('events/'+x.event,[1,6,12,24,72,168,720],h,{tab})+[t('30 天口径关注度','30-day score'),t('来源','Sources'),t('报道','Reports'),t('进展','Updates'),t('讨论','Discussion')].map((v,i)=>'<h3>'+v+'</h3>'+samples(x,h,i+1,true)).join('')
+ const back=dialog?link(eventUrl(x),t('完整事件详情 ↗','Open full event ↗')):link(url('news'),'← '+t('热点新闻','News'))
+ return '<section class="detail eventpage">'+back+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'<h1>'+titleOf(latest)+'</h1>'+mediaStack(x)+
+  '<p>'+t('首次报道 ','First report ')+stamp(x.published_at)+' · '+t('最新报道 ','Latest report ')+stamp(x.latest_report)+
+  (x.advances?.length?' · '+t('最近进展 ','Last development ')+stamp(x.event_at):'')+' · '+t('证据链 ','Evidence chains ')+x.evidence_chains+' · '+t('讨论 ','Discussions ')+(x.discussions?.length||0)+' · '+t('72h 关注度 ','72h score ')+(x.heat?.[72]??'—')+'</p>'+
+  '<div class="tabs event-tabs">'+Object.entries(tabs).map(([k,v])=>link(eventUrl(x,{tab:k}),v,k===tab?'selected':'')).join('')+'</div>'+html+'<h2>'+t('相关研究线索','Research leads')+'</h2>'+(related.map(y=>link(path(y),titleOf(y))).join('<br>')||fallback)+'</section>'
+}
+function previewNews(x){
+ const d=document.createElement('dialog')
+ d.className='reader event-reader'
+ d.setAttribute('aria-label',t('新闻速读','Event preview'))
+ d.innerHTML='<form method="dialog"><button>× '+t('关闭','Close')+'</button></form>'+eventView(x,{},true)
+ d.addEventListener('click',e=>{
+  const a=e.target.closest('a[href]')
+  if(!a||a.origin!==location.origin||a.pathname!==eventUrl(x)||!a.search||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
+  e.preventDefault()
+  const group=a.closest('.by-kind,.by-source,.periods')?.classList[1]||'event-tabs'
+  d.querySelector('.eventpage').outerHTML=eventView(x,Object.fromEntries(new URL(a.href).searchParams),true)
+  d.querySelector('.'+group+' .selected')?.focus({preventScroll:true})
+ })
+ document.body.append(d)
+ d.onclose=()=>d.remove()
+ d.showModal()
 }
 function trending(){
  if(q.mode==='live')return feedView()
@@ -1190,6 +1232,7 @@ function render(){
    e.preventDefault()
    let params=Object.fromEntries([...new FormData(e.target)].filter(([,v])=>v))
    if(q.mode)params.mode=q.mode
+   if(route==='trending'&&q.hours)params.hours=q.hours
    for(const k of ['issue','metric','since','institution','keyword','series','collection','shelf','pair','left','right','field','value','basis','start','end','bucket','stat'])if(q[k])params[k]=q[k]
    navigate(url(route,params))
   }
@@ -1219,7 +1262,7 @@ document.addEventListener('click',async e=>{
  if(act==='dismiss'){history.back();return}
  if(act==='guide'||act==='pdf'){pdfPane(map[history.state.reading],act==='pdf');return}
  if(act==='move'){openPaper(x,'replace');return}
- if(act==='quick'){let d=document.createElement('dialog');d.className='reader';d.innerHTML='<form method="dialog"><button>× '+t('关闭','Close')+'</button></form>'+eventView(x);document.body.append(d);d.onclose=()=>d.remove();d.showModal();return}
+ if(act==='quick'){previewNews(x);return}
  if(act==='back'){if(history.state?.from)history.back();else navigate(url(route));return}
  if(act==='share'||act==='doi'){
   try{await navigator.clipboard.writeText(act==='doi'?x.doi:x?new URL(x.event&&x.kind==='news'?eventUrl(x):path(x),location.href).href:route==='daily'&&(!id||id==='archive')&&db.issues.length&&!id?new URL(url('daily/'+db.issues[0].day),location.href).href:id?new URL(location.pathname,location.href).href:location.href);toast(t('已复制','Copied'))}catch{toast(t('无法访问剪贴板','Clipboard unavailable'))}
@@ -1259,7 +1302,7 @@ document.addEventListener('click',async e=>{
   prefs[k]=prefs[k].includes(key)?prefs[k].filter(x=>x!==key):[key,...prefs[k]]
  }
  persist()
- if(preview){
+ if(preview||b.closest('.event-reader')){
   if(act==='queue'||act==='read'||act==='save'){
    for(const btn of document.querySelectorAll('[data-act="'+act+'"][data-key="'+CSS.escape(key)+'"]')){
     if(act==='save')btn.outerHTML=save(x)
