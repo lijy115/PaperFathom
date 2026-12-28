@@ -19,7 +19,7 @@ from .reviewer import annotate, refine, assessment
 from .news import group, related
 from .reading import cues, question, title_guide
 
-FIELDS = """id kind title authors institutions venue doi arxiv_id pmid openalex_id forum_id dblp_id first_public_at published_at
+FIELDS = """id kind title authors institutions venue doi arxiv_id pmid connections openalex_id forum_id dblp_id first_public_at published_at
 first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
@@ -50,6 +50,8 @@ def public_row(raw, rules):
         for key in ("signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
             if key in raw:
                 row[key] = raw[key]
+        if raw.get("connections"):
+            row["connections"]=raw["connections"]
         return row
     row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
     for key in ("signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
@@ -128,6 +130,12 @@ def validate_rows(rows):
             raise ValueError("invalid notice reference")
         from .ai import check_public
         check_public(row)
+        if "connections" in row:
+            refs=row["connections"]
+            if not isinstance(refs,dict) or any(not re.fullmatch(r"paper-[0-9a-f]{24}",uid) or uid==row["id"]
+                    or not isinstance(hints,list) or not hints or set(hints)-{"cites","cited_by","authors","institutions"}
+                    for uid,hints in refs.items()):
+                raise ValueError("connection")
         if "quality" in row:
             q=row["quality"]
             if (set(q)-{"C","shelves","second","validation","recall","counterparts","depth","readable","decision"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
@@ -231,6 +239,8 @@ def read_archive(path):
         raise ValueError("archive identities")
     validate_rows(rows)
     ids = {row["id"] for row in rows}
+    if any(set(row.get("connections",{}))-ids for row in rows):
+        raise ValueError("unknown connection")
     seen = set()
     for item in files["issues.json"]:
         if (item["day"],item["revision"]) in seen or any(

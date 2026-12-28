@@ -6,6 +6,10 @@ on:
         description: Fetch public sources before building
         type: boolean
         default: true
+      connections:
+        description: Check a bounded sample of deposited DOI and affiliation links
+        type: boolean
+        default: false
       compensate:
         description: Only resume unfinished paper windows
         type: boolean
@@ -116,6 +120,9 @@ jobs:
       - name: Collect approved proceedings in bounded batches
         if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'directories' || (inputs.collect && inputs.analysis == 'daily'))
         run: python -m paperfathom.proceedings ${{ inputs.analysis == 'directories' && '--all' || '' }}
+      - name: Expand a bounded set of Crossref research links
+        if: inputs.restore_revision == '' && !inputs.trending_only && !inputs.news_only && !inputs.compensate && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.connections)
+        run: python -m paperfathom.proceedings --links
       - name: Recover metadata and item permissions
         if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true

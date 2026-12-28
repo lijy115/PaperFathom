@@ -433,6 +433,11 @@ class Site:
         body += "</div>"+analysis(x)
         tags = ""
         if p:
+            if x.get("connections"):
+                labels={"cites":"引用","cited_by":"被引","authors":"作者同名","institutions":"同名机构"}
+                body+='<h2>研究线索</h2><p>引用依据 Crossref 登记的 DOI。作者和机构同名仅供查找。</p>'
+                for ref,hints in sorted(x["connections"].items()):
+                    body+='<p>'+e(" · ".join(labels[k] for k in hints))+" "+a("./papers/"+ref+"/",ref)+"</p>"
             entity,tags = citation(dict(x,title=original))
             if q:=x.get("quality"):
                 if x["level"]<2 and not warning(x):

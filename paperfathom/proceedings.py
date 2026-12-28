@@ -96,6 +96,140 @@ def read_page(item):
         inspect_text(item["abstract"])
 
 
+def reference_keys(record):
+    from .catalog import doi_key
+    return sorted({k for x in record.get("reference",[]) if isinstance(x,dict) and isinstance(x.get("DOI"),str)
+                   and (k:=doi_key(x["DOI"])) and re.fullmatch(r"10\.\d{4,9}/[\w./:()+-]+",k)})
+
+
+def link_evidence(study,peer,refs,other):
+    """Author strings are search hints. Only deposited DOI references are citation evidence."""
+    why=[]
+    if peer["doi"].lower() in refs:
+        why.append("cites")
+    if study["doi"].lower() in other:
+        why.append("cited_by")
+    for key in ("authors","institutions"):
+        names={normalized(x) for x in study.get(key,[]) if x and len(x)>6}
+        if any(normalized(x) in names for x in peer.get(key,[]) if x):
+            why.append(key)
+    return why
+
+
+def connections(root=ROOT,fetch=download):
+    """One rotating batch, driven only by public metadata. No new score or merge from a relationship."""
+    from urllib.parse import urlencode
+    from .collector import parse_crossref
+    from .catalog import doi_key
+    from .publisher import link
+    rules=load_rules(root)
+    now=datetime.now(timezone.utc)
+    stamp=now.isoformat(timespec="seconds")
+    with closing(connect(root/"data/paperfathom.sqlite3")) as db, db:
+        rows=[json.loads(x[0]) for x in db.execute("SELECT payload FROM entries WHERE kind='paper'")]
+        known={r["doi"].lower():r for r in rows if r.get("doi")}
+        seeds=sorted((r for r in known.values() if "crossref" in r.get("sources",[]) and r.get("level",0)>=3
+                      and not r.get("alerts") and r.get("authors") and re.fullmatch(r"10\.\d{4,9}/[\w./:()+-]+",r["doi"])),
+                     key=lambda r:(-r["level"],r["id"]))
+        if not seeds:
+            return
+        health={}
+        for (payload,) in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
+            for k,v in json.loads(payload).items():
+                health.setdefault(k,v)
+        old=health.get("crossref_links",{})
+        start=old.get("position",0)%len(seeds)
+        batch=seeds[start:start+4]
+        requests=failed=0
+        def query(**params):
+            nonlocal requests,failed
+            if failed or requests>=4:
+                return []
+            time.sleep(2)
+            requests+=1
+            try:
+                data=fetch("https://api.crossref.org/works?"+urlencode(params))
+                hits=json.loads(data)["message"]["items"]
+                if (not isinstance(hits,list) or len(hits)>params["rows"] or
+                        any(not isinstance(r,dict) or not isinstance(r.get("DOI"),str) or
+                            not isinstance(r.get("reference",[]),list) or not isinstance(r.get("title",[]),list)
+                            or not all(isinstance(s,str) for s in r.get("title",[])) for r in hits)):
+                    raise ValueError("invalid response")
+                return hits
+            except (HTTPException,ValueError,TypeError,OSError,KeyError,AttributeError):
+                failed+=1
+                return []
+        def by_doi(keys,fields=""):
+            params=dict(filter=",".join("doi:"+k for k in keys),rows=len(keys))
+            if fields:
+                params["select"]=fields
+            return query(**params) if keys else []
+        seeds_by_key={r["doi"].lower():r for r in batch}
+        references={}
+        for result in by_doi(seeds_by_key,"DOI,reference,title"):
+            doi=doi_key(result.get("DOI"))
+            if doi in seeds_by_key and normalized((result.get("title") or [""])[0])==normalized(seeds_by_key[doi]["title"]):
+                references[doi]=reference_keys(result)
+        targets=list(dict.fromkeys(k for refs in references.values() for k in [v for v in refs if v not in known][:4]))
+        pool=by_doi(targets)
+        for key,param in (("authors","query.author"),("institutions","query.affiliation")):
+            value=next((s[:110] for r in batch for s in r.get(key,[]) if s and len(s)>6 and "@" not in s),None)
+            if value:
+                pool.extend(query(**{param:value,"rows":12,"sort":"published","order":"desc"}))
+        edges={}
+        items={}
+        for raw in pool:
+            try:
+                item=next(parse_crossref(json.dumps({"message":{"items":[raw]}})))
+                doi=doi_key(item.get("doi"))
+                date=item.get("published_at") or ""
+                if (not doi or not item.get("url") or not link(item["url"]) or not item.get("title") or not item.get("authors")
+                        or item.get("type") not in ("proceedings-article","journal-article") or item.get("updates")
+                        or not re.fullmatch(r"\d{4}(?:-\d\d){0,2}",date) or date>stamp[:10]):
+                    continue
+                datetime.fromisoformat(date+"-01"*(2-date.count("-")))
+                item.update(source="crossref",kind="paper")
+                inspect_text(json.dumps(item,ensure_ascii=False))
+                for seed in batch:
+                    if doi==seed["doi"].lower():
+                        continue
+                    why=link_evidence(seed,item,references.get(seed["doi"].lower(),[]),reference_keys(raw))
+                    if why:
+                        edges.setdefault(doi,{})[seed["id"]]=why
+                        items[doi]=item
+            except (KeyError,TypeError,ValueError,AttributeError,IndexError):
+                continue
+        selected=[]
+        for doi,item in items.items():
+            if doi in known or len(selected)>=6:
+                continue
+            if not ((classify(item,rules) or {}).get("queries") or discovery(item,rules)):
+                continue
+            selected.append((item,"crossref_links",len(selected)))
+        added,_=consolidate(db,selected,stamp,rules)
+        known.update({r["doi"]:r for r in added})
+        for doi,why in edges.items():
+            if doi not in known:
+                continue
+            peer=known[doi]
+            for seed in batch:
+                if seed["id"] not in why:
+                    continue
+                reasons=why[seed["id"]]
+                for row,ident,labels in ((seed,peer["id"],reasons),(peer,seed["id"],[{"cites":"cited_by","cited_by":"cites"}.get(x,x) for x in reasons])):
+                    row.setdefault("connections",{})[ident]=labels
+                    db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(row),row["id"]))
+        health["crossref_links"]=dict(checked_at=stamp,requests=requests,returned=len(pool),kept=len(added),added=len(added),
+             seeds=len(batch),matched_seeds=len(references),references=sum(len(v) for v in references.values()),
+             statuses={"ok":requests-failed,"failed":failed},responses=requests-failed,gaps=0,
+             last_parsed=stamp if requests>failed else old.get("last_parsed"),
+             changed=0,failures=failed,limited=0,errors={"transport":1} if failed else {},
+             position=start if failed else start+len(batch),state="partial" if failed else "normal" if added else "unchanged",
+             last_success=old.get("last_success") if failed else stamp,latest_add=stamp if added else old.get("latest_add"))
+        print("Reference expansion",requests,len(pool),len(added),failed)
+        db.execute("INSERT INTO runs VALUES(?,?,?)",("connections-"+stamp,stamp,json.dumps(health)))
+
+
 def ingest(root=ROOT,all_sources=False):
     rules=load_rules(root)
     now=datetime.now(timezone.utc)
@@ -163,4 +297,7 @@ def ingest(root=ROOT,all_sources=False):
 
 if __name__=="__main__":
     import sys
-    ingest(all_sources="--all" in sys.argv)
+    if "--links" in sys.argv:
+        connections()
+    else:
+        ingest(all_sources="--all" in sys.argv)

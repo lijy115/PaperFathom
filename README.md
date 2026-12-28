@@ -59,6 +59,8 @@ The [matrix](https://lijy115.github.io/PaperFathom/papers/?mode=matrix) spans te
 - Trending samples [GitHub](https://docs.github.com/en/rest/search/search), [Hugging Face](https://huggingface.co/docs/hub/api) and [Hacker News](https://github.com/HackerNews/API). X and Reddit remain disabled pending authorization. No private browser sessions are used.
 - GitHub stars, model likes and discussion points use separate scales. Popular results rotate between platforms. The window refers to observation time. A growth figure requires a comparable observation within three hours of the target interval. Missing measurements stay unknown. Rankings are independent of all platform charts.
 
+A bounded Crossref expansion checks up to four metadata requests per daily run. Deposited reference DOIs establish citation direction. Author and affiliation matches are discovery hints only. The scheduled collection, manual connections check, news refresh and budgeted reviews keep separate checkpoints.
+
 ## Paper screening and evaluation
 
 Stable identifiers connect versions. Conflicting evidence stays open for review. The default index shows screened records at L2 and above. Historical candidates remain accessible by ID. L3 and L4 indicate reading priority. Preprints need separate evidence of acceptance or publication. Corrections and withdrawals take precedence over recommendations.

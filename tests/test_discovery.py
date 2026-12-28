@@ -3,10 +3,60 @@ from contextlib import closing
 from datetime import date
 from unittest.mock import Mock
 
-from paperfathom import ai, catalog, classifier, collector, deep, quality, pipeline
+from paperfathom import proceedings, ai, catalog, classifier, collector, deep, quality, pipeline
 
 
 class Discovery(unittest.TestCase):
+    def test_reference_evidence(self):
+        refs=proceedings.reference_keys(dict(reference=[{"DOI":"10.1000/ABC"},{"DOI":"10.1000/abc"},
+                                                        {"DOI":"malformed"},{"article-title":"No DOI"}]))
+        self.assertEqual(refs,["10.1000/abc"])
+        study=dict(doi="10.1000/xyz",authors=["Maria García"],institutions=["Example University"])
+        peer=dict(study,doi=refs[0])
+        self.assertEqual(proceedings.link_evidence(study,peer,[],[]),["authors","institutions"])
+        self.assertEqual(proceedings.link_evidence(study,peer,refs,[]),["cites","authors","institutions"])
+        self.assertEqual(proceedings.link_evidence(peer,study,[],refs),["cited_by","authors","institutions"])
+
+    def test_reference_batch_stable_on_replay_and_failure(self):
+        from unittest.mock import patch
+        from pathlib import Path
+        import tempfile,shutil,json
+        with tempfile.TemporaryDirectory() as tmp,patch.object(proceedings.time,"sleep"):
+            root=Path(tmp)
+            shutil.copytree(classifier.ROOT/"rules",root/"rules")
+            (root/"data").mkdir()
+            store=root/"data/paperfathom.sqlite3"
+            seed=dict(title="A medical imaging study",doi="10.1234/example",level=3,authors=["Test Author"],
+                      kind="paper",sources=["crossref"],institutions=["Example University"])
+            with closing(catalog.connect(store)) as db,db:
+                seed["id"]=catalog.register(db,seed,"2026-01-01")[0]
+                db.execute("UPDATE entries SET payload=?",(json.dumps(seed),))
+            def fetch(url):
+                data=[{"DOI":seed["doi"],"title":[seed["title"]],"reference":[{"DOI":"10.1234/second"}]}] if "select=" in url else [
+                    {"DOI":"10.1234/second","title":["Medical image segmentation"],
+                     "URL":"https://doi.org/10.1234/second","type":"journal-article",
+                     "published":{"date-parts":[[2025,4,9]]},"author":[{"family":"Test","given":"New"}]}]
+                return json.dumps(dict(message=dict(items=data)))
+            for n,get in enumerate((fetch,fetch,Mock(side_effect=TimeoutError))):
+                with patch.object(proceedings,"datetime",wraps=proceedings.datetime) as dt:
+                    dt.now.return_value=proceedings.datetime.fromisoformat("2026-12-2"+str(5+n)+"T10:01:00+00:00")
+                    proceedings.connections(root,get)
+            with closing(catalog.connect(store)) as db:
+                rows=[json.loads(x[0]) for x in db.execute("SELECT payload FROM entries")]
+                self.assertEqual(len(rows),2)
+                r=next(x for x in rows if x["id"]!=seed["id"])
+                self.assertEqual(r["connections"][seed["id"]],["cited_by"])
+                h=json.loads(db.execute("SELECT health FROM runs ORDER BY stamp DESC LIMIT 1").fetchone()[0])["crossref_links"]
+                self.assertEqual(h["statuses"],{"ok":0,"failed":1})
+                self.assertIsNotNone(h["last_success"])
+
+    def test_links_have_separate_schedule(self):
+        workflow=(classifier.ROOT/".github/workflows/refresh.yml").read_text("utf8")
+        step=workflow.split("name: Expand a bounded set")[1].split("- name:")[0]
+        for gate in ["!inputs.news_only","!inputs.trending_only","!inputs.compensate","17 22 * * *","inputs.connections"]:
+            self.assertIn(gate,step)
+        self.assertNotIn("OPENAI_API_KEY",step)
+
     def test_held_out_sets(self):
         # Independent model-assisted title labels, no access to admission scores.
         seen=set()
