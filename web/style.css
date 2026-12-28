@@ -338,3 +338,27 @@ nav a svg{flex:none}
  .library-modes a{padding:5px 1px;line-height:22px;text-align:center}
  .library-options+section{margin-top:4px}
 }
+/* Reading widths and motion preferences */
+:root{--ink:#202f40;--muted:#536479;--violet:#7551aa;--amber:#b5501e;--bg:#f6f8fb;--blue:#135da2}
+:root[data-theme=moon]{--violet:#c5adff;--amber:#ffac78}
+@media(prefers-color-scheme:dark){:root[data-theme=system]{--violet:#c5adff;--amber:#ffac78}}
+body{font-size:14px;line-height:1.62;font-variant-numeric:tabular-nums}
+@media(min-width:1001px){body{--side:194px;--gap:24px}aside{padding:0 12px 14px}.brand{min-height:67px}.brand img{width:31px;height:31px}nav a{height:42px;gap:11px;padding:0 14px}header{height:56px;gap:11px;padding-inline:max(var(--gap),calc((100% - 1120px)/2))}}
+main{max-width:1168px;padding-top:20px}
+body[data-page=papers]:not(.single) main{max-width:1288px}
+body[data-page=news] main{max-width:1148px}
+body.single main{max-width:928px}
+body.single main p{line-height:1.82}
+aside .overview{display:flex;align-items:center;gap:11px;padding:10px 14px;margin:3px 0 10px;border-radius:7px;font-weight:650}
+aside .overview.active{background:var(--foam);color:var(--sea)}
+.synced{font-size:12px;color:var(--muted);white-space:nowrap}
+main h1{font-size:clamp(21px,2vw,26px);line-height:1.36}
+main h2{line-height:1.45}
+main article{transition:background .16s,border-color .16s}
+@media(hover:hover){main article:hover{border-color:color-mix(in srgb,var(--sea) 40%,var(--line))}}
+@keyframes arrival{from{opacity:.7;transform:translateY(3px)}to{opacity:1;transform:none}}
+:root:not([data-paused=yes]) main>.title{animation:arrival .18s ease-out}
+@media(max-width:1180px){.synced{display:none}}
+@media(max-width:680px){main{padding-top:14px}header{height:54px}.motion-btn{padding:4px}.brand{min-height:62px}header form input{width:70px}}
+:root[data-paused=yes] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

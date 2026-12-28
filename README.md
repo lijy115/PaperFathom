@@ -4,6 +4,8 @@
 
 ## Overview
 
+A separate overview link, a narrower layout and a motion preference keep the workspace readable. The existing six sections, personal storage and article links remain available.
+
 PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
 
 PaperFathom distinguishes reading priorities, evidence depth and academic judgments. The library now has separate filters for readable text, full-text reviews and independent appraisals. Score weights remain unchanged. The release adds a held-out title sample and a verified copy check for eligible NLM open data.
@@ -129,4 +131,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.9.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.10.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

@@ -10,7 +10,9 @@ const en=()=>prefs.lang==='en', t=(cn,eng)=>en()?eng:cn
 const esc=s=>String(s??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]))
 function toast(s){$('#toast').textContent=s; clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2400)}
 function persist(){try{localStorage.setItem('pf1',JSON.stringify(prefs))}catch{toast(t('无法写入浏览器存储','Browser storage unavailable'))}}
+const paused=()=>prefs.pause||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches||globalThis.navigator?.hardwareConcurrency<=2
 const icons={
+pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8Z',
 trending:'M3 18l7-8 4 4 7-9M14 5h7v7',
 home:'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
 news:'M5 20h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-4 0V8h4 M11 8h6m-6 4h6m-6 4h4',
@@ -135,14 +137,18 @@ function healthySources(sources,health={}){
 }
 function chrome(){
  const tabs=entries=>Object.entries(entries).map(([k,v])=>link(k==='git'?repo:url(k),icon(k)+v+(k==='git'?icon('up'):''),k===route||k==='daily'&&route==='papers'?'active':'')).join('')
- $('aside').innerHTML=link(url('home'),'<img src="'+root+'mark.svg" width="38" height="38" alt="">PaperFathom','brand')+'<nav>'+tabs(nav())+'</nav><nav class="bottom">'+tabs(sub())+'</nav>'
+ $('aside').innerHTML=link(url('home'),'<img src="'+root+'mark.svg" width="38" height="38" alt="">PaperFathom','brand')+link(url('home'),icon('home')+t('总览','Overview'),'overview '+(route==='home'?'active':''))+'<nav>'+tabs(nav())+'</nav><nav class="bottom">'+tabs(sub())+'</nav>'
  const healthy=healthySources(db.sources,db.meta.health)
  const theme={system:t('跟随系统','System'),sun:t('浅色','Light'),moon:t('深色','Dark')}
  $('header').innerHTML=button('menu',icon('menu'),'','mobile',t('导航','Navigation')) +link(url('home'),'<img src="'+root+'mark.svg" alt="PaperFathom" width="29" height="29">','mobile-logo')+'<form id="find">'+icon('search')+'<input aria-label="'+t('全站搜索','Search')+'" placeholder="'+t('搜索论文、新闻、作者、DOI…','Search titles, news, authors, DOI…')+'" value="'+esc(q.q)+'"><kbd>/</kbd></form>'+
  link(url('thanks'),'<i class="'+(healthy===Object.keys(db.sources).length?'ok':'warn')+'"></i>'+t('数据源 ','Sources ')+healthy+'/'+Object.keys(db.sources).length,'health')+
- button('lang',t('EN','中文'),'','lang')+button('theme',icon(prefs.theme),'','',theme[prefs.theme])
+ '<time class="synced">'+t('更新 ','Updated ')+stamp(db.meta.stamp)+' UTC+8</time>'+
+ button('pause',icon(paused()?'play':'pause'),'','motion-btn',t(paused()?'恢复动效':'暂停动效',paused()?'Resume motion':'Pause motion'))+button('lang',t('EN','中文'),'','lang')+button('theme',icon(prefs.theme),'','',theme[prefs.theme])
  document.documentElement.lang=t('zh-CN','en')
  document.documentElement.dataset.theme=prefs.theme
+ document.documentElement.dataset.paused=paused()?'yes':'no'
+ document.body.dataset.page=route
+ document.body.classList.toggle('single',!!id&&['papers','news','events','daily','code','trending'].includes(route))
  $('#find').onsubmit=e=>{e.preventDefault();navigate(url('search',{q:$('#find input').value.trim()}))}
 }
 function save(x){let on=prefs.saved.includes(x.id);return button('save',icon('saved'),x.id,on?'on star':'star',on?t('取消收藏','Unsave'):t('收藏','Save'))}
@@ -294,7 +300,7 @@ function trending(){
  '<section class="detail"><h2>'+t('采样状态','Sampling status')+'</h2><p>'+Object.entries(pulse.health).map(([k,v])=>esc(k)+' · '+v.status+' '+v.count+' ('+stamp(v.checked)+')').join(' / ')+'</p><p>X · Reddit · '+t('待授权，未采集。增长榜为本站样本，非平台官方排名。','Awaiting authorization. Rankings reflect our sample only.')+'</p></section>'
 }
 function dailyLinks(){
- const tabs=[['daily',{},'今日日报','Daily'],['papers',{},'论文库','Papers'],['papers',{qualification:'full'},'深度精读','Deep reading'],['papers',{mode:'matrix'},'研究探索','Explore'],['daily/archive',{},'历史日报','Archive']]
+ const tabs=[['daily',{},'今日日报','Daily'],['papers',{},'实时论文','Live papers'],['papers',{qualification:'full'},'深度精读','Deep reading'],['papers',{mode:'matrix'},'研究探索','Explore'],['daily/archive',{},'历史日报','Archive']]
  return '<div class="tabs discovery">'+tabs.map(([k,p,zh,eng])=>link(url(k,p),t(zh,eng),address()===url(k,p)?'selected':'')).join('')+'</div>'
 }
 function paperState(now=Date.now()){
@@ -935,6 +941,7 @@ document.addEventListener('click',async e=>{
  }
  if(act==='queue')prefs.queue=prefs.queue.includes(key)?prefs.queue.filter(k=>k!==key):[key,...prefs.queue]
  if(act==='batch')prefs.read=[...new Set([...prefs.read,...last.map(x=>x.id)])]
+ if(act==='pause')prefs.pause=!prefs.pause
  if(act==='theme')prefs.theme={system:'sun',sun:'moon',moon:'system'}[prefs.theme]
  if(act==='lang')prefs.lang=t('en','zh')
  if(act==='read'||act==='save'){

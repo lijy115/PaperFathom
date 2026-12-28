@@ -373,7 +373,7 @@ class Site:
             return "".join(f'<a href="{prefix+route(k)}" class="{"active" if k==key.split("/")[0] or (k=="daily" and key.startswith("papers")) else ""}">{v}</a>'
                            for k,v in items.items())
         logo = f'<a class="brand" href="{prefix}"><img width="38" height="38" src="{prefix}mark.svg" alt="">PaperFathom</a>'
-        sidebar = logo+'<nav>'+nav(NAV)+'</nav><nav class="bottom">'+a(REPO,"GitHub")+nav(AUX)+'</nav>'
+        sidebar = logo+a(prefix,"总览")+'<nav>'+nav(NAV)+'</nav><nav class="bottom">'+a(REPO,"GitHub")+nav(AUX)+'</nav>'
         header = '<nav class="plain-nav">'+a(prefix,"PaperFathom")+nav(NAV)+nav(AUX)+a(REPO,"GitHub")+'</nav>'
         header += '<div class="trail">'+a(prefix,"PaperFathom")+(' / '+a(prefix+route(key.split("/")[0]),LABEL[key.split("/")[0]]) if key and key not in ("404","home") else "")+'</div>'
         if forward is not None:
