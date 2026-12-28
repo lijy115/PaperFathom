@@ -30,6 +30,22 @@ run("install(shellData);route='home';q={}")
 assert.match(run("home()"),/class="stats"/)
 ctx.data={...shell,rows:[...reading.news,...shell.search.flatMap(json)],issues:reading.issues,pulse:reading.pulse}
 run("install(data);route='daily'")
+if(reading.news.length){
+ const featured=run("news.find(x=>x.event)")
+ if(featured){
+  ctx.featured=featured
+  assert.ok(read('events/'+featured.event+'/index.html').includes(featured.id))
+  assert.ok(run("eventView(featured,'timeline')").includes(featured.id))
+  assert.ok(run("headlines()").includes('TOP 10'))
+ }
+}
+if(shell.summary.atlas?.[7]){
+ const mapHTML=run("discovery([],[])")
+ for(const [axis,name] of [['B02','医学影像'],['B03','遥感'],['A04','基础模型'],['A05','生成模型']]){
+  const n=shell.summary.atlas[7].fields[axis].reduce((a,b)=>a+b,0)
+  assert.ok(mapHTML.includes(name+' '+n))
+ }
+}
 for(const issue of reading.issues.slice(0,3)){
  ctx.dayKey=issue.day
  const html=run('id=dayKey;daily()')

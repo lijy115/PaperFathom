@@ -57,6 +57,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      issues: read
     env:
       PF_SLOT: ${{ github.event.schedule }}
     outputs:
@@ -185,6 +186,15 @@ jobs:
       - name: Observe public community signals without model credentials
         if: inputs.restore_revision == '' && (inputs.trending_only == true || inputs.compensate || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
         run: python -m paperfathom.pulse
+      - name: Read public issue metadata without names, bodies or comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if result=$(gh api 'repos/lijy115/PaperFathom/issues?state=all&per_page=50' --jq '[.[] | select(.html_url | startswith("https://github.com/lijy115/PaperFathom/issues/")) | {number, state, comments, created_at, category: (.title | split("]")[0] | ltrimstr("[") | .[0:32])}]' | jq -ce .); then
+            echo "PF_BOARD=$result" >> "$GITHUB_ENV"
+          else
+            echo 'Public issue metadata unavailable. Retaining the GitHub link.'
+          fi
       - name: Generate public site and validate before persistence
         id: check
         env:

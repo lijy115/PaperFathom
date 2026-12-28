@@ -129,13 +129,17 @@ def measure(entries,stamp,hours,window,advances,reactions,weights):
 
 
 def sample(entries,stamp,heat,chains,advances,discussions):
-    # Capture at most one observation per hour. No fabricated points between runs.
+    # Retain real observations, coalescing dense retries and thinning older history.
     head=entries[0]
-    points={p[0][:13]:p for p in head.get("samples",[])}
+    points={}
+    for p in head.get("samples",[]):
+        age=(instant(stamp)-instant(p[0])).total_seconds()
+        if 0<=age<=720*3600:
+            bucket=300 if age<86400 else 3600 if age<259200 else 21600
+            points[bucket,int(instant(p[0]).timestamp())//bucket]=p
     if heat.get("720") is not None:
-        points[stamp[:13]]=[stamp,heat["720"],chains,len(entries),len(advances),len(discussions)]
-    head["samples"]=[v for k,v in sorted(points.items())
-                     if 0<=(instant(stamp)-instant(v[0])).total_seconds()<=720*3600][-721:]
+        points[300,int(instant(stamp).timestamp())//300]=[stamp,heat["720"],chains,len(entries),len(advances),len(discussions)]
+    head["samples"]=sorted(points.values())[-448:]
 
 
 def group(reports, stamp, policy=None, community=()):
@@ -157,6 +161,8 @@ def group(reports, stamp, policy=None, community=()):
     for key, entries in buckets.items():
         entries.sort(key=lambda x:(x["published_at"],x["id"]))
         origins = {x["attribution"]["org"] for x in entries if not x["attribution"]["copy"]}
+        for x in entries:
+            x["attribution"]["role"]="repeat" if x["attribution"]["copy"] else x["attribution"]["role"]
         advances = [x for x in entries if x["attribution"]["step"] or (x.get("progress") and x.get("verified"))]
         refs={canonical(x["attribution"]["reference"]) for x in entries if x["attribution"]["reference"]}
         joined = [x for x in community if x.get("news") in {r["id"] for r in entries} or canonical(x["url"]) in refs]

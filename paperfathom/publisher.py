@@ -328,6 +328,26 @@ def atlas(rows,day):
     return out
 
 
+def public_board(value):
+    """Only controlled categories and issue metadata. No free-form text or user identities."""
+    if not value:
+        return None
+    labels="留言|功能建议|网站问题|论文推荐|论文纠错|新闻纠错|热点纠错|数据来源推荐|开源项目补充|其他反馈".split("|")
+    english="Message|Feature request|Site issue|Suggest a paper|Paper correction|News correction|Signal correction|Suggest a source|Open project|Other".split("|")
+    categories={k:i for group in (labels,english) for i,k in enumerate(group)}
+    try:
+        result=[]
+        for item in json.loads(value)[:50]:
+            if (type(item["number"])==int and item["number"]>0 and item["state"] in ("open","closed")
+                and type(item["comments"])==int and item["comments"]>=0
+                and re.fullmatch(r"\d{4}-\d\d-\d\d",item["created_at"][:10])):
+                result.append(dict(number=item["number"],created_at=item["created_at"][:10],
+                                   state=item["state"],comments=item["comments"],category=categories.get(item.get("category"),9)))
+        return result
+    except (ValueError,TypeError,KeyError):
+        return None
+
+
 def views(site,catalog):
     """Only send the landing selections at startup. Detail payloads are separate by month."""
     rows = sorted(catalog["rows"],key=lambda x:(x["date"],bool(x.get("focus"))),reverse=True)
@@ -338,7 +358,8 @@ def views(site,catalog):
     sources = {}
     for r in events:
         sources.setdefault(r["sources"][0],r)
-    picks = list(sources.values())[:5]
+    picks=sorted(events,key=lambda r:r.get("heat",{}).get("72") or 0,reverse=True)[:2]
+    picks.extend(r for r in list(sources.values())[:5] if r not in picks)
     picks.extend(r for r in events[:5] if r not in picks)
     focus = sorted((r for r in papers if r.get('focus') or r.get('level',0)>=3),key=lambda r:r.get('level',0),reverse=True)
     picks_today=set(catalog["issues"][0].get("stats",{}).get("picks",[])) if catalog["issues"] else set()
@@ -364,7 +385,7 @@ def views(site,catalog):
     entries = resources(rows)
     from .static import collections
     shelves=collections(all_papers)
-    shell.update(meta=dict(meta,health=health),summary=summary,
+    shell.update(board=public_board(os.getenv("PF_BOARD")),meta=dict(meta,health=health),summary=summary,
                  collections={k:{n:v for n,v in group.items() if n!="ids"}|{"count":len(group["ids"])}
                               for k,group in shelves.items()},
                  resources={k:v["id"] for k,v in entries.items()},
@@ -414,7 +435,16 @@ def views(site,catalog):
     home = [r for r in events if r["current"] and not r["news"]][:8]
     decks = home+[r for r in projects if r not in home][:5]
     shell["pulse"] = dict(pulse,events=decks)
-    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=news,pulse=pulse)),
+    # Full series and provenance are scoped to the standalone event document.
+    headlines=[]
+    for item in news:
+        lean={k:v for k,v in item.items() if k not in ("heat_history","heat_parts","samples","ai")}
+        if item.get("ai"):
+            lean["ai"]={"prompt":item["ai"]["prompt"],"basis":item["ai"]["basis"]}
+        lean["samples"]=item.get("samples",[])[-24:]
+        lean["heat_parts"]={k:v for k,v in item.get("heat_parts",{}).items() if k in ("24","72")}
+        headlines.append(lean)
+    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=headlines,pulse=pulse)),
                  search=[write("search-"+str(i//1000),index[i:i+1000]) for i in range(0,len(index),1000)])
     for file in chunks.iterdir():
         if file.name not in allowed:

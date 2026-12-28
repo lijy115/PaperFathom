@@ -738,13 +738,19 @@ class Site:
         lead+='<p>'+a("./papers/","全部论文")+' · '+a("./venues/","重点会刊")+'</p>'
         self.page("",BRAND,"探索学术之海，洞见科研前沿。每日追踪计算机视觉、多模态、世界模型、医学影像和遥感影像论文。",lead)
         for section, rows, brief in [("papers",papers,"学术研究目录，按稳定论文标识聚合多个来源。"),
-                                      ("news",news,"按时间浏览科研动态、原始报道与事件进展。")]:
+                                      ("news",news,"追踪科技事件、原始报道与进展。")]:
             count = max(1,(len(rows)+11)//12)
             def index(n):
                 return section if n==1 else f"{section}/page/{n}"
             for n in range(1,count+1):
                 name = LABEL[section]+(f" · 第 {n} 页" if n>1 else "")
                 content = '<h1>'+name+'</h1><section>'+self.listing(rows[(n-1)*12:n*12])+'</section><div class="pager">'
+                if section=="news" and n==1:
+                    chart=[r for r in rows if r.get("reports",[r["id"]])[0]==r["id"] and r.get("heat",{}).get("72") is not None
+                           and not re.search(r"financial (services|management)|customer story|procurement|smartphone|gaming|rtx 50|财务管理|轻薄|手机|预约|预热|争议言论|优惠|限时|补贴|员工偷|获刑|小方块|sales figures",r["title"],re.I)]
+                    chart.sort(key=lambda r:(r["heat"]["72"],r["latest_report"]),reverse=True)
+                    top="".join("<li>"+a("./events/"+r["event"]+"/",title(r))+"</li>" for r in chart[:10])
+                    content=content.replace("</h1>","</h1>"+a("./events/","事件档案")+"<h2>近 72 小时</h2><ol>"+top+"</ol>",1)
                 if section=="papers" and n==1:
                     content=content.replace("</h1>","</h1>"+menus["papers"],1)
                 for j,caption in ((n-1,"上一页"),(n+1,"下一页")):
@@ -799,8 +805,11 @@ class Site:
             body+="<h2>报道时间线</h2>"
             for item in reports:
                 body+='<p>'+e(item["published_at"])+" · "+self.item(item)+" · "+a(item["url"],"原文")+"</p>"
+            connected={l["id"] for item in reports for l in item.get("links",[]) if l["id"] in self.rows}
+            mini=[{k:self.rows[uid][k] for k in ("title","id","date","kind","level","sources","title_zh") if k in self.rows[uid]}
+                  for uid in sorted(connected)]
             self.page(key,title(x)+" · 事件",x.get("brief") or x["title"],body+"</section>",
-                      modified=reports[-1]["date"])
+                      modified=reports[-1]["date"],context=dict(rows=reports+mini,issues=[]))
         self.page("events","事件档案","按新闻报道追溯事件与来源。","<h1>事件档案</h1>"+"".join(leads))
         for url, r in self.resources.items():
             self.resource(url,r)

@@ -159,7 +159,7 @@ function save(x){let on=prefs.saved.includes(x.id);return button('save',icon('sa
 const tags=x=>'<div class="tags">'+[...x.directions.slice(0,2),...x.domains.filter(k=>k!=='B01')].map(k=>link(url('papers',{[k[0]]:k}),esc(label(k)),k[0])).join('')+
 (x.repository?link(x.repository,icon('git')+' GitHub','git'):'')+'</div>'
 const heat=x=>x.heat?.[q.hours||'720']
-const newsInfo=x=>'<p class="guide">'+esc(term(x.category))+(x.action?' · '+esc(x.action):'')+(x.event_at!==x.published_at?t(' · 进展 ',' · Progress ')+stamp(x.event_at):'')+' · '+x.chains+t(' 条来源链',' source chains')+(heat(x)!=null?' · '+t('关注度 ','Attention ')+heat(x)+' / '+(q.hours||720)+' h':'')+'</p>'
+const newsInfo=x=>'<p class="guide">'+esc(term(x.category))+(x.action?' · '+esc(x.action):'')+(x.event_at!==x.published_at?t(' · 进展 ',' · Progress ')+stamp(x.event_at):'')+' · '+(x.evidence_chains||x.chains)+t(' 条来源链',' source chains')+(heat(x)!=null?' · '+t('关注度 ','Attention ')+heat(x)+' / '+(q.hours||720)+' h':'')+'</p>'
 const levels=()=>t(['范围外','候选复核','正式收录','重点推荐','优先阅读'],['Outside scope','Under review','Indexed','Recommended','Priority read'])
 const priority=x=>(x.level||0)+0.7*[...(x.domains||[]),...(x.directions||[]),...(x.topics||[])].some(k=>prefs.interests.includes(k))
 const warned=x=>x.status==='notice'||x.event_notice||['withdrawal','correction'].includes(x.action)
@@ -278,7 +278,7 @@ function pulseDetail(x){
  ([1,7,30].map(d=>{const g=r.growth[d];return !g?'':'<p>≈ '+d+' d ('+g.hours+' h) · '+g.delta.map((v,i)=>v==null?'':db.pulse.units[r.platform][i]+' '+(v>0?'+':'')+v).filter(Boolean).join(' · ')+'</p>'}).join('')||'<p>'+t('暂无增长数据。需等待可比的历史快照。','No comparable history yet.')+'</p>')).join('')+
  '<h2>'+t('关注度','Attention')+' · '+x.score+'</h2><p>'+['time','reactions','growth','spread','source','technology','research'].map((k,i)=>parts[i]+' '+(x.parts[k]??'—')).join(' / ')+'</p>'+
  '<p>'+t('PaperFathom 自建指标。按平台分别归一化并交替展示，缺测不加分。与论文评价分开。','PaperFathom normalizes interactions per platform. Missing signals add no points. Independent of paper grades.')+'</p>'+
- [...x.papers,x.news].filter(k=>k&&map[k]).map(k=>'<p>'+link(path(map[k]),esc(map[k].title))+'</p>').join('')+'</section>'
+ [...x.papers,x.news].filter(k=>k&&map[k]).map(k=>'<p>'+link(map[k].kind==="news"&&map[k].event?eventUrl(map[k]):path(map[k]),esc(map[k].title))+'</p>').join('')+'</section>'
 }
 const eventUrl=(x,opt)=>url('events/'+x.event,opt)
 const titleOf=x=>esc(en()?x.title:x.title_zh||x.title)
@@ -310,7 +310,7 @@ function overviewNote(x){
 }
 function boardCard(x,i,h,live=false){
  const points=x.heat?.[h],latest=map[x.advances?.at(-1)]||x
- return '<article class="story s'+i+'" tabindex="0"><div class="place">'+(live?stamp(x.latest_report).slice(-5):'No.'+String(i+1).padStart(2,'0'))+'</div><div class="storycopy"><div class="eyebrow">'+esc(en()?source(x):x.category)+' · '+stamp(x.latest_report)+' UTC+8</div><h3>'+link(eventUrl(x),titleOf(latest))+'</h3>'+
+ return '<article class="story s'+i+'" tabindex="0"><div class="place">'+(live?stamp(x.latest_report).slice(-5):'No.'+String(i+1).padStart(2,'0'))+'</div><div class="storycopy"><div class="eyebrow"> '+esc(en()?source(x):x.category)+' · '+stamp(x.latest_report)+' UTC+8</div><h3>'+link(eventUrl(x),titleOf(latest))+'</h3>'+
  (x.brief&&!en()&&i<3?'<p>'+esc(x.brief)+'</p>':'')+mediaStack(x)+
  '<div class="actions"><details><summary>'+t('解读与出处','Reading & sources')+'</summary>'+overviewNote(x)+'</details>'+link(eventUrl(x),t('事件详情','Event'))+button('quick',t('速读','Preview'),x.id)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'</div></div>'+
  '<div class="scorebox"><strong>'+(points??'—')+'</strong><small>'+t('关注度','Attention')+'</small>'+samples(x,h)+'<small>'+t('24h 新来源 ','New · 24h ')+(x.heat_parts?.[24]?.added??'—')+'</small></div></article>'
@@ -319,10 +319,10 @@ function windowLinks(name,range,h){
  return '<div class="tabs periods">'+range.map(n=>link(url(name,{...q,hours:n,page:1}),n>24?n/24+' d':n+' h',n===h?'selected':'')).join('')+'</div>'
 }
 function headlines(){
- const h=[24,72,168].includes(+q.hours)?+q.hours:72
+ const h=[24,72,168,720].includes(+q.hours)?+q.hours:72
  const picks=news.filter(x=>!lowValue(x)&&x.heat?.[h]!=null).sort((a,b)=>b.heat[h]-a.heat[h]||b.latest_report.localeCompare(a.latest_report)).slice(0,10)
  const reports=picks.flatMap(reportsOf)
- return head(t('热点新闻','Top stories')+' · TOP 10',stamp(db.meta.stamp)+' UTC+8 · '+new Set(reports.map(source)).size+t(' 媒体与机构',' outlets')+' · '+reports.length+t(' 报道',' reports')+' · '+picks.flatMap(x=>x.discussions||[]).length+t(' 讨论',' discussions'),link(url('news',{mode:'archive'}),t('全部报道','All reports')))+
+ return head(t('热点新闻','Top stories')+' · TOP 10',stamp(db.meta.stamp)+' UTC+8 · '+new Set(reports.map(source)).size+t(' 媒体与机构',' outlets')+' · '+reports.length+t(' 报道',' reports')+' · '+picks.flatMap(x=>x.discussions||[]).length+t(' 讨论',' discussions'),link(url('news',{mode:'archive'}),t('事件归档','Archive')))+
  windowLinks('news',[24,72,168],h)+'<div class="ranking">'+(picks.map((x,i)=>boardCard(x,i,h)).join('')||'<p>'+t('本窗口暂无合格事件','No eligible events')+'</p>')+'</div>'
 }
 function streamTabs(){
@@ -342,7 +342,7 @@ function feedView(){
  }
  const f='<form id="filters"><input name="q" value="'+esc(q.q)+'" placeholder="'+t('新闻关键词','Keywords')+'">'+select('topic',t('所有方向','All topics'),Object.keys(db.pulse.topics).map(k=>[k,interestText(k)]))+select('order',t('重点优先','Highlights'),[['time',t('时间线','Timeline')],['heat',t('关注度','Attention')],['growth',t('增长最快','Growth')],['progress',t('最新进展','Developments')]])+'<input type="hidden" name="hours" value="'+h+'"><button>'+icon('search')+'</button></form>'
  return head(t('实时热点','Live signals'),'UTC+8 · J / K · Enter · X · /')+streamTabs()+f+windowLinks('trending',[1,6,12,24,72,168,720],h)+
- '<div class="newsfeed">'+([...days.keys()].sort().reverse().map(d=>'<h2>'+d+'</h2>'+days.get(d).map(x=>boardCard(x,4,h,true)).join('')).join('')||'<p>'+t('没有可比较的记录','No matching observations')+'</p>')+'</div>'
+ '<div class="newsfeed">\n'+([...days.keys()].sort().reverse().map(d=>'<h2>'+d+'</h2>'+days.get(d).map(x=>boardCard(x,4,h,true)).join('')).join('')||'<p>'+t('没有可比较的记录','No matching observations')+'</p>')+'</div>'
 }
 function eventView(x,tab=q.tab||'summary'){
  if(!x)return '<p>'+link(url('news'),t('返回热点','Back to news'))+'</p>'
@@ -430,7 +430,8 @@ function discovery(picks,hot){
  if(!w)return ''
  const names=t(['计算机视觉','多模态','世界模型','医学影像','遥感','三维视觉','基础模型','生成模型'],['Vision','Multimodal','World models','Medical','Remote sensing','3D vision','Foundation','Generative'])
  const xy=[[238,130],[417,95],[555,58],[85,57],[78,201],[343,222],[212,38],[511,201]]
- const points=Object.entries(w.fields).map(([k,series],i)=>{
+ const points='A01 A02 A03 B02 B03 A06 A04 A05'.split(' ').map((k,i)=>{
+  const series=w.fields[k]
   const n=series.reduce((a,b)=>a+b,0),r=6+16*Math.sqrt(n/Math.max(w.sample,1))
   const [x,y]=xy[i]
   return {k,n,r,x:x+(n%7-3)*2,y:y+(n%5-2)*2,label:names[i],series,href:url('papers',{[k[0]]:k,basis:'first',start:w.start,end:w.end})}
@@ -442,8 +443,8 @@ function discovery(picks,hot){
   return '<path d="'+d+'" opacity="'+(.18+n/peak*.66)+'" stroke-width="'+(.7+3*n/peak)+'"><title>'+u.label+' × '+v.label+' · '+n+'</title></path>'+(n>peak*.36?'<path class="flow" d="'+d+'"/>':'')
  }).join('')
  let nodes=points.map(({k,n,x,y,r,label,href})=>'<a href="'+esc(href)+'" aria-label="'+label+' '+n+'"><title>'+label+' · '+n+'</title><g transform="translate('+x+' '+y+')"><circle r="'+(r+6)+'" opacity=".17"/><circle r="'+r+'"/><text y="'+(y<72?r+21:-r-10)+'">'+label+' '+n+'</text></g></a>').join('')
- const cards=[...picks.slice(0,1),...news.filter(x=>x.date>=w.start&&!/financial management|财务管理|客户案例|sale|gaming|轻薄|手机|预约|预热|争议言论/i.test(x.title+" "+x.title_zh)).slice(0,2),...hot.slice(0,2),...picks.slice(1)].slice(0,5)
- const five=cards.map((x,i)=>'<a href="'+esc(path(x))+'"><b>0'+(i+1)+'</b><span><strong>'+esc(en()?x.title:x.title_zh||x.title)+'</strong><small>'+esc(x.items?x.platforms.join(' · '):source(x))+' · '+esc(x.items?stamp(x.first):x.date)+' · '+(x.items?t('观测','Observed'):x.kind==='paper'?t('论文','Paper'):t('报道','Report'))+'</small></span></a>').join('')
+ const cards=[...picks.slice(0,1),...news.filter(x=>x.date>=w.start&&!lowValue(x)).slice(0,2),...hot.slice(0,2),...picks.slice(1)].slice(0,5)
+ const five=cards.map((x,i)=>'<a href="'+esc(x.event&&!x.items?eventUrl(x):path(x))+'"><b>0'+(i+1)+'</b><span><strong>'+esc(en()?x.title:x.title_zh||x.title)+'</strong><small>'+esc(x.items?x.platforms.join(' · '):source(x))+' · '+esc(x.items?stamp(x.first):x.date)+' · '+(x.items?t('观测','Observed'):x.kind==='paper'?t('论文','Paper'):t('报道','Report'))+'</small></span></a>').join('')
  const follow=prefs.interests.map(k=>link(url('papers',{[k[0]]:k,sort:'latest'}),esc(db.topics[k]||db.axes[k[0]]?.[k]||k))).join('')
  return '<div class="observatory"><div class="atlas"><div class="atlas-head"><h2>'+t('研究共现图','Research map')+'</h2><div>'+[7,30].map(d=>link(url('home',{span:d}),d+t(' 天','d'),days===d?'chosen':'')).join('')+'</div></div><small>'+w.start+' — '+w.end+' · '+w.sample+t(' 篇首次公开 · 连线表示共现，非引用',' first releases · Links show co-occurrence')+'</small>'+
  '<svg class="sky" viewBox="0 0 640 264" role="group" aria-label="'+t('研究方向共现','Research co-occurrence')+'">'+lines+nodes+'</svg><div class="field-values">'+points.map(p=>link(p.href,p.label+' '+p.n)).join('')+'</div>'+
@@ -462,7 +463,7 @@ function home(){
  return lead+updateNote()+'<div class="stats">'+stats.map(([k,name,n,r])=>link(url(r.split('?')[0],new URLSearchParams(r.split('?')[1])),'<em>'+icon(k)+'</em><span>'+name+'<strong>'+n.toLocaleString()+'</strong></span>',k)).join('')+'</div>'+
  '<div class="info">'+link(url('thanks'),icon('pulse')+t('论文检索 ','Papers checked ')+stamp(db.meta.tasks?.papers?.finished_at)+' UTC+8 · '+db.meta.gaps+t(' 个待补查窗口',' gaps'))+link(url('papers',{issue:today,metric:'changed'}),t('今日版本与资源变化 ','Changes today ')+metric(db.issues.find(i=>i.day===today)?.stats,'changed'))+link(url('papers',{mode:'focus'}),t('重点推荐','Recommendations'))+'</div>'+
  discovery(picks,hot)+'<div class="cols landing"><div>'+'<section>'+section(t('科研精选','Research picks'),url('daily'),'papers')+picks.map(x=>card(x,true)).join('')+'</section>'+
- '<section>'+section(t('科技与产业新闻','Technology & industry'),url('news'),'news')+news.slice(0,5).map(x=>'<div class="brief"><small>'+esc(source(x))+' · '+esc(x.date)+' · '+esc(term(x.category||''))+'</small>'+link(path(x),esc(en()?x.title:x.title_zh||x.title))+'</div>').join('')+'</section></div>'+
+ '<section>'+section(t('科技与产业新闻','Technology & industry'),url('news'),'news')+news.filter(x=>!lowValue(x)).slice(0,5).map(x=>'<div class="brief"><small>'+esc(source(x))+' · '+esc(x.date)+' · '+esc(term(x.category||''))+'</small>'+link(path(x),esc(en()?x.title:x.title_zh||x.title))+'</div>').join('')+'</section></div>'+
  '<div><section>'+section(t('实时热点','Trending'),url('trending'),'trending')+'<small>'+t('定时观测 ','Sampled ')+stamp(db.pulse.stamp)+' UTC+8</small>'+
  (hot.map((x,i)=>'<div class="brief pulse-row"><b>'+String(i+1).padStart(2,'0')+'</b><div>'+link(path(x),esc(x.title))+'<small>'+esc(x.platforms.join(' · '))+' · '+esc(meter(x.items[0]))+'</small></div></div>').join('')||'<p>'+t('暂无近期观测','No recent samples')+'</p>')+'</section>'+
  '<section>'+section(t('开源项目与模型','Projects & models'),url('code'),'code')+'<div class="pills">'+link(url('trending',{platform:'GitHub',mode:'growth'}),t('GitHub 增长','GitHub growth'))+link(url('trending',{type:'models'}),t('热门模型','Top models'))+'</div>'+projects.map(x=>'<div class="brief">'+link(url('code/'+x.rid),esc(x.title))+'<small>'+esc(pulseKind(x.items[0].kind))+' · '+esc(meter(x.items[0]))+'</small></div>').join('')+'</section>'+
@@ -713,7 +714,11 @@ function dismiss(){
 async function openPaper(x,how='push'){
  if(!x)return
  const seq=++requestNo
- if(how==='push')anchorBefore=document.activeElement
+ if(how==='push'){
+  anchorBefore=document.activeElement
+  // Keep relative assets bound to this document across history entries.
+  for(const tag of document.querySelectorAll('head link[href]'))tag.href=tag.href
+ }
  const p=results.indexOf(x)
  if(how!=='pop'){
   const state={reading:x.id,from:current}
@@ -761,7 +766,10 @@ function pdfPane(x,on){
  if(!on){holder.replaceChildren();return}
  const safe=/^https:\/\/arxiv\.org\/pdf\/(?:\d{4}\.\d{4,5}|[a-z-]+\/\d{7})(?:v\d+)?(?:\.pdf)?$/.test(x.pdf)
  holder.innerHTML='<p>'+link(safe?x.pdf:x.url,t('打开官方原文','Open at source')+' ↗')+' · '+(safe?t('预览受限或超时时请打开原文。','Use the official link if the preview is blocked.'):t('没有可安全内嵌的 PDF。','No embeddable PDF.'))+'</p>'
- if(!safe||!navigator.pdfViewerEnabled||innerWidth<600)return
+ if(!safe||!navigator.pdfViewerEnabled||innerWidth<600){
+  if(safe)holder.querySelector('p').append(t(' 此设备请使用上方链接。',' Use the link above on this device.'))
+  return
+ }
  const frame=document.createElement('iframe')
  frame.title='arXiv PDF'
  frame.referrerPolicy='no-referrer'
@@ -781,7 +789,7 @@ function list(){
  const explorations={matrix:t('研究矩阵','Matrix'),trends:t('研究趋势','Trends'),graph:t('论文关联','Connections'),topics:t('专题追踪','Topics')}
  const deepView=route==='papers'&&(['full','seven','readable'].includes(q.qualification)||q.mode==='focus'||q.shelf==='deep')
  const tabs=route==='papers'?(Object.hasOwn(explorations,q.mode)?explorations:{}):
- route==='news'?{'':t('最新动态','Latest'),hot:t('热门','Trending'),progress:t('事件进展','Progress')}:
+ route==='news'?{archive:t('事件归档','Archive'),hot:t('热门','Trending'),progress:t('事件进展','Progress')}:
  route==='saved'?{'':t('我的收藏','Saved'),recent:t('最近阅读','Recent'),queue:t('待读','Read later'),follow:t('专题关注','Following')}:{}
  let rows=route==='news'?news:route==='papers'?papers:route==='venues'?papers.filter(x=>x.venue_code&&x.status==='published'):route==='code'?code:route==='saved'?(q.mode==='follow'?papers.filter(x=>x.topics.some(k=>prefs.saved.includes(k))):(q.mode==='recent'?prefs.recent:q.mode==='queue'?prefs.queue:prefs.saved).map(k=>map[k]).filter(Boolean)):all
  const controls=route==='saved'?'<div class="actions">'+button('export',t('导出','Export'))+button('import',t('导入','Import'))+'<input type="file" hidden id="file" accept=".json">'+button('batch',t('当前页标为已读','Mark page read'))+'</div>':''
@@ -1039,6 +1047,8 @@ function daily(){
  return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+t('PaperFathom 科研日报','PaperFathom Research Daily')+'</h1><small>'+info+'</small>'+navs+(id?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
 const publishedNotes={
+ "V2.0.0":{"date":"2026-12-28","zh":"统一事件索引与时间窗口，拆分详情与列表数据，修正研究图标签排序及弹窗资源解析，加入最小化留言快照。","en":"PaperFathom 2 brings together a research map, event timelines, a ranked news desk, a paper gallery with keyboard navigation and a privacy-conscious feedback board."},
+ "V1.16.0":{"date":"2026-12-28","zh":"新增站内反馈分类、隐私提示、预览、公开留言读取与双语版本记录，最终提交由用户在 GitHub 确认。","en":"Draft and preview feedback locally, browse public issues on demand and review bilingual release notes. Only a final action on GitHub posts a message."},
  "V1.15.0":{"date":"2026-12-28","zh":"推出三列论文展厅与独立滚动阅读弹窗，保留原文、永久链接及前进后退。","en":"Read papers in a responsive gallery or switch to a compact list. The dialog supports keyboard navigation, citations, local reading state and on-demand arXiv previews with an official link."},
  "V1.14.0": {
   "date": "2026-12-28",
@@ -1112,7 +1122,7 @@ function board(){
  '<textarea id="letter" rows="6" maxlength="1000" placeholder="'+t('描述问题、论文链接或改进建议…','Describe an issue, a paper or an idea…')+'"></textarea>'+
  '<div class="results"><small id="letters">0 / 1000</small>'+button('proof',t('预览留言','Preview'),'','primary')+'</div><div id="outbox" aria-live="polite"></div>'+
  '<p>'+t('在 GitHub 上确认提交后，留言才会公开。需要 GitHub 账号。','Review and submit on GitHub with your own account.')+'</p></section>'+
- '<section class="writeup"><h2>'+t('公开留言','Public messages')+'</h2><div class="actions">'+select('filter',t('全部分类','All categories'),cats)+button('issues',t('读取公开留言','Load public issues'))+link(repo+'/issues','GitHub Issues ↗')+'</div><div id="messages" aria-live="polite"></div></section>')
+ '<section class="writeup"><h2>'+t('公开留言','Public messages')+'</h2><div class="actions">'+select('filter',t('全部分类','All categories'),cats)+'<small>'+t('最近 50 条 · 仅展示分类与状态','Last 50 · status and category')+'</small>'+link(repo+'/issues','GitHub Issues ↗')+'</div><div id="messages" aria-live="polite"></div></section>')
 }
 function previewLetter(){
  const area=$('#letter'),out=$('#outbox'),text=area.value.trim(),tag=$('#issue-kind').value
@@ -1122,20 +1132,13 @@ function previewLetter(){
  const dest=repo+'/issues/new?'+new URLSearchParams({title:'['+tag+'] '+text.split('\n')[0].slice(0,64),body:text})
  out.innerHTML='<div class="evnote"><b>'+esc(tag)+'</b><p>'+esc(text)+'</p>'+link(dest,t('到 GitHub 确认提交','Review on GitHub')+' ↗')+'</div>'
 }
-let boardItems
-async function issues(){
+function issues(){
  const out=$('#messages')
  if(!out)return
- out.textContent=t('读取中…','Loading…')
- try{
-  if(!boardItems){
-   const r=await fetch('https://api.github.com/repos/lijy115/PaperFathom/issues?state=all&per_page=50',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(9000)})
-   if(!r.ok)throw Error()
-   boardItems=(await r.json()).filter(x=>!x.pull_request&&Number.isSafeInteger(x.number))
-  }
-  const filter=$('select[name=filter]').value
-  out.innerHTML=boardItems.filter(x=>!filter||x.title.startsWith('['+filter+']')).map(x=>'<article><small>'+esc(x.created_at.slice(0,10))+' · '+(x.state==='closed'?t('已关闭','Closed'):t('开放','Open'))+'</small><h3>'+esc(x.title.replace(/\S+@\S+/g,'…'))+'</h3>'+link(repo+'/issues/'+x.number,t('查看与回复','View and reply')+' · '+Number(x.comments))+'</article>').join('')||'<p>'+t('当前没有匹配的公开留言。','No matching public issues.')+'</p>'
- }catch{out.textContent=t('暂时无法读取，请在 GitHub 查看。','Unavailable. Open GitHub Issues.')}
+ const names=[...$('#issue-kind').options].map(o=>o.value)
+ const filter=$('select[name=filter]').value
+ if(!db.board){out.textContent=t('未取得本期快照，请在 GitHub 查看。','Snapshot unavailable. Open GitHub Issues.');return}
+ out.innerHTML=db.board.filter(x=>!filter||names[x.category]===filter).map(x=>'<article><small>'+esc(x.created_at)+' · '+(x.state==='closed'?t('已关闭','Closed'):t('开放','Open'))+'</small><h3>#'+x.number+' · '+esc(names[x.category])+'</h3>'+link(repo+'/issues/'+x.number,t('查看与回复','View and reply')+' · '+x.comments)+'</article>').join('')||'<p>'+t('本期快照没有匹配的公开留言。','No matching issues in this snapshot.')+'</p>'
 }
 function aux(){
  if(route==='mail')return head(t('邮件订阅','Subscribe'))+'<section class="detail"><p>'+t('邮件服务尚未启用，本站不收集邮箱。用 RSS 阅读器订阅PaperFathom 日报即可获得更新。','Email is unavailable. Subscribe to the daily bulletin with an RSS reader.')+'</p>'+link(root+'rss.xml',icon('rss')+' '+new URL(root+'rss.xml',location.href).href)+'</section>'
@@ -1179,7 +1182,7 @@ function render(){
  }
  if($('#letter')){
   $('#letter').oninput=$('#issue-kind').onchange=()=>{$('#letters').textContent=$('#letter').value.length+' / 1000';$('#outbox').textContent=''}
-  $('select[name=filter]').onchange=issues
+  $('select[name=filter]').onchange=issues;issues()
  }
  if($('#issue-date'))$('#issue-date').onchange=e=>{if(e.target.value)navigate(url('daily/'+e.target.value))}
  if($('#filters')){
@@ -1212,7 +1215,6 @@ document.addEventListener('click',async e=>{
  if(act==='jump'){document.getElementById('part-'+key)?.scrollIntoView();return}
  if(act==='menu'){document.body.classList.toggle('open');return}
  if(act==='proof'){previewLetter();return}
- if(act==='issues'){issues();return}
  if(act==='display'){prefs.list=!prefs.list;persist();render();return}
  if(act==='dismiss'){history.back();return}
  if(act==='guide'||act==='pdf'){pdfPane(map[history.state.reading],act==='pdf');return}
@@ -1220,7 +1222,7 @@ document.addEventListener('click',async e=>{
  if(act==='quick'){let d=document.createElement('dialog');d.className='reader';d.innerHTML='<form method="dialog"><button>× '+t('关闭','Close')+'</button></form>'+eventView(x);document.body.append(d);d.onclose=()=>d.remove();d.showModal();return}
  if(act==='back'){if(history.state?.from)history.back();else navigate(url(route));return}
  if(act==='share'||act==='doi'){
-  try{await navigator.clipboard.writeText(act==='doi'?x.doi:x?new URL(x.kind==='news'?eventUrl(x):path(x),location.href).href:route==='daily'&&(!id||id==='archive')&&db.issues.length&&!id?new URL(url('daily/'+db.issues[0].day),location.href).href:id?new URL(location.pathname,location.href).href:location.href);toast(t('已复制','Copied'))}catch{toast(t('无法访问剪贴板','Clipboard unavailable'))}
+  try{await navigator.clipboard.writeText(act==='doi'?x.doi:x?new URL(x.event&&x.kind==='news'?eventUrl(x):path(x),location.href).href:route==='daily'&&(!id||id==='archive')&&db.issues.length&&!id?new URL(url('daily/'+db.issues[0].day),location.href).href:id?new URL(location.pathname,location.href).href:location.href);toast(t('已复制','Copied'))}catch{toast(t('无法访问剪贴板','Clipboard unavailable'))}
   return
  }
  if(act==='bib'||act==='ris'){
@@ -1271,7 +1273,7 @@ document.addEventListener('click',async e=>{
 })
 document.addEventListener('keydown',e=>{
  if(preview){readerKeys(e);return}
- if(e.target.matches('input,select,textarea,[contenteditable]')||e.ctrlKey||e.metaKey||e.altKey||$('dialog[open]'))return
+ if(e.target.matches('input,select,textarea,[contenteditable],option')||e.ctrlKey||e.metaKey||e.altKey||$('dialog[open]'))return
  if((route==='news'||route==='trending')&&!id){
   const rows=[...document.querySelectorAll('.story,.signal')],n=rows.findIndex(y=>y.contains(document.activeElement))
   if(rows.length&&['j','k'].includes(e.key.toLowerCase())){
@@ -1366,7 +1368,8 @@ async function loadRoute(){
    if(!opened)opened=(async()=>{
     const reading=await readJSON(shell.reading)
     const rows=[...reading.news]
-    for(let i=0;i<shell.search.length;i+=5){
+    const localNews=name==='news'&&!key
+    for(let i=0;!localNews&&i<shell.search.length;i+=5){
      const pages=await Promise.all(shell.search.slice(i,i+5).map(readJSON))
      for(const page of pages)rows.push(...page)
     }

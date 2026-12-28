@@ -4,19 +4,9 @@
 
 ## Overview
 
-Draft and preview feedback locally, browse public issues on demand and review bilingual release notes. Only a final action on GitHub posts a message.
+PaperFathom 2 brings together a research map, event timelines, a ranked news desk, a paper gallery with keyboard navigation and a privacy-conscious feedback board.
 
-Read papers in a responsive gallery or switch to a compact list. The dialog supports keyboard navigation, citations, local reading state and on-demand arXiv previews with an official link.
-
-A time-bounded news ranking, a Beijing-time feed and permanent event pages show sources, discussions and sampled attention. Event briefs use only attributed headlines within the existing cost caps.
-
-Reports retain their original addresses and attribution. Reviewed links, dated developments and seven observation windows distinguish publisher coverage from independent evidence.
-
-Adds 29 feed endpoints, Chinese and English relevance checks, hourly lightweight updates and a two-hour reconciliation pass. Listings credit the original source and link directly to its publication.
-
-Explore seven or thirty days of co-occurrence across eight fields, distinct first-release counts and links to the underlying studies.
-
-A separate overview link, a narrower layout and a motion preference keep the workspace readable. The existing six sections, personal storage and article links remain available.
+[Live papers](https://lijy115.github.io/PaperFathom/papers/) · [News feed](https://lijy115.github.io/PaperFathom/trending/?mode=live) · [Event archive](https://lijy115.github.io/PaperFathom/events/) · [Feedback](https://lijy115.github.io/PaperFathom/feedback/)
 
 PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
 
@@ -121,7 +111,7 @@ python -m paperfathom publish
 
 ## Automated updates
 
-[Refresh and publish](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) schedules the main paper run for 06:17 Beijing time, a recovery pass at 10:17, bounded checks at 15:17 and 21:17, community observations at minute 41 each hour and additional news checks every two hours. Repository and Hub samples rotate on three- or six-hour intervals. GitHub may delay or skip scheduled runs. The sample timestamp and per-source status are visible on the website.
+[Refresh and publish](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) schedules the main paper run for 06:17 Beijing time, a recovery pass at 10:17, bounded checks at 15:17 and 21:17, community observations at minute 41 each hour with alternating light and comprehensive news checks. Repository and Hub samples rotate on three- or six-hour intervals. GitHub may delay or skip scheduled runs. The sample timestamp and per-source status are visible on the website.
 
 For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
 
@@ -130,6 +120,10 @@ For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trendin
 GitHub Pages uses the Actions build source. A fresh runner restores [public-data](https://github.com/lijy115/PaperFathom/tree/public-data), validates checksums and identities, stages a complete site, then uploads only the validated publication tree. A manual `restore_revision` takes a full ancestor commit ID for a read-only recovery deployment. It preserves branch history. The hosted workflow is restricted to the official repository. Forks should review all repository, base URL, permission and budget settings before deploying.
 
 ## Data and privacy
+
+The overview links topic co-occurrences to the underlying studies. Open a paper from the gallery to switch between reading notes and a supported PDF. Use the arrow keys to move within the filtered results and Escape to return. A direct permanent link still opens an independent static article.
+
+Event scores measure attention across seven windows. Publisher identity, syndication and shared primary references are tracked separately. A headline summary can only describe what the headlines claim. Published reporting remains with its source. The feedback board includes a minimal snapshot of recent public issue categories and status. Writing, replying and final confirmation happen on GitHub.
 
 Library data stays in local storage under `pf1`. Back it up before clearing browser storage. Public records contain approved metadata and selected derived fields. Private databases, raw responses and local snapshots stay outside Git. The [issue tracker](https://github.com/lijy115/PaperFathom/issues) is public. Please omit private data.
 
@@ -143,4 +137,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.16.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.0.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

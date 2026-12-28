@@ -84,6 +84,16 @@ class EventTests(unittest.TestCase):
         self.assertIsNotNone(item["heat"]["24"])
         self.assertNotIn("event_notice",item)
 
+    def test_issue_privacy(self):
+        from paperfathom.publisher import public_board
+        sample=[dict(number=6,state="open",comments=0,created_at="2026-12-28",category="untrusted text",user="hidden")]
+        result=public_board(json.dumps(sample))
+        self.assertNotIn("hidden",str(result))
+        self.assertNotIn("untrusted",str(result))
+        self.assertEqual(result[0]["category"],9)
+        self.assertIsNone(public_board("invalid"))
+        self.assertEqual(public_board("[]"),[])
+
     def test_event_cache(self):
         from paperfathom.ai import request_for
         r=dict(id="r",kind="news",title="New model report")

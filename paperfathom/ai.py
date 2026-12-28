@@ -416,6 +416,8 @@ def select(rows, entries, task, day):
         old = r.get("ai")
         event=None
         if isnews and not repair:
+            if re.search("financial management|customer story|gaming|手机|预约|促销|小方块|员工偷|轻薄|争议言论",r["title"],re.I):
+                continue
             ids=r.get("reports") or [r["id"]]
             if ids[0]!=r["id"] or r.get("event_notice"):
                 continue
@@ -677,6 +679,23 @@ def run(stage,task,root=ROOT,credential=None):
                 r.setdefault("ai_state","ready")
             write_rows(db,rows)
             return
+        # Bind freshly collected reports before reservation and replay the same selection at settlement.
+        if task in ("daily","new","news"):
+            from .classifier import load_rules
+            from .news import group
+            rules=load_rules(root)
+            stamp=db.execute("SELECT MAX(stamp) FROM runs").fetchone()[0]
+            bulletins=[dict(x) for x in rows if x["kind"]=="news" and x.get("published_at")]
+            if stamp and bulletins:
+                feeds=rules["sources"]
+                policy=dict(rules["scoring"]["event_attention"],sources={**feeds["sources"],**feeds["daily_feeds"],**feeds["extensions"]})
+                index={x["id"]:x for x in group(bulletins,stamp,policy)}
+                for row in rows:
+                    if row["id"] in index:
+                        item=index[row["id"]]
+                        for k in ("reports","attribution","event","advances","heat","event_notice"):
+                            if k in item:
+                                row[k]=item[k]
         day = now()[:10]
         if stage=="reserve":
             if now()[11:16]>="23:40" or not priced(day):
