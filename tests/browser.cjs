@@ -498,7 +498,8 @@ async function go(){
   assert.deepEqual(await page.locator('.discovery a').allTextContents(),['发现','最新','预印','会议','期刊','探索'])
   for(const group of ['latest','preprints','conferences','journals','explore']){
    await page.locator('.discovery a[href$="/papers/'+group+'/"]').click()
-   await page.waitForSelector('.discovery .selected[href$="/papers/'+group+'/"]')
+   // Static navigation can be visible before the publication index is hydrated.
+   await page.waitForSelector('body[data-ready] .discovery .selected[href$="/papers/'+group+'/"]')
    assert.equal(await page.locator('aside nav:first-of-type a').count(),7)
    if(group==='latest'){
     const day=await page.locator('#stream-date').inputValue()
