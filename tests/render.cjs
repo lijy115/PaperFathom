@@ -15,6 +15,17 @@ const ctx=vm.createContext({
 })
 const run=source=>vm.runInContext(source,ctx,{timeout:5000})
 run(read('app.js'))
+ctx.health={arxiv:{statuses:{ok:4,failed:2},state:'partial',gaps:2},crossref:{statuses:{ok:1}},crossref_links:{statuses:{ok:4}}}
+const healthCount=()=>run('healthySources({arxiv:1,crossref:1},health)')
+assert.equal(healthCount(),1)
+ctx.health.arxiv={statuses:{ok:1},gaps:1}
+assert.equal(healthCount(),1)
+ctx.health.arxiv={statuses:{ok:1},state:'throttled'}
+assert.equal(healthCount(),1)
+delete ctx.health.arxiv
+assert.equal(healthCount(),1)
+ctx.health.arxiv={statuses:{ok:1},state:'empty'}
+assert.equal(healthCount(),2)
 run("install(shellData);route='home';q={}")
 assert.match(run("home()"),/class="stats"/)
 ctx.data={...shell,rows:[...reading.news,...shell.search.flatMap(json)],issues:reading.issues,pulse:reading.pulse}

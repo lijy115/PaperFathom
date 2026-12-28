@@ -125,10 +125,18 @@ const label=k=>en()?axes[k]||term(k):({B02:'医学影像',B03:'遥感影像'}[k]
 const status=k=>({accepted:t('已接收','Accepted'),published:t('正式发表','Published'),preprint:t('预印本','Preprint'),notice:t('更正或撤回通知','Editorial notice'),unknown:t('状态待核','Unverified')})[k]
 const nav=()=>({news:t('热点新闻','News'),trending:t('实时热点','Trending'),daily:t('科研日报','Research Daily'),venues:t('顶会顶刊','Conferences & Journals'),code:t('开源资源','Open Source'),saved:t('我的收藏','My Library')})
 const sub=()=>({git:'GitHub',mail:t('邮件订阅','Subscribe'),thanks:t('致谢','Credits'),feedback:t('反馈','Feedback')})
+// Derived work such as Crossref reference expansion cannot compensate for an unavailable source.
+function healthySources(sources,health={}){
+ return Object.keys(sources).filter(k=>{
+  const x=health[k],s=x?.statuses
+  return s?.ok>0&&!s.failed&&!s.partial&&!s.pending&&!x.gaps&&!x.limited&&
+   (!x.state||['normal','unchanged','empty'].includes(x.state))
+ }).length
+}
 function chrome(){
  const tabs=entries=>Object.entries(entries).map(([k,v])=>link(k==='git'?repo:url(k),icon(k)+v+(k==='git'?icon('up'):''),k===route||k==='daily'&&route==='papers'?'active':'')).join('')
  $('aside').innerHTML=link(url('home'),'<img src="'+root+'mark.svg" width="38" height="38" alt="">PaperFathom','brand')+'<nav>'+tabs(nav())+'</nav><nav class="bottom">'+tabs(sub())+'</nav>'
- const healthy=Object.values(db.meta.health).filter(x=>!x.statuses.failed&&!x.statuses.partial&&!x.limited).length
+ const healthy=healthySources(db.sources,db.meta.health)
  const theme={system:t('跟随系统','System'),sun:t('浅色','Light'),moon:t('深色','Dark')}
  $('header').innerHTML=button('menu',icon('menu'),'','mobile',t('导航','Navigation')) +link(url('home'),'<img src="'+root+'mark.svg" alt="PaperFathom" width="29" height="29">','mobile-logo')+'<form id="find">'+icon('search')+'<input aria-label="'+t('全站搜索','Search')+'" placeholder="'+t('搜索论文、新闻、作者、DOI…','Search titles, news, authors, DOI…')+'" value="'+esc(q.q)+'"><kbd>/</kbd></form>'+
  link(url('thanks'),'<i class="'+(healthy===Object.keys(db.sources).length?'ok':'warn')+'"></i>'+t('数据源 ','Sources ')+healthy+'/'+Object.keys(db.sources).length,'health')+
@@ -832,6 +840,11 @@ function aux(){
  if(route==='feedback')return head(t('反馈','Feedback'),t('前往 GitHub 确认后提交。请勿包含私密数据。','Submit on GitHub. Avoid private data.'))+'<section>'+t('论文推荐,论文纠错,新闻纠错,热点纠错,开源项目补充,数据来源推荐,功能建议,网站问题','Suggest paper,Correct paper,Correct news,Correct trending,Add repository,New source,Feature request,Website issue').split(',').map(k=>'<article>'+link(repo+'/issues/new?title='+encodeURIComponent('['+k+'] '),k+icon('up'))+'</article>').join('')+'</section>'
  const quality=db.meta.quality
  const scope=quality?'<section><h2>'+t('论文质量监测','Screening coverage')+'</h2><p>'+esc(quality.version)+' · '+t('累计候选 ','Candidates ')+quality.total+t(' · 正式收录 ',' · Indexed ')+quality.indexed+t(' · 语义复评 ',' · Screened ')+quality.reviewed+t(' · 独立复核 ',' · Second opinion ')+(quality.secondary||0)+'</p><p>'+t('按来源列出正式收录与候选数量。跨来源论文可重复出现。','Indexed / candidates. Source counts overlap.')+'</p><div class="pills">'+Object.entries(quality.sources).map(([k,[n,a]])=>link(url('papers',{src:k}),esc(db.sources[k]||k)+' · '+a+' / '+n)).join('')+'</div></section>':''
+ const ref=db.meta.health.crossref_links
+ const expansion=ref?'<p><b>'+t('Crossref 引用补查','Crossref reference checks')+'</b> · '+stamp(ref.checked_at)+
+  t(' · 匹配种子 ',' · Matched seeds ')+esc(ref.matched_seeds??'—')+' / '+esc(ref.seeds??'—')+
+  t(' · 参考线索 ',' · Reference DOIs ')+esc(ref.references??'—')+t(' · 新候选 ',' · New candidates ')+esc(ref.added??'—')+
+  t(' · 待补查 ',' · Pending ')+esc(ref.gaps??'—')+'</p>':''
  return head(t('致谢与数据说明','Credits & coverage'),db.version)+taskHealth()+scope+'<section class="detail"><h2>'+t('来源运行状态','Source health')+'</h2><p>'+t('题录日期范围 ','Record dates ')+esc(papers.filter(x=>x.date).at(-1)?.date)+' — '+esc(papers[0]?.date)+'</p><p>'+stamp(db.meta.stamp)+' UTC+8 · '+db.meta.gaps+t(' 个待补查窗口',' pending windows')+'</p>'+Object.keys(db.sources).map(k=>[k,db.meta.health[k]||{kept:0,returned:0,statuses:{pending:1}}]).map(([k,v])=>{
  const states={normal:'正常',unchanged:'正常 · 无新增',empty:'零结果',partial:'部分完成',delayed:'延迟补查',unavailable:'暂不可用',throttled:'限流',parse:'解析异常',configuration:'配置异常',prolonged:'持续失败',review:'待复核'}
  const f=db.meta.freshness?.[k],status=f?.state||v.state
@@ -839,7 +852,7 @@ function aux(){
  return '<p><b>'+esc(db.sources[k])+'</b>　'+esc(state)+' · '+stamp(v.checked_at)+' · '+v.kept+' / '+v.returned+
  (f?'<br>'+t('源端最新 ','Feed ')+esc(f.content||'—')+t(' · 入选最新 ',' · Selected ')+esc(f.selected||'—')+t(' · 24 小时 / 7 日新增 ',' · Added 24h / 7d ')+f.day+' / '+f.week:'')+
  (v.state?'<br>'+t('上次成功 ','Last success ')+(v.last_success?stamp(v.last_success):'—')+t(' · 新增 / 更新 ',' · Added / updated ')+v.added+' / '+v.changed+t(' · 请求 ',' · Requests ')+v.requests+t(' · 连续失败 ',' · Failure streak ')+v.failures+t(' · 待补查 ',' · Pending ')+v.gaps+' '+esc(Object.keys(v.errors).join(', '))+(v.next_retry?t(' · 建议重试 ',' · Retry after ')+stamp(v.next_retry):''):'')+(v.quarantined?t(' · 隔离 ',' · Quarantined ')+v.quarantined:'')+'</p>'
- }).join('')+'<p>'+t('按来源列出最近检查时间（UTC+8）、去重前保留数 / 返回数。检索有分页预算，未覆盖全部研究。','Last check (UTC+8) and kept / returned before deduplication. Coverage is sampled.')+'</p><h2>'+t('证据边界','Evidence')+'</h2><p>'+t('题录 E0、摘要 E1 均不打学术分，U 表示未评价。规则提示与 AI 内容分开标注。模型只处理公开题名、逐篇核准的摘要和获准评阅的正文。浏览和收藏不会调用模型。新闻关注度独立计算。','E0 metadata and E1 abstract records are ungraded (U). AI briefs name their evidence. Browsing never triggers inference. News attention is independent.')+'</p><h2>'+t('致谢','Credits')+'</h2><p>'+['KKKKhazix/AIHOT','ChunXiaostudy/AI4Health-Hub','wuyoscar/AISafetyHot'].map(k=>link('https://github.com/'+k,k)).join(' · ')+'</p><p>'+t('PaperFathom 独立设计与实现。原创代码采用 MIT 许可，论文、报道及资源权利归原权利人。','Independent MIT-licensed code. Sources retain their respective rights.')+'</p></section>'
+ }).join('')+expansion+'<p>'+t('按来源列出最近检查时间（UTC+8）、去重前保留数 / 返回数。检索有分页预算，未覆盖全部研究。','Last check (UTC+8) and kept / returned before deduplication. Coverage is sampled.')+'</p><h2>'+t('证据边界','Evidence')+'</h2><p>'+t('题录 E0、摘要 E1 均不打学术分，U 表示未评价。规则提示与 AI 内容分开标注。模型只处理公开题名、逐篇核准的摘要和获准评阅的正文。浏览和收藏不会调用模型。新闻关注度独立计算。','E0 metadata and E1 abstract records are ungraded (U). AI briefs name their evidence. Browsing never triggers inference. News attention is independent.')+'</p><h2>'+t('致谢','Credits')+'</h2><p>'+['KKKKhazix/AIHOT','ChunXiaostudy/AI4Health-Hub','wuyoscar/AISafetyHot'].map(k=>link('https://github.com/'+k,k)).join(' · ')+'</p><p>'+t('PaperFathom 独立设计与实现。原创代码采用 MIT 许可，论文、报道及资源权利归原权利人。','Independent MIT-licensed code. Sources retain their respective rights.')+'</p></section>'
 }
 function render(){
  let [page,entry,num]=doc.split('/')

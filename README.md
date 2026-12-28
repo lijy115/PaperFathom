@@ -59,7 +59,7 @@ The [matrix](https://lijy115.github.io/PaperFathom/papers/?mode=matrix) spans te
 - Trending samples [GitHub](https://docs.github.com/en/rest/search/search), [Hugging Face](https://huggingface.co/docs/hub/api) and [Hacker News](https://github.com/HackerNews/API). X and Reddit remain disabled pending authorization. No private browser sessions are used.
 - GitHub stars, model likes and discussion points use separate scales. Popular results rotate between platforms. The window refers to observation time. A growth figure requires a comparable observation within three hours of the target interval. Missing measurements stay unknown. Rankings are independent of all platform charts.
 
-A bounded Crossref expansion checks up to four metadata requests per daily run. Deposited reference DOIs establish citation direction. Author and affiliation matches are discovery hints only. The scheduled collection, manual connections check, news refresh and budgeted reviews keep separate checkpoints.
+The source counter uses the same registry for both totals. Reference checks are shown separately on the credits page. A bounded Crossref expansion checks up to four metadata requests per daily run. Deposited reference DOIs establish citation direction. Author and affiliation matches are discovery hints only. The scheduled collection, manual connections check, news refresh and budgeted reviews keep separate checkpoints.
 
 ## Paper screening and evaluation
 

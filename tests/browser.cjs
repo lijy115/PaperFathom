@@ -245,6 +245,13 @@ async function edition(browser,dir){
  await page.goto(daily)
  await ready()
  assert.ok((await page.locator('.issue-stats').innerText()).includes(i.day))
+ const sourceKeys=Object.keys(shell.sources)
+ const available=sourceKeys.filter(k=>{
+  const state=shell.meta.health[k]
+  return state?.statuses?.ok>0&&!(state.statuses.failed||state.statuses.partial||state.statuses.pending||state.gaps||state.limited)&&
+   (!state.state||['empty','unchanged','normal'].includes(state.state))
+ })
+ assert.ok((await page.locator('header .health').textContent()).endsWith(available.length+'/'+sourceKeys.length))
  assert.equal(await page.locator('.issue-metrics a').count(),4)
  for(const [width,height] of [[1440,900],[390,844],[320,720]]){
   await page.setViewportSize({width,height})
