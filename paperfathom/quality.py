@@ -125,6 +125,8 @@ def resolve(r, rules, semantic=None):
     vertical, peripheral = hit("vertical"),hit("peripheral") or "peripheral" in r.get("cautions",[])
     if re.search(r"\b(cryptocurrency|financial tokens?|market segmentation|customer segmentation|speech segmentation|cognitive psychology|human cognition|future vision|visual acuity|visual impairment|stock market)\b",t) and not re.search(r"\b(imaging|image|fundus|retinal|robotics|navigation|radiology|video)\b",t):
         peripheral=True
+    if re.search(r"\b(galaxy clusters?|gravitational lensing|stellar population|astrophysics|redshift)\b",t) and not hit("method"):
+        peripheral=True
     if re.search("action conditioned|robotics|visual navigation|latent dynamics",t):
         peripheral=False
     med = bool(re.search(r"\b(ct|pet|mri|polyp|polyps|platelet|renal|glioma|endoscopy|mammography|radiograph|x ray|ultrasound|retinal|pathology|radiolog\w*|medical|tumou?r|lesion|skin|dental|clinical|patient|surgical|endoscop\w*|anatom\w*|dermoscop\w*|computed tomography)\b|医学|病理",t))
@@ -234,6 +236,24 @@ def evaluate_q(row,reviews,policy):
     if (q>=90 or any(abs(q-n)<1 for n in (55,70,80,90))) and not all(v.get("confirmed") for v in reviews):
         return empty
     return dict(score=q,grade=next(k for k,v in policy["bands"].items() if q>=v))
+
+
+def decision(reviews,policy,q):
+    if q["score"] is not None:
+        return "rated"
+    if len(reviews)<2 or len({v["reviewer"] for v in reviews})<2:
+        return "pending"
+    if any(not v["verified"] for v in reviews):
+        return "insufficient"
+    weights=policy["quality"]["Q"]
+    if any(set(v["scores"])!=set(weights) for v in reviews):
+        return "insufficient"
+    totals=[sum(v["scores"][k]*w/5 for k,w in weights.items()) for v in reviews]
+    if (max(totals)-min(totals)>=policy["eligibility"]["review_gap"] or any(
+            max(v["scores"][k] for v in reviews)-min(v["scores"][k] for v in reviews)>=2 for k in weights)):
+        return "disagreement"
+    avg=round(sum(totals)/len(totals),2)
+    return "boundary" if avg>=90 or any(abs(avg-n)<1 for n in (55,70,80,90)) else "pending"
 
 
 def assess(r,rules,day,previous,semantic=None,second=None):
@@ -359,6 +379,8 @@ def assess(r,rules,day,previous,semantic=None,second=None):
                   checks=[key for key in dict.fromkeys(r["directions"]+r["domains"]+r.get("facets",{}).get("类型",[]))
                           if key in rules["scoring"]["checklist"]])
     review["depth"]=depth(r,q["score"])
+    review["readable"]=bool(r.get("body_check") or review["depth"]>=3) and not bool(notice)
+    review["decision"]=decision(reviews,rules["scoring"],q)
     review["validation"]=flags["validation"]
     review["recall"]=sorted(discovery(r,rules))
     r.update(quality=review,level=level,focus=level>=3,reason=reason)

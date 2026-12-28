@@ -4,6 +4,12 @@
 
 ## Overview
 
+PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
+
+PaperFathom distinguishes reading priorities, evidence depth and academic judgments. The library now has separate filters for readable text, full-text reviews and independent appraisals. Score weights remain unchanged. The release adds a held-out title sample and a verified copy check for eligible NLM open data.
+
+## Evidence and updates
+
 Separates reading depth from ranking, expands licensed full-text checks to versioned Europe PMC articles with detached tables, and prioritizes eligible studies for independent reviews. Prior verified readings remain available. No score is inferred from text availability.
 
 Adds a capacity-aware vision category sweep, guarded topic and model recall, and new identifier checks. Title collisions stay separate for review. A recall match never confers recommendation.
@@ -21,8 +27,6 @@ Daily counts link to the exact record IDs captured at publication. First discove
 Task receipts isolate paper, news, community, reading, evidence, assessment, issue and verified deployment times. The browser checks freshness against the Beijing clock even if builds stop.
 
 Budget tests use a fixed Beijing clock. When the approved price window expires, paid work pauses while collection and static builds continue.
-
-PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
 
 ## Live website and features
 
@@ -61,7 +65,11 @@ Stable identifiers connect versions. Conflicting evidence stays open for review.
 
 Bibliography (E0) and abstract (E1) alone cannot support a full academic grade. Full-text reviews use section and table references, two model passes and validation across seven dimensions. Incomplete or conflicting assessments remain ungraded (U). Earlier five-dimension assessments are identified separately. News attention and project popularity do not affect academic grades.
 
+The evaluation files contain disjoint study IDs. The new holdout includes 60 records selected by a deterministic hash and 24 additional boundary cases. These are model-assisted title judgments. Unclear cases are reported separately. This sample measures screening inside the collected pool. It cannot estimate global research recall.
+
 ## AI-assisted analysis
+
+For eligible articles, the [NLM open data service](https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/) can supply a second copy after an unavailable Europe PMC response. Only a single published version with matching metadata, licence, checksum, authorship, sections and tables qualifies. Source text is processed transiently. Figures, supplements and independent reproduction remain outside a text review.
 
 An optional trusted workflow prepares Chinese titles, evidence-limited guides and paired reviews. It reuses compatible receipts and requires eligible material. Title-only notes cannot establish methods or results. Where translation rights are unconfirmed, the site can show verified abstract terms and reading questions. It distinguishes term matches from translated abstracts. Verified arXiv, ACL, PMLR and PubMed Central text links are separate from paired academic reviews. Public documents are untrusted inputs. The site remains usable without model credentials.
 
@@ -119,4 +127,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.9.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.9.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

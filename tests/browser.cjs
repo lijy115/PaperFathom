@@ -146,9 +146,14 @@ async function documents(browser,dir){
    assert.equal(Number((await page.locator('.results b').innerText()).split(' ')[0]),n)
    await page.screenshot({path:dir+'/'+name+'.png'})
   }
-  for(const flag of ['conference','journal','full','rated','seven']){
+  for(const depth of [0,1,2,3,4]){
+   const n=population.filter(x=>x.level>=2&&x.quality.depth===depth).length
+   await visit('papers/?depth='+depth)
+   assert.equal(parseInt(await page.locator('.results b').innerText()),n)
+  }
+  for(const flag of ['conference','journal','full','rated','seven','readable']){
    await visit('papers/?qualification='+flag)
-   const n=population.filter(x=>x.level>=2&&(flag==='full'?x.evidence>='E2':flag==='seven'?x.quality?.Q?.score!=null:flag==='rated'?x.grade!=='U':x.venue_kind===flag)).length
+   const n=population.filter(x=>x.level>=2&&(flag==='readable'?x.quality.readable:flag==='full'?x.evidence>='E2':flag==='seven'?x.quality?.Q?.score!=null:flag==='rated'?x.grade!=='U':x.venue_kind===flag)).length
    assert.equal(Number((await page.locator('.results b').innerText()).split(' ')[0]),n)
   }
   if(shell.collections){
@@ -539,6 +544,7 @@ async function go(){
   assert.deepEqual(errors,[])
   await visit('papers')
   await page.waitForSelector('article')
+  await page.locator('article .cite summary').first().click()
   for(const [act,ext] of [['bib','.bib'],['ris','.ris']]){
    const [download]=await Promise.all([page.waitForEvent('download'),page.locator('[data-act='+act+']').first().click()])
    assert.ok(download.suggestedFilename().endsWith(ext))

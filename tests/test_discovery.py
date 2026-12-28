@@ -7,6 +7,47 @@ from paperfathom import ai, catalog, classifier, collector, deep, quality, pipel
 
 
 class Discovery(unittest.TestCase):
+    def test_held_out_sets(self):
+        # Independent model-assisted title labels, no access to admission scores.
+        seen=set()
+        for name,size in (("reference",173),("blind",132),("holdout",84)):
+            lines=(classifier.ROOT/"tests"/(name+".tsv")).read_text("utf8").splitlines()
+            self.assertEqual(len(lines),size)
+            for line in lines:
+                uid,truth,_,split=line.split()
+                self.assertNotIn(uid,seen)
+                seen.add(uid)
+                if name=="holdout":
+                    self.assertIn(split,("new","stress"))
+                    self.assertIn(truth,("core","outside","unclear"))
+        self.assertEqual(len(seen),389)
+
+    def test_verdict(self):
+        policy=self.rules["scoring"]
+        scores=dict.fromkeys(ai.SEVEN,3)
+        v=dict(reviewer="a",verified=True,scores=scores)
+        other=dict(v,reviewer="b")
+        q={"score":None}
+        self.assertEqual(quality.decision([v,v],policy,q),"pending")
+        self.assertEqual(quality.decision([v,dict(other,verified=False)],policy,q),"insufficient")
+        self.assertEqual(quality.decision([v,dict(other,scores=dict(scores,problem=5))],policy,q),"disagreement")
+        self.assertEqual(quality.decision([v,dict(other,scores=dict.fromkeys(ai.SEVEN,4))],policy,q),"boundary" if policy["eligibility"]["review_gap"]>20 else "disagreement")
+        boundary=dict(v,scores=dict.fromkeys(ai.SEVEN,4))
+        self.assertEqual(quality.decision([boundary,dict(boundary,reviewer="b")],policy,q),"boundary")
+        self.assertEqual(quality.decision([v,other],policy,{"score":60}),"rated")
+
+    def test_all_profiles(self):
+        for label in ("B02","B03","A03","A02","理论","系统","综述","基准","数据集","A01"):
+            row=dict(quality=dict(checks=[label]),title="Research")
+            self.assertEqual(ai.review_profile(row),[label])
+            self.assertIn(label,self.rules["scoring"]["checklist"])
+
+    def test_unsupported_and_supported_context(self):
+        for title in ("Gravitational Lensing Images and Galaxy Clusters","Visual Acuity in Eye Care"):
+            row=dict(title=title)
+            self.assertTrue(quality.resolve(row,self.rules)["peripheral"])
+        self.assertFalse(quality.resolve(dict(title="Medical image segmentation in retinal screening"),self.rules)["peripheral"])
+
     rules=classifier.load_rules()
 
     def test_distinct_lanes(self):
@@ -71,6 +112,20 @@ class Discovery(unittest.TestCase):
         self.assertEqual(code,"PMC1234.1")
         self.assertEqual(tables,["t01"])
         self.assertIn("test cell",sections["t01"])
+        import json,hashlib
+        info=dict(pmcid="PMC1234",version=1,is_pmc_openaccess=True,is_manuscript=False,is_historical_ocr=False,
+                  is_retracted=False,doi=row["doi"],license_code="CC BY",
+                  xml_url="s3://pmc-oa-opendata/PMC1234.1/PMC1234.1.xml?md5="+hashlib.md5(doc,usedforsecurity=False).hexdigest())
+        listing=b"<list><IsTruncated>false</IsTruncated><CommonPrefixes><Prefix>PMC1234.1/</Prefix></CommonPrefixes></list>"
+        def provider(path):
+            return listing if path.startswith("?") else json.dumps(info).encode() if path.endswith(".json") else doc
+        self.assertEqual(deep.pmc_copy(row,"PMC1234",provider),(sections,tables,code))
+        for key,bad in [("is_manuscript",True),("is_retracted",True),("license_code","CC BY-NC"),("xml_url",""),("version",2)]:
+            previous=info[key]
+            info[key]=bad
+            with self.assertRaises(ValueError):
+                deep.pmc_copy(row,"PMC1234",provider)
+            info[key]=previous
         for a,b in [(b"by/4",b"by-nc/4"),(b"Wang",b"Chen"),(b"PMC1234.1",b"PMC9999.1"),(b"10.1234",b"10.4321"),(b"td>",b"th>")]:
             with self.assertRaises(ValueError):
                 deep.parse_pmc(doc.replace(a,b),row,"PMC1234")

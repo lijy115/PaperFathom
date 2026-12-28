@@ -130,6 +130,48 @@ def pmc_ids(rows,limit):
     return {k:next(iter(v)) for k,v in results.items() if len(v)==1}
 
 
+def pmc_copy(r,ref,fetch=None):
+    """NLM open data fallback. Require a single published version and independently verify the XML."""
+    from xml.etree import ElementTree as ET
+    from hashlib import md5
+    if not re.fullmatch(r"PMC[1-9]\d{1,11}",ref):
+        raise ValueError("source")
+    def download(path):
+        endpoint="https://pmc-oa-opendata.s3.amazonaws.com/"+path
+        time.sleep(1)
+        with urlopen(endpoint,timeout=18) as f:
+            if f.geturl()!=endpoint:
+                raise ValueError("source")
+            return f.read(6_000_000)
+    fetch=fetch or download
+    try:
+        listing=ET.fromstring(fetch("?list-type=2&prefix="+ref+".&delimiter=/"))
+    except ET.ParseError as exc:
+        raise ValueError("source") from exc
+    versions=listing.findall("{*}CommonPrefixes/{*}Prefix")
+    if len(versions)!=1 or listing.findtext("{*}IsTruncated")!="false":
+        raise ValueError("source")
+    prefix=versions[0].text or ""
+    if not re.fullmatch(ref+r"\.[1-9]\d*/",prefix):
+        raise ValueError("source")
+    code=prefix.rstrip("/")
+    name=prefix+code
+    meta=json.loads(fetch(name+".json"))
+    if (meta.get("pmcid")!=ref or str(meta.get("version"))!=code.split(".")[1]
+            or (meta.get("doi") or "").lower()!=r["doi"].lower()
+            or meta.get("is_pmc_openaccess") is not True or meta.get("license_code")!="CC BY"
+            or any(meta.get(k) is not False for k in ("is_manuscript","is_historical_ocr","is_retracted"))):
+        raise ValueError("source")
+    raw=fetch(name+".xml")
+    expected="s3://pmc-oa-opendata/"+name+".xml?md5="+md5(raw,usedforsecurity=False).hexdigest()
+    if meta.get("xml_url")!=expected:
+        raise ValueError("truncated")
+    result=parse_pmc(raw,r,ref)
+    if result[2]!=code:
+        raise ValueError("source")
+    return result
+
+
 def parse_pmc(raw,r,ref):
     from xml.etree import ElementTree as ET
     from .collector import pmc_permission
@@ -326,12 +368,15 @@ def process(daily=False,root=ai.ROOT):
             k,entry=previous(r,cache)
         except ValueError:
             continue
-        if entry.get("state") in ("paired","hold") or entry.get("day")==day:
+        mirror=bool(ref and not daily and entry.get("state")=="unavailable" and not entry.get("study"))
+        if entry.get("state") in ("paired","hold") or (entry.get("day")==day and not mirror):
             continue
         attempted+=1
         time.sleep(3.2)
         try:
-            if ref:
+            if mirror:
+                sections,tables,code=pmc_copy(r,ref)
+            elif ref:
                 endpoint=EPMC+ref+"/fullTextXML"
                 with urlopen(endpoint,timeout=30) as f:
                     if f.geturl()!=endpoint:
@@ -356,6 +401,8 @@ def process(daily=False,root=ai.ROOT):
                 cache[k]=dict(entry,day=day,state="throttled" if exc.code==429 else "restricted")
                 blocked.add(host)
                 continue
+            if mirror and status=="unavailable":
+                status="mirror_unavailable"
             cache[k]=dict(entry,day=day,state=status)
             continue
         totals=ai.balance(entries,day)

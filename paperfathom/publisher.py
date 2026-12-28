@@ -130,7 +130,9 @@ def validate_rows(rows):
         check_public(row)
         if "quality" in row:
             q=row["quality"]
-            if (set(q)-{"C","shelves","second","validation","recall","counterparts","depth"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+            if (set(q)-{"C","shelves","second","validation","recall","counterparts","depth","readable","decision"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+                    or type(q.get("readable",False))!=bool
+                    or q.get("decision","pending") not in ("rated","pending","insufficient","disagreement","boundary")
                     or type(q.get("depth",0))!=int or not 0<=q.get("depth",0)<=4
                     or any(not re.fullmatch(r"paper-[0-9a-f]{24}",uid) or set(keys)-{"authors","venue_code","venue_year","index_hash"}
                            for uid,keys in q.get("counterparts",{}).items())
@@ -302,6 +304,8 @@ def views(site,catalog):
     picks = list(sources.values())[:5]
     picks.extend(r for r in events[:5] if r not in picks)
     focus = sorted((r for r in papers if r.get('focus') or r.get('level',0)>=3),key=lambda r:r.get('level',0),reverse=True)
+    picks_today=set(catalog["issues"][0].get("stats",{}).get("picks",[])) if catalog["issues"] else set()
+    focus.sort(key=lambda r:r["id"] not in picks_today)
     projects = [r for r in all_papers if r.get("repository") or r.get("cards")]
     links = {r["repository"] for r in projects if r.get("repository")}
     links.update(x["url"] for r in projects for x in r.get("cards",[]))
@@ -355,7 +359,12 @@ def views(site,catalog):
         for start in range(0,len(batch),128):
             page = batch[start:start+128]
             url = write(month+"-"+str(start//128),page)
-            index.extend(dict({k:v for k,v in row.items() if k not in trim},part=url,groups=memberships.get(row["id"],[])) for row in page)
+            for row in page:
+                summary_row={k:v for k,v in row.items() if k not in trim}
+                if row.get("quality"):
+                    summary_row["quality"]={k:v for k,v in row["quality"].items() if k in
+                        ("state","level","R","P","Q","depth","readable","shelves","semantic","C","coverage","version")}
+                index.append(dict(summary_row,part=url,groups=memberships.get(row["id"],[])))
     pulse = catalog.get("pulse",{})
     events = pulse.get("events",[])
     projects = [r for r in events if r.get("rid") and r["url"] not in entries]
@@ -380,6 +389,10 @@ def views(site,catalog):
         "id","kind","date","title","title_zh","sources","status","directions","domains","topics","authors",
         "repository","cards","reports","event_notice","venue_code","added","changed","version","focus",
         "display_title","level","brief","ai_state","url","action","category","event")} for item in featured.values()]
+    for item in shell["rows"]:
+        info=featured[item["id"]].get("quality",{})
+        if "depth" in info:
+            item["quality"]={"depth":info["depth"],"P":info["P"]}
     shell["issues"] = [dict(day=x["day"],number=x["number"],stats=x.get("stats")) for x in catalog["issues"][:1]]
     (site/"start.json").write_bytes(encode(shell))
 

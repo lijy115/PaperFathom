@@ -1,7 +1,7 @@
 {
   "version":"1.4",
   "quality":{
-    "version":"RQ-2",
+    "version":"RQ-2.1",
     "R":{"theme":25,"objective":25,"method":20,"task":15,"domain":10,"topic":5},
     "Q":{"problem":15,"innovation":25,"soundness":15,"rigour":20,"generality":10,"reproduction":10,"transparency":5},
     "P":{"relevance":30,"contribution":25,"support":15,"publication":10,"materials":10,"transfer":5,"recent":5},

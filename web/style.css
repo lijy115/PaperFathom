@@ -307,3 +307,34 @@ nav a svg{flex:none}
 .edition .edition-lead h2{font-size:21px}
 .daily.edition .edition-lead p{font-size:16px;color:var(--ink)}
 @media(max-width:680px){.daily.edition{padding:16px 12px;margin-top:8px}.daily.edition h1{font-size:22px}.edition .edition-nav{display:flex;gap:4px;flex-wrap:wrap}.edition .edition-nav a{padding:5px}.daily.edition .edition-lead p{font-size:15px}.edition .issue-metrics{margin:8px 0}.daily.edition .edition-lead h2{font-size:18px}}
+.hero{min-height:0;padding-block:17px}
+.hero h1{font-size:clamp(21px,2vw,29px);margin-block:5px}
+.landing .mini{padding-block:14px}
+.landing .mini .reading,.landing .mini p{margin-block:6px}
+.landing .mini .meta,.study .meta{gap:6px 10px}
+.library-modes,.shortcuts{margin-block:9px}
+.shortcuts summary,.interests summary,.cite summary{cursor:pointer;color:var(--blue)}
+.shortcuts,.interests{font-size:14px}
+.actions .cite{padding:4px 8px;align-self:center}
+.actions .cite[open] summary{margin-bottom:6px}
+.study .reading{margin-block:10px;line-height:1.65}
+.study .why{font-size:14px}
+@media(max-width:680px){
+ .hero{padding:12px}
+ .landing .mini h3{font-size:16px}
+ .actions .cite summary,.shortcuts summary,.library-modes a{min-height:34px;line-height:28px}
+ .library-modes{gap:4px}
+ .study .actions{gap:5px}
+ .study .actions :is(a,button){min-height:34px}
+}
+.library-options{display:flex;gap:4px 16px;flex-wrap:wrap;align-items:baseline}
+.library-options details{padding:0;border:0;margin:0;background:none;max-width:100%}
+.library-options details[open]{width:100%}
+.library-options summary{padding:6px 0;line-height:22px;font-size:13px}
+.library-options+section{margin-top:10px}
+@media(max-width:680px){
+ .library-options{gap:0 12px}
+ .pills.library-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:4px}
+ .library-modes a{padding:5px 1px;line-height:22px;text-align:center}
+ .library-options+section{margin-top:4px}
+}
