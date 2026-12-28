@@ -37,6 +37,26 @@ class Sources(unittest.TestCase):
             _,audit=collector.collect(c,"msr",date(2026,12,28),date(2026,12,28))
             self.assertEqual(audit["status"],"unchanged")
 
+    def test_neurips_track(self):
+        from paperfathom.proceedings import candidates
+        from paperfathom.quality import identify
+        rules=load_rules()
+        spec=rules["sources"]["directories"]["neurips24"]
+        sample='<a title="paper title" href="/paper_files/paper/2024/hash/ab123-Abstract-Conference.html">World Models for Video</a><span class="paper-authors">A Example, B Example</span>'
+        for suffix,expected in [("Conference","main"),("Datasets_and_Benchmarks_Track","dataset"),("Workshop",None)]:
+            rows=list(candidates("neurips24",spec,sample.replace("Conference",suffix)))
+            if not expected:
+                self.assertFalse(rows)
+                continue
+            identify(rows[0],rules["watchlist"])
+            self.assertEqual(rows[0]["track"],expected)
+
+    def test_acl_authority(self):
+        from paperfathom.proceedings import candidates
+        spec=load_rules()["sources"]["directories"]["acl26"]
+        sample='<strong><a href=/2026.acl-long.12/>World Models in Vision</a></strong><a href=/people/example/>A Example</a>'
+        self.assertEqual(next(candidates("acl26",spec,sample))["published_at"],"2026")
+
     def test_precision(self):
         for value in ["2026","2026-12","2026-02-29","invalid",None]:
             self.assertEqual(health.publication_day({"date":value}),"")

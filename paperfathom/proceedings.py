@@ -22,6 +22,12 @@ def entries(name,source,body):
     def field(pattern,source):
         m=re.search(pattern,source,re.I|re.S)
         return m[1] if m else ""
+    name=source.get("parser",name)
+    if name=="neurips":
+        for path,title,authors in re.findall(
+                r'<a title="paper title" href="(/paper_files/paper/\d{4}/hash/[a-f0-9]+-Abstract-(?:Conference|Datasets_and_Benchmarks_Track)\.html)">(.*?)</a>\s*<span class="paper-authors">(.*?)</span>',body,re.S):
+            if path.startswith("/paper_files/paper/"+source["year"]+"/"):
+                yield title,text(authors).split(", "),path,None,None
     if name=="pmlr":
         for b in body.split('<div class="paper">')[1:]:
             yield (field(r'<p class="title">(.*?)</p>',b),text(field(r'<span class="authors">(.*?)</span>',b)).split(", "),
@@ -67,8 +73,12 @@ def candidates(name,source,body):
             continue
         if not re.search(r'vision.language|multimodal|world model|foundation model|medical image|remote sensing|hyperspectral|visual token|self.supervised visual',title,re.I):
             continue
+        track=source.get("track")
+        if source.get("parser")=="neurips":
+            track="dataset" if "Datasets_and_Benchmarks_Track" in path else "main"
+        suffix={"main":" Main Conference","dataset":" Dataset Track"}.get(track,"")
         record=dict(kind="paper",source=name,url=url,authors=[text(a) for a in authors if text(a)],
-                    title=title,doi=doi,venue=source["venue"]+" "+source["year"],
+                    title=title,doi=doi,venue=source["venue"]+" "+source["year"]+suffix,
                     published_at=source["year"],first_public_at=source["year"],
                     type="proceedings-article",abstract=text(abstract or "") or None)
         inspect_text(json.dumps(record,ensure_ascii=False))
@@ -108,9 +118,11 @@ def ingest(root=ROOT,all_sources=False):
             checkpoint=state.get("position",0)
             checked=0
             eligible=[]
+            size=None
             failed=False
             try:
                 body=download(source["url"])
+                size=sum(1 for _ in entries(name,source,body))
                 for item in candidates(name,source,body):
                     if (classify(item,rules) or {}).get("queries"):
                         eligible.append(item)
@@ -127,7 +139,7 @@ def ingest(root=ROOT,all_sources=False):
                 keys_now=set(identity(item)[0])
                 if title in seen or keys_now & identities:
                     continue
-                if not item["abstract"]:
+                if not item["abstract"] and checked<1:
                     time.sleep(source["delay"])
                     checked+=1
                     try:
@@ -138,10 +150,13 @@ def ingest(root=ROOT,all_sources=False):
                 seen.add(title)
                 identities.update(keys_now)
                 selected.append((item,source["venue"],len(selected)))
-                if len(selected)==3:
+                if len(selected)==(8 if source.get("parser") else 3):
                     break
             items,conflicts=consolidate(db,selected,stamp,rules)
             health[name]=dict(checked_at=stamp,last_success=state.get("last_success") if failed else stamp,
+                directory_entries=size,venue=source["venue"],year=source["year"],directory_complete=False,
+                last_parsed=state.get("last_parsed") if failed else stamp,
+                latest_add=stamp if items else state.get("latest_add"),
                 statuses={"failed" if failed else "ok":1},position=checkpoint,returned=len(eligible),kept=len(items),
                 added=len(items),changed=0,limited=0,requests=1+checked,failures=int(failed),errors={},
                 state="unavailable" if failed else "normal" if items else "unchanged")

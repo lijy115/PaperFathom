@@ -545,7 +545,7 @@ function match(x){
  if(q.shelf&&q.shelf!=='deep'&&!x.quality?.shelves?.includes(q.shelf))return false
  if(q.series&&!seriesMatch(x,q.series))return false
  if(q.since&&x.added<q.since||q.institution&&!x.institutions?.includes(q.institution))return false
- if(q.published_at&&x.published_at?.slice(0,10)!==q.published_at||q.venue&&q.venue!==(x.venue_code||x.venue)||(q.open==='yes'&&!x.repository||['models','datasets'].includes(q.open)&&!x.cards?.some(c=>c.kind===q.open))||q.year&&!x.date.startsWith(q.year))return false
+ if(q.published_at&&x.published_at?.slice(0,10)!==q.published_at||q.venue&&q.venue!==(x.venue_code||x.venue)||(q.open==='yes'&&!x.repository||['models','datasets'].includes(q.open)&&!x.cards?.some(c=>c.kind===q.open))||q.year&&!(route==='venues'?(x.venue_year||x.date):x.date).startsWith(q.year))return false
  if(q.state==='yes'&&!prefs.read.includes(x.id)||q.state==='no'&&prefs.read.includes(x.id)||q.state==='saved'&&!prefs.saved.includes(x.id))return false
  if(q.hours&&(Date.parse(db.meta.stamp)-Date.parse(x.event_at||x.published_at)>+q.hours*3600000))return false
  switch(q.mode){
@@ -579,14 +579,21 @@ function list(){
  if(q.mode==='matrix')return html+cross()+trend()+insights()
  if(q.mode==='topics')return html+library()+'<section>'+Object.entries(db.topics).map(([k,v])=>'<article>'+save({id:k})+link(url('papers',{T:k}),esc(k+' · '+v))+'</article>').join('')+'</section>'
  if(route==='venues'){
-  html+=library(true)
+  html+='<details class="shelf"><summary>'+t('浏览会刊专题','Venue collections')+'</summary>'+library(true)+'</details>'
+  const fields=['A01','A02','A03','B02','B03','A08']
+  html+='<div class="pills">'+fields.map(k=>link(url(route,{field:k[0],value:k,year:q.year||''}),esc(label(k)),q.value===k?'chosen':'')).join('')+'</div>'
+  const directories=Object.entries(db.meta.health).filter(([k,v])=>v.venue&&v.year)
+  if(directories.length)html+='<details class="shelf"><summary>'+t('目录同步 · 仅展示已解析范围','Directory sync · observed records only')+'</summary>'+directories.map(([k,v])=>{
+   const count=rows.filter(x=>x.sources.includes(k)).length
+   return '<p>'+link(url(route,{year:v.year,venue:v.venue}),esc(v.venue+' '+v.year))+' · '+esc(v.state)+' · '+stamp(v.checked_at)+' · '+t('目录解析 ','Parsed ')+(v.directory_entries??'—')+t(' · 本站已收录 ',' · Indexed ')+count+'</p>'
+  }).join('')+'</details>'
   const counts=new Map()
   for(const x of rows)counts.set(x.venue_code,(counts.get(x.venue_code)||0)+1)
   html+='<div class="pills">'+[...counts].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([k,n])=>link(url('venues',{venue:k}),esc(k)+' · '+n)).join('')+'</div>'
   const pct=rows.length?Math.round(100*rows.filter(x=>x.repository).length/rows.length):0
   html+='<p class="guide">'+t('当前覆盖 ','Indexed ')+rows.length+t(' 篇 · 代码线索占比 ',' · Code links ')+pct+'% · '+['A01','A02','A03','B02','B03'].map(k=>label(k)+' '+rows.filter(x=>[...x.directions,...x.domains].includes(k)).length).join(' / ')+'</p>'
-  let across=opts(rows.map(x=>x.date.slice(0,4)))
-  html+='<section class="shelf">'+section(t('已覆盖出版记录','Publication coverage'))+'<div class="pills">'+across.slice(-7).reverse().map(y=>link(url(route,{year:y}),y+' · '+rows.filter(x=>x.date.startsWith(y)).length)).join('')+'<span>'+opts(rows.map(x=>x.venue_code)).length+t(' 种会刊',' venues')+' · '+rows.filter(x=>x.repository).length+t(' 篇有代码',' with code')+'</span></div></section>'
+  let across=opts(rows.map(x=>x.venue_year||x.date.slice(0,4)))
+  html+='<section class="shelf">'+section(t('已覆盖出版记录','Publication coverage'))+'<div class="pills">'+across.slice(-7).reverse().map(y=>link(url(route,{year:y}),y+' · '+rows.filter(x=>(x.venue_year||x.date).startsWith(y)).length)).join('')+'<span>'+opts(rows.map(x=>x.venue_code)).length+t(' 种会刊',' venues')+' · '+rows.filter(x=>x.repository).length+t(' 篇有代码',' with code')+'</span></div></section>'
  }
  if(route==='papers')html+='<details class="interests" '+(q.prefs?'open':'')+'><summary>＋ '+t('我的关注方向','My research interests')+' · '+prefs.interests.length+'</summary><div class="pills">'+Object.keys(axes).map(k=>'<span>'+save({id:k})+esc(label(k))+'</span>').join('')+'</div><p>'+t('仅保存在本机，用于优先阅读排序。','Local only · used for priority sorting.')+'</p><div class="pills">'+[...Object.keys(db.axes.A),...Object.keys(db.axes.B),...Object.keys(db.topics)].map(k=>button('interest',esc(db.topics[k]||label(k)),k,prefs.interests.includes(k)?'chosen':'')).join('')+'</div>'+link(url('papers',new URLSearchParams('sort=priority')),t('查看推荐 →','See picks →'))+'</details>'
  if(route==='papers')html+=collections()+'<div class="pills">'+link(url('papers',{shelf:'frontier'}),t('前沿论文库','Frontier'))+link(url('papers',{mode:'published'}),t('正式发表库','Published'))+link(url('papers',{shelf:'deep'}),t('深度精选库','Reviewed studies'))+'</div>'
