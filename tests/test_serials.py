@@ -61,6 +61,14 @@ class PublicationTests(unittest.TestCase):
         quality.identify(old,self.watch)
         self.assertNotIn("venue_code",old)
 
+    def test_textbooks_are_not_conferences(self):
+        for venue in ("Handbook of Medical Image Computing and Computer Assisted Intervention", "Eurographics"):
+            row=dict(venue=venue,status="published")
+            if venue=="Eurographics":
+                row["verification"]={"type":"book"}
+            quality.identify(row,self.watch)
+            self.assertNotIn("venue_code",row)
+
     def test_kdd_requires_conference_identity(self):
         for prefix in ("IEE Colloquium on", "2010 Third International Conference on"):
             row=dict(venue=prefix+" Knowledge Discovery and Data Mining",status="published",

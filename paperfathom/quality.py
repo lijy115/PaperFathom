@@ -31,10 +31,13 @@ def identify(row, watch):
                    any(contains(venue,k) for k in [t[1],*(t[5].split(",") if len(t)>5 else [])])
                    or (contains(venue,t[0]) and (venue==normalized(t[0]) or re.search(
                        r"proceedings|conference|findings|workshop|20\d\d|symposium|annual meeting",venue)))),None)
-    if record and record[0]=="KDD" and not re.search(r"\b(?:sigkdd|kdd|acm)\b",venue):
-        # The IEE colloquium and several unrelated conferences share the subject phrase.
+    ambiguous_kdd=record and record[0]=="KDD" and not re.search(r"\b(?:sigkdd|kdd|acm)\b",venue)
+    # Books and unrelated colloquia can share an entire conference title.
+    if record and (ambiguous_kdd or re.search(r"\b(?:handbook|encyclopedia|textbook)\b",venue)
+                   or (row.get("verification") or {}).get("type") in {"book","book-chapter","monograph"}):
+        rejected=record[0]
         record = None
-        if row.get("venue_code")=="KDD":
+        if row.get("venue_code")==rejected:
             for key in ("venue_code","venue_kind","venue_year","track","presentation","proceedings"):
                 row.pop(key,None)
     if journal:
