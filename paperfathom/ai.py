@@ -797,6 +797,11 @@ def evidence_blocks(sections):
     return blocks
 
 
+def short_blocks(blocks):
+    """Short keys reference the same exact sections, offsets and unmodified text."""
+    return {f"B{i:04d}":entry for i,entry in enumerate(blocks.values(),1)}
+
+
 SEVEN=("problem","innovation","soundness","rigour","generality","reproduction","transparency")
 
 
@@ -817,7 +822,8 @@ def review_job(row,sections,model,seven=False,general=False):
         raise ValueError("review price")
     def obj(fields):
         return dict(type="object",properties=fields,additionalProperties=False,required=list(fields))
-    indexed={code:value[2] for code,value in evidence_blocks(sections).items()}
+    blocks=evidence_blocks(sections)
+    indexed={code:value[2] for code,value in blocks.items()}
     field=obj(dict(score=dict(type="integer",enum=list(range(6))),citation=dict(type="string"),reason=dict(type="string")))
     props={k:field for k in (SEVEN if seven else "PIEGT")}
     props.update(gap=dict(type="string"),sufficient=dict(type="boolean"))
@@ -855,14 +861,23 @@ def review_job(row,sections,model,seven=False,general=False):
     data=encode(dict(model=model,instructions=instructions,input=encode(dict(title=row["title"],sections=indexed)).decode(),
                      max_output_tokens=2600,reasoning=dict(effort="none"),store=False,service_tier="default",
                      text=dict(format=dict(type="json_schema",name="assessment",strict=True,schema=obj(props)))))
+    compact=general and seven and len(data)>99000
+    if compact:
+        aliases=short_blocks(blocks)
+        starts={k:section for k,(section,offset,_) in aliases.items() if offset==0}
+        payload=encode(dict(title=row["title"],section_starts=starts,sections={k:v[2] for k,v in aliases.items()}))
+        body=json.loads(data)
+        body["instructions"]=instructions.replace("S3.002","B0001")+"section_starts 标出每节起始块，按块号顺序阅读，引用时只用块号。"
+        body["input"]=payload.decode()
+        data=encode(body)
     if len(data)>99000:
         raise ValueError("oversize")
     rate=PRICES[model]
     upper=((len(data)+4096)*rate[2]*2+2600*rate[3])*11//10
-    return dict(raw=data,upper=upper,model=model)
+    return dict(raw=data,upper=upper,model=model,compact=compact)
 
 
-def verify_assessment(reply,model,sections,*,indexed=False,seven=False):
+def verify_assessment(reply,model,sections,*,indexed=False,seven=False,compact=False):
     dims=SEVEN if seven else "PIEGT"
     parts=[x for x in reply["output"] if x["type"]=="message"]
     if (reply.get("status")!="completed" or len(parts)!=1 or len(parts[0]["content"])!=1
@@ -873,6 +888,8 @@ def verify_assessment(reply,model,sections,*,indexed=False,seven=False):
         raise ValueError("review data")
     reasons, scores, evidence = {}, {}, {}
     blocks=evidence_blocks(sections) if indexed else {}
+    if compact:
+        blocks=short_blocks(blocks)
     for k in dims:
         item=a[k]
         if indexed:

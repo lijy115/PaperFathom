@@ -298,7 +298,7 @@ def review(job,study,sections,key,b):
                 raise RuntimeError("bound")
             b.update(charges)
             try:
-                result=ai.verify_assessment(reply,model,sections,indexed=True,seven=True)
+                result=ai.verify_assessment(reply,model,sections,indexed=True,seven=True,compact=job.get("compact",False))
                 result["prompt"]=KEY
                 for text in [*result["reasons"].values(),result["gap"]]:
                     inspect_text(text)
@@ -373,7 +373,9 @@ def process(daily=False,root=ai.ROOT):
         except ValueError:
             continue
         mirror=bool(ref and not daily and entry.get("state")=="unavailable" and not entry.get("study"))
-        if entry.get("state") in ("paired","hold") or (entry.get("day")==day and not mirror):
+        # Retry old preflight rejections once. Never retry a paid or held review in this path.
+        recheck=bool(ref and not daily and entry.get("state")=="oversize" and not entry.get("study"))
+        if entry.get("state") in ("paired","hold") or (entry.get("day")==day and not (mirror or recheck)):
             continue
         attempted+=1
         time.sleep(3.2)
@@ -405,6 +407,8 @@ def process(daily=False,root=ai.ROOT):
                 cache[k]=dict(entry,day=day,state="throttled" if exc.code==429 else "restricted")
                 blocked.add(host)
                 continue
+            if ref and status=="oversize":
+                status="oversize_checked"
             if mirror and status=="unavailable":
                 status="mirror_unavailable"
             cache[k]=dict(entry,day=day,state=status)

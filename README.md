@@ -71,7 +71,7 @@ The evaluation files contain disjoint study IDs. The new holdout includes 60 rec
 
 ## AI-assisted analysis
 
-For eligible articles, the [NLM open data service](https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/) can supply a second copy after an unavailable Europe PMC response. Only a single published version with matching metadata, licence, checksum, authorship, sections and tables qualifies. Source text is processed transiently. Figures, supplements and independent reproduction remain outside a text review.
+For eligible articles, the [NLM open data service](https://pmc.ncbi.nlm.nih.gov/tools/pmcaws/) can supply a second copy after an unavailable Europe PMC response. Only a single published version with matching metadata, licence, checksum, authorship, sections and tables qualifies. Source text is processed transiently. When repeated section identifiers exceed the request size limit, the review uses short block keys that map back to the exact section, offset and text. The text, request and cost limits still apply. Figures, supplements and independent reproduction remain outside a text review.
 
 An optional trusted workflow prepares Chinese titles, evidence-limited guides and paired reviews. It reuses compatible receipts and requires eligible material. Title-only notes cannot establish methods or results. Where translation rights are unconfirmed, the site can show verified abstract terms and reading questions. It distinguishes term matches from translated abstracts. Verified arXiv, ACL, PMLR and PubMed Central text links are separate from paired academic reviews. Public documents are untrusted inputs. The site remains usable without model credentials.
 

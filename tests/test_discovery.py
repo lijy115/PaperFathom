@@ -7,6 +7,39 @@ from paperfathom import proceedings, ai, catalog, classifier, collector, deep, q
 
 
 class Discovery(unittest.TestCase):
+    def test_compact_evidence_roundtrip(self):
+        import json
+        sections={"sec"+str(i)+"-research-text-version-long":("paper evidence "*105+str(i)) for i in range(50)}
+        original=ai.evidence_blocks(sections)
+        compact=ai.short_blocks(original)
+        for model in deep.FAMILIES:
+            job=ai.review_job({"title":"Paper"},sections,model,True,general=True)
+            self.assertTrue(job["compact"])
+            self.assertLessEqual(len(job["raw"]),99000)
+            payload=json.loads(json.loads(job["raw"])["input"])
+            self.assertEqual("".join(payload["sections"].values()),"".join(sections.values()))
+            self.assertEqual(payload["section_starts"],{k:v[0] for k,v in compact.items() if v[1]==0})
+            self.assertEqual(list(compact.values()),list(original.values()))
+            scores={k:dict(score=3,citation=code,reason="核对章节") for k,code in zip(ai.SEVEN,list(compact)[::50])}
+            def assess():
+                result=dict(scores,sufficient=True,gap="未复现")
+                reply=dict(status="completed",output=[dict(type="message",content=[dict(type="output_text",text=json.dumps(result))])])
+                return ai.verify_assessment(reply,model,sections,indexed=True,seven=True,compact=True)
+            for dim,anchor in assess()["anchors"].items():
+                section,offset,phrase=compact[scores[dim]["citation"]]
+                self.assertEqual(anchor,dict(section=section,offset=offset,hash=ai.sha(phrase)))
+            scores["problem"]["citation"]="B0000"
+            with self.assertRaisesRegex(ValueError,"citation"):
+                assess()
+
+    def test_compact_preserves_both_size_limits(self):
+        row=dict(title="Example")
+        model=deep.FAMILIES[0]
+        self.assertFalse(ai.review_job(row,{"abstract1":"Research method "*4},model,True,general=True)["compact"])
+        for source in ["x"*88001,"研究"*22000]:
+            with self.assertRaisesRegex(ValueError,"oversize"):
+                ai.review_job(row,{"abstract1":source},model,True,general=True)
+
     def test_reference_evidence(self):
         refs=proceedings.reference_keys(dict(reference=[{"DOI":"10.1000/ABC"},{"DOI":"10.1000/abc"},
                                                         {"DOI":"malformed"},{"article-title":"No DOI"}]))
