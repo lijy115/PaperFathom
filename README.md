@@ -4,6 +4,8 @@
 
 ## Overview
 
+Budget tests use a fixed Beijing clock. When the approved price window expires, paid work pauses while collection and static builds continue.
+
 PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
 
 ## Live website and features
@@ -101,4 +103,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.6.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.6.2** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

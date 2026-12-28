@@ -92,7 +92,7 @@ jobs:
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.analysis == 'sources' && !inputs.collect && !inputs.news_only && !inputs.papers_only
         run: python -m paperfathom targets
       - name: Collect approved proceedings in bounded batches
-        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'directories')
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'directories' || (inputs.collect && inputs.analysis == 'daily'))
         run: python -m paperfathom.proceedings ${{ inputs.analysis == 'directories' && '--all' || '' }}
       - name: Recover metadata and item permissions
         if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
@@ -132,7 +132,7 @@ jobs:
           TASK: ${{ inputs.analysis || 'daily' }}
         run: python -m paperfathom.ai process "$TASK"
       - name: Validate daily settlement before shared semantic quota
-        if: (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') && steps.meter.outputs.reserved == 'yes'
+        if: (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *' || inputs.analysis == 'daily') && steps.meter.outputs.reserved == 'yes'
         run: |
           python -c "from paperfathom.ai import ROOT,load_ledger,ledger_file;load_ledger(ledger_file(ROOT))"
           test "$(git -C data/public rev-parse HEAD)" = "$(git -C data/public ls-remote origin refs/heads/public-data | cut -f1)"
@@ -147,7 +147,7 @@ jobs:
         run: |
           python -m paperfathom.ai "$MODE"
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai challenge-daily; fi
-          if [ "${{ github.event.schedule }}" = "17 22 * * *" ]; then python -m paperfathom.ai deep-daily; fi
+          if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai deep-daily; fi
       - name: Observe public community signals without model credentials
         if: inputs.restore_revision == '' && (inputs.trending_only == true || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
         run: python -m paperfathom.pulse

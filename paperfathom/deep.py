@@ -190,7 +190,7 @@ def process(daily=False,root=ai.ROOT):
         rows=[json.loads(x[0]) for x in db.execute("SELECT payload FROM entries ORDER BY id")]
     attempted=pairs=0
     day=ai.now()[:10]
-    if not "2026-12-27"<=day<="2027-03-27":
+    if not ai.priced(day):
         return
     if daily and any(e["day"]==day and e["task"]=="deep" for e in entries):
         return

@@ -1,5 +1,6 @@
 import json
 import unittest
+from unittest.mock import patch
 from copy import deepcopy
 from datetime import date
 from paperfathom import ai,notes
@@ -78,6 +79,7 @@ class SignalTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             notes.check(r)
 
+    @patch.object(ai,"now",lambda:"2026-12-27T12:00:00+08:00")
     def test_budget_and_cache_bound_to_terms(self):
         r=sample()
         old=deepcopy(r["ai"])

@@ -41,8 +41,16 @@ def source_key(r):
     return sha(json.dumps([r["id"],r["title"],r.get("version")],ensure_ascii=False))
 
 
+def clock():
+    return datetime.now(CN)
+
+
 def now():
-    return datetime.now(CN).isoformat(timespec="seconds")
+    return clock().astimezone(CN).isoformat(timespec="seconds")
+
+
+def priced(day):
+    return "2026-12-27" <= day <= "2027-03-27"
 
 
 def validate_fields(obj, full):
@@ -351,7 +359,7 @@ def balance(entries, day):
 
 
 def select(rows, entries, task, day):
-    if not "2026-12-27"<=day<="2027-03-27":
+    if not priced(day):
         raise ValueError("refresh price")
     pilot = sum(x["accepted"] for x in entries if x["task"]=="pilot")
     extended = sum(x["accepted"] for x in entries if x["task"]=="expand")
@@ -462,6 +470,8 @@ def select(rows, entries, task, day):
 
 
 def call(raw,key):
+    if not priced(now()[:10]):
+        raise ValueError("unapproved price date")
     conn = HTTPSConnection("api.openai.com",timeout=60)
     try:
         conn.request("POST","/v1/responses",raw,{"Authorization":"Bearer "+key,"Content-Type":"application/json"})
@@ -942,7 +952,7 @@ def prepare_study(root,seven=False):
     path=ledger_file(root)
     entries=load_ledger(path)
     day=now()[:10]
-    if not "2026-12-27"<=day<="2027-03-27":
+    if not priced(day):
         raise ValueError("price expired")
     with closing(connect(root/"data"/"paperfathom.sqlite3")) as db:
         r=next(item for (s,) in db.execute("SELECT payload FROM entries")
@@ -1247,7 +1257,7 @@ def scope_waves(root=ROOT, daily=False,second=False):
     start=time.monotonic()
     for wave in range(1 if daily else 18):
         day=now()[:10]
-        if (not pending or not "2026-12-27"<=day<="2027-03-27" or time.monotonic()-start>1020
+        if (not pending or not priced(day) or time.monotonic()-start>1020
                 or now()[11:16]>="23:40"):
             break
         totals=balance(entries,day)
@@ -1290,7 +1300,9 @@ def scope_waves(root=ROOT, daily=False,second=False):
 
 if __name__=="__main__":
     try:
-        if sys.argv[1:] in (["deep"],["deep-daily"]):
+        if sys.argv[1] not in ("mark","materials","process") and not priced(now()[:10]):
+            print("::warning::Paid work paused pending price verification. Collection and publication remain enabled.")
+        elif sys.argv[1:] in (["deep"],["deep-daily"]):
             from .deep import process
             process(sys.argv[1]=="deep-daily")
         elif sys.argv[1:] in (["challenge"],["challenge-daily"]):

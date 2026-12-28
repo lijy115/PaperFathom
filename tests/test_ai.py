@@ -3,6 +3,15 @@ import tempfile
 import unittest
 from pathlib import Path
 from paperfathom import ai
+from unittest.mock import patch
+from datetime import datetime, timedelta
+
+
+def setUpModule():
+    fixed = datetime.fromisoformat("2026-12-27T12:00:00+08:00")
+    fixture = patch.object(ai, "clock", return_value=fixed)
+    fixture.start()
+    unittest.addModuleCleanup(fixture.stop)
 
 
 def paper():
@@ -32,7 +41,7 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(self.b["amount"],19600)
         self.assertEqual(self.b["history"],self.b["pilot"])
         self.assertEqual(self.b["accepted"],1)
-        self.assertFalse(ai.select([self.r],[self.b],"pilot","2026-12-27"))
+        self.assertFalse(ai.select([self.r],[self.b],"pilot",self.day))
 
     def test_rejections(self):
         for code in (400,401,403,404,429,500):
@@ -62,8 +71,30 @@ class ReadingTests(unittest.TestCase):
             if scope in ("pilot","history"):
                 entry[scope]=entry["amount"]
             if scope!="day":
-                entry["day"]="2026-12-26"
-            self.assertFalse(ai.select([paper()],[entry],"pilot","2026-12-27"))
+                entry["day"]=(datetime.fromisoformat(self.day)-timedelta(days=1)).date().isoformat()
+            self.assertEqual(len(ai.select([paper()],[entry],"pilot",self.day)),0,scope)
+
+    def test_beijing_reset(self):
+        for before,after in (("2026-12-27","2026-12-28"),("2026-12-31","2027-01-01"),
+                             ("2027-01-31","2027-02-01"),("2028-02-28","2028-02-29"),
+                             ("2028-02-29","2028-03-01")):
+            midnight = datetime.fromisoformat(before+"T16:00:00+00:00")
+            entry = dict(self.b,day=before,amount=ai.LIMITS["day"],open=0)
+            with patch.object(ai,"clock",return_value=midnight-timedelta(seconds=1)):
+                self.assertEqual(ai.now()[:10],before)
+                self.assertEqual(ai.balance([entry],before)["day"],ai.LIMITS["day"])
+            with patch.object(ai,"clock",return_value=midnight):
+                self.assertEqual(ai.now()[:10],after)
+                self.assertEqual(ai.balance([entry],after)["day"],0)
+                self.assertEqual(ai.balance([entry],after)["month"],ai.LIMITS["day"])
+                if ai.priced(after):
+                    self.assertEqual(len(ai.select([paper()],[entry],"pilot",after)),1)
+
+    def test_price_expiration(self):
+        self.assertTrue(ai.priced("2027-03-27"))
+        with patch.object(ai,"clock",return_value=datetime.fromisoformat("2027-03-27T16:00:00Z".replace("Z","+00:00"))):
+            self.assertRaises(ValueError,ai.select,[paper()],[],"pilot",ai.now()[:10])
+            self.assertRaises(ValueError,ai.call,b"","fixture")
 
     def test_no_secrets(self):
         with self.assertRaises(ValueError):

@@ -1,5 +1,9 @@
 # 版本记录
 
+## V1.6.2 · 2026-12-28
+
+统一预算测试的北京时间时钟，覆盖跨年、闰月边界及价格过期。手动日更与定时日更共用结算和全文处理，价格过期时阻止付费请求并提示，保留基础采集。
+
 ## V1.6.1 · 2026-12-27
 
 - Verified the full sequence of pages for 68 pending search windows. Kept all original identifiers and the daily archive.
