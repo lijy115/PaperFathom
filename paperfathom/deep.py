@@ -285,6 +285,7 @@ def attach(r,cache):
 def review(job,study,sections,key,b):
     start=time.monotonic()
     model=b["model"]
+    verdict="stop"
     b.update(calls=1,open=0)
     try:
         status,reply=ai.call(job["raw"],key)
@@ -305,7 +306,9 @@ def review(job,study,sections,key,b):
                         raise ValueError("email")
                 study["reviews"].append(result)
                 b.update(accepted=1,reviews=1)
+                verdict="accepted"
             except (TypeError,ValueError,KeyError,AttributeError,IndexError):
+                verdict="evidence"
                 print("Review held for evidence checks")
         elif status not in (400,401,403,404,422,429):
             raise ValueError("transport")
@@ -314,6 +317,7 @@ def review(job,study,sections,key,b):
     except (OSError,ValueError,TypeError,KeyError,AttributeError,ai.HTTPException):
         b["amount"]=b["held"]=job["upper"]
     b.update(elapsed=int(time.monotonic()-start),history=b["amount"],failed=1-b["accepted"])
+    return verdict
 
 
 def process(daily=False,root=ai.ROOT):
@@ -419,12 +423,13 @@ def process(daily=False,root=ai.ROOT):
         entries.extend(batch)
         ai.save(path,entries)
         persist("按正文版本预留独立评阅额度")
+        verdict="accepted"
         for job,b in zip(jobs,batch):
             if any(x["failed"] for x in batch) or ai.now()[:10]!=day or ai.now()[11:16]>="23:56":
                 b["open"]=0
                 continue
-            review(job,study,sections,key,b)
-        status="pending"
+            verdict=review(job,study,sections,key,b)
+        status="hold" if verdict=="evidence" else "pending"
         if len(study["reviews"])==2:
             try:
                 validate(study,r)
@@ -438,7 +443,7 @@ def process(daily=False,root=ai.ROOT):
         ai.write_checked(state,cache)
         persist("结算全文评阅并保存章节证据位置")
         print("Reading",attempted,pairs,status)
-        if any(x["failed"] for x in batch):
+        if verdict=="stop":
             break
     if cache!=ai.read_checked(state):
         ai.write_checked(state,cache)

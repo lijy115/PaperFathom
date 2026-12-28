@@ -36,6 +36,20 @@ class Discovery(unittest.TestCase):
         self.assertEqual(quality.decision([boundary,dict(boundary,reviewer="b")],policy,q),"boundary")
         self.assertEqual(quality.decision([v,other],policy,{"score":60}),"rated")
 
+    def test_content_failure_isolated_transport_stops(self):
+        from unittest.mock import patch
+        job=dict(raw=b"{}",upper=6000000)
+        model=deep.FAMILIES[0]
+        def run(reply):
+            receipt=dict(model=model,accepted=0,amount=0)
+            with patch.object(ai,"call",return_value=reply),patch.object(ai,"meter",return_value={"amount":1234}):
+                verdict=deep.review(job,dict(reviews=[]),{},"",receipt)
+                self.assertEqual(receipt["failed"],1)
+                return verdict,receipt["amount"]
+        self.assertEqual(run((200,dict(model=model,usage={},output=[]))),("evidence",1234))
+        self.assertEqual(run((429,{})),("stop",0))
+        self.assertEqual(run((503,{})),("stop",job["upper"]))
+
     def test_all_profiles(self):
         for label in ("B02","B03","A03","A02","理论","系统","综述","基准","数据集","A01"):
             row=dict(quality=dict(checks=[label]),title="Research")
