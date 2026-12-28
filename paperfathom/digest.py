@@ -31,7 +31,7 @@ def excerpt(row):
 
 def overview(day, rows, cache):
     # Only approved text can be selected. The model never authors a new result.
-    lookup={x["id"]:excerpt(x) for x in rows if excerpt(x)}
+    lookup={x["id"]:excerpt(x) for x in rows if excerpt(x) and not x.get('alerts')}
     plans=sorted((v for v in cache.values() if v.get("kind")=="digest" and v.get("day")==day and v.get("order")),
                  key=lambda v:v["at"],reverse=True)
     order=[]
@@ -80,6 +80,7 @@ def issue(db, rows, stamp, stats=None, cache=None, projects=None):
     zero=bool(stats and stats["status"]=="success" and not stats["indexed"])
     if not candidates and not zero and not (stats and stats["indexed"]):
         return
+    from .health import historical
     groups = {}
     seen = set()
     for x in sorted(candidates, key=lambda p: (p.get('level',0),p.get("focus",False),p.get("quality",{}).get("P",p.get("assessment",{}).get("range",[0])[0]),p["date"],p["id"]), reverse=True):
@@ -93,8 +94,10 @@ def issue(db, rows, stamp, stats=None, cache=None, projects=None):
             section = "changes"
         elif x["kind"] == "news":
             section = "news" if x["date"] and x["date"] >= (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat() else "archive"
-        elif not x["date"] or x["date"] < (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat():
+        elif historical(x["date"],(datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat()):
             section = "archive"
+        elif stats and x.get("ai",{}).get("basis")!="abstract" and not x.get("deep"):
+            section="tracking"
         elif x.get("quality") and x["level"]==4 and (not stats or x["id"] in stats["picks"]):
             section = "featured"
         elif x.get("quality") and x["status"]=="preprint" and x["level"]>=3:
@@ -133,7 +136,7 @@ def issue(db, rows, stamp, stats=None, cache=None, projects=None):
         for key in keys:
             row = by_id[key]
             a = row.get("ai")
-            if not a or row.get("alerts") or row.get("status")=="notice":
+            if not a or section=="tracking" or row.get("alerts") or row.get("status")=="notice":
                 continue
             briefs[key] = dict(text=a["one_line"],basis=a["basis"],model=a["model"],at=a["at"])
             if row.get("level",0)>=(4 if row.get("quality") else 3) and a.get("reason") and a.get("question") and a.get("method"):
@@ -148,7 +151,8 @@ def issue(db, rows, stamp, stats=None, cache=None, projects=None):
     material = [groups, facts] + (["RQ-1"] if any(x.get("quality") for x in candidates) else [])+([briefs,highlights] if briefs else [])
     if stats:
         overview_ids=set(stats["indexed"])-set(stats["backfill"])
-        lead=overview(day,[r for r in candidates if r["id"] in overview_ids],cache or {})
+        recent=[r for r in candidates if r["id"] in overview_ids]
+        lead=overview(day,[r for r in recent if r.get("ai",{}).get("basis")=="abstract"],cache or {})
         material.extend([lead,retrospective,projects or [],{k:v for k,v in stats.items() if k not in ("observations","raw","retained","matches","duplicates","complete_audit")}])
     fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
@@ -176,7 +180,7 @@ LEGACY_DAYS = frozenset({"2026-12-26", "2026-12-27"})
 
 def ordered_groups(issue):
     """Archived JSON sorts keys. Keep editorial order independent of serialization."""
-    order="notice featured preprints news changes A01 A02 A03 B02 B03 A04 A05 A06 A07 A08 A09 A10 venues other code archive revisit".split()
+    order="notice featured preprints news changes A01 A02 A03 B02 B03 A04 A05 A06 A07 A08 A09 A10 venues other code tracking archive revisit".split()
     groups=issue["groups"]
     return {k:groups[k] for k in order+sorted(set(groups)-set(order)) if k in groups}
 

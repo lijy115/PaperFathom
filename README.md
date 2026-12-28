@@ -4,6 +4,8 @@
 
 ## Overview
 
+Research Daily now separates recent publications, admissions, historical additions and versions. Briefings select abstract-based evidence only. Shortcuts and date filters keep older links working.
+
 Source diagnostics distinguish feed publication, selected stories and collection activity. The arXiv client serializes requests, reuses identical queries and defers throttled windows.
 
 Research Daily combines cited excerpts, research filters, permanent issues and per-issue count snapshots. A confirmed empty day can include clearly dated reading suggestions. Missing evidence stays unconfirmed.
@@ -111,4 +113,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.7.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.7.2** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

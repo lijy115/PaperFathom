@@ -88,6 +88,34 @@ def bootstrap(folder):
     return previous,counts,projects,successful
 
 
+def publication_day(row):
+    """Return only complete, possible dates, never a padded year or month."""
+    for value in (row.get("date"),row.get("first_public_at"),row.get("published_at")):
+        try:
+            day=local(value)
+            if len(day)==10 and datetime.fromisoformat(day).date().isoformat()==day:
+                return day
+        except (ValueError,TypeError):
+            pass
+    return ""
+
+
+def historical(value, cutoff):
+    # A coarse date qualifies only if the entire period precedes the boundary.
+    import calendar
+    try:
+        if len(value)==4:
+            end=value+"-12-31"
+        elif len(value)==7:
+            y,m=map(int,value.split("-"))
+            end=value+"-%02d"%calendar.monthrange(y,m)[1]
+        else:
+            end=value
+        return datetime.strptime(end,"%Y-%m-%d").date().isoformat()<cutoff
+    except (TypeError,ValueError):
+        return False
+
+
 def daily_counts(rows, day, health, task, resources, prior):
     from .quality import formal
     papers=[r for r in rows if r["kind"]=="paper"]
@@ -97,10 +125,14 @@ def daily_counts(rows, day, health, task, resources, prior):
         return sorted(x["id"] for x in pool if test(x))
     candidates=ids(papers,lambda x:x["added"]==day)
     admitted=[x for x in indexed if local(x.get("first_indexed_at"))==day]
-    backlog=ids(admitted,lambda x:x.get("date") and x["date"]<cutoff)
-    focus=ids(admitted,lambda x:x.get("date") and cutoff<=x["date"]<=day and
+    backlog=ids(admitted,lambda x:historical(x.get("date"),cutoff))
+    focus=ids(admitted,lambda x:cutoff<=publication_day(x)<=day and
               x.get("level")==4 and x.get("quality",{}).get("second") and not x.get("alerts"))
-    result=dict(candidates=candidates,indexed=ids(admitted,lambda x:True),picks=focus,
+    recent=(datetime.fromisoformat(day)-timedelta(days=6)).date().isoformat()
+    frontier=ids(indexed,lambda r:recent<=publication_day(r)<=day and r["id"] not in backlog)
+    versions=ids(indexed,lambda r:local(r.get("version_at"))==day and r.get("version") not in (None,"v1")
+                 and publication_day(r)!=day)
+    result=dict(frontier=frontier,versions=versions,candidates=candidates,indexed=ids(admitted,lambda x:True),picks=focus,
                 backfill=backlog,pending=ids(papers,lambda x:x["id"] in candidates and x.get("level")==1),
                 published=ids(indexed,lambda x:x.get("status")=="published" and local(x.get("published_at"))==day),
                 changed=ids(indexed,lambda x:x.get("changed")==day),

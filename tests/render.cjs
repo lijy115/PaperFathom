@@ -25,7 +25,7 @@ for(const issue of reading.issues.slice(0,3)){
  assert.ok(html.includes(issue.day))
  const staticHTML=read('daily/'+issue.day+'/index.html')
  if(!issue.stats)continue
- for(const metric of ['indexed','picks','resources','fulltext']){
+ for(const metric of ['indexed','picks','resources','fulltext',...(issue.stats.frontier?['frontier','versions','backfill','pending','changed','published','candidates','abstracts']:[])]){
   ctx.field=metric
   const expected=issue.stats[metric].length
   assert.ok(html.includes('metric='+metric)&&staticHTML.includes('metric='+metric))

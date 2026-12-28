@@ -37,6 +37,22 @@ class Sources(unittest.TestCase):
             _,audit=collector.collect(c,"msr",date(2026,12,28),date(2026,12,28))
             self.assertEqual(audit["status"],"unchanged")
 
+    def test_precision(self):
+        for value in ["2026","2026-12","2026-02-29","invalid",None]:
+            self.assertEqual(health.publication_day({"date":value}),"")
+        self.assertEqual(health.publication_day({"date":"2028-02-29"}),"2028-02-29")
+
+    def test_frontier(self):
+        rows=[dict(kind="paper",date=d,added="2026-12-28",id=str(i),level=2,
+                   first_indexed_at="2026-12-28T01:01:01Z",version="v2",
+                   version_at="2026-12-28T02:00:00Z" if i==0 else None)
+              for i,d in enumerate(["2026-11-01","2026-12-22","2026-12-21","2026-12-29"])]
+        with patch("paperfathom.quality.formal",return_value=True):
+            stats=health.daily_counts(rows,"2026-12-28",{},dict(status="partial",source_status={}),{}, {})
+        self.assertEqual(stats["frontier"],["1"])
+        self.assertEqual(stats["backfill"],["0"])
+        self.assertEqual(stats["versions"],["0"])
+
     def test_weathering(self):
         data={"msr":{"statuses":{"ok":1},"latest_content":"2026-12-01"}}
         f=health.freshness(data,[],{},dict(msr={"kind":"news"}),"2026-12-28T00:00:00+00:00")

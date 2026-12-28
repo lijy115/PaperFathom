@@ -541,7 +541,7 @@ class Site:
         items = self.issues
         nav = '<div class="actions">'+a("./daily/archive/","历史合订本")+a("./rss.xml","RSS")+'</div>'
         months = defaultdict(list)
-        names = {"featured":"今日必读","revisit":"历史优质论文回顾","preprints":"值得跟踪的预印本","notice":"更正与撤回","news":"科研热点","changes":"实质更新","archive":"历史补录",
+        names = {"tracking":"待跟踪论文 · 仅题录提示","featured":"今日必读","revisit":"历史优质论文回顾","preprints":"值得跟踪的预印本","notice":"更正与撤回","news":"科研热点","changes":"实质更新","archive":"历史补录",
                  "venues":"会刊动态","code":"最新开源","other":"其他方向",**self.data["axes"]["A"],**self.data["axes"]["B"]}
         brief_issues = [dict(day=i["day"],number=i["number"],revision=i["revision"]) for i in items]
         for pos, i in enumerate(items):
@@ -555,12 +555,19 @@ class Site:
             if i.get("stats"):
                 s=i["stats"]
                 body+='<p>'+("检索完成" if s["status"]=="success" else "部分数据源更新完成，当前统计仍在补充。")+'</p><div class="issue-metrics">'
-                for field, caption in (("indexed","新增收录"),("picks","今日精选"),("resources","新增开源"),("fulltext","新增全文")):
+                metrics=[("indexed","新增收录"),("picks","今日精选"),("resources","新增开源"),("fulltext","新增全文")]
+                if "frontier" in s:
+                    metrics=[("frontier","前沿新作 · 7 日"),metrics[1],metrics[2],("versions","版本更新"),
+                             metrics[0],metrics[3],("candidates","新增候选"),("pending","待复核"),("backfill","历史补录"),
+                             ("published","当日发表"),("changed","版本与资源变化"),("abstracts","新增摘要解读")]
+                for index,(field,caption) in enumerate(metrics):
+                    if index==4:
+                        body+='</div><details><summary>检索明细</summary><div>'
                     n=len(s[field])
                     dest="code" if field=="resources" else "papers"
                     value=str(n) if n or s["status"]=="success" else "—"
                     body+=a("./"+dest+"/?issue="+day+"&metric="+field,caption+" "+value)
-                body+="</div>"
+                body+="</div>"+("</details>" if len(metrics)>4 else "")
             for offset, caption in ((1,"上一期"),(-1,"下一期")):
                 if 0<=pos+offset<len(items):
                     body += a("./"+route("daily/"+items[pos+offset]["day"]), caption)+"　"

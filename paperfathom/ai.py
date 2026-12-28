@@ -1221,7 +1221,7 @@ def bulletin_job(rows,day):
     for row in rows:
         current(row)
         if (day not in (local(row.get("first_seen_at")),local(row.get("first_indexed_at")))
-                or row.get("level",2)<2 or not excerpt(row)):
+                or row.get("alerts") or row.get("level",2)<2 or not excerpt(row)):
             continue
         leads.append(row)
     leads.sort(key=lambda r:(r.get("date",""),r.get("level",0),r["id"]),reverse=True)
@@ -1250,7 +1250,7 @@ def bulletin_order(obj,job):
 
 def plan_bulletin(rows,entries,cache,path,key,persist):
     day=now()[:10]
-    job=bulletin_job(rows,day)
+    job=bulletin_job([x for x in rows if x.get("ai",{}).get("basis")=="abstract"],day)
     if not job or job["key"] in cache or not priced(day) or now()[11:16]>="23:50":
         return
     totals=balance(entries,day)

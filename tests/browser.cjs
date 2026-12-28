@@ -248,7 +248,9 @@ async function edition(browser,dir){
  }
  await page.setViewportSize({width:1366,height:768})
  const numbers={}
- for(const k of ['indexed','picks','resources','fulltext']){
+ for(const k of ['indexed','picks','resources','fulltext',...(i.stats.frontier?['frontier','versions']:[])]){
+  const el=page.locator('.metric-'+k)
+  if(!await el.isVisible())await page.locator('.issue-stats summary').click()
   const a=page.locator('.metric-'+k),expected=i.stats[k].length
   const n=String(expected||i.stats.status==='success'?expected:'—')
   assert.equal(await a.locator('b').innerText(),n)
@@ -286,8 +288,9 @@ async function edition(browser,dir){
  await staticPage.goto(daily+i.day+'/')
  assert.equal(await staticPage.locator('.issue-metrics a').count(),4)
  for(const [k,n] of Object.entries(numbers)){
-  const el=staticPage.locator('.issue-metrics a[href*="metric='+k+'"]')
-  assert.ok((await el.innerText()).endsWith(' '+n))
+  const el=staticPage.locator('a[href*="metric='+k+'"]')
+  if(!await el.first().isVisible())await staticPage.locator('details summary').first().click()
+  assert.ok((await el.first().innerText()).endsWith(' '+n))
  }
  await noscript.close()
  assert.deepEqual(errors,[])
@@ -311,7 +314,7 @@ async function go(){
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,140))})
   page.on('response',r=>{if(r.status()>=400)errors.push(r.status()+' '+r.url())})
   page.setDefaultTimeout(15000)
-  const widths=[[1920,1080],[1440,900],[1366,768],[1024,768],[768,1024],[430,932],[390,844],[375,812],[360,800],[320,720]]
+  const widths=[[1920,1080],[1440,900],[1366,768],[1024,768],[768,1024],[430,932],[414,896],[1280,800],[390,844],[375,812],[360,800],[320,720]]
   async function visit(k){
    const [name,query]=k.split('?')
    const href=base+(name==='home'?'':name+'/')+(query?'?'+query:'')
