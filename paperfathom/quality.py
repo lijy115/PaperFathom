@@ -388,7 +388,9 @@ def audit_release(rows,issues,meta,folder):
             if old.get("published",0)>50 and q["published"]==0:
                 raise ValueError("publication regression")
     if (folder/"usage.json").exists():
-        ledger=load_ledger(folder/"usage.json")
+        ledger=load_ledger(folder/"usage.json",audit_only=True)
+        if any(e["open"] for e in ledger):
+            q["warnings"].append("pending_quota")
         batches=[x for x in ledger if x["task"] in ("scope","challenge")]
         q.update(scope_calls=sum(e["calls"] for e in batches),scope_ok=sum(e["accepted"] for e in batches),
                  scope_nano_usd=sum(e["amount"] for e in batches))

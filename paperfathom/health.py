@@ -15,7 +15,8 @@ def due(health, now, retry=False):
         h = health.get(src,{})
         last = h.get("last_success")
         age = now - datetime.fromisoformat(last) if last else timedelta.max
-        if h.get("errors") and h.get("next_retry") and now < datetime.fromisoformat(h["next_retry"]):
+        # Record-level warnings without a transport failure do not indicate rate limiting.
+        if set(h.get("errors",{}))-{"incomplete"} and h.get("next_retry") and now < datetime.fromisoformat(h["next_retry"]):
             continue
         if not last or local(last) != day:
             result[src] = "missed"
@@ -129,6 +130,7 @@ def resume(client, name, policy, queries, end):
             jobs.append(("",None,end,end,0,False))
         else:
             jobs.extend((label,q,end,end,0,False) for label,q in terms.items())
+    jobs.sort(key=lambda j: (j[2]!=j[3],(j[3]-j[2]).days,j[0]))
     return [(label or None,*collect(client,name,lo,hi,q,cursor,retry))
             for label,q,lo,hi,cursor,retry in jobs[:policy["catchup_budget"]]]
 

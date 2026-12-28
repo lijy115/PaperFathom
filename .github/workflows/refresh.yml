@@ -169,7 +169,10 @@ jobs:
         run: |
           python -m paperfathom.ai "$MODE"
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai challenge-daily; fi
-          if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai deep-daily; fi
+          if [ "$MODE" = "scope-daily" ]; then
+            python -m paperfathom.ai deep-daily
+            python -m paperfathom.ai briefing
+          fi
       - name: Observe public community signals without model credentials
         if: inputs.restore_revision == '' && (inputs.trending_only == true || inputs.compensate || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
         run: python -m paperfathom.pulse

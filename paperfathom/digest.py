@@ -15,7 +15,56 @@ def local(stamp):
     return datetime.fromisoformat(stamp.replace("Z","+00:00")).astimezone(CN).date().isoformat()
 
 
-def issue(db, rows, stamp, stats=None):
+def excerpt(row):
+    """Return one sourced sentence. A title-only translation cannot establish results."""
+    if row.get("alerts") or row.get("status")=="notice" or row.get("kind")!="paper":
+        return ""
+    a=row.get("ai") or {}
+    if a.get("basis")=="abstract":
+        sentence=a.get("one_line","")
+    elif a.get("title_zh"):
+        sentence="题名关注"+a["title_zh"].rstrip("。")+"。"
+    else:
+        return ""
+    return sentence if 5<=len(sentence)<=155 else ""
+
+
+def overview(day, rows, cache):
+    # Only approved text can be selected. The model never authors a new result.
+    lookup={x["id"]:excerpt(x) for x in rows if excerpt(x)}
+    plans=sorted((v for v in cache.values() if v.get("kind")=="digest" and v.get("day")==day and v.get("order")),
+                 key=lambda v:v["at"],reverse=True)
+    order=[]
+    for plan in plans:
+        order=[r["id"] for r in plan["order"] if r["id"] in lookup and
+               hashlib.sha256(lookup[r["id"]].encode()).hexdigest()==r["hash"]]
+        if order:
+            break
+    ranked=sorted(rows,key=lambda r:(r.get("date",""),r.get("level",0),r["id"]),reverse=True)
+    result=[]
+    length=0
+    for uid in dict.fromkeys(order+[r["id"] for r in ranked if r["id"] in lookup]):
+        sentence=lookup[uid]
+        if length+len(sentence)>345 or any(item["text"]==sentence for item in result):
+            continue
+        result.append(dict(id=uid,text=sentence))
+        length+=len(sentence)
+        if length>=225 or len(result)>=6:
+            break
+    return dict(method="selection" if order else "extract" if result else "facts",items=result)
+
+
+def revisit(rows,day,excluded):
+    from .quality import formal
+    picks=[r for r in rows if r["id"] not in excluded and r["kind"]=="paper" and formal(r)
+           and r.get("level",0)>=3 and r["added"]<day and r.get("date") and r["date"]<=day
+           and not r.get("alerts") and r.get("status")!="notice" and r.get("reason")]
+    cutoff=(datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat()
+    picks.sort(key=lambda r:(r["date"]>=cutoff,r["level"],r.get("quality",{}).get("P",0),r["date"],r["id"]),reverse=True)
+    return picks[:5]
+
+
+def issue(db, rows, stamp, stats=None, cache=None, projects=None):
     day = local(stamp)
     previous = [json.loads(x[0]) for x in db.execute(
         "SELECT payload FROM issues WHERE day=? ORDER BY revision", (day,))]
@@ -23,7 +72,13 @@ def issue(db, rows, stamp, stats=None):
     from .quality import formal
     candidates = [x for x in rows if day in (x["added"], x.get("changed"),local(x.get("first_indexed_at")),local(x.get("first_fulltext_at"))) and (
         x["kind"]=="news" or formal(x) or x.get("status")=="notice")]
-    if not candidates:
+    if stats and stats["status"] not in ("success","partial"):
+        return
+    # A partial issue may report real events, never a confirmed zero or a retrospective alone.
+    if stats and stats["status"]=="partial" and not stats["indexed"] and not candidates:
+        return
+    zero=bool(stats and stats["status"]=="success" and not stats["indexed"])
+    if not candidates and not zero and not (stats and stats["indexed"]):
         return
     groups = {}
     seen = set()
@@ -40,14 +95,16 @@ def issue(db, rows, stamp, stats=None):
             section = "news" if x["date"] and x["date"] >= (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat() else "archive"
         elif not x["date"] or x["date"] < (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat():
             section = "archive"
-        elif x.get("quality") and x["level"]==4:
+        elif x.get("quality") and x["level"]==4 and (not stats or x["id"] in stats["picks"]):
             section = "featured"
         elif x.get("quality") and x["status"]=="preprint" and x["level"]>=3:
             section = "preprints"
+        elif stats and set(x["domains"]) & {"B02","B03"}:
+            section="B02" if "B02" in x["domains"] else "B03"
         elif x.get("venue_code") and x.get("status")=="published":
             section = "venues"
         else:
-            section = next((k for k in ["B02","B03","A03","A02","A01"]
+            section = next((k for k in ["B02","B03","A03","A04","A06","A05","A07","A08","A09","A10","A02","A01"]
                             if k in x["domains"]+x["directions"]), "other")
         if len(groups.setdefault(section, [])) < (10 if section=="featured" else 6):
             groups[section].append(x["id"])
@@ -55,7 +112,14 @@ def issue(db, rows, stamp, stats=None):
             refs = groups.setdefault("code", [])
             if len(refs) < 6:
                 refs.append(x["id"])
-    if not groups:
+    retrospective={}
+    if zero:
+        for x in revisit(rows,day,{r["id"] for r in candidates}):
+            groups.setdefault("revisit",[]).append(x["id"])
+            candidates.append(x)
+            retrospective[x["id"]]=dict(date=x["date"],admitted=local(x.get("first_indexed_at")),
+                                           discovered=x["added"],reason=x["reason"])
+    if not groups and not zero:
         return
     by_id = {x["id"]:x for x in candidates}
     facts = [[k, by_id[k]["title"], by_id[k].get("version"), by_id[k].get("repository"),
@@ -64,7 +128,7 @@ def issue(db, rows, stamp, stats=None):
     briefs = {}
     highlights = []
     for section, keys in groups.items():
-        if section in ("notice","code","archive"):
+        if section in ("notice","code","archive","revisit"):
             continue
         for key in keys:
             row = by_id[key]
@@ -83,7 +147,9 @@ def issue(db, rows, stamp, stats=None):
     highlights=(list(chosen.values())+[h for h in highlights if h not in chosen.values()])[:3]
     material = [groups, facts] + (["RQ-1"] if any(x.get("quality") for x in candidates) else [])+([briefs,highlights] if briefs else [])
     if stats:
-        material.append({k:v for k,v in stats.items() if k not in ("observations","raw","retained")})
+        overview_ids=set(stats["indexed"])-set(stats["backfill"])
+        lead=overview(day,[r for r in candidates if r["id"] in overview_ids],cache or {})
+        material.extend([lead,retrospective,projects or [],{k:v for k,v in stats.items() if k not in ("observations","raw","retained")}])
     fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
         return
@@ -94,6 +160,7 @@ def issue(db, rows, stamp, stats=None):
                       k for keys in groups.values() for k in keys)})
     if stats:
         record["stats"]={k:v for k,v in stats.items() if k!="observations"}
+        record.update(overview=lead,zero=zero,retrospective=retrospective,projects=projects or [])
     if briefs:
         record.update(briefs=briefs,highlights=highlights)
         reviewed=[by_id[uid]["quality"]["reviewed_at"] for uid in briefs if by_id[uid].get("quality",{}).get("model")]
@@ -109,7 +176,7 @@ LEGACY_DAYS = frozenset({"2026-12-26", "2026-12-27"})
 
 def ordered_groups(issue):
     """Archived JSON sorts keys. Keep editorial order independent of serialization."""
-    order="notice featured preprints news changes A01 A02 A03 B02 B03 venues other code archive".split()
+    order="notice featured preprints news changes A01 A02 A03 B02 B03 A04 A05 A06 A07 A08 A09 A10 venues other code archive revisit".split()
     groups=issue["groups"]
     return {k:groups[k] for k in order+sorted(set(groups)-set(order)) if k in groups}
 
@@ -135,6 +202,7 @@ def feed(issues, by_id, base=BASE):
         guid = GUID_ROOT+("#/daily/"+day if day in LEGACY_DAYS else "daily/"+day+"/")
         ET.SubElement(entry,"guid").text = guid
         ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
-        ET.SubElement(entry,"description").text = " ｜ ".join(summary(item,key) for key in dict.fromkeys(
+        prefix = "今日检索完成，暂无符合收录标准的新论文。 " if item.get("zero") else ""
+        ET.SubElement(entry,"description").text = prefix+" ｜ ".join(summary(item,key) for key in dict.fromkeys(
             key for keys in ordered_groups(item).values() for key in keys if key in by_id))
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)

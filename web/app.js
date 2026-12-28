@@ -314,8 +314,8 @@ function dailyStats(i){
  const s=i.stats,labels={indexed:t('新增收录','Newly indexed'),picks:t('今日精选','Daily picks'),resources:t('新增开源','New resources'),fulltext:t('新增全文','Full text'),candidates:t('新增候选','Candidates'),pending:t('待复核','Pending'),backfill:t('历史补录','Backfills'),published:t('当日发表','Published'),changed:t('版本与资源变化','Changes'),abstracts:t('新增摘要解读','Abstracts')}
  const to=k=>url(k==='resources'?'code':'papers',{issue:i.day,metric:k})
  const row=k=>link(to(k),labels[k]+' <b>'+metric(s,k)+'</b>', 'metric-'+k)
- return '<section class="issue-stats"><strong>'+esc(i.day)+' · '+t('第 '+String(i.number).padStart(3,'0')+' 期','Issue '+i.number)+'</strong>'+
- (s?'<div class="issue-metrics">'+Object.keys(labels).slice(0,4).map(row).join('')+'</div><details><summary>'+t('检索明细','Collection details')+'</summary><div class="pills">'+Object.keys(labels).slice(4).map(row).join('')+'</div><p>'+t('检索返回 ','Returned ')+(s.raw??'—')+t(' · 初筛保留 ',' · Retained ')+(s.retained??'—')+t(' · 累计正式收录 ',' · Indexed ')+s.total+' · '+t('完整来源 ','Complete sources ')+Object.values(s.sources).filter(x=>x==='success').length+' / '+Object.keys(s.sources).length+'</p></details>':' · '+t('历史期次未记录分项统计','No historical breakdown'))+'</section>'
+ return '<section class="issue-stats"><strong class="sr-only">'+esc(i.day)+' · '+t('第 '+String(i.number).padStart(3,'0')+' 期','Issue '+i.number)+'</strong>'+
+ (s?'<div class="issue-metrics">'+Object.keys(labels).slice(0,4).map(row).join('')+'</div><details><summary>'+t('检索明细','Collection details')+'</summary><div class="pills">'+Object.keys(labels).slice(4).map(row).join('')+'</div><p>'+t('检索返回 ','Returned ')+(s.raw??'—')+t(' · 初筛保留 ',' · Retained ')+(s.retained??'—')+t(' · 累计正式收录 ',' · Indexed ')+s.total.toLocaleString()+' · '+t('完整来源 ','Complete sources ')+Object.values(s.sources).filter(x=>x==='success').length+' / '+Object.keys(s.sources).length+'</p></details>':' · '+t('历史期次未记录分项统计','No historical breakdown'))+'</section>'
 }
 function home(){
  const today=day(),now=new Date(today+'T12:00:00Z'),picks=papers.filter(x=>x.level>=3).sort((a,b)=>priority(b)-priority(a)).slice(0,4)
@@ -324,7 +324,7 @@ function home(){
  const stats=[['news',t('科技新闻','News'),db.summary.news,'news'],['trending',t('24h 热点','24h trending'),db.summary.trending,'trending'],['papers',t('今日收录','Indexed today'),metric(db.issues.find(i=>i.day===today)?.stats,'indexed'),'papers?issue='+today+'&metric=indexed'],['code',t('开源线索','Projects'),db.summary.resources,'code']]
  let lead='<div class="hero">'+ocean()+'<div><div class="date">'+icon('calendar')+now.toLocaleDateString(t('zh-CN','en-GB'),{year:'numeric',month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Shanghai'})+'</div><h1>'+t('科技与研究速览','Research & technology')+'</h1></div>'+link(url('daily'),icon('daily')+t('科研日报 · 第 '+(db.issues[0]?.number||'—')+' 期','Read latest issue')+icon('arr'),'cta')+'</div>'
  return lead+updateNote()+'<div class="stats">'+stats.map(([k,name,n,r])=>link(url(r.split('?')[0],new URLSearchParams(r.split('?')[1])),'<em>'+icon(k)+'</em><span>'+name+'<strong>'+n.toLocaleString()+'</strong></span>',k)).join('')+'</div>'+
- '<div class="info">'+link(url('thanks'),icon('pulse')+t('论文检索 ','Papers checked ')+stamp(db.meta.tasks?.papers?.finished_at)+' UTC+8 · '+db.meta.gaps+t(' 个待补查窗口',' gaps'))+link(url('papers',new URLSearchParams('mode=changes')),t('今日版本与资源变化 ','Changes today ')+metric(db.issues.find(i=>i.day===today)?.stats,'changed'))+link(url('papers',new URLSearchParams('mode=archive')),t('历史补录','Backfills'))+link(url('papers',{level:'4'}),t('精选候选 ','Featured ')+(db.summary.featured||0))+'<span>'+t('累计候选 ','Candidates ')+db.summary.candidates+' · '+t('各论文源最近返回合计 ','Last returns by paper source ')+(db.meta.quality?.raw??'—')+'</span></div>'+
+ '<div class="info">'+link(url('thanks'),icon('pulse')+t('论文检索 ','Papers checked ')+stamp(db.meta.tasks?.papers?.finished_at)+' UTC+8 · '+db.meta.gaps+t(' 个待补查窗口',' gaps'))+link(url('papers',{issue:today,metric:'changed'}),t('今日版本与资源变化 ','Changes today ')+metric(db.issues.find(i=>i.day===today)?.stats,'changed'))+link(url('papers',new URLSearchParams('mode=archive')),t('历史补录','Backfills'))+link(url('papers',{level:'4'}),t('精选候选 ','Featured ')+(db.summary.featured||0))+'<span>'+t('累计候选 ','Candidates ')+db.summary.candidates+' · '+t('各论文源最近返回合计 ','Last returns by paper source ')+(db.meta.quality?.raw??'—')+'</span></div>'+
  '<div class="cols landing"><div><section>'+section(t('科技与产业新闻','Technology & industry'),url('news'),'news')+news.slice(0,5).map(x=>'<div class="brief"><small>'+esc(source(x))+' · '+esc(x.date)+' · '+esc(term(x.category||''))+'</small>'+link(path(x),esc(en()?x.title:x.title_zh||x.title))+'</div>').join('')+'</section>'+
  '<section>'+section(t('科研精选','Research picks'),url('daily'),'papers')+picks.map(x=>card(x,true)).join('')+'</section></div>'+
  '<div><section>'+section(t('实时热点','Trending'),url('trending'),'trending')+'<small>'+t('定时观测 ','Sampled ')+stamp(db.pulse.stamp)+' UTC+8</small>'+
@@ -668,11 +668,14 @@ function detail(x){
  citations(x)+(x.paper?'<section>'+section(t('关联论文','Linked paper'))+card(x.paper,true)+'</section>':'')+
  (p?'<section>'+section(t('相同专题','Related topics'))+papers.filter(a=>a.id!==x.id&&a.topics.some(k=>x.topics.includes(k))).slice(0,3).map(a=>card(a,true)).join('')+'</section>':'')
 }
-const sections=()=>({featured:t('今日精选','Daily picks'),preprints:t('值得跟踪的预印本','Preprint watch'),notice:t('更正与撤回通知','Notices'),news:t('前沿热点','News'),changes:t('版本与资源变化','Version and resource changes'),archive:t('历史补录','Backfills'),code:t('开源线索','Repositories'),venues:t('会刊动态','Venues'),other:t('其他发现','More research')})
+const sections=()=>({revisit:t('历史优质论文回顾','From the archive'),featured:t('今日必读','Daily picks'),preprints:t('值得跟踪的预印本','Preprint watch'),notice:t('更正与撤回通知','Notices'),news:t('前沿热点','News'),changes:t('版本与资源变化','Version and resource changes'),archive:t('历史补录','Backfills'),code:t('开源线索','Repositories'),venues:t('会刊动态','Venues'),other:t('其他发现','More research')})
 const issueTitle=i=>t('PaperFathom 科研日报','PaperFathom Research Daily')+' № '+i.number+' · '+i.day
+function datedNotice(i){
+ return i.stats?.status==='partial'?'<small>'+t('本期部分来源未完成，横线表示未确认。','Partial issue. Dashes indicate unconfirmed counts.')+'</small>':''
+}
 function daily(){
  let items=db.issues,i=id?items.find(x=>x.day===id):items[0]
- let navs=(id?'':updateNote())+dailyStats(i)+'<div class="actions"><input type="date" aria-label="'+t('选择期次','Date')+'" id="issue-date" value="'+esc(i?.day)+'">'+link(url('daily'),t('最新一期','Latest'))+(items.some(a=>a.day===day())?link(url('daily/'+day()),t('今天','Today')):'')+link(url('daily/archive'),t('历史合订本','Archive'))+link(root+'rss.xml',icon('rss')+'RSS')+'</div>'
+ let navs=(id?'':updateNote())+'<div class="actions edition-nav"><input type="date" aria-label="'+t('选择期次','Date')+'" id="issue-date" value="'+esc(i?.day)+'">'+(id?link(url('daily'),t('最新一期','Latest')):'')+link(url('daily/archive'),t('历史合订本','Archive'))+link(root+'rss.xml',icon('rss')+'RSS')+'</div>'
  if(!i&&id==='archive'){
   const dates=[...new Set(items.map(x=>x.day.slice(0,7)))]
   const period=dates.includes(q.month)?q.month:''
@@ -685,8 +688,53 @@ function daily(){
  }
  if(!i)return head(t('PaperFathom 科研日报','PaperFathom Research Daily'))+navs+'<section>'+('<p>'+t('当日暂无合格期次。','No issue available for this day.')+'</p>')+'</section>'
  let j=items.indexOf(i),seen=new Set(),body='',toc='',markdown='# '+issueTitle(i)+' · r'+i.revision+'\n\n'
- if(!i.groups.featured&&i.policy)body+='<p class="guide">'+t('今日暂无达到精选标准的新论文。','No new paper met the daily selection threshold.')+'</p>'
- if(i.highlights?.length){
+ const here='daily/'+i.day
+ const fields=x=>[...(x?.directions||[]),...(x?.domains||[])]
+ const visible=key=>!q.direction||fields(map[key]).includes(q.direction)
+ const labels=opts(Object.values(i.groups).flat().flatMap(k=>fields(map[k])))
+ if(labels.length){
+  body+='<div class="pills scope">'+link(url(here),t('全部方向','All areas'),q.direction?'':'chosen')+labels.map(k=>link(url(here,{direction:k}),esc(label(k)),q.direction===k?'chosen':'')).join('')+'</div>'
+ }
+ if(i.zero){
+  const line=t('今日检索完成，暂无符合收录标准的新论文。','Retrieval complete. No newly indexed papers today.')
+  body+='<p class="guide">'+line+'</p>'
+  markdown+=line+'\n'
+ }
+ const scopeLinks=body
+ body=''
+ const overview=i.overview?.items.filter(p=>map[p.id]&&!warned(map[p.id])&&visible(p.id))||[]
+ if(overview.length){
+  const title=t('今日科研速览','Research briefing')
+  const sourceNote=i.overview.method==='selection'?t('AI 选编 · 逐句关联','AI selection · cited excerpts'):t('规则选编 · 已核验导读','Rule-selected reading notes')
+  body+='<div class="edition-lead"><small>'+sourceNote+'</small><h2>'+title+'</h2><p>'
+  markdown+='\n## '+title+' · '+sourceNote+'\n'
+  overview.forEach(({id:key,text},n)=>{
+   const target=path(map[key])
+   body+=esc(text)+link(target,'['+(n+1)+']')+' '
+   markdown+=text+' ['+(n+1)+']('+new URL(target,location.href).href+')\n'
+  })
+  body+='</p></div>'
+ }else if(!q.direction&&i.stats){
+  let line=t('规则汇总 · 本期新增收录 ','Rule summary · New admissions ')+metric(i.stats,'indexed')+t('，其中历史补录 ',' · Backfills ')+metric(i.stats,'backfill')
+  body+='<p class="guide">'+line+'</p>'
+  markdown+=line+'\n'
+ }
+ const firstLook=body
+ body=''
+ if(i.projects?.length&&!q.direction){
+  const title=t('开源模型与数据集','Repositories, models & datasets')
+  body+='<h2 id="part-projects">'+title+'</h2><div class="pills">'
+  toc+=button('jump',title,'projects')
+  markdown+='\n## '+title+'\n'
+  for(const p of i.projects){
+   const target=url('code/'+p.id)
+   body+=link(target,esc(p.title))
+   markdown+='- ['+p.title.replace(/[[\]<>]/g,'')+']('+new URL(target,location.href).href+')\n'
+  }
+  body+='</div>'
+ }
+ if(!i.stats&&!i.groups.featured&&i.policy)body+='<p class="guide">'+t('今日暂无达到精选标准的新论文。','No new paper met the daily selection threshold.')+'</p>'
+ if(i.highlights?.length&&!q.direction){
   const title=t('优先阅读','Reading picks')
   body+='<h2 id="part-high">'+title+'</h2>'
   toc+=button('jump',title,'high')
@@ -700,13 +748,14 @@ function daily(){
    markdown+='- ['+name.replace(/[[\]<>]/g,'')+'](<' +new URL(path(r),location.href).href+'>) · '+notes.join('\n  - ')+(h.idea?'\n  - 迁移设想（未验证） '+h.idea:'')+'\n'
   }
  }
- for(let k of ['notice','featured','preprints','news','changes','A01','A02','A03','B02','B03','venues','other','code','archive']){
-  if(!i.groups[k])continue
+ for(let k of ['notice','featured','preprints','news','changes','A01','A02','A03','A04','A05','A06','A07','A08','A09','A10','B02','B03','venues','other','code','archive','revisit']){
+  const members=(i.groups[k]||[]).filter(visible)
+  if(!members.length)continue
   const title=sections()[k]||label(k)
   markdown+='\n## '+title+'\n'
-  toc+=button('jump',title+' · '+i.groups[k].length,k)
+  toc+=button('jump',title+' · '+members.length,k)
   body+='<h2 id="part-'+k+'">'+title+'</h2>'
-  for(let key of i.groups[k]){
+  for(let key of members){
    let x=map[key];if(!x)continue
    let name=k==='code'&&x.repository?x.repository.split('/').slice(-2).join('/'):en()?x.title:i.headlines?.[key]||x.title
    if(warned(x))name=t('【更正或撤回提示】','[Publisher notice] ')+name
@@ -716,12 +765,22 @@ function daily(){
    const note=a?'AI · '+(a.basis==='abstract'?t('摘要','Abstract'):t('仅题名','Title only'))+'　'+a.text:''
    if(a)markdown+='  - '+note+'\n'
    body+='<div class="brief">'+link(target,esc(name))+(a?'<p>'+esc(note)+'</p>':k!=='code'&&x.kind==='paper'&&x.question?'<p>'+esc(t(x.question,'Check the evidence and limitations in the original paper.'))+'</p>':'')+'<small>'+esc(source(x)+' · '+x.date)+(x.evidence?' · '+x.evidence:'')+'　'+link(x.url,t('原始来源','Source'))+'</small></div>'
+   if(k==='revisit'){
+    const v=i.retrospective[key],note=t('历史回顾 · 发表 ','Earlier work · Published ')+v.date+t(' · 首次正式收录 ',' · First indexed ')+(v.admitted||t('未记录','unknown'))+' · '+v.reason
+    body+='<p class="guide">'+esc(note)+'</p>'
+    markdown+='  - '+note+'\n'
+   }
    seen.add(key)
   }
  }
+ body+='<div class="actions">'+link(url('papers'),t('进入完整论文库','Browse all papers'))+link(url('papers',{state:'no',level:4}),t('未读精选','Unread picks'))+'</div>'
  window.md=markdown
- let count=[...seen].filter(k=>map[k].kind==='paper').length
- return navs+'<section class="daily detail">'+save({id:i.day})+'<small>PAPERFATHOM　 /　 RESEARCH DAILY　 /　'+i.day+'</small><h1>'+t('PaperFathom 科研日报','PaperFathom Research Daily')+' <span>№ '+i.number+'</span></h1><p>'+new Date(i.day+'T12:00Z').toLocaleDateString(t('zh-CN','en-GB'),{weekday:'long'})+'　'+t('发布 ','Published ')+stamp(i.published)+'　r'+i.revision+' · '+stamp(i.updated)+' UTC+8</p><p>'+count+t(' 篇论文 · ',' papers · ')+(seen.size-count)+t(' 条新闻 · ',' news · ')+(i.groups.code||[]).length+t(' 个资源',' repositories')+' · '+Math.ceil(markdown.length/850)+' min</p><p>'+(i.briefs?t('按收录事实选编，引用 '+Object.keys(i.briefs).length+' 条已校验 AI 导读。阅读优先级不代表学术评分。','Rule-selected sources with cached AI briefs in Chinese.'):t('规则选编，每栏最多 6 条。中文译名仅供参考。','Rule-based selections, up to six per section.'))+'</p><div class="actions">'+button('md',t('下载 Markdown','Markdown'),i.day)+link(url('daily/'+i.day),t('本期链接','Permalink'))+button('share',t('分享','Share'))+(items[j+1]?link(url('daily/'+items[j+1].day),t('上一期','Previous')):'')+(items[j-1]?link(url('daily/'+items[j-1].day),t('下一期','Next')):'')+'</div><div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
+ const notice=datedNotice(i)
+ const issueMeta=esc(i.day)+' · '+t('第 '+String(i.number).padStart(3,'0')+' 期','Issue '+i.number)+' · r'+i.revision
+ const pager=(items[j+1]?link(url('daily/'+items[j+1].day),t('上一期','Previous')):'')+(items[j-1]?link(url('daily/'+items[j-1].day),t('下一期','Next')):'')
+ const tools='<div class="actions">'+pager+button('md',t('下载 Markdown','Markdown'),i.day)+link(url(here),t('本期链接','Permalink'))+button('share',t('分享','Share'))+'</div>'
+ const info=t('发布 ','Published ')+stamp(i.published)+t(' · 更新 ',' · Revised ')+stamp(i.updated)+' UTC+8 · '+Math.max(1,Math.ceil(markdown.length/850))+' min'
+ return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+t('PaperFathom 科研日报','PaperFathom Research Daily')+'</h1><small>'+info+'</small>'+navs+(id?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
 function aux(){
  if(route==='mail')return head(t('邮件订阅','Subscribe'))+'<section class="detail"><p>'+t('邮件服务尚未启用，本站不收集邮箱。用 RSS 阅读器订阅PaperFathom 日报即可获得更新。','Email is unavailable. Subscribe to the daily bulletin with an RSS reader.')+'</p>'+link(root+'rss.xml',icon('rss')+' '+new URL(root+'rss.xml',location.href).href)+'</section>'
@@ -762,7 +821,7 @@ function render(){
    e.preventDefault()
    let params=Object.fromEntries([...new FormData(e.target)].filter(([,v])=>v))
    if(q.mode)params.mode=q.mode
-   for(const k of ['since','institution','keyword','series','collection','shelf','pair','left','right','field','value','basis','start','end','bucket','stat'])if(q[k])params[k]=q[k]
+   for(const k of ['issue','metric','since','institution','keyword','series','collection','shelf','pair','left','right','field','value','basis','start','end','bucket','stat'])if(q[k])params[k]=q[k]
    navigate(url(route,params))
   }
   $('#filters').onchange=e=>{if(e.target.tagName==='SELECT'||e.target.type==='date')$('#filters').requestSubmit()}

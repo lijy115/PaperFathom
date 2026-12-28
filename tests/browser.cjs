@@ -229,10 +229,78 @@ async function documents(browser,dir){
  console.log('PASS legacy',Object.keys(jobs).length,'home aliases, identity, anchor, deep paths, search, state, 404, JS off')
 }
 
+async function edition(browser,dir){
+ const ctx=await browser.newContext({locale:'zh-CN',timezoneId:'Asia/Shanghai'})
+ const page=await ctx.newPage(),errors=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ page.setDefaultTimeout(18000)
+ const shell=await (await ctx.request.get(base+'start.json')).json()
+ const i=shell.issues[0],daily=base+'daily/'
+ const ready=()=>page.waitForSelector('body[data-ready] .issue-stats')
+ await page.goto(daily)
+ await ready()
+ assert.ok((await page.locator('.issue-stats').innerText()).includes(i.day))
+ assert.equal(await page.locator('.issue-metrics a').count(),4)
+ for(const [width,height] of [[1440,900],[390,844],[320,720]]){
+  await page.setViewportSize({width,height})
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+  await page.screenshot({path:dir+'/daily-'+width+'.png'})
+ }
+ await page.setViewportSize({width:1366,height:768})
+ const numbers={}
+ for(const k of ['indexed','picks','resources','fulltext']){
+  const a=page.locator('.metric-'+k),expected=i.stats[k].length
+  const n=String(expected||i.stats.status==='success'?expected:'—')
+  assert.equal(await a.locator('b').innerText(),n)
+  numbers[k]=n
+  await a.click()
+  await page.waitForSelector('body[data-ready] .results b, body[data-ready] .guide')
+  assert.equal(new URL(page.url()).searchParams.get('issue'),i.day)
+  assert.equal(new URL(page.url()).searchParams.get('metric'),k)
+  if(n!=='—')assert.equal(parseInt(await page.locator('.results b').innerText()),expected)
+  else assert.ok((await page.locator('main').innerText()).includes('统计仍在补充'))
+  await page.goBack()
+  await ready()
+ }
+ await page.goto(base)
+ await page.waitForSelector('body[data-ready] .stats')
+ if(i.day===await page.evaluate(()=>new Date(Date.now()+28800000).toISOString().slice(0,10)))
+  assert.equal(await page.locator('.stats .papers strong').innerText(),numbers.indexed)
+ await page.screenshot({path:dir+'/landing.png'})
+ await page.goto(daily+i.day+'/')
+ await ready()
+ if(await page.locator('.scope a').count()>1){
+  await page.locator('.scope a').nth(1).click()
+  await page.waitForURL(/direction=/)
+  await page.reload()
+  await ready()
+  await page.locator('.scope a').first().click()
+ }
+ await page.locator('[data-act=lang]').click()
+ for(let j=0;j<2;j++)await page.locator('[data-act=theme]').click()
+ await page.screenshot({path:dir+'/daily-en-dark.png'})
+ assert.equal(await page.locator('html').getAttribute('lang'),'en')
+ assert.equal(await page.locator('html').getAttribute('data-theme'),'moon')
+ const noscript=await browser.newContext({javaScriptEnabled:false})
+ const staticPage=await noscript.newPage()
+ await staticPage.goto(daily+i.day+'/')
+ assert.equal(await staticPage.locator('.issue-metrics a').count(),4)
+ for(const [k,n] of Object.entries(numbers)){
+  const el=staticPage.locator('.issue-metrics a[href*="metric='+k+'"]')
+  assert.ok((await el.innerText()).endsWith(' '+n))
+ }
+ await noscript.close()
+ assert.deepEqual(errors,[])
+ console.log('PASS issue',i.day,numbers)
+ await ctx.close()
+}
+
 async function go(){
  const browser=await chromium.launch({channel:process.env.PF_BROWSER||'chrome',headless:true})
  try{
   fs.mkdirSync(dir,{recursive:true})
+  await edition(browser,dir)
+  if(process.env.PF_EDITION_ONLY)return
   await documents(browser,dir)
   if(process.env.PF_DOCS_ONLY)return
   const page=await browser.newPage({locale:'zh-CN',timezoneId:'Asia/Shanghai'})

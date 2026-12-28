@@ -95,3 +95,87 @@ class CountsTests(unittest.TestCase):
         row=dict(kind="paper",id="legacy",quality={"state":"INDEXED"})
         health.transitions([row],{row["id"]:row.copy()},STAMP)
         self.assertNotIn("first_indexed_at",row)
+
+class EditionTests(unittest.TestCase):
+    def setUp(self):
+        import sqlite3
+        self.db=sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.execute("CREATE TABLE issues(day,revision,payload)")
+        self.row=dict(id="sample",kind="paper",date="2026-12-27",added="2026-12-27",
+                      first_seen_at="2026-12-27T08:00:00+00:00",level=3,title="Vision research",
+                      reason="符合主题",directions=["A01"],domains=["B01"],status="preprint",
+                      quality={"state":"RECOMMENDED","P":80})
+        self.stats=health.daily_counts([],STAMP[:10],sources(),health.collection(sources(),STAMP),{},{})
+
+    def publish(self,status="success",rows=None,stamp=STAMP):
+        import json
+        from paperfathom.digest import issue
+        issue(self.db,[self.row] if rows is None else rows,stamp,dict(self.stats,status=status))
+        return [json.loads(v[0]) for v in self.db.execute("SELECT payload FROM issues ORDER BY revision")]
+
+    def test_confirmed_zero(self):
+        for state in ("waiting","running","unknown","failed","delayed","partial"):
+            self.assertEqual(self.publish(state),[])
+        report,=self.publish()
+        self.assertTrue(report["zero"])
+        self.assertFalse(report["stats"]["indexed"])
+        self.assertEqual(report["groups"]["revisit"],["sample"])
+        self.assertFalse(report["retrospective"]["sample"]["admitted"])
+        self.assertEqual(self.publish(stamp=LATER),[report])
+        self.assertEqual(self.publish("failed"),[report])
+
+    def test_empty_success_archive(self):
+        from paperfathom.digest import feed
+        from xml.etree import ElementTree as ET
+        report,=self.publish(rows=[])
+        self.assertEqual(report["groups"],{})
+        item=ET.fromstring(feed([report],{})).find("channel/item")
+        self.assertIn("暂无符合",item.findtext("description"))
+        self.assertTrue(item.findtext("link").endswith("/daily/2026-12-28/"))
+
+    def test_new_and_revised(self):
+        report,=self.publish()
+        r=dict(self.row,first_indexed_at=LATER)
+        self.stats["indexed"]=["sample"]
+        first,second=self.publish(rows=[r],stamp=LATER)
+        self.assertEqual(first,report)
+        self.assertFalse(second["zero"])
+        self.assertEqual(second["revision"],2)
+        self.assertEqual(second["published"],first["published"])
+        self.assertEqual(second["number"],first["number"])
+        self.assertEqual([first,second],self.publish(rows=[r],stamp=LATER))
+
+    def test_sourced_order(self):
+        from paperfathom import ai,digest
+        rows=[dict(self.row,id=str(i),ai=dict(basis="title",title_zh="视觉研究"+str(i))) for i in range(3)]
+        with patch.object(ai,"current"):
+            job=ai.bulletin_job(rows,"2026-12-27")
+        for ids in ([],["p0","p0"],["invented"]):
+            self.assertRaises(ValueError,ai.bulletin_order,{"order":ids},job)
+        order=ai.bulletin_order({"order":["p1","p2"]},job)
+        data={"receipt":dict(kind="digest",day="2026-12-27",order=order,at=STAMP)}
+        lead=digest.overview("2026-12-27",rows,data)
+        self.assertEqual(lead["method"],"selection")
+        self.assertEqual(lead["items"][0]["id"],order[0]["id"])
+        for row in rows:
+            row["alerts"]=["withdrawn"]
+        self.assertEqual(digest.overview("2026-12-27",rows,data)["items"],[])
+
+    def test_cached_order_costs_nothing(self):
+        from paperfathom import ai
+        with patch.object(ai,"bulletin_job",return_value={"key":"cached"}),patch.object(ai,"execute") as send:
+            ai.plan_bulletin([],[],{"cached":{}},None,None,None)
+            send.assert_not_called()
+
+    def test_interrupted_quota_allows_read_only_audit(self):
+        from paperfathom import ai
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d,patch.object(ai,"now",return_value=STAMP):
+            path=Path(d)/"usage.json"
+            reservation=dict(ai.reserve([],"digest","2026-12-28"),open=120)
+            ai.save(path,[reservation])
+            self.assertRaises(ValueError,ai.load_ledger,path)
+            self.assertEqual(ai.load_ledger(path,audit_only=True),[reservation])
+            self.assertRaises(ValueError,ai.balance,[reservation],"2026-12-28")

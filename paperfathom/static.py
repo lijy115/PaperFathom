@@ -541,7 +541,7 @@ class Site:
         items = self.issues
         nav = '<div class="actions">'+a("./daily/archive/","历史合订本")+a("./rss.xml","RSS")+'</div>'
         months = defaultdict(list)
-        names = {"featured":"今日精选","preprints":"值得跟踪的预印本","notice":"更正与撤回","news":"科研热点","changes":"实质更新","archive":"历史补录",
+        names = {"featured":"今日必读","revisit":"历史优质论文回顾","preprints":"值得跟踪的预印本","notice":"更正与撤回","news":"科研热点","changes":"实质更新","archive":"历史补录",
                  "venues":"会刊动态","code":"最新开源","other":"其他方向",**self.data["axes"]["A"],**self.data["axes"]["B"]}
         brief_issues = [dict(day=i["day"],number=i["number"],revision=i["revision"]) for i in items]
         for pos, i in enumerate(items):
@@ -564,7 +564,18 @@ class Site:
             for offset, caption in ((1,"上一期"),(-1,"下一期")):
                 if 0<=pos+offset<len(items):
                     body += a("./"+route("daily/"+items[pos+offset]["day"]), caption)+"　"
-            if i.get("policy") and not i["groups"].get("featured"):
+            if i.get("zero"):
+                body+="<p>今日检索完成，暂无符合收录标准的新论文。</p>"
+            if i.get("overview",{}).get("items"):
+                body+="<h2>今日科研速览</h2><p>"+("AI 选编 · " if i["overview"]["method"]=="selection" else "规则选编 · ")
+                for n,part in enumerate(i["overview"]["items"],1):
+                    x=self.rows[part["id"]]
+                    if not warning(x):
+                        body+=e(part["text"])+a("./"+route(slug(x)),f"[{n}]")+" "
+                body+="</p>"
+            if i.get("projects"):
+                body+="<h2>开源模型与数据集</h2>"+" · ".join(a("./"+route("code/"+p["id"]),p["title"]) for p in i["projects"])
+            if i.get("policy") and not i["groups"].get("featured") and not i.get("stats"):
                 body += "<p>今日暂无达到精选标准的新论文。</p>"
             for k, keys in i["groups"].items():
                 body += '<h2 id="part-'+e(k)+'">'+e(names.get(k,k))+'</h2>'
@@ -579,14 +590,19 @@ class Site:
                     body += '<div class="brief">'+a("./"+route(target),alert+label)
                     if not alert and k!="code" and uid in i.get("briefs",{}):
                         body += '<p>AI 导读 · '+e(i["briefs"][uid]["text"])+'</p>'
+                    if k=="revisit":
+                        note=i["retrospective"][uid]
+                        body+='<p>'+e("原始发布日期 "+note["date"]+" · 首次收录 "+(note["admitted"] or "未记录")+" · "+note["reason"])+'</p>'
                     if k=="featured":
                         body += '<p>'+e(x.get("reason",""))+' · 摘要级跟踪，待全文评价</p>'
                     body += '<small>'+linkout(x["url"],"来源")+'</small></div>'
-            body += "</article>"
+            body += a("./papers/","完整论文库")+"</article>"
             desc = f'{day} 第 {i["number"]} 期 · '+"、".join(names.get(k,k) for k in i["groups"])
             entity = {"@type":"Article","headline":name,"datePublished":i["published"],"dateModified":i["updated"]}
-            keys = ("id","kind","title","url","sources","date","repository","question","status","event_notice","action","evidence")
+            keys = ("id","kind","title","url","sources","date","repository","question","status","event_notice","action","evidence","directions","domains","topics","alerts","first_indexed_at")
             picked = dict.fromkeys(uid for group in i["groups"].values() for uid in group)
+            for lead in i.get("overview",{}).get("items",[]):
+                picked[lead["id"]]=None
             neighbors = [*brief_issues[max(0,pos-1):pos],i,*brief_issues[pos+1:pos+2]]
             context = dict(rows=[{k:self.rows[uid][k] for k in keys if k in self.rows[uid]} for uid in picked],
                            issues=neighbors)
@@ -690,7 +706,13 @@ class Site:
         ranked = sorted(papers,key=lambda x:x.get("level",0),reverse=True)
         links = ''.join('<article>'+a("./code/"+r["id"]+"/",r["name"])+'</article>' for r in self.resources.values())
         lead = '<div class="hero"><div><small>PaperFathom</small><h1>科研总览</h1></div>'+a("./daily/","最新科研日报")+'</div>'
-        lead += f'<p>{len(papers)} 篇论文 · {len(news)} 条报道 · {len(self.resources)} 个资源</p>'
+        project_ids={r["id"] for r in self.resources.values()}|{x["rid"] for x in self.data.get("pulse",{}).get("events",[]) if x.get("rid")}
+        lead += f'<p>{len(papers)} 篇论文 · {len(news)} 条报道 · {len(project_ids)} 个资源</p>'
+        if self.issues and self.issues[0].get("stats"):
+            recent=self.issues[0]
+            admitted=recent["stats"]["indexed"]
+            n=str(len(admitted)) if admitted or recent["stats"]["status"]=="success" else "—"
+            lead+="<p>"+a("./papers/?issue="+recent["day"]+"&metric=indexed",recent["day"]+" · 新增收录 "+n)+"</p>"
         lead += '<div class="cols"><section><h2>论文选读</h2>'+self.listing(ranked[:6])+'</section>'
         lead += '<section><h2>科研动态</h2>'+self.listing(news[:4])+'</section></div>'
         lead+='<section><h2>'+a("./trending/","实时热点")+'</h2>'+trending+'</section>'

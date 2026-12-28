@@ -514,6 +514,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
                                   returned=sum(x["returned"] for x in scans),
                                   kept=sum(x["kept"] for x in scans),
                                   requests=sum(len(x["calls"]) for x in scans),
+                                  warning_counts=Counter(w for x in scans for w in x.get("warnings",[])
+                                                        if w in ("short page","missing title or link","unknown publication date")),
                                   quarantined=sum(x["rejected"].get("unsafe_metadata",0) for x in scans))
         meta = dict(version=(root / "VERSION").read_text().strip(), schema=1, collected_at=stamp,
                     started_at=now.isoformat(timespec="seconds"), batch=dest.name,

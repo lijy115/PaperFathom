@@ -119,6 +119,11 @@ def validate_rows(rows):
         question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
+        for k in ("first_indexed_at","first_fulltext_at","first_abstract_at"):
+            if k in row:
+                from datetime import datetime
+                if not datetime.fromisoformat(row[k]).tzinfo:
+                    raise ValueError("missing observation zone")
         if "event_notice" in row and (row.get("kind")!="news" or row["event_notice"] not in notices):
             raise ValueError("invalid notice reference")
         from .ai import check_public
@@ -504,7 +509,11 @@ def publish(root=ROOT, persist=False):
         if (papers_run["status"] in ("partial","success") and day==local(stamp)==local(observed)):
             counts=daily_counts(rows,day,health,papers_run,{k:d for k,d in dates.items() if k in current},counts)
             counts["day"]=day
-            issue(db, rows, observed,stats=counts)
+            # Stable ordering keeps a community counter refresh from creating an issue revision.
+            projects={x["id"]:x["name"] for x in linked.values()}
+            projects.update({x["rid"]:x["title"] for x in pulse["events"] if x.get("rid")})
+            selected=[dict(id=k,title=projects[k]) for k in counts["resources"][:6]]
+            issue(db,rows,observed,stats=counts,cache=cache,projects=selected)
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
@@ -520,6 +529,12 @@ def publish(root=ROOT, persist=False):
                                      if rules["sources"]["sources"].get(k,{}).get("kind")=="paper")
         from .quality import audit_release
         audit_release(rows,issues,meta,folder/"public")
+        from .ai import priced
+        reason=("pending_quota" if "pending_quota" in meta["quality"]["warnings"] else
+                "price_expired" if not priced(local(observed)) else None)
+        if reason:
+            for key in ("reading","assessment"):
+                meta["tasks"][key].update(status="waiting",error_category=reason)
         if len(rows)>=100:
             print("Quality",json.dumps(meta["quality"],sort_keys=True))
         catalog = dict(checklist=rules["scoring"]["checklist"],meta=meta, rows=rows, issues=issues, version=(root/"VERSION").read_text().strip(),
