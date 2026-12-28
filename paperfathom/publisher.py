@@ -301,6 +301,31 @@ def attach_notices(rows):
                 target.update(focus=False,status="notice",grade="U")
 
 
+def atlas(rows,day):
+    """Count distinct papers on known first-public days, using the same dates as the library."""
+    from datetime import date,timedelta
+    from collections import Counter
+    from itertools import combinations
+    out={}
+    for span in (7,30):
+        days=[(date.fromisoformat(day)-timedelta(days=i)).isoformat() for i in reversed(range(span))]
+        fields={k:[0]*span for k in "A01 A02 A03 B02 B03 A06 A04 A05".split()}
+        edges,models=Counter(),Counter()
+        ids=set()
+        for r in rows:
+            d=(r.get("first_public_at") or "")[:10]
+            if d not in days or r["id"] in ids:
+                continue
+            ids.add(r["id"])
+            tags=sorted(fields.keys()&set(r["directions"]+r["domains"]))
+            for k in tags:
+                fields[k][days.index(d)]+=1
+            edges.update("-".join(pair) for pair in combinations(tags,2))
+            models.update(sorted(set(r.get("models",[]))))
+        out[str(span)]=dict(start=days[0],end=day,sample=len(ids),fields=fields,edges=edges,models=models.most_common(5))
+    return out
+
+
 def views(site,catalog):
     """Only send the landing selections at startup. Detail payloads are separate by month."""
     rows = sorted(catalog["rows"],key=lambda x:(x["date"],bool(x.get("focus"))),reverse=True)
@@ -319,7 +344,7 @@ def views(site,catalog):
     projects = [r for r in all_papers if r.get("repository") or r.get("cards")]
     links = {r["repository"] for r in projects if r.get("repository")}
     links.update(x["url"] for r in projects for x in r.get("cards",[]))
-    summary = dict(papers=len(papers),candidates=len(all_papers),featured=sum(x.get("level")==4 for x in papers),news=len(events),resources=len(links),matrix={},added={},changed={})
+    summary = dict(atlas=atlas(papers,catalog["meta"]["day"]) if catalog["meta"].get("day") else {},papers=len(papers),candidates=len(all_papers),featured=sum(x.get("level")==4 for x in papers),news=len(events),resources=len(links),matrix={},added={},changed={})
     for r in papers:
         for k in ("added","changed"):
             if r.get(k):

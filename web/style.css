@@ -362,3 +362,42 @@ main article{transition:background .16s,border-color .16s}
 @media(max-width:680px){main{padding-top:14px}header{height:54px}.motion-btn{padding:4px}.brand{min-height:62px}header form input{width:70px}}
 :root[data-paused=yes] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.welcome.hero{background:none;color:var(--ink);padding:0;margin:0 0 12px;min-height:0;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.welcome.hero>div{margin-right:auto;display:flex;flex-direction:row-reverse;gap:16px;align-items:center}
+.welcome.hero h1{color:var(--ink);margin:0}
+.welcome.hero .date{color:var(--muted);font-size:13px}
+.welcome .cta,.to-gallery{background:var(--pale);color:var(--blue);padding:7px 11px;font-size:13px;display:inline-flex;align-items:center;gap:6px;border-radius:7px;font-weight:600}
+.welcome .to-gallery{background:#15558c;color:white}
+body[data-page=home] .stats{border-radius:10px;padding-block:10px}
+.observatory{display:grid;grid-template-columns:1.65fr 1fr;gap:16px;align-items:stretch}
+.observatory>*,.live-fields>*{min-width:0}
+.atlas,.five{padding:18px 20px;border-radius:12px;margin:0;display:flex;flex-direction:column}
+.atlas{color:#effaff;background:radial-gradient(ellipse at 72% 42%,#0c4660,transparent 62%),linear-gradient(145deg,#071e38,#113856);justify-content:space-between}
+.atlas small{color:#c0d5e4;font-size:12px}
+.atlas-head,.five a,.live-fields a{display:flex;align-items:center;gap:10px}
+.atlas-head{justify-content:space-between}
+.observatory h2{margin:0;font-size:17px;color:inherit}
+.atlas-head a,.model-line a{padding:4px 9px;font-size:12px;border-radius:5px;color:#d5eaf5}
+.atlas-head .chosen,.model-line a:hover{background:#ffffff25;color:white}
+svg.sky:not(.waves){display:block;stroke:none;width:100%;height:auto;overflow:visible;margin:10px 0}
+.sky path{stroke:#76d7dc;fill:none}
+.sky .flow{stroke:#cbfaff;stroke-dasharray:5 88;animation:drift 6s linear infinite}
+@keyframes drift{to{stroke-dashoffset:-186}}
+.sky circle{fill:#4bdbcf;stroke:#a4fffa;stroke-width:1}
+.sky a:nth-child(even) circle{fill:#83b5ff;stroke:#bee3ff}
+.sky a:is(:hover,:focus) circle{fill:#ffd996}
+.sky text{fill:white;font-size:15px;text-anchor:middle;font-weight:600;paint-order:stroke;stroke:#123850;stroke-width:3}
+.model-line{display:flex;flex-wrap:wrap;gap:5px;border-top:1px solid #ffffff24;padding-top:9px}
+.model-line a{padding-inline:4px}
+.five{justify-content:space-between;background:var(--card);border:1px solid var(--line)}
+.five a{padding:9px 0;line-height:1.43}
+.five a+a{border-top:1px solid var(--line)}
+.five a b{color:var(--sea);font:600 16px ui-monospace,monospace}
+.five a strong{font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.five small{font-size:11px;display:block;color:var(--muted);margin-top:4px}
+.field-values{display:none}
+.live-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-block:1px solid var(--line);margin:16px 0}
+.live-fields a{padding:13px 14px;font-size:13px;gap:8px}
+svg.spark:not(.waves){width:30%;height:28px;stroke:var(--sea);margin-left:auto}
+@media(max-width:900px){.observatory{grid-template-columns:1fr}.live-fields{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.welcome.hero>div{width:100%;justify-content:space-between}.welcome.hero{gap:8px}.atlas,.five{padding:14px}.sky text,.flow{display:none}.field-values{display:grid;grid-template-columns:1fr 1fr;font-size:13px;gap:6px;margin-bottom:10px}.field-values a{color:#d4ecff}.live-fields a{padding:8px;font-size:12px}.live-fields .spark{max-width:42px}.model-line a{font-size:11px}}

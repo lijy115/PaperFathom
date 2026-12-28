@@ -7,6 +7,14 @@ from paperfathom import proceedings, ai, catalog, classifier, collector, deep, q
 
 
 class Discovery(unittest.TestCase):
+    def test_first_release_map(self):
+        from paperfathom.publisher import atlas
+        row=dict(id="a",first_public_at="2026-12-28",directions=["A01","A01","A02"],domains=["B02"])
+        data=atlas([row,row,dict(row,id="b",first_public_at="2026-12-12"),dict(row,id="c",first_public_at="2026")],"2026-12-28")
+        self.assertEqual(data["7"]["edges"]["A01-B02"],1)
+        self.assertEqual(data["30"]["sample"],2)
+        self.assertEqual(sum(data["7"]["fields"]["A01"]),1)
+
     def test_compact_evidence_roundtrip(self):
         import json
         sections={"sec"+str(i)+"-research-text-version-long":("paper evidence "*105+str(i)) for i in range(50)}
