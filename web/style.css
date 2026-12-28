@@ -485,3 +485,16 @@ dialog.reader:has(.eventpage) form{position:sticky;top:0;text-align:right}
 #outbox p{white-space:pre-wrap;overflow-wrap:anywhere}
 .logbook h3 small{margin-left:12px;color:var(--muted);font-size:12px;font-weight:400}
 .logbook article{padding-left:22px;border-left:3px solid var(--sea);margin:16px 0}
+.newsfeed .story-blurb{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);margin:5px 0}
+@media(max-width:680px){
+ body[data-route=papers] .tabs.discovery,body[data-route=papers] .pills.library-modes{display:flex;flex-wrap:nowrap;gap:5px;overflow-x:auto;scrollbar-width:thin;max-width:100%;margin:6px 0}
+ body[data-route=papers] .tabs.discovery a,body[data-route=papers] .library-modes a{flex:none;padding:4px 7px;font-size:13px;min-height:30px}
+ body[data-route=papers] .title{margin:10px 0 4px}
+ body[data-route=papers] .library-options{margin:5px 0}
+ body[data-route=papers] .results{gap:9px;margin:9px 0;font-size:12px}
+ body[data-route=papers] .results button{padding:3px;font-size:12px}
+ body[data-route=papers] .results button svg{display:none}
+ body[data-route=papers] section:has(.gallery){padding:10px;margin-top:6px}
+ body[data-route=papers] #filters{gap:6px}
+ .gallery{margin-top:5px}
+}

@@ -84,6 +84,16 @@ class EventTests(unittest.TestCase):
         self.assertIsNotNone(item["heat"]["24"])
         self.assertNotIn("event_notice",item)
 
+    def test_story_history_and_limits(self):
+        r=dict(id="a",url="https://example.org/one",published_at="2026-01-01T00:00:00Z")
+        policy=load_rules()["scoring"]["event_attention"]
+        group([r],"2026-01-01T02:00:00Z",policy)
+        group([r],"2026-01-01T12:00:00Z",policy)
+        self.assertEqual(len(r["samples"]),2)
+        self.assertLessEqual(r["heat"]["72"],40)
+        self.assertIsNone(r["heat"]["6"])
+        self.assertGreater(r["samples"][0][1],r["samples"][1][1])
+
     def test_issue_privacy(self):
         from paperfathom.publisher import public_board
         sample=[dict(number=6,state="open",comments=0,created_at="2026-12-28",category="untrusted text",user="hidden")]

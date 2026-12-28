@@ -311,7 +311,7 @@ function overviewNote(x){
 function boardCard(x,i,h,live=false){
  const points=x.heat?.[h],latest=map[x.advances?.at(-1)]||x
  return '<article class="story s'+i+'" tabindex="0"><div class="place">'+(live?stamp(x.latest_report).slice(-5):'No.'+String(i+1).padStart(2,'0'))+'</div><div class="storycopy"><div class="eyebrow"> '+esc(en()?source(x):x.category)+' · '+stamp(x.latest_report)+' UTC+8</div><h3>'+link(eventUrl(x),titleOf(latest))+'</h3>'+
- (x.brief&&!en()&&i<3?'<p>'+esc(x.brief)+'</p>':'')+mediaStack(x)+
+ (x.brief&&!en()&&(live||i<3)?'<p class="story-blurb">'+esc(x.brief)+'</p>':'')+mediaStack(x)+
  '<div class="actions"><details><summary>'+t('解读与出处','Reading & sources')+'</summary>'+overviewNote(x)+'</details>'+link(eventUrl(x),t('事件详情','Event'))+button('quick',t('速读','Preview'),x.id)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'</div></div>'+
  '<div class="scorebox"><strong>'+(points??'—')+'</strong><small>'+t('关注度','Attention')+'</small>'+samples(x,h)+'<small>'+t('24h 新来源 ','New · 24h ')+(x.heat_parts?.[24]?.added??'—')+'</small></div></article>'
 }
@@ -708,7 +708,7 @@ function tile(x){
 function dismiss(){
  requestNo++
  if(!preview)return
- preview.close();preview.remove();preview=null
+ preview.querySelector("iframe")?.remove();preview.close();preview.remove();preview=null
  anchorBefore?.focus({preventScroll:true})
 }
 async function openPaper(x,how='push'){
@@ -1398,6 +1398,8 @@ addEventListener('hashchange',()=>{if(oldAddress())legacy().catch(()=>toast('链
 addEventListener('popstate',e=>{
  if(db&&e.state?.reading&&doc==='papers'&&map[e.state.reading]){openPaper(map[e.state.reading],'pop');return}
  if(preview)dismiss()
+ // After a hard refresh inside a dialog, the loaded document is a standalone paper.
+ if(doc.startsWith('papers/paper-')&&location.pathname!==root+doc+'/'){location.reload();return}
  if(db&&current!==address())show()
 })
 addEventListener('pageshow',evt=>{
@@ -1405,6 +1407,7 @@ addEventListener('pageshow',evt=>{
 })
 async function start(){
  const forward=$('#forward')
+ if(doc==='papers'&&history.state?.reading&&location.pathname===root+'papers/')history.replaceState(null,'')
  if(forward){location.replace(forward.href+location.search+location.hash);return}
  if(oldAddress()&&await legacy())return
  if(doc==='404')return

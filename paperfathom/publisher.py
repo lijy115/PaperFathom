@@ -182,6 +182,22 @@ def validate_rows(rows):
             if (set(relation)!={"id","by"} or relation["by"] not in ("arxiv_id","doi","repository","mention")
                     or not re.fullmatch(r"(paper|news)-[a-f0-9]{24}",relation["id"])):
                 raise ValueError("invalid relation")
+        if row.get("kind")=="news":
+            record=row.get("attribution",{})
+            if "event" in row and not re.fullmatch("event-[0-9a-f]{24}",row["event"]):
+                raise ValueError("event identity")
+            if set(record)-{"org","role","by","confidence","copy","reference","step"}:
+                raise ValueError("attribution metadata")
+            ref=record.get("reference")
+            if ref and (not ref.startswith("https://") or not link(ref)):
+                raise ValueError("event reference")
+            for discussion in row.get("discussions",[]):
+                if not re.fullmatch(r"https://news\.ycombinator\.com/item\?id=\d+",discussion):
+                    raise ValueError("discussion reference")
+            for point in row.get("samples",[]):
+                if (len(point)!=6 or not isinstance(point[0],str) or not 0<=point[1]<=100 or
+                    any(type(n)!=int or n<0 for n in point[2:])):
+                    raise ValueError("event sample")
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
             raise ValueError("unexpected public field")
         if not re.fullmatch(row["kind"] + r"-[a-f0-9]{24}",row["id"]):
