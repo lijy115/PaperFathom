@@ -20,7 +20,7 @@ from .pipeline import inspect_file
 NAV = {"news":"热点新闻","trending":"实时热点","daily":"科研日报","venues":"顶会顶刊",
        "code":"开源资源","saved":"我的收藏"}
 AUX = {"mail": "邮件订阅", "thanks": "致谢", "feedback": "反馈"}
-LABEL = {"":"首页","papers":"学术论文",**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
+LABEL = {"events":"事件档案","":"首页","papers":"学术论文",**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
 BRAND = "PaperFathom"
 REPO = "https://github.com/lijy115/PaperFathom"
 ASSETS = ("app.js", "style.css", "mark.svg", "share.png")
@@ -28,7 +28,7 @@ NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 # Reviewed historical identifiers not recoverable from a current external identifier.
 REDIRECTS = {}
 PAPER = r"paper-[a-f0-9]{24}"
-ROUTE = re.compile(r"(?:trending/event-[a-f0-9]{24}|news/news-[a-f0-9]{24}|papers/"+PAPER+
+ROUTE = re.compile(r"(?:events/event-[a-f0-9]{24}|trending/event-[a-f0-9]{24}|news/news-[a-f0-9]{24}|papers/"+PAPER+
                    r"|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
                    r"|code/r-[a-f0-9]{24}|daily/\d{4}-\d\d-\d\d|(?:papers|news|code)/page/[1-9]\d*)")
 CHUNK = re.compile(r"records/(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
@@ -518,6 +518,10 @@ class Site:
         keys = ("id","kind","title","title_zh","url","date","directions","domains","topics","sources",
                 "level","authors","status","focus","brief","ai_state","repository","venue_code","version")
         others = [{k:y[k] for k in keys if k in y} for y in siblings]
+        if not p:
+            others.extend({k:self.rows[u][k] for k in keys if k in self.rows[u]} for u in x.get("reports",[]) if u!=uid and u in self.rows)
+        if not p and x.get("event"):
+            body += "<p>"+a("./events/"+x["event"]+"/","查看事件时间线")+"</p>"
         context = dict(rows=[x,*others],issues=issues)
         if p:
             context["next"] = self.papers[position+1]["id"] if position+1<len(self.papers) else None
@@ -781,8 +785,23 @@ class Site:
         for x in self.all_papers:
             if x.get("level",2)<2:
                 self.document(x,len(self.papers))
+        leads=[]
         for x in self.news:
             self.document(x)
+            if not x.get("event") or x["reports"][0]!=x["id"]:
+                continue
+            key="events/"+x["event"]
+            leads.append("<p>"+a("./"+key+"/",title(x))+"</p>")
+            reports=[self.rows[k] for k in x["reports"]]
+            body='<section class="detail"><h1>'+e(title(x))+'</h1>'
+            if x.get("brief"):
+                body+='<p>题名级导读 · '+e(x["brief"])+'</p>'
+            body+="<h2>报道时间线</h2>"
+            for item in reports:
+                body+='<p>'+e(item["published_at"])+" · "+self.item(item)+" · "+a(item["url"],"原文")+"</p>"
+            self.page(key,title(x)+" · 事件",x.get("brief") or x["title"],body+"</section>",
+                      modified=reports[-1]["date"])
+        self.page("events","事件档案","按新闻报道追溯事件与来源。","<h1>事件档案</h1>"+"".join(leads))
         for url, r in self.resources.items():
             self.resource(url,r)
         redirects = {"home":"", **{"papers/"+k:"papers/"+v for k,v in aliases(self.data["rows"]).items()}}

@@ -119,7 +119,7 @@ def apply_edit(row,edits):
 
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""url sources added date changed signals body_check quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
-        grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history samples attribution advances evidence_chains discussions latest_report publishers assessment
+        grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history beats samples attribution advances evidence_chains discussions latest_report publishers assessment
         question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
@@ -521,9 +521,10 @@ def publish(root=ROOT, persist=False):
                 row["brief"]=row["ai"]["one_line"]
                 if row.get("signals",{}).get("note"):
                     row["brief"]=row["signals"]["note"]["guide"]
-        from .pulse import project
+        from .pulse import project, classify as beats
         for r in rows:
             if r["kind"]=="news":
+                r["beats"]=beats(r["title"])
                 r.setdefault("event","event-"+r["id"].split("-")[-1])
         community=project(folder/"public"/"pulse.json",rows)["events"]
         policy=dict(rules["scoring"]["event_attention"],sources=rules["sources"]["sources"])

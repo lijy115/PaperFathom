@@ -84,6 +84,15 @@ class EventTests(unittest.TestCase):
         self.assertIsNotNone(item["heat"]["24"])
         self.assertNotIn("event_notice",item)
 
+    def test_event_cache(self):
+        from paperfathom.ai import request_for
+        r=dict(id="r",kind="news",title="New model report")
+        ev=dict(identity="story",reports=["New model report","Other title"],steps=[])
+        first=request_for(r,event=ev)
+        self.assertEqual(first["key"],request_for(r,event=ev)["key"])
+        self.assertNotEqual(first["key"],request_for(r,event=dict(ev,steps=["update"]))["key"])
+        self.assertFalse(first["full"])
+
     def test_resource_lookup(self):
         db=connect(":memory:")
         self.addCleanup(db.close)

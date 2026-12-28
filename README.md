@@ -4,6 +4,8 @@
 
 ## Overview
 
+A time-bounded news ranking, a Beijing-time feed and permanent event pages show sources, discussions and sampled attention. Event briefs use only attributed headlines within the existing cost caps.
+
 Reports retain their original addresses and attribution. Reviewed links, dated developments and seven observation windows distinguish publisher coverage from independent evidence.
 
 Adds 29 feed endpoints, Chinese and English relevance checks, hourly lightweight updates and a two-hour reconciliation pass. Listings credit the original source and link directly to its publication.
@@ -137,4 +139,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.13.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.14.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
