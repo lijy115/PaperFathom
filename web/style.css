@@ -478,3 +478,10 @@ dialog.paper-reader[open]{display:flex;flex-direction:column;height:90dvh;paddin
 dialog.reader:has(.eventpage) form{position:sticky;top:0;text-align:right}
 @media(max-width:1170px){.gallery{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.gallery{grid-template-columns:minmax(0,1fr)}dialog.paper-reader[open]{width:100vw;height:100dvh;max-height:100dvh;max-width:100vw;border-radius:0}.bar{gap:3px;padding:7px;font-size:12px}.bar button{padding:6px 5px}.guidebox,.pdfbox{padding:8px;scrollbar-gutter:auto}.bar.foot span{display:none}.bar.foot{justify-content:space-evenly}.guidebox h1{font-size:19px}}
+.writeup,.logbook{max-width:850px;margin:15px auto;background:var(--card)}
+.writeup h2{font-size:19px}
+.writeup p,.logbook p{font-size:14px}
+.writeup textarea{width:100%;display:block;margin:14px 0 0;resize:vertical;border:1px solid var(--line);border-radius:8px;padding:14px;font:inherit;background:var(--shade);color:var(--ink)}
+#outbox p{white-space:pre-wrap;overflow-wrap:anywhere}
+.logbook h3 small{margin-left:12px;color:var(--muted);font-size:12px;font-weight:400}
+.logbook article{padding-left:22px;border-left:3px solid var(--sea);margin:16px 0}

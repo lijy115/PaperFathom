@@ -1038,9 +1038,108 @@ function daily(){
  const info=t('发布 ','Published ')+stamp(i.published)+t(' · 更新 ',' · Revised ')+stamp(i.updated)+' UTC+8 · '+Math.max(1,Math.ceil(markdown.length/850))+' min'
  return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+t('PaperFathom 科研日报','PaperFathom Research Daily')+'</h1><small>'+info+'</small>'+navs+(id?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
+const publishedNotes={
+ "V1.15.0":{"date":"2026-12-28","zh":"推出三列论文展厅与独立滚动阅读弹窗，保留原文、永久链接及前进后退。","en":"Read papers in a responsive gallery or switch to a compact list. The dialog supports keyboard navigation, citations, local reading state and on-demand arXiv previews with an official link."},
+ "V1.14.0": {
+  "date": "2026-12-28",
+  "zh": "上线分时新闻榜、北京时间动态流、独立事件档案及带出处的题名级 AI 归纳。",
+  "en": "A time-bounded news ranking, a Beijing-time feed and permanent event pages show sources, discussions and sampled attention. Event briefs use only attributed headlines within the existing cost caps."
+ },
+ "V1.13.0": {
+  "date": "2026-12-28",
+  "zh": "逐条复核新闻历史，增加跨语言事件、报道归属、来源链、真实变化节点与分窗关注度。",
+  "en": "Reports retain their original addresses and attribution. Reviewed links, dated developments and seven observation windows distinguish publisher coverage from independent evidence."
+ },
+ "V1.12.0": {
+  "date": "2026-12-28",
+  "zh": "扩展 29 个订阅入口，增加中英文技术筛选、小时轻采集及双小时复核。",
+  "en": "Adds 29 feed endpoints, Chinese and English relevance checks, hourly lightweight updates and a two-hour reconciliation pass. Listings credit the original source and link directly to its publication."
+ },
+ "V1.11.0": {
+  "date": "2026-12-28",
+  "zh": "按首次公开日生成研究共现图、重点速览与领域趋势。",
+  "en": "Explore seven or thirty days of co-occurrence across eight fields, distinct first-release counts and links to the underlying studies."
+ },
+ "V1.10.0": {
+  "date": "2026-12-28",
+  "zh": "隔离部署回执测试的环境变量，保留真实运行中较新成功时间优先的保护。",
+  "en": "A separate overview link, a narrower layout and a motion preference keep the workspace readable. The existing six sections, personal storage and article links remain available."
+ },
+ "V1.9.1": {
+  "date": "2026-12-28",
+  "zh": "来源健康计数仅对登记来源逐项核对，引用补查作为独立作业展示，缺失或限流不计入成功。",
+  "en": "PaperFathom distinguishes reading priorities, evidence depth and academic judgments. The library now has separate filters for readable text, full-text reviews and independent appraisals. Score weights remain unchanged. The release adds a held-out title sample and a verified copy check for eligible NLM open data. Bounded Crossref requests link deposited reference DOIs and label name matches separately. Long section identifiers can now be abbreviated without dropping source text or changing the spending caps. Source health now counts registered feeds separately from citation jobs."
+ },
+ "V1.9.0": {
+  "date": "2026-12-28",
+  "zh": "增加独立阅读深度、按论文类型选用评阅标准，扩展有明确许可的 Europe PMC 正文解析，核查题名、作者、版本和独立表格。精读批次按精选、推荐、正文与会刊排序，复用已结算结果。",
+  "en": "Separates reading depth from ranking, expands licensed full-text checks to versioned Europe PMC articles with detached tables, and prioritizes eligible studies for independent reviews. Prior verified readings remain available. No score is inferred from text availability."
+ },
+ "V1.8.1": {
+  "date": "2026-12-28",
+  "zh": "增加类别检索余量控制、方向词组与模型跟踪，区分验证场景。扩展规范标识匹配，同题记录保留原身份并提示复核。",
+  "en": "Adds a capacity-aware vision category sweep, guarded topic and model recall, and new identifier checks. Title collisions stay separate for review. A recall match never confers recommendation."
+ },
+ "V1.8.0": {
+  "date": "2026-12-28",
+  "zh": "增补 ICML、MIDL、CoRL、ACL、EMNLP、NAACL 与 NeurIPS 指定年度目录，记录实际解析量和续查位置，校对电子刊号。目录统计与站内收录分别展示。",
+  "en": "Official proceedings now include additional PMLR and ACL Anthology volumes and track-specific NeurIPS entries. Directory activity is separate from the number of indexed papers."
+ },
+ "V1.7.2": {
+  "date": "2026-12-28",
+  "zh": "科研日报分离近七日新作、首次收录、历史补录与修订。只用摘要级导读选编速览，题录线索独立跟踪。按整年或整月的结束边界保守判断补录。",
+  "en": "Research Daily now separates recent publications, admissions, historical additions and versions. Briefings select abstract-based evidence only. Shortcuts and date filters keep older links working."
+ },
+ "V1.7.1": {
+  "date": "2026-12-28",
+  "zh": "统一 arXiv 串行节流、请求合并和退避。分开记录源端发布时间、入选时间与观察结果，补齐新闻轮转中的 MIT，新增 PyTorch 官方 RSS。",
+  "en": "Source diagnostics distinguish feed publication, selected stories and collection activity. The arXiv client serializes requests, reuses identical queries and defers throttled windows."
+ },
+ "V1.7.0": {
+  "date": "2026-12-28",
+  "zh": "科研日报按北京时间编发，公开分项证据、方向筛选、可追溯的 AI 选句和历史回顾。仅在核心来源完整时确认零新增。模型缺席或账本有未结预留时保留基础采集，禁止新增付费调用。按资源首次公开出现时间回放新增链接，跨来源按稳定 ID 核对重复观察。发布前使用实际公开分片运行首页、日报、四项明细与跨日状态检查。Crossref 的 IGARSS 2026 专项按已查证的论文集全名过滤，各页沿用同一条件，不改变一般领域查询和本地收录门槛。",
+  "en": "Research Daily combines cited excerpts, research filters, permanent issues and per-issue count snapshots. A confirmed empty day can include clearly dated reading suggestions. Missing evidence stays unconfirmed. Deployment includes verified proceedings filters and a render check against the generated public shards. Two arXiv windows were still pending at release after rate limiting. Automatic recovery remains scheduled."
+ }
+}
+function board(){
+ const updates=q.tab==='updates'
+ const cats=t('留言,功能建议,网站问题,论文推荐,论文纠错,新闻纠错,热点纠错,数据来源推荐,开源项目补充,其他反馈','Message,Feature request,Site issue,Suggest a paper,Paper correction,News correction,Signal correction,Suggest a source,Open project,Other').split(',')
+ const tabs='<div class="tabs">'+link(url('feedback'),t('留言板','Board'),updates?'':'selected')+link(url('feedback',{tab:'updates'}),t('更新日志','Changelog'),updates?'selected':'')+'</div>'
+ const list=Object.entries(publishedNotes).map(([v,o])=>'<article><h3>'+esc(v)+' <small>'+esc(o.date)+'</small></h3><p>'+esc(t(o.zh,o.en))+'</p>'+link(repo+'/releases/tag/'+v,'GitHub Release ↗')+'</article>').join('')
+ return head(t('反馈','Feedback'),'PaperFathom · '+db.version)+tabs+(updates?'<section class="logbook">'+link(repo+'/blob/main/CHANGELOG.md',t('完整开发记录','Full changelog')+' ↗')+list+'</section>':
+ '<section class="writeup"><h2>'+t('写下你的反馈','Leave feedback')+'</h2><p>'+t('提交的内容会公开显示。请勿填写邮箱、密钥或私人数据。预览仅保存在当前页面。','Submissions are public. Avoid personal or sensitive information. Preview stays on this page.')+'</p>'+
+ '<label>'+t('分类','Category')+' <select id="issue-kind">'+cats.map(v=>'<option>'+v+'</option>').join('')+'</select></label>'+
+ '<textarea id="letter" rows="6" maxlength="1000" placeholder="'+t('描述问题、论文链接或改进建议…','Describe an issue, a paper or an idea…')+'"></textarea>'+
+ '<div class="results"><small id="letters">0 / 1000</small>'+button('proof',t('预览留言','Preview'),'','primary')+'</div><div id="outbox" aria-live="polite"></div>'+
+ '<p>'+t('在 GitHub 上确认提交后，留言才会公开。需要 GitHub 账号。','Review and submit on GitHub with your own account.')+'</p></section>'+
+ '<section class="writeup"><h2>'+t('公开留言','Public messages')+'</h2><div class="actions">'+select('filter',t('全部分类','All categories'),cats)+button('issues',t('读取公开留言','Load public issues'))+link(repo+'/issues','GitHub Issues ↗')+'</div><div id="messages" aria-live="polite"></div></section>')
+}
+function previewLetter(){
+ const area=$('#letter'),out=$('#outbox'),text=area.value.trim(),tag=$('#issue-kind').value
+ if(text.length<5||text.length>1000||/[\w.+-]+@[\w.-]+\.[a-z]{2,}|gh[pousr]_|sk-[a-z0-9_-]{10}|github_pat_|[A-Z]:[\\/]/i.test(text)){
+  out.textContent=t('请填写 5 至 1000 字，并移除个人信息或凭据。','Enter 5–1000 characters without personal data or credentials.');return
+ }
+ const dest=repo+'/issues/new?'+new URLSearchParams({title:'['+tag+'] '+text.split('\n')[0].slice(0,64),body:text})
+ out.innerHTML='<div class="evnote"><b>'+esc(tag)+'</b><p>'+esc(text)+'</p>'+link(dest,t('到 GitHub 确认提交','Review on GitHub')+' ↗')+'</div>'
+}
+let boardItems
+async function issues(){
+ const out=$('#messages')
+ if(!out)return
+ out.textContent=t('读取中…','Loading…')
+ try{
+  if(!boardItems){
+   const r=await fetch('https://api.github.com/repos/lijy115/PaperFathom/issues?state=all&per_page=50',{credentials:'omit',redirect:'error',signal:AbortSignal.timeout(9000)})
+   if(!r.ok)throw Error()
+   boardItems=(await r.json()).filter(x=>!x.pull_request&&Number.isSafeInteger(x.number))
+  }
+  const filter=$('select[name=filter]').value
+  out.innerHTML=boardItems.filter(x=>!filter||x.title.startsWith('['+filter+']')).map(x=>'<article><small>'+esc(x.created_at.slice(0,10))+' · '+(x.state==='closed'?t('已关闭','Closed'):t('开放','Open'))+'</small><h3>'+esc(x.title.replace(/\S+@\S+/g,'…'))+'</h3>'+link(repo+'/issues/'+x.number,t('查看与回复','View and reply')+' · '+Number(x.comments))+'</article>').join('')||'<p>'+t('当前没有匹配的公开留言。','No matching public issues.')+'</p>'
+ }catch{out.textContent=t('暂时无法读取，请在 GitHub 查看。','Unavailable. Open GitHub Issues.')}
+}
 function aux(){
  if(route==='mail')return head(t('邮件订阅','Subscribe'))+'<section class="detail"><p>'+t('邮件服务尚未启用，本站不收集邮箱。用 RSS 阅读器订阅PaperFathom 日报即可获得更新。','Email is unavailable. Subscribe to the daily bulletin with an RSS reader.')+'</p>'+link(root+'rss.xml',icon('rss')+' '+new URL(root+'rss.xml',location.href).href)+'</section>'
- if(route==='feedback')return head(t('反馈','Feedback'),t('前往 GitHub 确认后提交。请勿包含私密数据。','Submit on GitHub. Avoid private data.'))+'<section>'+t('论文推荐,论文纠错,新闻纠错,热点纠错,开源项目补充,数据来源推荐,功能建议,网站问题','Suggest paper,Correct paper,Correct news,Correct trending,Add repository,New source,Feature request,Website issue').split(',').map(k=>'<article>'+link(repo+'/issues/new?title='+encodeURIComponent('['+k+'] '),k+icon('up'))+'</article>').join('')+'</section>'
+ if(route==='feedback')return board()
  const quality=db.meta.quality
  const scope=quality?'<section><h2>'+t('论文质量监测','Screening coverage')+'</h2><p>'+esc(quality.version)+' · '+t('累计候选 ','Candidates ')+quality.total+t(' · 正式收录 ',' · Indexed ')+quality.indexed+t(' · 语义复评 ',' · Screened ')+quality.reviewed+t(' · 独立复核 ',' · Second opinion ')+(quality.secondary||0)+'</p><p>'+t('按来源列出正式收录与候选数量。跨来源论文可重复出现。','Indexed / candidates. Source counts overlap.')+'</p><div class="pills">'+Object.entries(quality.sources).map(([k,[n,a]])=>link(url('papers',{src:k}),esc(db.sources[k]||k)+' · '+a+' / '+n)).join('')+'</div></section>':''
  const ref=db.meta.health.crossref_links
@@ -1078,6 +1177,10 @@ function render(){
   key=map[key].id
   prefs.recent=[key,...prefs.recent.filter(k=>k!==key)].slice(0,150);persist()
  }
+ if($('#letter')){
+  $('#letter').oninput=$('#issue-kind').onchange=()=>{$('#letters').textContent=$('#letter').value.length+' / 1000';$('#outbox').textContent=''}
+  $('select[name=filter]').onchange=issues
+ }
  if($('#issue-date'))$('#issue-date').onchange=e=>{if(e.target.value)navigate(url('daily/'+e.target.value))}
  if($('#filters')){
   $('#filters').onsubmit=e=>{
@@ -1108,6 +1211,8 @@ document.addEventListener('click',async e=>{
  }
  if(act==='jump'){document.getElementById('part-'+key)?.scrollIntoView();return}
  if(act==='menu'){document.body.classList.toggle('open');return}
+ if(act==='proof'){previewLetter();return}
+ if(act==='issues'){issues();return}
  if(act==='display'){prefs.list=!prefs.list;persist();render();return}
  if(act==='dismiss'){history.back();return}
  if(act==='guide'||act==='pdf'){pdfPane(map[history.state.reading],act==='pdf');return}

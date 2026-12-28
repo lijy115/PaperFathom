@@ -4,6 +4,8 @@
 
 ## Overview
 
+Draft and preview feedback locally, browse public issues on demand and review bilingual release notes. Only a final action on GitHub posts a message.
+
 Read papers in a responsive gallery or switch to a compact list. The dialog supports keyboard navigation, citations, local reading state and on-demand arXiv previews with an official link.
 
 A time-bounded news ranking, a Beijing-time feed and permanent event pages show sources, discussions and sampled attention. Event briefs use only attributed headlines within the existing cost caps.
@@ -141,4 +143,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.15.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.16.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
