@@ -525,7 +525,9 @@ def publish(root=ROOT, persist=False):
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
         meta["tasks"]=tasks(health,old_tasks,rows,pulse,issues,rules["sources"]["sources"])
-        meta.update(counts=counts,metrics_version=2,resource_dates=dates)
+        from .health import freshness
+        meta.update(counts=counts,metrics_version=2,resource_dates=dates,
+                    freshness=freshness(health,rows,pulse,rules["sources"]["sources"],stamp))
         if counts and counts.get("day")==day:
             meta["tasks"]["papers"]=dict(papers_run,new_candidates=len(counts["candidates"]),
                 new_indexed=len(counts["indexed"]),updated_records=len(counts["changed"]),

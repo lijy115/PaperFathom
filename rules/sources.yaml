@@ -1,5 +1,5 @@
 {
-  "version":"2.1",
+  "version":"2.2",
   "verified_containers":{
     "2026":{"International Geoscience and Remote Sensing Symposium":"IGARSS 2026 - 2026 IEEE International Geoscience and Remote Sensing Symposium"}
   },
@@ -66,6 +66,7 @@
     "reddit_pending":["MachineLearning","LocalLLaMA","artificial","robotics","computerVision","programming","opensource"]
   },
   "daily_feeds": {
+    "pytorch":{"kind":"news","label":"PyTorch","url":"https://pytorch.org/blog/feed.xml","delay":4,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
     "nvidia":{"kind":"news","label":"NVIDIA","url":"https://blogs.nvidia.com/feed/","delay":3,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
     "openai":{"kind":"news","label":"OpenAI","url":"https://openai.com/news/rss.xml","delay":3,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
     "spectrum":{"kind":"news","label":"IEEE Spectrum","url":"https://spectrum.ieee.org/feeds/topic/robotics.rss","delay":3,"date":"pubDate UTC","weight":1,"editorial":"media","public":"headline, date and original link only"},

@@ -1,0 +1,44 @@
+"""Source, date and coverage regression fixtures. No external service required."""
+import unittest
+from datetime import date
+from unittest.mock import patch, MagicMock
+from urllib.error import HTTPError
+from paperfathom import collector, health
+from paperfathom.classifier import load_rules
+
+
+class Sources(unittest.TestCase):
+    def test_serial_cache(self):
+        c=collector.Client(load_rules()["sources"])
+        with patch.object(c,"request",return_value=b"feed") as get:
+            c.get("arxiv",dict(a=2,b=1))
+            c.get("arxiv",dict(b=1,a=2))
+            self.assertEqual(get.call_count,1)
+
+    def test_pause_on_daily_429(self):
+        c=collector.Client(dict(load_rules()["sources"],incremental=True))
+        err=HTTPError("https://example.org",429,"",{"Retry-After":"7"},None)
+        with patch("paperfathom.collector.urlopen",side_effect=err) as invoke,patch("time.sleep"):
+            for topic in ("vision","model"):
+                with self.assertRaises(HTTPError):
+                    c.get("arxiv",{"q":topic})
+            self.assertEqual(invoke.call_count,1)
+            self.assertEqual(c.calls[-1]["retry_after"],7)
+
+    def test_atom(self):
+        frame=b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>A &amp; B</title><link href="https://example.org"/><published>2026-12-28T02:10:00+08:00</published></entry></feed>'
+        row=next(collector.parse_rss(frame))
+        self.assertEqual(row["published_at"][:10],"2026-12-27")
+        self.assertEqual(row["title"],"A & B")
+
+    def test_not_modified(self):
+        c=collector.Client(load_rules()["sources"])
+        with patch.object(c,"get",side_effect=HTTPError("https://example.org",304,"",{},None)):
+            _,audit=collector.collect(c,"msr",date(2026,12,28),date(2026,12,28))
+            self.assertEqual(audit["status"],"unchanged")
+
+    def test_weathering(self):
+        data={"msr":{"statuses":{"ok":1},"latest_content":"2026-12-01"}}
+        f=health.freshness(data,[],{},dict(msr={"kind":"news"}),"2026-12-28T00:00:00+00:00")
+        self.assertEqual(f["msr"]["state"],"stale")
+        self.assertIsNone(f["msr"]["selected"])

@@ -161,8 +161,8 @@ def diagnostics(db, source, scans, stamp, batch):
                 if source in (h := json.loads(p))), {})
     calls = [c for a in scans for c in a["calls"]]
     checked = max((a.get("completed_at", stamp) for a in scans if not a.get("deferred")),default=stamp)
-    errors = Counter(a.get("error","incomplete") for a in scans if a["status"]!="ok" and not a.get("deferred"))
-    ok = [a for a in scans if a["status"]=="ok"]
+    errors = Counter(a.get("error","incomplete") for a in scans if a["status"] not in ("ok","unchanged") and not a.get("deferred"))
+    ok = [a for a in scans if a["status"] in ("ok","unchanged")]
     previous = old.get("last_success") or (old.get("checked_at") if old.get("statuses",{}).get("ok") else None)
     streak = 0 if ok else old.get("failures",int(bool(old.get("statuses",{}).get("failed"))))+1
     # Count each position once across repeated topic matches.
@@ -182,7 +182,19 @@ def diagnostics(db, source, scans, stamp, batch):
                   "denied":"review","configuration":"configuration","parse":"parse"}.get(reason,"unavailable"))
     delay = max([c.get("retry_after",0) for c in calls]+[min(86400,1800*2**min(streak,6))])
     retry = (datetime.fromisoformat(stamp)+timedelta(seconds=delay)).isoformat() if errors or limited else None
-    return dict(identified=dict(linked),checked_at=checked,last_success=max((a.get("completed_at",stamp) for a in ok),default=previous),
+    parsed=[a for a in scans if a["status"]=="ok"]
+    latest=max([a.get("latest") or "" for a in scans]+[old.get("latest_content") or ""])
+    hits=sum(linked.values())
+    raw=sum(a["returned"] for a in scans)
+    return dict(last_parsed=checked if parsed else old.get("last_parsed"),
+                latest_content=latest or None,latest_add=stamp if added else old.get("latest_add"),
+                last_count=raw if parsed else old.get("last_count"),
+                zero_streak=(0 if raw else old.get("zero_streak",0)+int(bool(parsed))),
+                repeat_rate=round(1-len(linked)/hits,4) if hits else None,
+                relevant_rate=round(sum(a.get("kept",0) for a in scans)/raw,4) if raw else None,
+                parse_errors=sum(a.get("error")=="parse" for a in scans),
+                retry_after=max([c.get("retry_after",0) for c in calls]+[0]),
+                identified=dict(linked),checked_at=checked,last_success=max((a.get("completed_at",stamp) for a in ok),default=previous),
                 added=added,changed=changed,failures=streak,state=state,errors=errors,limited=limited,
                 deferred=sum(bool(a.get("deferred")) for a in scans),next_retry=retry,
                 responses=Counter(str(c.get("status",c.get("error","unknown"))) for c in calls))

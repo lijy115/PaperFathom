@@ -170,7 +170,7 @@ def receipt(status="unknown", stamp=None, previous=None, sources=None, **extra):
 def collection(sources, now, old=None, expected=(), started=None):
     states = {}
     for k,h in sources.items():
-        ok = h["statuses"].get("ok",0)
+        ok = h["statuses"].get("ok",0)+h["statuses"].get("unchanged",0)
         states[k] = ("failed" if not ok else "partial" if h.get("gaps") or h.get("limited")
                      or sum(h["statuses"].values())>ok else "success")
     for k in expected:
@@ -181,6 +181,35 @@ def collection(sources, now, old=None, expected=(), started=None):
     return receipt(status,now,old,states,started_at=started,
                    pending_windows=sum(h.get("gaps",0) for h in sources.values()),
                    error_category=None if status=="success" else "incomplete" if success else "source_failure")
+
+
+def freshness(health, rows, pulse, specs, now):
+    reference=datetime.fromisoformat(now)
+    result={}
+    for name,h in health.items():
+        news=specs.get(name,{}).get("kind")=="news"
+        days=14 if news else 8 if name in CORE else 180
+        pool=[r for r in rows if name in r.get("sources",[])]
+        latest=max((r.get("date") or "" for r in pool if len(r.get("date") or "")>=10),default="")
+        newest=(h.get("latest_content") or latest)[:10]
+        seen=[datetime.fromisoformat(r["first_seen_at"].replace("Z","+00:00")) for r in pool if r.get("first_seen_at")]
+        age=(reference.date()-datetime.fromisoformat(newest).date()).days if newest else None
+        state=h.get("state","unknown")
+        if h.get("errors",{}).get("throttled"):
+            state="throttled"
+        elif state in ("normal","unchanged","empty","unknown"):
+            if h.get("gaps"):state="incomplete"
+            elif age is not None and age>days:state="stale"
+            elif h.get("zero_streak",0)>=3:state="check_query"
+        result[name]=dict(state=state,content=newest or None,selected=latest or None,
+                          day=sum(0<=(reference-d).total_seconds()<=86400 for d in seen),
+                          week=sum(0<=(reference-d).total_seconds()<=604800 for d in seen),
+                          parse_error_rate=round(h.get("parse_errors",0)/max(1,sum(h["statuses"].values())),4)
+                          if "parse_errors" in h else None)
+    for name,h in pulse.get("health",{}).items():
+        if h.get("checked"):
+            result[name]=dict(state=h["status"],checked=h["checked"],count=h.get("count"))
+    return result
 
 
 def tasks(health, old, rows, pulse, issues, specs):

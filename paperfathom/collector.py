@@ -1,6 +1,7 @@
 """Read-only public metadata adapters. No credentials, full text or remote execution."""
 import gzip
 import random
+import threading
 import socket
 import ssl
 import io
@@ -137,6 +138,18 @@ def parse_hf(data):
 
 def parse_rss(data):
     root = ET.fromstring(data)
+    if root.tag.rsplit("}",1)[-1]=="feed":
+        for item in root.findall("{*}entry"):
+            raw=item.findtext("{*}published") or item.findtext("{*}updated")
+            try:
+                parsed=datetime.fromisoformat((raw or "").replace("Z","+00:00"))
+                when=parsed.astimezone(timezone.utc).isoformat() if parsed.tzinfo else None
+            except (ValueError, OverflowError):
+                when=None
+            url=next((a.get("href") for a in item.findall("{*}link") if a.get("rel","alternate")=="alternate"),None)
+            yield dict(title=plaintext(item.findtext("{*}title")),url=clean(url),
+                       abstract=plaintext(item.findtext("{*}summary")),published_at=when,kind="news")
+        return
     if root.find("channel") is None:
         raise ValueError("RSS channel")
     for item in root.findall("channel/item"):
@@ -197,15 +210,34 @@ def decode_body(raw, limit=12_000_000):
     return raw
 
 
+_arxiv_lock=threading.Lock()
+_arxiv_next=0.0
+
+
 class Client:
     def __init__(self, policy):
         self.policy = policy
         self.next_time = {}
         self.blocked = {}
+        self.cache = {}
         self.calls = []
         self.started = time.monotonic()
 
     def get(self, name, params=None, route=""):
+        global _arxiv_next
+        if name!="arxiv":
+            return self.request(name,params,route)
+        key=(route,urlencode(sorted((params or {}).items())))
+        with _arxiv_lock:
+            if key not in self.cache:
+                self.next_time[name]=max(self.next_time.get(name,0),_arxiv_next)
+                try:
+                    self.cache[key]=self.request(name,params,route)
+                finally:
+                    _arxiv_next=max(_arxiv_next,self.next_time.get(name,0))
+            return self.cache[key]
+
+    def request(self,name,params,route):
         spec = self.policy["sources"][name]
         if name in self.blocked:
             raise self.blocked[name]
@@ -222,7 +254,7 @@ class Client:
             call = {"url": url, "attempt": attempt+1,
                     "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
             self.calls.append(call)
-            delay = spec["delay"]
+            delay = max(6,spec["delay"])+random.random() if name=="arxiv" else spec["delay"]
             try:
                 with urlopen(req, timeout=spec.get("timeout",self.policy["timeout"])) as response:
                     call["status"] = response.status
@@ -237,7 +269,7 @@ class Client:
                     if name == "hf" and exc.code == 400 and b"must be less than or equal to" in exc.read(512):
                         call["date_unavailable"] = True
                     exc.close()
-                    if wait > 60:
+                    if wait > 60 or (name=="arxiv" and exc.code==429 and self.policy.get("incremental")):
                         self.blocked[name] = exc
                         raise
                     retry = max(retry, wait)
@@ -368,6 +400,7 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
         if spec["kind"] == "news":
             data = list(parse_rss(client.get(name)))
             audit["total"] = len(data)
+            audit["latest"]=max((x["published_at"] for x in data if x["published_at"]),default=None)
             for row in data:
                 if not row["published_at"]:
                     audit["warnings"].append("unknown publication date")
@@ -396,6 +429,10 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
             audit["limited"] = offset + len(rows) < total
     except (BudgetError, OSError, ValueError, TypeError, IndexError, KeyError, AttributeError,
             HTTPException, ET.ParseError) as exc:
+        if isinstance(exc,HTTPError) and exc.code==304 and spec["kind"]=="news":
+            audit.update(status="unchanged",calls=client.calls[previous:],returned=0,
+                         completed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+            return [],audit
         audit["error"] = category(exc)
         if len(client.calls) > previous and client.calls[-1].get("date_unavailable"):
             audit["error"] = "listing_delay"
@@ -406,6 +443,9 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
         audit["deferred"] = True
     audit["completed_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     audit["returned"] = len(rows)
+    if "latest" not in audit:
+        audit["latest"]=max((s for r in rows if (s:=r.get("published_at") or r.get("first_public_at"))
+                             and len(s)>=10 and s[:10]<=str(end)),default=None)
     valid = []
     for x in rows:
         if not x["title"] or not x["url"] or not re.fullmatch(r'https?://[^\s<>]+', x["url"]):

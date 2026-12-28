@@ -52,7 +52,7 @@ class Publish(unittest.TestCase):
                                   query=None,calls=[],warnings=[],limited=False,status="ok",returned=0))]
         _, news=run(root=self.root,fetch=feed_only,news_only=True)
         self.assertEqual(set(news["health"]),{"msr","hf_blog","nasa","google","deepmind",
-                                              "openai","spectrum","nvidia","aws","github_blog"})
+                                              "openai","spectrum","nvidia","aws","github_blog","mit","pytorch"})
         self.assertNotIn("arxiv",news["health"])
         publish(self.root,True)
         rows,_,coverage=read_archive(self.root/"data"/"public")

@@ -315,7 +315,7 @@ def screen(groups, rules):
                     title = item["title"].lower()
                     signal = re.search(r"image|vision|video|multimodal|world model|robot|satellite|"
                                        r"earth observation|weather model|eye screening|medgemma|"
-                                       r"flood forecasting|open model|decision model|climate risk",title)
+                                       r"flood forecasting|open model|decision model|climate risk|gemini live|spatial reasoning|3d reconstruction|diffusion model",title)
                     if not signal:
                         audit["rejected"]["out_of_scope"] += 1
                         continue
@@ -441,7 +441,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         for spec in policy["sources"].values():
             spec["retries"] = spec.get("daily_retries",policy["retries"])
         policy["sources"].update(policy.get("daily_feeds",{}))
-    if daily:
+    if daily or news_only:
         policy["sources"].update(policy.get("extensions",{}))
     if news_only:
         policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="news"}
@@ -468,6 +468,13 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
             with closing(connect(path)) as current:
                 policy["catchup"] = pending(current)
                 policy["last_ok"] = {(s,t):d for s,t,d in current.execute("SELECT source,topic,last_ok FROM checkpoints")}
+    # Protect the daily run as well as compensation jobs across runner boundaries.
+    if daily and not supplement and path.exists() and "arxiv" in policy["sources"]:
+        with closing(connect(path)) as db:
+            prior=next((h["arxiv"] for p, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC")
+                        if "arxiv" in (h:=json.loads(p))),{})
+        if prior.get("errors",{}).get("throttled") and prior.get("next_retry") and now<datetime.fromisoformat(prior["next_retry"]):
+            policy["sources"].pop("arxiv")
     if supplement:
         from .health import due
         with closing(connect(path)) as db:
