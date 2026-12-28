@@ -28,6 +28,8 @@ def main():
     commands.add_parser("targets", help="one bounded proceedings and journal catch-up")
     commands.add_parser("papers", help="refresh the paper sources only")
     commands.add_parser("news", help="refresh only research RSS feeds")
+    commands.add_parser("supplement", help="resume gaps or refresh today's paper deltas").add_argument(
+        "--slot", choices=["retry","delta"],default="retry")
     commands.add_parser("update", help="refresh seven days and pending windows")
     serve = commands.add_parser("serve", help="preview the static build on loopback")
     serve.add_argument("--port", type=int, default=8765)
@@ -83,7 +85,7 @@ def main():
         with ThreadingHTTPServer(("127.0.0.1", args.port),
                                  partial(Preview, directory=ROOT/"site")) as server:
             server.serve_forever()
-    if args.action in ("update","targets"):
+    if args.action in ("update","targets","supplement"):
         args.days, args.pages = 7, 1
     if args.action == "recover":
         from .pipeline import recover
@@ -96,12 +98,15 @@ def main():
         print("verified", verify(staged=args.staged))
         return 0
     dest, meta = run(end=getattr(args, "end", None), days=getattr(args, "days", None),
-                     pages=getattr(args, "pages", None), daily=args.action in ("update","papers"), paper_only=args.action=="papers",
+                     pages=getattr(args, "pages", None), daily=args.action in ("update","papers","supplement"),
+                     supplement=getattr(args,"slot",None),paper_only=args.action in ("papers","supplement"),
                      news_only=args.action=="news",targets_only=args.action=="targets")
+    if dest is None:
+        return 0
     print(dest.relative_to(ROOT).as_posix())
     print(json.dumps(meta["health"], ensure_ascii=False))
     print(json.dumps(meta["totals"], ensure_ascii=False))
-    if args.action in ("news","papers","targets"):
+    if args.action in ("news","papers","targets","supplement"):
         return 0 if any(a["status"]=="ok" for a in meta["audits"]) else 1
     if args.action == "update":
         from contextlib import closing

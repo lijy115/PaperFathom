@@ -1,0 +1,136 @@
+"""Bounded retries and public health receipts. No transport payloads enter the archive."""
+import os
+from datetime import datetime, timedelta
+from .digest import CN, local
+
+CORE = ("arxiv","crossref","pubmed","epmc","hf")
+TASKS = ("papers","news","trending","reading","fulltext","assessment","daily","deployment")
+
+
+def due(health, now, retry=False):
+    """10:17 retries only unfinished work. Later slots also look for same-day deltas."""
+    day = now.astimezone(CN).date().isoformat()
+    result = {}
+    for src in CORE:
+        h = health.get(src,{})
+        last = h.get("last_success")
+        age = now - datetime.fromisoformat(last) if last else timedelta.max
+        if h.get("next_retry") and now < datetime.fromisoformat(h["next_retry"]):
+            continue
+        if not last or local(last) != day:
+            result[src] = "missed"
+        elif h.get("gaps") or h.get("state") in ("partial","unavailable","delayed","throttled"):
+            result[src] = "retry"
+        elif not retry and age >= timedelta(hours=3):
+            result[src] = "fresh"
+    return result
+
+
+def resume(client, name, policy, queries, end):
+    from .collector import collect
+    from datetime import date
+    jobs = []
+    terms = {k:q for k,q,*_ in queries if name!="epmc" or "Medical" in k}
+    for (src,label),windows in policy.get("catchup",{}).items():
+        if src != name:
+            continue
+        query = terms.get(label)
+        if label.startswith("target/"):
+            query = policy["venue_queries"].get(label.split("/")[1])
+        if name!="hf" and not query:
+            continue
+        for lo,hi,cursor in windows:
+            jobs.append((label,query,date.fromisoformat(lo),date.fromisoformat(hi),cursor,True))
+    if policy["supplement"][name]=="fresh" or not jobs:
+        if name=="hf":
+            jobs.append(("",None,end,end,0,False))
+        else:
+            jobs.extend((label,q,end,end,0,False) for label,q in terms.items())
+    return [(label or None,*collect(client,name,lo,hi,q,cursor,retry))
+            for label,q,lo,hi,cursor,retry in jobs[:policy["catchup_budget"]]]
+
+
+def receipt(status="unknown", stamp=None, previous=None, sources=None, **extra):
+    before = previous or {}
+    success = stamp if status=="success" else before.get("last_success_at")
+    uid = os.getenv("GITHUB_RUN_ID","")
+    run = uid if uid.isdecimal() and stamp else None
+    data = dict(scheduled_at=None,started_at=None,finished_at=stamp,last_success_at=success,
+                last_success_day=local(success) or None,status=status,source_status=sources or {},
+                new_candidates=None,new_indexed=None,updated_records=None,backfilled_records=None,
+                pending_windows=None,error_category=None,workflow_run_id=run)
+    data.update(extra)
+    return data
+
+
+def collection(sources, now, old=None, expected=(), started=None):
+    states = {}
+    for k,h in sources.items():
+        ok = h["statuses"].get("ok",0)
+        states[k] = ("failed" if not ok else "partial" if h.get("gaps") or h.get("limited")
+                     or sum(h["statuses"].values())>ok else "success")
+    for k in expected:
+        if k not in sources or local(sources[k].get("last_success"))!=local(now):
+            states[k] = "failed" if k in sources else "unknown"
+    success = any(s in ("success","partial") for s in states.values())
+    status = ("failed" if not success else "success" if all(s=="success" for s in states.values()) else "partial")
+    return receipt(status,now,old,states,started_at=started,
+                   pending_windows=sum(h.get("gaps",0) for h in sources.values()),
+                   error_category=None if status=="success" else "incomplete" if success else "source_failure")
+
+
+def tasks(health, old, rows, pulse, issues, specs):
+    result = {k:old.get(k) or receipt() for k in TASKS}
+    def advance(key, stamp, record):
+        prev = result[key]
+        if not stamp or stamp <= (prev.get("finished_at") or ""):
+            return
+        start = os.getenv("PF_START")
+        if key!="deployment" and start and record["workflow_run_id"] and stamp >= start:
+            record["started_at"] = start
+            slot = os.getenv("PF_SLOT","")
+            if slot in ("17 22 * * *","17 2,7,13 * * *","41 */2 * * *","41 1-23/2 * * *"):
+                dt = datetime.fromisoformat(start)
+                minute=int(slot.split()[0])
+                hours={"17 22 * * *":[22],"17 2,7,13 * * *":[2,7,13]}.get(slot,range(24))
+                record["scheduled_at"]=max(t for h in hours for d in [0,1] if
+                    (t:=dt.replace(hour=h,minute=minute,second=0)-timedelta(days=d))<=dt).isoformat()
+        elif key!="deployment":
+            record["workflow_run_id"]=None
+        result[key] = record
+    for key,kind in (("papers","paper"),("news","news")):
+        group = {k:h for k,h in health.items() if specs.get(k,{}).get("kind")==kind and
+                 (kind=="news" or k in CORE)}
+        if not group:
+            continue
+        stamp = max(h["checked_at"] for h in group.values())
+        task = collection(group,stamp,result[key],CORE if kind=="paper" else (),
+                          max((h.get("started_at") or "" for h in group.values()),default="") or None)
+        if not task["last_success_at"]:
+            # Initial migration can establish a complete prior day only with all sources.
+            dates = [h.get("last_success") for h in group.values()]
+            if (all(dates) and len(set(map(local,dates)))==1 and local(max(dates))<local(stamp)
+                    and (kind=="news" or set(group)==set(CORE))):
+                task.update(last_success_at=max(dates),last_success_day=local(max(dates)))
+        advance(key,stamp,task)
+    if pulse.get("stamp"):
+        states={k:h["status"] for k,h in pulse["health"].items()}
+        passed=sum(x=="ok" for x in states.values())
+        status="failed" if not passed else "partial" if passed<len(states) else "success"
+        advance("trending",pulse["stamp"],receipt(status,pulse["stamp"],result["trending"],states))
+    for key, stamps in (
+        ("daily",[i["updated"] for i in issues]),
+        ("reading",[r.get("ai",{}).get("at") for r in rows]),
+        ("fulltext",[r.get(k,{}).get("checked") for r in rows for k in ("deep","study","qstudy","body_check")]),
+        ("assessment",[r.get("quality",{}).get("reviewed_at") for r in rows if r.get("quality",{}).get("model")])):
+        times = [datetime.fromisoformat(s.replace("Z","+00:00")) for s in stamps if s and len(s)>10]
+        if times:
+            from datetime import timezone
+            stamp = max(times).astimezone(timezone.utc).isoformat()
+            advance(key,stamp,receipt("success",stamp,result[key]))
+    # Only an already verified run may supply the deployment timestamp.
+    last=os.getenv("PF_VERIFIED","").split(",")
+    if len(last)==2 and last[0].isdecimal():
+        stamp=datetime.fromisoformat(last[1].replace("Z","+00:00")).isoformat()
+        advance("deployment",stamp,receipt("success",stamp,workflow_run_id=last[0]))
+    return result

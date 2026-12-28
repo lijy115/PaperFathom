@@ -4,6 +4,8 @@
 
 ## Overview
 
+Task receipts isolate paper, news, community, reading, evidence, assessment, issue and verified deployment times. The browser checks freshness against the Beijing clock even if builds stop.
+
 Budget tests use a fixed Beijing clock. When the approved price window expires, paid work pauses while collection and static builds continue.
 
 PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
@@ -81,7 +83,7 @@ python -m paperfathom publish
 
 ## Automated updates
 
-[Refresh and publish](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) schedules the paper and digest run for 06:17 Beijing time, community observations at minute 41 each hour and additional news checks every two hours. Repository and Hub samples rotate on three- or six-hour intervals. GitHub may delay or skip scheduled runs. The sample timestamp and per-source status are visible on the website.
+[Refresh and publish](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) schedules the main paper run for 06:17 Beijing time, a recovery pass at 10:17, bounded checks at 15:17 and 21:17, community observations at minute 41 each hour and additional news checks every two hours. Repository and Hub samples rotate on three- or six-hour intervals. GitHub may delay or skip scheduled runs. The sample timestamp and per-source status are visible on the website.
 
 For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
 
@@ -103,4 +105,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.6.2** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.6.3** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

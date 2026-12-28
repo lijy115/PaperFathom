@@ -282,6 +282,29 @@ function dailyLinks(){
  const tabs=[['daily',{},'今日精选','Picks'],['papers',{sort:'added'},'最新论文','Latest'],['papers',{},'全部论文','All papers'],['papers',{status:'preprint'},'前沿预印本','Preprints'],['papers',{mode:'published'},'正式发表','Published'],['papers',{qualification:'full'},'深度精读','Full text'],['papers',{mode:'matrix'},'研究矩阵','Matrix'],['daily/archive',{},'历史日报','Archive']]
  return '<div class="tabs discovery">'+tabs.map(([k,p,zh,eng])=>link(url(k,p),t(zh,eng),address()===url(k,p)?'selected':'')).join('')+'</div>'
 }
+function paperState(now=Date.now()){
+ const row=db.meta.tasks?.papers,date=new Date(now+28800000).toISOString()
+ if(row?.finished_at&&new Date(Date.parse(row.finished_at)+28800000).toISOString().slice(0,10)===date.slice(0,10))return row.status
+ if(!row||row.status==='unknown')return 'unknown'
+ if(row.status==='running'&&now-Date.parse(row.started_at)<3600000)return 'running'
+ return date.slice(11,16)<'08:17'?'waiting':'delayed'
+}
+function updateNote(){
+ const state=paperState(),msg={
+  waiting:t('今日更新等待中','Waiting for today’s collection'),
+  running:t('今日检索中','Collection in progress'),
+  delayed:t('今日更新延迟，当前展示最近一期完整日报。','Update delayed. Showing the latest available issue.'),
+  failed:t('今日更新异常，当前展示最近一期完整日报。','Update failed. Showing the latest available issue.'),
+  partial:t('部分数据源更新完成，当前统计仍在补充。','Partial coverage. Counts may grow.'),
+  unknown:t('更新状态待核实','Update status unverified'),
+  success:t('今日论文检索完成','Paper retrieval complete')
+ }
+ return '<p class="guide" data-health="'+esc(state)+'">'+link(url('thanks'),icon('pulse')+' '+msg[state])+'</p>'
+}
+function taskHealth(){
+ const names={papers:t('论文检索','Papers'),news:t('新闻','News'),trending:t('热点','Trending'),reading:t('中文解读','Reading'),fulltext:t('全文核验','Full text'),assessment:t('语义评估','Assessment'),daily:t('日报','Daily'),deployment:t('上次已验证的部署','Previously verified deployment')}
+ return '<section>'+section(t('独立任务状态','Task health'))+updateNote()+Object.entries(db.meta.tasks||{}).map(([k,v])=>'<p><b>'+esc(names[k])+'</b> · '+esc(k==='papers'?paperState():v.status)+' · '+t('最近记录 ','Observed ')+stamp(v.finished_at)+' · '+t('上次成功 ','Last success ')+stamp(v.last_success_at)+(v.workflow_run_id?' · '+link(repo+'/actions/runs/'+encodeURIComponent(v.workflow_run_id),'Actions'):'')+'</p>').join('')+'</section>'
+}
 function dailyStats(){
  const date=day()
  return '<section class="issue-stats"><p>'+date+' · '+t('新增论文 ','Added ')+(db.summary.added[date]||0)+' · '+t('正式收录 ','Indexed ')+db.summary.papers+' · '+link(url('venues'),t('重点会刊','Venues'))+' · '+link(url('code',{added:date}),t('新增开源 ','New projects ')+(db.summary.newResources[date]||0))+' · '+stamp(db.meta.stamp)+' UTC+8</p><div class="pills">'+link(url('papers'),t('全部','All'))+['A01','A02','A03','A04','B02','B03','A06','A05','A08'].map(k=>link(url('papers',{[k[0]]:k}),esc(label(k)))).join('')+'</div></section>'
@@ -292,7 +315,7 @@ function home(){
  const projects=db.pulse.events.filter(x=>x.rid&&!hot.includes(x)).slice(0,4)
  const stats=[['news',t('科技新闻','News'),db.summary.news,'news'],['trending',t('24h 热点','24h trending'),db.summary.trending,'trending'],['papers',t('今日收录','Indexed today'),db.summary.added[today]||0,'papers?added='+today],['code',t('开源线索','Projects'),db.summary.resources,'code']]
  let lead='<div class="hero">'+ocean()+'<div><div class="date">'+icon('calendar')+now.toLocaleDateString(t('zh-CN','en-GB'),{year:'numeric',month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Shanghai'})+'</div><h1>'+t('科技与研究速览','Research & technology')+'</h1></div>'+link(url('daily'),icon('daily')+t('科研日报 · 第 '+(db.issues[0]?.number||'—')+' 期','Read latest issue')+icon('arr'),'cta')+'</div>'
- return lead+'<div class="stats">'+stats.map(([k,name,n,r])=>link(url(r.split('?')[0],new URLSearchParams(r.split('?')[1])),'<em>'+icon(k)+'</em><span>'+name+'<strong>'+n.toLocaleString()+'</strong></span>',k)).join('')+'</div>'+
+ return lead+updateNote()+'<div class="stats">'+stats.map(([k,name,n,r])=>link(url(r.split('?')[0],new URLSearchParams(r.split('?')[1])),'<em>'+icon(k)+'</em><span>'+name+'<strong>'+n.toLocaleString()+'</strong></span>',k)).join('')+'</div>'+
  '<div class="info">'+link(url('thanks'),icon('pulse')+t('最近更新 ','Updated ')+stamp(db.meta.stamp)+' UTC+8 · '+db.meta.gaps+t(' 个待补查窗口',' gaps'))+link(url('papers',new URLSearchParams('mode=changes')),t('今日版本与资源变化 ','Changes today ')+(db.summary.changed[today]||0))+link(url('papers',new URLSearchParams('mode=archive')),t('历史补录','Backfills'))+link(url('papers',{level:'4'}),t('精选候选 ','Featured ')+(db.summary.featured||0))+'<span>'+t('累计候选 ','Candidates ')+db.summary.candidates+' · '+t('各论文源最近返回合计 ','Last returns by paper source ')+(db.meta.quality?.raw??'—')+'</span></div>'+
  '<div class="cols landing"><div><section>'+section(t('科技与产业新闻','Technology & industry'),url('news'),'news')+news.slice(0,5).map(x=>'<div class="brief"><small>'+esc(source(x))+' · '+esc(x.date)+' · '+esc(term(x.category||''))+'</small>'+link(path(x),esc(en()?x.title:x.title_zh||x.title))+'</div>').join('')+'</section>'+
  '<section>'+section(t('科研精选','Research picks'),url('daily'),'papers')+picks.map(x=>card(x,true)).join('')+'</section></div>'+
@@ -635,7 +658,7 @@ const sections=()=>({featured:t('今日精选','Daily picks'),preprints:t('值�
 const issueTitle=i=>t('PaperFathom 科研日报','PaperFathom Research Daily')+' № '+i.number+' · '+i.day
 function daily(){
  let items=db.issues,i=id?items.find(x=>x.day===id):items[0]
- let navs=(id?'':dailyStats())+'<div class="actions"><input type="date" aria-label="'+t('选择期次','Date')+'" id="issue-date" value="'+esc(i?.day)+'">'+link(url('daily'),t('最新一期','Latest'))+(items.some(a=>a.day===day())?link(url('daily/'+day()),t('今天','Today')):'')+link(url('daily/archive'),t('历史合订本','Archive'))+link(root+'rss.xml',icon('rss')+'RSS')+'</div>'
+ let navs=(id?'':updateNote()+dailyStats())+'<div class="actions"><input type="date" aria-label="'+t('选择期次','Date')+'" id="issue-date" value="'+esc(i?.day)+'">'+link(url('daily'),t('最新一期','Latest'))+(items.some(a=>a.day===day())?link(url('daily/'+day()),t('今天','Today')):'')+link(url('daily/archive'),t('历史合订本','Archive'))+link(root+'rss.xml',icon('rss')+'RSS')+'</div>'
  if(!i&&id==='archive'){
   const dates=[...new Set(items.map(x=>x.day.slice(0,7)))]
   const period=dates.includes(q.month)?q.month:''
@@ -691,7 +714,7 @@ function aux(){
  if(route==='feedback')return head(t('反馈','Feedback'),t('前往 GitHub 确认后提交。请勿包含私密数据。','Submit on GitHub. Avoid private data.'))+'<section>'+t('论文推荐,论文纠错,新闻纠错,热点纠错,开源项目补充,数据来源推荐,功能建议,网站问题','Suggest paper,Correct paper,Correct news,Correct trending,Add repository,New source,Feature request,Website issue').split(',').map(k=>'<article>'+link(repo+'/issues/new?title='+encodeURIComponent('['+k+'] '),k+icon('up'))+'</article>').join('')+'</section>'
  const quality=db.meta.quality
  const scope=quality?'<section><h2>'+t('论文质量监测','Screening coverage')+'</h2><p>'+esc(quality.version)+' · '+t('累计候选 ','Candidates ')+quality.total+t(' · 正式收录 ',' · Indexed ')+quality.indexed+t(' · 语义复评 ',' · Screened ')+quality.reviewed+t(' · 独立复核 ',' · Second opinion ')+(quality.secondary||0)+'</p><p>'+t('按来源列出正式收录与候选数量。跨来源论文可重复出现。','Indexed / candidates. Source counts overlap.')+'</p><div class="pills">'+Object.entries(quality.sources).map(([k,[n,a]])=>link(url('papers',{src:k}),esc(db.sources[k]||k)+' · '+a+' / '+n)).join('')+'</div></section>':''
- return head(t('致谢与数据说明','Credits & coverage'),db.version)+scope+'<section class="detail"><h2>'+t('来源运行状态','Source health')+'</h2><p>'+t('题录日期范围 ','Record dates ')+esc(papers.filter(x=>x.date).at(-1)?.date)+' — '+esc(papers[0]?.date)+'</p><p>'+stamp(db.meta.stamp)+' UTC+8 · '+db.meta.gaps+t(' 个待补查窗口',' pending windows')+'</p>'+Object.keys(db.sources).map(k=>[k,db.meta.health[k]||{kept:0,returned:0,statuses:{pending:1}}]).map(([k,v])=>{
+ return head(t('致谢与数据说明','Credits & coverage'),db.version)+taskHealth()+scope+'<section class="detail"><h2>'+t('来源运行状态','Source health')+'</h2><p>'+t('题录日期范围 ','Record dates ')+esc(papers.filter(x=>x.date).at(-1)?.date)+' — '+esc(papers[0]?.date)+'</p><p>'+stamp(db.meta.stamp)+' UTC+8 · '+db.meta.gaps+t(' 个待补查窗口',' pending windows')+'</p>'+Object.keys(db.sources).map(k=>[k,db.meta.health[k]||{kept:0,returned:0,statuses:{pending:1}}]).map(([k,v])=>{
  const states={normal:'正常',unchanged:'正常 · 无新增',empty:'零结果',partial:'部分完成',delayed:'延迟补查',unavailable:'暂不可用',throttled:'限流',parse:'解析异常',configuration:'配置异常',prolonged:'持续失败',review:'待复核'}
  const state=v.state?t(states[v.state],v.state):Object.keys(v.statuses).join('/')
  return '<p><b>'+esc(db.sources[k])+'</b>　'+esc(state)+' · '+stamp(v.checked_at)+' · '+v.kept+' / '+v.returned+

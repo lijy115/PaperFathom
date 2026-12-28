@@ -210,6 +210,9 @@ def by_source(args):
         policy = dict(policy,page_size=size)
     client = Client(policy)
     kind = policy["sources"][name]["kind"]
+    if policy.get("supplement",{}).get(name) in ("retry","fresh"):
+        from .health import resume
+        return resume(client,name,policy,queries,end)
     if name == "hf":
         # The service's current calendar day can lag UTC. Each day has its own checkpoint.
         dates = [end-timedelta(days=i) for i in range(policy["daily_days"])]
@@ -429,7 +432,7 @@ def write_batch(path, objects):
     (path / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode())
 
 
-def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False, paper_only=False, targets_only=False):
+def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False, paper_only=False, targets_only=False, supplement=None):
     rules = load_rules(root)
     policy = rules["sources"]
     if daily or news_only:
@@ -447,9 +450,11 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
     if pages is not None:
         policy["pages"] = pages
     now = datetime.now(timezone.utc)
-    end = end or now.date()
+    from .digest import CN
+    calendar = now.astimezone(CN).date() if daily else now.date()
+    end = end or calendar
     days = days if days is not None else policy["window_days"]
-    if not 1 <= days <= 3650 or not 1 <= policy["pages"] <= 10 or end > now.date():
+    if not 1 <= days <= 3650 or not 1 <= policy["pages"] <= 10 or end > calendar:
         raise ValueError("date or page range")
     folder = root / "data"
     dest = folder / "runs" / now.strftime("%Y%m%dT%H%M%S%fZ")
@@ -463,6 +468,22 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
             with closing(connect(path)) as current:
                 policy["catchup"] = pending(current)
                 policy["last_ok"] = {(s,t):d for s,t,d in current.execute("SELECT source,topic,last_ok FROM checkpoints")}
+    if supplement:
+        from .health import due
+        with closing(connect(path)) as db:
+            history = {}
+            for h, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
+                for k,v in json.loads(h).items():
+                    history.setdefault(k,v)
+        plan = due(history,now,supplement=="retry")
+        print("Checkpoint plan",plan)
+        if not plan:
+            return None,None
+        watch=rules["watchlist"]
+        policy.update(supplement=plan,venue_queries={
+            **{k:"ISSN "+v[0] for k,v in watch["issn"].items()},
+            **{x[0]:"CONF "+x[1] for x in watch["conference_identity"]}})
+        policy["sources"]={k:policy["sources"][k] for k in plan}
     if targets_only:
         policy["sources"]={k:policy["sources"][k] for k in ("crossref","pubmed")}
         policy.update(targets_only=True,incremental=True)
@@ -489,7 +510,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         from .tracker import diagnostics
         for source in policy["sources"]:
             scans = [x for x in audits if x["source"] == source]
-            health[source] = dict(**diagnostics(db,source,scans,stamp,dest.name),statuses=Counter(x["status"] for x in scans),
+            health[source] = dict(started_at=now.isoformat(timespec="seconds"),**diagnostics(db,source,scans,stamp,dest.name),statuses=Counter(x["status"] for x in scans),
                                   returned=sum(x["returned"] for x in scans),
                                   kept=sum(x["kept"] for x in scans),
                                   requests=sum(len(x["calls"]) for x in scans),

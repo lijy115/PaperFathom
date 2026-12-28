@@ -6,6 +6,10 @@ on:
         description: Fetch public sources before building
         type: boolean
         default: true
+      compensate:
+        description: Only resume unfinished paper windows
+        type: boolean
+        default: false
       papers_only:
         description: Only refresh paper sources
         type: boolean
@@ -28,7 +32,9 @@ on:
         type: string
         required: false
   schedule:
+    # UTC. Beijing 06:17 primary, 10:17 retry, 15:17 and 21:17 deltas.
     - cron: '17 22 * * *'
+    - cron: '17 2,7,13 * * *'
     - cron: '41 */2 * * *'
     - cron: '41 1-23/2 * * *'
   push:
@@ -46,6 +52,9 @@ jobs:
     timeout-minutes: 48
     permissions:
       contents: write
+      actions: read
+    env:
+      PF_SLOT: ${{ github.event.schedule }}
     outputs:
       stamp: ${{ steps.check.outputs.stamp }}
       checksum: ${{ steps.check.outputs.checksum }}
@@ -70,6 +79,13 @@ jobs:
           git fetch --unshallow origin public-data
           git merge-base --is-ancestor "$REV" HEAD
           git checkout --detach "$REV"
+      - name: Read previous verified release receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "PF_START=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" >> "$GITHUB_ENV"
+          last=$(gh api 'repos/lijy115/PaperFathom/actions/workflows/refresh.yml/runs?branch=main&status=success&per_page=1' --jq '.workflow_runs[] | [.id,.updated_at] | @csv' | tr -d '"' || true)
+          if [[ "$last" =~ ^[0-9]+,[0-9TZ:-]+$ ]]; then echo "PF_VERIFIED=$last" >> "$GITHUB_ENV"; fi
       - name: Validate source and restore last public state
         run: |
           python -m unittest discover -s tests
@@ -80,8 +96,14 @@ jobs:
         if: inputs.restore_revision == ''
         run: python -m paperfathom.ai mark none
       - name: Collect bounded seven-day window and retry unfinished pages
-        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.collect == true && inputs.news_only != true && inputs.papers_only != true))
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.collect == true && !inputs.compensate && inputs.news_only != true && inputs.papers_only != true))
         run: python -m paperfathom update
+      - name: Resume overdue sources and bounded paper deltas
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.compensate || github.event.schedule == '17 2,7,13 * * *')
+        run: |
+          slot=delta
+          if [[ -z "$PF_SLOT" || "$(date -u +%H)" =~ ^0[2-5]$ ]]; then slot=retry; fi
+          python -m paperfathom supplement --slot "$slot"
       - name: Update only paper sources
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.papers_only == true
         run: python -m paperfathom papers
@@ -155,6 +177,13 @@ jobs:
         id: check
         run: |
           python -m paperfathom publish --archive
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          meta=json.load(open("site/start.json"))["meta"]
+          for key, task in meta["tasks"].items():
+              print("-", key, task["status"], task["finished_at"], "last success", task["last_success_at"])
+          print("- pending windows",meta["gaps"])
+          PY
           test -s site/sitemap.xml && test -s site/404.html && test -s site/share.png
           python -m paperfathom verify
           python -c "import json; print('stamp='+json.load(open('site/catalog.json'))['meta']['stamp'])" >> "$GITHUB_OUTPUT"

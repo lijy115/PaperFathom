@@ -470,11 +470,22 @@ def publish(root=ROOT, persist=False):
                 hypothesis=transfer_question(row)
                 if hypothesis:
                     row["transfer"]=hypothesis
-        issue(db, rows, stamp)
+        from .health import tasks
+        from .pulse import project
+        pulse=project(folder/"public"/"pulse.json",rows)
+        previous_file=folder/"public"/"coverage.json"
+        prior_meta=json.loads(previous_file.read_bytes())["meta"] if previous_file.is_file() else {}
+        old_tasks=prior_meta.get("tasks",{})
+        work=tasks(health,old_tasks,rows,pulse,[],rules["sources"]["sources"])
+        papers_run=work["papers"]
+        if (papers_run["status"] in ("partial","success") and
+                local(papers_run["finished_at"])==local(stamp)):
+            issue(db, rows, stamp)
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
+        meta["tasks"]=tasks(health,old_tasks,rows,pulse,issues,rules["sources"]["sources"])
         meta["quality"]=quality_report(rows,health,meta["gaps"])
         meta["quality"]["raw"]=sum(h.get("returned",0) for k,h in health.items()
                                      if rules["sources"]["sources"].get(k,{}).get("kind")=="paper")
@@ -486,8 +497,7 @@ def publish(root=ROOT, persist=False):
                        sources={k:v["label"] for k,v in rules["sources"]["sources"].items()},
                        axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},
                        topics={k:v[0] for k,v in rules["watchlist"]["topics"].items()})
-        from .pulse import project
-        catalog["pulse"]=project(folder/"public"/"pulse.json",rows)
+        catalog["pulse"]=pulse
         validate_rows(rows)
         with stage(root,catalog,views,encode):
             if persist:
