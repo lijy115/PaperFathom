@@ -513,7 +513,15 @@ dialog.reader:has(.eventpage) form{position:sticky;top:0;text-align:right;z-inde
 }
 /* Edition and feedback use the same reading measure as the paper reader. */
 body[data-route=feedback] main,body[data-route^=daily] main{max-width:916px}
-body[data-route=feedback] .writeup,body[data-route=feedback] .logbook{max-width:none}
+body[data-route=feedback] .writeup,body[data-route=feedback] .logbook{max-width:none;padding-block:clamp(16px,2vw,24px)}
+.writeup h2{margin:0 0 14px}
+.writeup .results button.primary{color:#fff;background:#0759bd}
+.writeup .results button.primary:hover{background:#084992}
+.writeup .results button:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+.writeup .results small{background:none}
+.writeup>small{display:block;line-height:1.6}
+.writeup #messages{margin-block:15px 6px}
+#outbox .evnote{margin-block:12px;padding:14px 18px;overflow-wrap:anywhere}
 nav.bottom a{font-size:14px;height:37px}
 #period,#issue-kind{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #period input,#period button{font-size:13px;min-width:0}

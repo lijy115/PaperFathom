@@ -638,6 +638,11 @@ async function go(){
   assert.ok(md.suggestedFilename().endsWith('.md'))
   await visit('feedback')
   await page.waitForSelector('#letter')
+  const previewColors=await page.locator('[data-act=proof]').evaluate(el=>{
+   const css=getComputedStyle(el)
+   return [css.color,css.backgroundColor]
+  })
+  assert.deepEqual(previewColors,['rgb(255, 255, 255)','rgb(7, 89, 189)'])
   await page.locator('#issue-kind label').nth(1).click()
   await page.fill('#letter','视觉研究'.repeat(500))
   await page.click('[data-act=proof]')
