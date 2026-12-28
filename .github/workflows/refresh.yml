@@ -171,11 +171,18 @@ jobs:
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai challenge-daily; fi
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai deep-daily; fi
       - name: Observe public community signals without model credentials
-        if: inputs.restore_revision == '' && (inputs.trending_only == true || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
+        if: inputs.restore_revision == '' && (inputs.trending_only == true || inputs.compensate || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
         run: python -m paperfathom.pulse
       - name: Generate public site and validate before persistence
         id: check
+        env:
+          RESTORE: ${{ inputs.restore_revision }}
         run: |
+          export PF_BUILD_AT="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
+          if [[ -z "$RESTORE" ]] && ! grep -q '"metrics_version":' data/public/coverage.json; then
+            git -C data/public fetch --depth=100 origin public-data
+            export PF_BOOTSTRAP=1
+          fi
           python -m paperfathom publish --archive
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json

@@ -15,13 +15,13 @@ def local(stamp):
     return datetime.fromisoformat(stamp.replace("Z","+00:00")).astimezone(CN).date().isoformat()
 
 
-def issue(db, rows, stamp):
+def issue(db, rows, stamp, stats=None):
     day = local(stamp)
     previous = [json.loads(x[0]) for x in db.execute(
         "SELECT payload FROM issues WHERE day=? ORDER BY revision", (day,))]
     first = previous[0] if previous else {}
     from .quality import formal
-    candidates = [x for x in rows if day in (x["added"], x.get("changed")) and (
+    candidates = [x for x in rows if day in (x["added"], x.get("changed"),local(x.get("first_indexed_at")),local(x.get("first_fulltext_at"))) and (
         x["kind"]=="news" or formal(x) or x.get("status")=="notice")]
     if not candidates:
         return
@@ -34,7 +34,7 @@ def issue(db, rows, stamp):
             seen.add(x["event"])
         if x.get("event_notice") or x.get("status") == "notice" or x.get("action") in ("withdrawal","correction"):
             section = "notice"
-        elif x["added"] != day:
+        elif x["added"] != day and local(x.get("first_indexed_at"))!=day:
             section = "changes"
         elif x["kind"] == "news":
             section = "news" if x["date"] and x["date"] >= (datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat() else "archive"
@@ -82,6 +82,8 @@ def issue(db, rows, stamp):
         chosen.setdefault(highlight["section"],highlight)
     highlights=(list(chosen.values())+[h for h in highlights if h not in chosen.values()])[:3]
     material = [groups, facts] + (["RQ-1"] if any(x.get("quality") for x in candidates) else [])+([briefs,highlights] if briefs else [])
+    if stats:
+        material.append({k:v for k,v in stats.items() if k not in ("observations","raw","retained")})
     fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
         return
@@ -90,6 +92,8 @@ def issue(db, rows, stamp):
                   updated=stamp, groups=groups, hash=fingerprint,
                   headlines={k:by_id[k].get("title_zh") or by_id[k]["title"] for k in dict.fromkeys(
                       k for keys in groups.values() for k in keys)})
+    if stats:
+        record["stats"]={k:v for k,v in stats.items() if k!="observations"}
     if briefs:
         record.update(briefs=briefs,highlights=highlights)
         reviewed=[by_id[uid]["quality"]["reviewed_at"] for uid in briefs if by_id[uid].get("quality",{}).get("model")]

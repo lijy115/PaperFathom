@@ -4,6 +4,8 @@
 
 ## Overview
 
+Daily counts link to the exact record IDs captured at publication. First discovery and first verified admission are separate. Incomplete coverage is labelled explicitly.
+
 Task receipts isolate paper, news, community, reading, evidence, assessment, issue and verified deployment times. The browser checks freshness against the Beijing clock even if builds stop.
 
 Budget tests use a fixed Beijing clock. When the approved price window expires, paid work pauses while collection and static builds continue.
@@ -105,4 +107,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.6.3** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.6.4** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

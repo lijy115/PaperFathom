@@ -1,5 +1,6 @@
 """Explicit allowlist for the public archive and Pages. Never copy the working directory."""
 import hashlib
+import os
 import json
 import re
 import shutil
@@ -19,7 +20,7 @@ from .news import group, related
 from .reading import cues, question, title_guide
 
 FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
-version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
+first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
 
@@ -368,7 +369,7 @@ def views(site,catalog):
         "id","kind","date","title","title_zh","sources","status","directions","domains","topics","authors",
         "repository","cards","reports","event_notice","venue_code","added","changed","version","focus",
         "display_title","level","brief","ai_state","url","action","category","event")} for item in featured.values()]
-    shell["issues"] = [dict(day=x["day"],number=x["number"]) for x in catalog["issues"][:1]]
+    shell["issues"] = [dict(day=x["day"],number=x["number"],stats=x.get("stats")) for x in catalog["issues"][:1]]
     (site/"start.json").write_bytes(encode(shell))
 
 
@@ -478,14 +479,42 @@ def publish(root=ROOT, persist=False):
         old_tasks=prior_meta.get("tasks",{})
         work=tasks(health,old_tasks,rows,pulse,[],rules["sources"]["sources"])
         papers_run=work["papers"]
-        if (papers_run["status"] in ("partial","success") and
-                local(papers_run["finished_at"])==local(stamp)):
-            issue(db, rows, stamp)
+        from .health import transitions,bootstrap,daily_counts
+        previous={}
+        counts=prior_meta.get("counts",{})
+        if previous_file.is_file():
+            if not prior_meta.get("metrics_version") and os.getenv("PF_BOOTSTRAP")=="1":
+                previous,observations=bootstrap(folder/"public")
+                counts={"observations":observations}
+            else:
+                previous={r["id"]:r for r in read_archive(folder/"public")[0]}
+        observed=os.getenv("PF_BUILD_AT") or stamp
+        transitions(rows,previous,observed)
+        dates=prior_meta.get("resource_dates",{}).copy()
+        linked=resources(rows)
+        old_links=resources(previous.values())
+        for url,item in linked.items():
+            if previous and url not in old_links:
+                dates.setdefault(item["id"],local(observed))
+        for event in pulse["events"]:
+            if event.get("rid"):
+                dates.setdefault(event["rid"],local(event["first"]))
+        current={x["id"] for x in linked.values()}|{x["rid"] for x in pulse["events"] if x.get("rid")}
+        day=local(papers_run.get("finished_at"))
+        if (papers_run["status"] in ("partial","success") and day==local(stamp)==local(observed)):
+            counts=daily_counts(rows,day,health,papers_run,{k:d for k,d in dates.items() if k in current},counts)
+            counts["day"]=day
+            issue(db, rows, observed,stats=counts)
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
         meta["tasks"]=tasks(health,old_tasks,rows,pulse,issues,rules["sources"]["sources"])
+        meta.update(counts=counts,metrics_version=1,resource_dates=dates)
+        if counts and counts.get("day")==day:
+            meta["tasks"]["papers"]=dict(papers_run,new_candidates=len(counts["candidates"]),
+                new_indexed=len(counts["indexed"]),updated_records=len(counts["changed"]),
+                backfilled_records=len(counts["backfill"]))
         meta["quality"]=quality_report(rows,health,meta["gaps"])
         meta["quality"]["raw"]=sum(h.get("returned",0) for k,h in health.items()
                                      if rules["sources"]["sources"].get(k,{}).get("kind")=="paper")

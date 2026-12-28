@@ -284,3 +284,9 @@ nav a svg{flex:none}
 @media(min-width:1001px){.landing{grid-template-columns:minmax(0,1.52fr) minmax(318px,1fr)}}
 @media(max-width:1000px){.mobile-logo{display:inline-flex;flex:none}header form{min-width:0}header{gap:7px}}
 @media(max-width:680px){.landing .brief a{font-size:15px}.tabs.discovery,.tabs.periods{gap:1px 12px}.tabs.discovery a{font-size:13px;padding:8px 6px}.hero h1{font-size:23px}.signal .actions small{margin:0}}
+.issue-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.issue-metrics a{display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--muted);background:var(--shade);padding:10px 14px;border:1px solid var(--line);border-radius:7px;font-size:14px}
+.issue-metrics b{font-size:22px;font-variant-numeric:tabular-nums;color:var(--blue)}
+.issue-metrics a:hover{border-color:var(--blue)}
+.issue-stats summary{color:var(--muted);cursor:pointer}
+@media(max-width:840px){.issue-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.issue-metrics a{font-size:13px;padding:6px 9px}.issue-metrics b{font-size:18px}}

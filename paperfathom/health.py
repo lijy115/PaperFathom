@@ -15,7 +15,7 @@ def due(health, now, retry=False):
         h = health.get(src,{})
         last = h.get("last_success")
         age = now - datetime.fromisoformat(last) if last else timedelta.max
-        if h.get("next_retry") and now < datetime.fromisoformat(h["next_retry"]):
+        if h.get("errors") and h.get("next_retry") and now < datetime.fromisoformat(h["next_retry"]):
             continue
         if not last or local(last) != day:
             result[src] = "missed"
@@ -25,10 +25,93 @@ def due(health, now, retry=False):
             result[src] = "fresh"
     return result
 
+def transitions(rows, previous, stamp):
+    """Observe changes against a verified predecessor. Never infer admission from discovery."""
+    from .quality import formal
+    for r in rows:
+        if r["kind"]!="paper":
+            continue
+        prior=previous.get(r["id"])
+        for name, predicate in (
+            ("first_indexed_at", formal),
+            ("first_fulltext_at", lambda x:x.get("evidence") in ("E2","E3","E4") or
+             bool(x.get("body_check"))),
+            ("first_abstract_at",lambda x:x.get("ai",{}).get("basis")=="abstract")):
+            if prior and prior.get(name):
+                r[name]=prior[name]
+            elif stamp and previous and predicate(r) and (not prior or not predicate(prior)):
+                r.setdefault(name,stamp)
 
+
+def bootstrap(folder):
+    """Replay only the public manifests since the last pre-incident snapshot, once."""
+    import json, subprocess, tempfile
+    from pathlib import Path
+    from .publisher import read_archive
+    def git(*args):
+        return subprocess.check_output(["git",*args],cwd=folder,stderr=subprocess.DEVNULL)
+    base="ac90145f923b19a478ee6101c6beb3e867addb5a"
+    git("merge-base","--is-ancestor",base,"HEAD")
+    history=git("log","--reverse","--format=%H",base+"..HEAD","--","manifest.json").decode().splitlines()
+    previous={}
+    counts={}
+    for rev in [base,*history]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            manifest=git("show",rev+":manifest.json")
+            (root/"manifest.json").write_bytes(manifest)
+            for name in json.loads(manifest)["files"]:
+                if Path(name).name!=name:
+                    raise ValueError("archive path")
+                (root/name).write_bytes(git("show",rev+":"+name))
+            rows,_,cov=read_archive(root)
+            stamp=git("show","-s","--format=%cI",rev).decode().strip()
+            transitions(rows,previous,stamp)
+            if previous:
+                for k,h in cov["meta"]["health"].items():
+                    if k in CORE and local(h.get("checked_at"))==local(stamp):
+                        counts[k+"@"+h["checked_at"]]=[h.get("returned",0),h.get("kept",0),h.get("added",0)]
+            previous={r["id"]:r for r in rows}
+    return previous,counts
+
+
+def daily_counts(rows, day, health, task, resources, prior):
+    from .quality import formal
+    papers=[r for r in rows if r["kind"]=="paper"]
+    indexed=[r for r in papers if formal(r)]
+    cutoff=(datetime.fromisoformat(day)-timedelta(days=7)).date().isoformat()
+    def ids(pool, test):
+        return sorted(x["id"] for x in pool if test(x))
+    candidates=ids(papers,lambda x:x["added"]==day)
+    admitted=[x for x in indexed if local(x.get("first_indexed_at"))==day]
+    backlog=ids(admitted,lambda x:x.get("date") and x["date"]<cutoff)
+    focus=ids(admitted,lambda x:x.get("date") and cutoff<=x["date"]<=day and
+              x.get("level")==4 and x.get("quality",{}).get("second") and not x.get("alerts"))
+    result=dict(candidates=candidates,indexed=ids(admitted,lambda x:True),picks=focus,
+                backfill=backlog,pending=ids(papers,lambda x:x["id"] in candidates and x.get("level")==1),
+                published=ids(indexed,lambda x:x.get("status")=="published" and local(x.get("published_at"))==day),
+                changed=ids(indexed,lambda x:x.get("changed")==day),
+                fulltext=ids(indexed,lambda x:local(x.get("first_fulltext_at"))==day),
+                abstracts=ids(indexed,lambda x:local(x.get("first_abstract_at"))==day),
+                resources=sorted(k for k,d in resources.items() if d==day),
+                total=len(indexed),status=task["status"],sources=task["source_status"])
+    raw={k:v for k,v in prior.get("observations",{}).items() if local(k.split("@")[1])==day}
+    for k,h in health.items():
+        if k not in CORE or local(h.get("checked_at"))!=day:
+            continue
+        raw.setdefault(k+"@"+h["checked_at"],[h.get("returned",0),h.get("kept",0),h.get("added",0)])
+    result.update(observations=raw,raw=sum(v[0] for v in raw.values()) if raw else None,
+                  retained=sum(v[1] for v in raw.values()) if raw else None)
+    return result
+
+
+# Preserve the adapter's request budget across all pages.
 def resume(client, name, policy, queries, end):
     from .collector import collect
     from datetime import date
+    if name=="crossref":
+        client.policy["pages"]=8
+        client.policy["page_size"]=250
     jobs = []
     terms = {k:q for k,q,*_ in queries if name!="epmc" or "Medical" in k}
     for (src,label),windows in policy.get("catchup",{}).items():
@@ -133,4 +216,5 @@ def tasks(health, old, rows, pulse, issues, specs):
     if len(last)==2 and last[0].isdecimal():
         stamp=datetime.fromisoformat(last[1].replace("Z","+00:00")).isoformat()
         advance("deployment",stamp,receipt("success",stamp,workflow_run_id=last[0]))
+    # Independent task states survive unrelated runs.
     return result

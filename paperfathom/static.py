@@ -552,6 +552,15 @@ class Site:
             months[day[:7]].append('<article>'+a("./"+route(path),f'{day} · 第 {i["number"]} 期 · r{i["revision"]}')+"</article>")
             body = f'<article class="detail daily"><h1>{name}</h1><p>第 {int(i["number"])} 期 · 修订 {int(i["revision"])} · '
             body += '发布 <time>'+e(i["published"])+'</time> · 更新 <time>'+e(i["updated"])+'</time></p>'+nav
+            if i.get("stats"):
+                s=i["stats"]
+                body+='<p>'+("检索完成" if s["status"]=="success" else "部分数据源更新完成，当前统计仍在补充。")+'</p><div class="issue-metrics">'
+                for field, caption in (("indexed","新增收录"),("picks","今日精选"),("resources","新增开源"),("fulltext","新增全文")):
+                    n=len(s[field])
+                    dest="code" if field=="resources" else "papers"
+                    value=str(n) if n or s["status"]=="success" else "—"
+                    body+=a("./"+dest+"/?issue="+day+"&metric="+field,caption+" "+value)
+                body+="</div>"
             for offset, caption in ((1,"上一期"),(-1,"下一期")):
                 if 0<=pos+offset<len(items):
                     body += a("./"+route("daily/"+items[pos+offset]["day"]), caption)+"　"
