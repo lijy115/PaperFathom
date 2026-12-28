@@ -70,6 +70,8 @@ def annotate(raw, row, rules):
     row["venue_code"] = next((code for code, full in rules["watchlist"]["venue_names"].items()
                               if venue in (normalized(full), normalized(code))), None)
     row["issn"] = [k for k in (raw.get("issn") or []) if isinstance(k,str) and re.fullmatch(r"\d{4}-\d{3}[\dX]",k)]
+    if raw.get("type"):
+        row["record_type"]=raw["type"]
     row["status"] = ("published" if row.get("published_at") and venue and venue != "arxiv"
                      and raw.get("type")!="posted-content" and (raw.get("type") in ("journal-article","proceedings-article","book-chapter")
                           or row.get("pmid") or row.get("venue_code")) else

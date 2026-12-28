@@ -1,0 +1,12 @@
+name = "paperfathom-board"
+main = "worker.mjs"
+compatibility_date = "2025-11-01"
+[observability]
+enabled = false
+[vars]
+ORIGIN = "https://lijy115.github.io"
+# Configure ADMIN_SECRET, RATE_SECRET and TURNSTILE_SECRET with wrangler secret put.
+[[d1_databases]]
+binding = "DB"
+database_name = "paperfathom-board"
+database_id = "REPLACE_WITH_PROJECT_DATABASE_ID"

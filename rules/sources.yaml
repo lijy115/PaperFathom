@@ -1,5 +1,9 @@
 {
-  "version":"2.5",
+  "preprints": {
+    "biorxiv": {"kind":"paper","label":"bioRxiv","url":"https://api.biorxiv.org/details/biorxiv/","date":"posted","weight":1,"delay":2},
+    "medrxiv": {"kind":"paper","label":"medRxiv","url":"https://api.biorxiv.org/details/medrxiv/","date":"posted","weight":1,"delay":2}
+  },
+  "version":"2.6",
   "verified_containers":{
     "2026":{
       "International Geoscience and Remote Sensing Symposium":"IGARSS 2026 - 2026 IEEE International Geoscience and Remote Sensing Symposium",
@@ -60,7 +64,7 @@
     }
   },
   "layers":{"proceedings":["cvf","openreview","pmlr","acl","dblp"],"journals":["crossref","pubmed","epmc"],"preprints":["arxiv","hf","openreview"],"metadata":["crossref","epmc","datacite","dblp"],"resources":["github","huggingface"]},
-  "targeted":{"venues":["CVPR", "ICCV", "ECCV", "WACV", "BMVC", "ACCV", "3DV", "ICIP", "ICPR", "NeurIPS", "ICML", "ICLR", "AAAI", "IJCAI", "AISTATS", "UAI", "KDD", "ACM MM", "ACL", "EMNLP", "NAACL", "COLING", "ACM ICMR", "CoRL", "RSS", "ICRA", "IROS", "MICCAI", "MIDL", "ISBI", "IPMI", "SPIE Medical Imaging", "IGARSS", "ISPRS Congress", "ISPRS Geospatial Week", "JURSE", "WHISPERS", "EarthVision", "SIGGRAPH Asia", "SIGGRAPH", "Eurographics", "SCA", "WWW", "CIKM", "WSDM"],"window":30,"page":20,"per_run":3}, "catchup_budget": 18, "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
+  "targeted":{"venues":["CVPR", "ICCV", "ECCV", "WACV", "BMVC", "ACCV", "3DV", "ICIP", "ICPR", "NeurIPS", "ICML", "ICLR", "AAAI", "IJCAI", "AISTATS", "UAI", "KDD", "ACM MM", "ACL", "EMNLP", "NAACL", "COLING", "ACM ICMR", "CoRL", "RSS", "ICRA", "IROS", "MICCAI", "MIDL", "ISBI", "IPMI", "SPIE Medical Imaging", "IGARSS", "ISPRS Congress", "ISPRS Geospatial Week", "JURSE", "WHISPERS", "EarthVision", "SIGGRAPH Asia", "SIGGRAPH", "Eurographics", "SCA", "WWW", "CIKM", "WSDM", "IJCNN", "ICASSP", "ICME", "EMBC", "AACL", "FUSION", "CASE"],"window":30,"page":20,"per_run":3}, "catchup_budget": 18, "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
   "timeout": 22, "retries": 1, "page_size": 8, "daily_page_size": 24, "pages": 2,
   "sources": {
     "arxiv": {"kind":"paper","label":"arXiv","url":"https://export.arxiv.org/api/query","delay":3.5,"daily_retries":2,"batch_size":100,"timeout":32,"date":"submittedDate UTC","weight":1},

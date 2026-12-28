@@ -619,3 +619,50 @@ nav.bottom a{font-size:14px;height:37px}
  .synopsis{padding:12px}
  .logbook details{padding-left:14px}
 }
+
+/* One measured row of publication sources, with an accessible overflow control. */
+.sr-only{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+section.outlets{position:relative;padding:10px 16px}
+section.outlets .pills{margin:0;padding:0;flex-wrap:wrap;overflow:hidden}
+section.outlets>.pills{margin:0 34px 8px 0;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.strip{display:flex;gap:5px;align-items:flex-start;position:relative}
+.strip .pills{flex:1;min-width:0;transition:max-height .18s}
+.strip a{flex:none;max-width:100%}
+.strip button,.outlets summary{height:33px;width:33px;display:grid;place-items:center;padding:0;cursor:pointer;color:var(--blue)}
+.strip button[hidden],.strip a[inert]{visibility:hidden}
+.strip button[hidden]{display:none}
+.strip button svg{transition:transform .18s}
+.strip button[aria-expanded=true] svg{transform:rotate(180deg)}
+section.outlets details{margin:0}
+section.outlets details:first-of-type summary{position:absolute;top:10px;right:14px;list-style:none;font-size:18px}
+section.outlets details summary::-webkit-details-marker{display:none}
+section.outlets>.strip:first-child{margin-right:32px}
+.lineage{background:var(--shade);padding:12px 16px;margin-block:12px;border-left:3px solid var(--sea)}
+.lineage p{margin:6px 0;font-size:14px}
+.lineage time{color:var(--muted);font-variant-numeric:tabular-nums;margin-right:10px}
+.lineage a{margin-right:12px}
+.tilefoot{flex-wrap:wrap}
+.writeup form,.board-feed form{display:grid;gap:10px}
+.writeup form input,.writeup textarea,.board-feed textarea{background:var(--shade);color:var(--ink);border-radius:8px;border:1px solid var(--line);padding:10px 12px;font:inherit;line-height:1.6;width:100%;min-width:0}
+.writeup form input#nickname{max-width:260px}
+.board-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.board-actions small,.board-feed .tabs select{margin-left:auto}
+.board-actions button:disabled{opacity:.58;cursor:not-allowed}
+#board-state{font-size:14px;color:var(--sea);margin:8px 0 0}
+.board-feed{padding-block:14px}
+.board-feed .tabs{flex-wrap:wrap;gap:6px}
+.board-feed .tabs a{padding:7px 10px}
+.board-feed .tabs span{font-variant-numeric:tabular-nums}
+.board-feed p{white-space:pre-wrap;overflow-wrap:anywhere}
+.post blockquote{background:var(--shade);padding:10px 14px;margin:8px 0;border-left:2px solid var(--sea)}
+.post .resolved{color:var(--sea)}
+.post .progress{color:var(--blue)}
+.post .closed{color:var(--muted)}
+.post .pending{color:var(--amber)}
+@media(max-width:680px){
+ section.outlets{padding:10px}
+ section.outlets .pills a,.strip button,.outlets summary{min-height:39px}
+ .board-feed .tabs select{margin:0}
+ .board-actions{gap:4px}
+ .board-actions button{padding-inline:9px}
+}

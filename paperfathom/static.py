@@ -29,7 +29,7 @@ NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 REDIRECTS = {}
 PAPER = r"paper-[a-f0-9]{24}"
 ROUTE = re.compile(r"(?:events/event-[a-f0-9]{24}|trending/event-[a-f0-9]{24}|news/news-[a-f0-9]{24}|papers/"+PAPER+
-                   r"|papers/(?:latest|conferences|journals|explore)|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
+                   r"|papers/(?:latest|preprints|conferences|journals|explore)|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
                    r"|code/r-[a-f0-9]{24}|daily/\d{4}-\d\d-\d\d|(?:papers|news|code)/page/[1-9]\d*)")
 CHUNK = re.compile(r"records/(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
 
@@ -382,9 +382,9 @@ class Site:
         if forward is not None:
             header += f'<a id="forward" href="{prefix+route(forward)}">打开规范页面</a>'
         if root in ("papers","venues"):
-            tabs=[("papers/","发现"),("papers/latest/","最新"),("papers/conferences/","会议"),
+            tabs=[("papers/","发现"),("papers/latest/","最新"),("papers/preprints/","预印"),("papers/conferences/","会议"),
                   ("papers/journals/","期刊"),("papers/explore/","探索")]
-            selected=key if key in ("papers/latest","papers/conferences","papers/journals","papers/explore") else "papers"
+            selected=key if key in ("papers/latest","papers/preprints","papers/conferences","papers/journals","papers/explore") else "papers"
             if root=="venues":
                 code=self.venue_index.get(key)
                 selected="papers/journals" if code in self.data.get("directory",{}).get("journals",{}) else "papers/conferences"
@@ -397,6 +397,16 @@ class Site:
         values = {"metadata":meta,"navigation":sidebar,"header":header,"route":key,
                   "article":body.replace('href="./','href="'+prefix),"context":payload}
         html = re.sub(r"<!--(\w+)-->",lambda m:values[m[1]], self.template.replace('="./','="'+prefix))
+        if key=="feedback" and os.getenv("PF_BOARD_API"):
+            origin=os.environ["PF_BOARD_API"]
+            sitekey=os.getenv("PF_BOARD_SITEKEY","")
+            if not (re.fullmatch(r"https://paperfathom-board\.[a-z0-9-]+\.workers\.dev",origin)
+                    and re.fullmatch("[A-Za-z0-9_-]{15,100}",sitekey)):
+                raise ValueError("invalid public board configuration")
+            html=html.replace("connect-src 'self'", "connect-src 'self' "+origin).replace(
+                "script-src 'self'", "script-src 'self' https://challenges.cloudflare.com").replace(
+                "frame-src ", "frame-src https://challenges.cloudflare.com ").replace(
+                "</head>",f'<meta name="board-api" content="{origin}" data-sitekey="{sitekey}"></head>')
         if html.count("<h1>")!=1 or 'href="#/' in html or not description:
             raise ValueError("incomplete document")
         for href in re.findall(r' (?:href|src)="([^"]*)"',html):
@@ -476,7 +486,7 @@ class Site:
                            ("首次公开",x.get("first_public_at")),("出版 / 发布",x.get("published_at")),
                            ("收录",x["added"]),("实质更新",x.get("changed")),("会刊",x.get("venue")),
                            ("DOI",x.get("doi")),("arXiv",x.get("arxiv_id")),("PMID",x.get("pmid")),
-                           ("版本",x.get("version")),("版次记录"," · ".join(f"{v} {d}" for v,d in x.get("versions",{}).items())),
+                           ("预印平台",x.get("platform")),("版本",x.get("version")),("版次记录"," · ".join(f"{v} {d}" for v,d in x.get("versions",{}).items())),
                            ("证据等级",x.get("evidence")),("既有五维评价",x.get("grade")),("模型"," · ".join(x.get("models",[]))),
                            ("数据集"," · ".join(x.get("datasets",[])))]
             from .quality import DEPTH
@@ -825,12 +835,14 @@ class Site:
         for sub,caption,scope,rows in [
                 ("latest","最新",last+" · 按北京时间首次正式收录，含历史补录。",
                  [r for r in papers if local(r.get("first_indexed_at"))==last]),
+                ("preprints","预印","按原始平台核验，已正式发表的同一研究归入会刊。",
+                 [r for r in papers if r.get("publication")=="preprint"]),
                 ("conferences","会议","已核实会议论文。轨道和展示形式分别记录。",
-                 [r for r in papers if r.get("venue_kind")=="conference" and r["status"]=="published"]),
+                 [r for r in papers if r.get("publication")=="conference"]),
                 ("journals","期刊","JCR 2026 · JIF 2025 按学科核验，不计入论文质量分。",
-                 [r for r in papers if set(r.get("quartiles",[])) & {"Q1","Q2"}]),
+                 [r for r in papers if r.get("publication")=="journal"]),
                 ("explore","探索","从专题与研究方向发现论文。",ranked[:12])]:
-            body="<h1>学术论文 · "+caption+"</h1><p>"+e(scope)+"</p>"
+            body='<h1>学术论文 · '+caption+"</h1><p>"+e(scope)+"</p>"
             body+=menus["papers"] if sub=="explore" else ""
             self.page("papers/"+sub,"学术论文 · "+caption,scope,body+"<section>"+self.listing(rows)+"</section>",entity={"@type":"CollectionPage"})
         selected = [r for r in papers if r.get("venue_code") and r["status"]=="published"]
@@ -842,7 +854,7 @@ class Site:
             ("saved","收藏与阅读进度只存储在本机浏览器，请启用 JavaScript 查看。",""),
             ("search","启用 JavaScript 即可搜索论文、作者、模型和 DOI。",a("./papers/","浏览论文")),
             ("mail","邮件服务尚未启用，不收集邮箱。可订阅今日日报。",a("./rss.xml","订阅 RSS")),
-            ("feedback","可通过本项目 Issues 纠错、补充公开资源和反馈网站问题。",a(REPO+"/issues","前往 GitHub Issues")),
+            ("feedback","站内留言板、问题追踪与版本记录。","<p>请启用 JavaScript 查看留言服务的连接状态和更新日志。</p>"),
             ("thanks","PaperFathom 独立开发，代码使用 MIT 许可。论文、新闻与资源归原权利人所有。",
              " · ".join(a("https://github.com/"+s,s) for s in ("KKKKhazix/AIHOT","ChunXiaostudy/AI4Health-Hub","wuyoscar/AISafetyHot"))+
              "<p>"+e(" · ".join(self.data["sources"][k] for k in sorted(self.data["sources"])))+"</p>")]:

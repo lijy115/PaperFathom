@@ -36,6 +36,8 @@ def publisher_status(row, watch):
     if venue in registry["titles"] and not (publisher and row.get("doi") and not row["doi"].lower().startswith("10.3390/")):
         return "journal"
     doi = re.sub(r"^https?://(?:dx\.)?doi.org/","",(row.get("doi") or "").lower())
+    if doi.startswith("10.20944/preprints") or host in ("www.preprints.org","preprints.org"):
+        return "publisher"
     if doi.startswith("10.3390/"):
         return "journal" if venue in registry["ambiguous"] else "pending"
     return None
@@ -75,7 +77,7 @@ def exclusions(rows, watch=None):
 
 def categories(row,watch):
     """Resolve a category only if all relevant matches agree. Preserve mixed ranks."""
-    if row.get("venue_kind")!="journal" or row.get("status")!="published":
+    if row.get("venue_kind")!="journal" or row.get("status") not in ("accepted","published"):
         return []
     values=watch["jcr"]["journals"].get(row.get("venue_code"),[])
     choices=[]
@@ -111,8 +113,11 @@ def enforce(rows,watch):
 
 
 def directory(watch):
+    from .publication import PLATFORMS
+    extra={v:k for k,v in watch.get("extra_proceedings",{}).items()}
+    extra.update(watch.get("proceedings_series",{}).values())
     data=watch["jcr"]
     return dict(year=data["year"],release=data["release"],source=data["source"],checked=data["checked"],
-                conferences={x[0]:x[1] for x in watch["conference_identity"]},
+                platforms=[n for n in PLATFORMS if n!="Preprints.org"], conferences=extra|{x[0]:x[1] for x in watch["conference_identity"]},
                 journals={k:[watch["venue_names"][k],*watch["journal_registry"][k],ranks]
                           for k,ranks in data["journals"].items() if any(r[1] in ("Q1","Q2") for r in ranks)})

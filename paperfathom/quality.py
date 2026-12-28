@@ -32,9 +32,12 @@ def identify(row, watch):
                    or (contains(venue,t[0]) and (venue==normalized(t[0]) or re.search(
                        r"proceedings|conference|findings|workshop|20\d\d|symposium|annual meeting",venue)))),None)
     ambiguous_kdd=record and record[0]=="KDD" and not re.search(r"\b(?:sigkdd|kdd|acm)\b",venue)
+    proof=row.get("verification") or {}
+    camera=bool(record and record[0]=="MICCAI" and proof.get("camera") and proof.get("lncs")
+                and proof.get("doi")==row.get("doi") and "2026" in venue)
     # Books and unrelated colloquia can share an entire conference title.
     if record and (ambiguous_kdd or re.search(r"\b(?:handbook|encyclopedia|textbook)\b",venue)
-                   or (row.get("verification") or {}).get("type") in {"book","book-chapter","monograph"}):
+                   or (row.get("record_type") or proof.get("type")) in {"book","book-chapter","monograph"} and not camera):
         rejected=record[0]
         record = None
         if row.get("venue_code")==rejected:
@@ -147,6 +150,9 @@ def resolve(r, rules, semantic=None):
     if re.search("action conditioned|robotics|visual navigation|latent dynamics",t):
         peripheral=False
     med = bool(re.search(r"\b(ct|pet|mri|polyp|polyps|platelet|renal|glioma|endoscopy|mammography|radiographs?|thyroid nodules?|x ray|ultrasound|retinal|pathology|radiolog\w*|medical|tumou?r|lesion|skin|dental|clinical|patient|surgical|endoscop\w*|anatom\w*|dermoscop\w*|computed tomography)\b|医学|病理",t))
+    if re.search(r"\b(soil|root architecture|plant phenotyping|crop roots?|mineral samples?)\b",t) and not re.search(r"\b(patient|clinical|human|medical)\b",t):
+        med=False
+        vertical=True
     imaging = bool(re.search(r"segment|imag|vision|visual|scan|reconstruc|\b(ct|mri|pet|radiology|radiographs?|ultrasound|vlm|multimodal|surgical vfms?)\b|影像|图像|视觉|多模态",t))
     geo = hit("geo") or any(contains(t,v) for v in kw["terms"]["remote"]+kw["context"]["B03"])
     spectrum = "hyperspectral" in t or "高光谱" in t

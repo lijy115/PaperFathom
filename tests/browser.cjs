@@ -394,7 +394,7 @@ async function go(){
    assert.ok(await featured.evaluate(el=>el===document.activeElement))
   }
   async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'})}
-  for(const k of ['home','papers','news','trending','venues','code','daily','saved','thanks','mail','feedback','papers?mode=matrix','daily/archive']){
+  for(const k of ['home','papers','news','trending','venues','code','daily','saved','thanks','mail','feedback','feedback?type=issue','papers/latest','papers/preprints','papers/conferences','papers/journals','papers?mode=matrix','daily/archive']){
    await visit(k)
    for(const [w,h] of widths){
     await page.setViewportSize({width:w,height:h})
@@ -472,7 +472,7 @@ async function go(){
   await page.locator('.mobile').click()
   await page.locator('nav a[href$="/papers/"]').click()
   await page.waitForSelector('.discovery a[href$="/papers/"]')
-  assert.equal(await page.locator('.discovery a').count(),5)
+  assert.equal(await page.locator('.discovery a').count(),6)
   await page.locator('select[name=A]').selectOption('A01')
   await page.waitForURL(/A=A01/)
   await page.locator('select[name=B]').selectOption('B02')
@@ -495,8 +495,8 @@ async function go(){
   await shot('saved')
   await visit('papers')
   await page.waitForSelector('.gallery .tile')
-  assert.deepEqual(await page.locator('.discovery a').allTextContents(),['发现','最新','会议','期刊','探索'])
-  for(const group of ['latest','conferences','journals','explore']){
+  assert.deepEqual(await page.locator('.discovery a').allTextContents(),['发现','最新','预印','会议','期刊','探索'])
+  for(const group of ['latest','preprints','conferences','journals','explore']){
    await page.locator('.discovery a[href$="/papers/'+group+'/"]').click()
    await page.waitForSelector('.discovery .selected[href$="/papers/'+group+'/"]')
    assert.equal(await page.locator('aside nav:first-of-type a').count(),7)
@@ -504,6 +504,24 @@ async function go(){
     const day=await page.locator('#stream-date').inputValue()
     const count=await page.evaluate(d=>papers.filter(x=>x.indexedDay===d).length,day)
     assert.equal(parseInt(await page.locator('.results b').innerText()),count)
+   }
+   if(['preprints','conferences','journals'].includes(group)){
+    const n=await page.evaluate(k=>papers.filter(p=>p.publication===k).length,group.slice(0,-1))
+    assert.equal(parseInt(await page.locator('.results b').innerText()),n)
+    assert.equal(await page.locator('main h1.sr-only').count(),1)
+    const toggle=page.locator('.strip button')
+    if(await toggle.isVisible()){
+     await toggle.click()
+     await page.waitForSelector('.strip button[aria-expanded=true]')
+     assert.equal(await page.locator('#outlet-list a[inert]').count(),0)
+     await toggle.click()
+     assert.ok(await page.locator('#outlet-list a[inert]').count())
+    }
+   }
+   if(group==='preprints'){
+    await page.locator('#outlet-list a[href*="venue=arXiv"]').first().click()
+    await page.waitForURL(/venue=arXiv/)
+    for(const label of await page.locator('.tile > small:first-of-type').allTextContents())assert.match(label,/arXiv/)
    }
    if(group==='journals'){
     await page.locator('.outlets a[href*="rank=Q1"]').first().click()
@@ -663,37 +681,34 @@ async function go(){
   assert.ok(md.suggestedFilename().endsWith('.md'))
   await visit('feedback')
   await page.waitForSelector('#letter')
-  const previewColors=await page.locator('[data-act=proof]').evaluate(el=>{
-   const css=getComputedStyle(el)
-   return [css.color,css.backgroundColor]
-  })
-  assert.deepEqual(previewColors,['rgb(255, 255, 255)','rgb(7, 89, 189)'])
-  await page.locator('#issue-kind label').nth(1).click()
-  assert.equal(await page.locator('#autosave').isChecked(),false)
-  await page.check('#autosave')
-  await page.fill('#letter','Test preview only')
-  await page.reload()
-  await page.waitForSelector('body[data-ready] #letter')
-  assert.equal(await page.locator('#letter').inputValue(),'Test preview only')
-  await page.click('[data-act=clear-draft]')
-  assert.equal(await page.locator('#letter').inputValue(),'')
+  const compose=page.locator('#compose')
+  const submit=compose.locator('button[type=submit]')
+  assert.equal(await page.locator('main a[href*="/issues"]').count(),0)
+  assert.ok(await submit.isDisabled())
+  await page.fill('#letter','视觉研究'.repeat(250))
+  assert.equal(await page.locator('#letters').innerText(),'1000 / 1000')
+  await page.locator('#compose .tabs a').last().click()
+  await page.waitForSelector('#subject')
+  await page.fill('#subject','Local UI check')
   await page.fill('#letter','视觉研究'.repeat(500))
-  await page.click('[data-act=proof]')
   assert.equal(await page.locator('#letters').innerText(),'2000 / 2000')
-  assert.ok(!(await page.locator('#outbox a').getAttribute('href')).includes('body='))
-  assert.equal(await page.locator('#outbox p').innerText(),'视觉研究'.repeat(500))
-  await page.click('[data-act=cancel-letter]')
-  assert.equal(await page.locator('#letter').inputValue(),'视觉研究'.repeat(500))
-  await page.fill('#letter','private'+'@'+'example.org')
-  await page.click('[data-act=proof]')
-  assert.equal(await page.locator('#outbox a').count(),0)
-  await page.fill('#letter','<b>private preview</b>')
-  await page.click('[data-act=proof]')
-  assert.equal(await page.locator('#outbox p b').count(),0)
-  assert.equal(await page.locator('#outbox p').innerText(),'<b>private preview</b>')
-  assert.ok((await page.locator('#outbox a').getAttribute('href')).startsWith('https://github.com/lijy115/PaperFathom/issues/new?'))
-  await page.fill('#letter','')
-  assert.equal(await page.locator('#outbox a').count(),0)
+  assert.equal(await page.locator('.board-feed .pills a').count(),5)
+  for(const unsafe of ['private'+'@'+'example.org','<b>unsafe</b>']){
+   await page.fill('#letter',unsafe)
+   assert.ok(await submit.isDisabled())
+   assert.match(await page.locator('#letters').innerText(),(await page.evaluate(()=>document.documentElement.lang)).startsWith("en")?/sensitive text/:/敏感/)
+   assert.equal(await page.locator('.writeup b').count(),0)
+  }
+  await page.fill('#letter','Draft 🌊')
+  await page.locator('#compose .tabs a').first().click()
+  await page.waitForSelector('#subject',{state:'detached'})
+  assert.equal(await page.locator('#letter').inputValue(),'视觉研究'.repeat(250))
+  await page.click('#erase')
+  assert.equal(await page.locator('#letter').inputValue(),'')
+  if(!await page.locator('meta[name=board-api]').count())assert.match(await page.locator('#board-state').innerText(),(await page.evaluate(()=>document.documentElement.lang)).startsWith("en")?/board is offline/:/尚未连接/)
+  await page.reload()
+  await page.waitForSelector('#letter')
+  assert.equal(await page.locator('#letter').inputValue(),'')
   await visit('feedback?tab=updates')
   await page.locator('.logbook details').filter({hasText:'V1.10.0'}).locator('summary').click()
   await page.waitForSelector('.logbook a[href*="/releases/tag/V1.10.0"]')

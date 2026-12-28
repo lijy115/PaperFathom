@@ -126,6 +126,8 @@ def consolidate(db, selected, now, rules, batch=None):
             conflicts.append({"url": item["url"], "audit": audit_id, "topic": label})
             continue
         uid, first, keys, version = resolved
+        if not version and item["source"] in ("biorxiv","medrxiv") and re.fullmatch(r"v[1-9]\d*",item.get("version","")):
+            version=item["version"]
         news = item.get("kind") == "news"
         if uid not in history:
             old = json.loads(db.execute("SELECT payload FROM entries WHERE id=?", (uid,)).fetchone()[0])
@@ -149,8 +151,8 @@ def consolidate(db, selected, now, rules, batch=None):
         # Prefer the newest explicit arXiv version; keep alternate observations.
         newer = version and (not row.get("version") or int(version[1:]) > int(row["version"][1:]))
         for k in ("title", "abstract", "first_public_at", "version_at", "published_at",
-                  "online_at","issue_at","volume","issue","pmcid","openalex_id","forum_id","dblp_id","pdf", "authors", "index_hash", "venue", "publisher", "issn", "url", "repository", "institutions", "type"):
-            if k == "venue" and item.get("published_at") and item.get("venue"):
+                  "online_at","issue_at","volume","issue","platform","pmcid","openalex_id","forum_id","dblp_id","pdf", "authors", "index_hash", "venue", "publisher", "issn", "url", "repository", "institutions", "type"):
+            if k in ("venue","type","issn","publisher","published_at") and item.get(k) and item.get("published_at") and item.get("venue"):
                 row[k] = item[k]
             elif k not in row or not row[k] or (newer and item.get(k) and k != "first_public_at"):
                 row[k] = item.get(k) or row.get(k)

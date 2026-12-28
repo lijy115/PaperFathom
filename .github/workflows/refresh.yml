@@ -6,6 +6,10 @@ on:
         description: Fetch public sources before building
         type: boolean
         default: true
+      editions:
+        description: Check preprint servers and DOI relationships
+        type: boolean
+        default: false
       connections:
         description: Check a bounded sample of deposited DOI and affiliation links
         type: boolean
@@ -61,7 +65,6 @@ jobs:
     permissions:
       contents: write
       actions: read
-      issues: read
     env:
       PF_SLOT: ${{ github.event.schedule }}
     outputs:
@@ -124,6 +127,9 @@ jobs:
       - name: Bounded targeted catch-up only
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.analysis == 'sources' && !inputs.collect && !inputs.news_only && !inputs.papers_only
         run: python -m paperfathom targets
+      - name: Check preprint windows and Crossref relationships
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.editions || github.event.schedule == '17 22 * * *')
+        run: python -m paperfathom.publication
       - name: Collect approved proceedings in bounded batches
         if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'directories' || (inputs.collect && inputs.analysis == 'daily'))
         run: python -m paperfathom.proceedings ${{ inputs.analysis == 'directories' && '--all' || '' }}
@@ -190,13 +196,11 @@ jobs:
             python -m paperfathom.ai deep-daily
             python -m paperfathom.ai briefing
           fi
-      - name: Prepare owner-approved feedback excerpts for this deployment
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python -c "from paperfathom.publisher import export_board; export_board()"
       - name: Generate public site and validate before persistence
         id: check
         env:
+          PF_BOARD_API: ${{ vars.PF_BOARD_API }}
+          PF_BOARD_SITEKEY: ${{ vars.PF_BOARD_SITEKEY }}
           RESTORE: ${{ inputs.restore_revision }}
         run: |
           export PF_BUILD_AT="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
@@ -226,6 +230,7 @@ jobs:
           if [ -f usage.json ]; then git add -- usage.json; fi
           test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/public-data | cut -f1)"
           if [ -f pulse.json ]; then git add -- pulse.json; fi
+          if [ -f editions.json ]; then git add -- editions.json; fi
           git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
           if ! git diff --cached --quiet; then
             git commit -m '更新 PaperFathom 公开题录、检查点与日报修订'
@@ -279,7 +284,7 @@ jobs:
                   rss = ET.fromstring(fetch('rss.xml'))
                   assert rss.tag == 'rss' and rss.findtext('channel/link') == base+'daily/'
                   paper = next(x for x in data['rows'] if x['kind']=='paper')
-                  paths = ['papers/'+paper['id']+'/', 'daily/archive/', 'trending/', 'daily/', 'news/', 'code/']
+                  paths = ['papers/preprints/', 'papers/conferences/', 'papers/journals/', 'papers/'+paper['id']+'/', 'daily/archive/', 'trending/', 'daily/', 'news/', 'code/']
                   if data['pulse']['events']:
                       paths.append('trending/'+data['pulse']['events'][0]['id']+'/')
                   if data['issues']:

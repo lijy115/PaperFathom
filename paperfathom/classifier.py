@@ -72,11 +72,11 @@ def validate(r):
         _require(type(src[key]) is int and int(key != "retries") <= src[key] <= upper, key)
     limits = {"arxiv": 3, "pubmed": 0.5, "hf": 1, "crossref": 1}
     _require(src["sources"].keys() >= limits.keys() and len(src["sources"]) >= 6, "sources")
-    for name, spec in {**src["sources"], **src.get("daily_feeds",{}), **src.get("extensions",{})}.items():
+    for name, spec in {**src["sources"], **src.get("daily_feeds",{}), **src.get("extensions",{}),**src.get("preprints",{})}.items():
         url = urlsplit(spec["url"])
         _require(url.scheme == "https" and url.hostname and not url.username and not url.query
                  and not url.fragment and spec["delay"] >= limits.get(name, 1)
-                 and spec["kind"] == ("paper" if name in limits or name=="epmc" else "news")
+                 and spec["kind"] == ("paper" if name in limits or name=="epmc" or name in src.get("preprints",{}) else "news")
                  and spec["label"] and spec["date"] and spec["weight"] > 0, "source policy")
     _require(score["academic"] == dict(P=4, I=5, E=6, G=3, T=2)
              and score["bands"] == dict(S=90, A=80, B=70, C=55, D=0)

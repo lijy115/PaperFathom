@@ -4,7 +4,7 @@
 
 ## Overview
 
-Discover includes every currently eligible work. Latest groups first admissions by Beijing date, with separate views for historical additions and updates. Older records without a documented admission time stay undated. The reader offers a guide, evidence-based deep reading and on-demand PDF access. Feedback drafts stay on the device only when enabled.
+Search six collections in [Papers](https://lijy115.github.io/PaperFathom/papers/). Discover is the union of Preprints, Conferences and Journals, counted once per eligible study. Latest groups admissions by Beijing date and distinguishes backfills, promotions, revisions and newly observed resources. Explore connects studies by topic. Open the reader for version history, evidence-based analysis, citations and on-demand PDF access.
 
 Journal filters use subject-specific [JIF quartiles for 2025 from the 2026 JCR release](https://uefiscdi.gov.ro/scientometrie-reviste). We preserve mixed classifications. Quartiles do not contribute to paper scores. The active journal directory requires a verified Q1 or Q2 category. MDPI records remain accessible through historical links and personal libraries but are excluded from discovery and new recommendations. A DOI prefix alone triggers review. The [previous venue directory](https://lijy115.github.io/PaperFathom/venues/) remains available.
 
@@ -44,7 +44,7 @@ Budget tests use a fixed Beijing clock. When the approved price window expires, 
 | [Daily Digest](https://lijy115.github.io/PaperFathom/daily/) | Read today's cross-source briefing, follow citations and browse the [archive](https://lijy115.github.io/PaperFathom/daily/archive/). |
 | [Top Stories](https://lijy115.github.io/PaperFathom/news/) | Compare ranked events and their reporting timelines. |
 | [Live Feed](https://lijy115.github.io/PaperFathom/trending/) | Filter observations by time, topic and platform. |
-| [Papers](https://lijy115.github.io/PaperFathom/papers/) | Browse the full index, [daily admissions](https://lijy115.github.io/PaperFathom/papers/latest/), [conferences](https://lijy115.github.io/PaperFathom/papers/conferences/), [journals](https://lijy115.github.io/PaperFathom/papers/journals/) and [research maps](https://lijy115.github.io/PaperFathom/papers/explore/). |
+| [Papers](https://lijy115.github.io/PaperFathom/papers/) | Browse the full index, [daily admissions](https://lijy115.github.io/PaperFathom/papers/latest/), [preprints](https://lijy115.github.io/PaperFathom/papers/preprints/), [conferences](https://lijy115.github.io/PaperFathom/papers/conferences/), [journals](https://lijy115.github.io/PaperFathom/papers/journals/) and [research maps](https://lijy115.github.io/PaperFathom/papers/explore/). |
 | [Open Source](https://lijy115.github.io/PaperFathom/code/) | Find research code, model cards, datasets and tools. Check the license at the source. |
 | [My Library](https://lijy115.github.io/PaperFathom/saved/) | Keep bookmarks, reading history and queues in this browser. Export or import a local copy. |
 
@@ -56,6 +56,7 @@ Click the logo to return to the [overview](https://lijy115.github.io/PaperFathom
 | --- | --- |
 | ![Desktop dashboard](web/previews/home.png) | ![Trending by platform](web/previews/trending.png) |
 | ![Paper discovery](web/previews/papers.png) | ![Daily Digest](web/previews/daily.png) |
+| ![Preprint filters](web/previews/preprints.png) | ![Community board and availability](web/previews/board.png) |
 
 ## Research coverage
 
@@ -63,7 +64,7 @@ The [matrix](https://lijy115.github.io/PaperFathom/papers/?mode=matrix) spans te
 
 ## Data sources
 
-- Scholarly metadata comes from arXiv, Crossref, PubMed, Europe PMC and Hugging Face Daily Papers. Selected proceedings include PMLR, ECVA, ACL Anthology and IJCAI. MICCAI records use official evidence when available. The 2026 IGARSS search also filters by its confirmed Crossref proceedings title. Coverage is sampled and subject to access, pagination and rate limits.
+- Scholarly metadata comes from arXiv, Crossref, PubMed, Europe PMC, bioRxiv, medRxiv and Hugging Face Daily Papers. Selected proceedings include PMLR, ECVA, ACL Anthology and IJCAI. MICCAI records use official evidence when available. The 2026 IGARSS search also filters by its confirmed Crossref proceedings title. Coverage is sampled and subject to access, pagination and rate limits.
 - Public feeds include Microsoft Research, Google Research, Google DeepMind, MIT News, NASA Earth, Hugging Face, OpenAI, NVIDIA, GitHub Blog, AWS Machine Learning and IEEE Spectrum. Headlines link to the original publisher. A vendor announcement is a first-party claim.
 - Trending samples [GitHub](https://docs.github.com/en/rest/search/search), [Hugging Face](https://huggingface.co/docs/hub/api) and [Hacker News](https://github.com/HackerNews/API). X and Reddit remain disabled pending authorization. No private browser sessions are used.
 - GitHub stars, model likes and discussion points use separate scales. Popular results rotate between platforms. The window refers to observation time. A growth figure requires a comparable observation within three hours of the target interval. Missing measurements stay unknown. Rankings are independent of all platform charts.
@@ -86,11 +87,23 @@ An optional trusted workflow prepares Chinese titles, evidence-limited guides an
 
 The existing project limits are USD 1.50 per day, USD 50 over 32 days, USD 10 for historical work and USD 0.50 for the pilot. The ledger tracks estimated cost and reservations. Verify pricing before extending the current review window. Do not publish API keys, model inputs, restricted text or private databases.
 
+## Community feedback
+
+The [board](https://lijy115.github.io/PaperFathom/feedback/) has separate message and [issue](https://lijy115.github.io/PaperFathom/feedback/?type=issue) forms. GitHub Issues are independent. Current hosted status **offline pending Cloudflare authorization**. Drafts stay in memory. The [release timeline](https://lijy115.github.io/PaperFathom/feedback/?tab=updates) works offline from the feedback service.
+
+The optional [Worker](backend/worker.mjs) provides anonymous submissions, threaded replies, votes, moderation and issue status changes. It uses D1, a Turnstile challenge and a ten-minute pseudonymous throttle. The API only returns public entries. Feedback never enters paper processing or the public-data branch.
+
+1. Use a project-authorized Cloudflare account. From `backend/`, run `npx wrangler login`, then `npx wrangler d1 create paperfathom-board`. Substitute the returned database ID in a private copy of [wrangler.toml](backend/wrangler.toml). Keep the origin restricted to the hosting origin.
+2. Apply [schema.sql](backend/schema.sql) using `npx wrangler d1 execute paperfathom-board --remote --file=schema.sql` with the configured binding. Register a Turnstile widget restricted to the Pages hostname. Set `TURNSTILE_SECRET`, `ADMIN_SECRET` and `RATE_SECRET` separately via `npx wrangler secret put`. Use independent high-entropy values of at least 32 characters for the latter two.
+3. Deploy using `npx wrangler deploy` with that configuration. Set repository **variables** `PF_BOARD_API` (the deployed HTTPS workers.dev origin with no trailing slash) and `PF_BOARD_SITEKEY` (the public widget key). Rebuild with collection and analysis off. The feedback page alone permits the configured endpoints.
+4. Manage entries from a trusted non-browser client. Authenticate with a bearer secret at `/admin`. GET accepts `view=review` or `view=log` and `page`. POST JSON includes `id` and an `action`. Use `reply` with `content`, `visibility` with a `value` of public, hidden or review, `status` with pending, progress, resolved or closed, or `delete` for confirmed spam. Export D1 to protected storage with `wrangler d1 export` before migration. Keep exports out of Git. Test restoration into a separate database.
+5. Run `node tests/board.mjs` with Node 24 to exercise the Worker against in-memory SQLite and a simulated challenge verifier. This test does not send user messages.
+
 ## Architecture
 
 Python 3.10+ and SQLite handle collection, screening, version tracking and publication. There are no third-party Python runtime dependencies. The static generator builds HTML, JSON shards, structured metadata, RSS and a sitemap. Native JavaScript adds search and local reading controls. Generated pages live in the ignored `site/` directory.
 
-## Quick start
+## Getting started
 
 From a fresh source checkout with Python and Git available, restore the public catalog in an empty workspace.
 
@@ -118,7 +131,7 @@ python -m paperfathom publish
 
 [Refresh and publish](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) schedules the main paper run for 06:17 Beijing time, a recovery pass at 10:17, bounded checks at 15:17 and 21:17, community observations at minute 41 each hour with alternating light and comprehensive news checks. Repository and Hub samples rotate on three- or six-hour intervals. GitHub may delay or skip scheduled runs. The sample timestamp and per-source status are visible on the website.
 
-The editor runs in the protected paper-processing slots. Its cache key covers the date, model, workflow revision and selected evidence. The optional `compose` input requests only a digest edit when used with collection and other analysis off. Hourly feeds never receive model credentials. For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
+The daily run also checks preprint server windows and rotates outstanding DOI lookups. Use the optional `editions` input for an isolated metadata pass. Each build verifies disjoint ID sets and their union before deployment. Exact DOI evidence and confirmed proceedings take precedence over title similarity. The editor runs in the protected paper-processing slots. Its cache key covers the date, model, workflow revision and selected evidence. The optional `compose` input requests only a digest edit when used with collection and other analysis off. Hourly feeds never receive model credentials. For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
 
 ## Deployment
 
@@ -128,9 +141,9 @@ GitHub Pages uses the Actions build source. A fresh runner restores [public-data
 
 The overview links topic co-occurrences to the underlying studies. Open a paper from the gallery to switch between reading notes and a supported PDF. Use the arrow keys to move within the filtered results and Escape to return. A direct permanent link still opens an independent static article.
 
-Event scores measure attention across seven windows. Publisher identity, syndication and shared primary references are tracked separately. A headline summary can only describe what the headlines claim. Published reporting remains with its source. The [feedback board](https://lijy115.github.io/PaperFathom/feedback/) previews drafts locally. Final submission and replies take place on GitHub. For long messages, copy the body into the GitHub editor. Only issue excerpts reviewed by the repository owner with the `public-feedback` label are eligible for display. Edits and new replies require fresh approval. Remove the label to withdraw a message on the next successful build. Neither drafts nor feedback enter the AI pipeline or public data branch.
+Event scores measure attention across seven windows. Publisher identity, syndication and shared primary references are tracked separately. A headline summary can only describe what the headlines claim. Published reporting remains with its source.
 
-Library data stays in local storage under `pf1`. Back it up before clearing browser storage. Public records contain approved metadata and selected derived fields. Private databases, raw responses and local snapshots stay outside Git. The [issue tracker](https://github.com/lijy115/PaperFathom/issues) is public. Please omit private data.
+Library data stays in local storage under `pf1`. Back it up before clearing browser storage. Public records contain approved metadata and selected derived fields. Private databases, raw responses and local snapshots stay outside Git. Keep personal details out of public feedback.
 
 ## Contributing
 
@@ -142,4 +155,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V2.2.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.3.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

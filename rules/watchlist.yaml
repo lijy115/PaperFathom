@@ -62,7 +62,7 @@
     "paper-fe37ba73875ca4bcbeb4ea9a",
     "paper-fec6d3d1c38058bb235c2ebf"
   ],
-  "version": "2.2",
+  "version": "2.3",
   "conference_identity": [
     [
       "CVPR",
@@ -384,6 +384,55 @@
       "ACM",
       "www.wsdm-conference.org",
       "A02"
+    ],
+    [
+      "IJCNN",
+      "International Joint Conference on Neural Networks",
+      "IEEE / INNS",
+      "www.ijcnn.org",
+      "A09"
+    ],
+    [
+      "ICASSP",
+      "International Conference on Acoustics Speech and Signal Processing",
+      "IEEE",
+      "signalprocessingsociety.org",
+      "A02"
+    ],
+    [
+      "ICME",
+      "International Conference on Multimedia and Expo",
+      "IEEE",
+      "www.ieee-icme.org",
+      "A02"
+    ],
+    [
+      "EMBC",
+      "Annual International Conference of the IEEE Engineering in Medicine and Biology Society",
+      "IEEE EMBS",
+      "www.embs.org",
+      "B02"
+    ],
+    [
+      "AACL",
+      "Conference of the Asia-Pacific Chapter of the Association for Computational Linguistics",
+      "ACL",
+      "aclanthology.org",
+      "A02"
+    ],
+    [
+      "FUSION",
+      "International Conference on Information Fusion",
+      "ISIF",
+      "isif.org",
+      "A02"
+    ],
+    [
+      "CASE",
+      "International Conference on Automation Science and Engineering",
+      "IEEE",
+      "www.ieee-ras.org",
+      "A08"
     ]
   ],
   "journal_aliases": {
@@ -394,7 +443,8 @@
     "IEEE Trans Pattern Anal Mach Intell": "TPAMI",
     "IEEE Trans Med Imaging": "TMI",
     "IEEE Trans Image Process": "TIP",
-    "Med Image Anal": "MedIA"
+    "Med Image Anal": "MedIA",
+    "Neural Networks The Official Journal of the International Neural Network Society": "Neural Networks"
   },
   "presentations": [
     "poster",
@@ -763,6 +813,104 @@
     ],
     "MELBA": [
       "2766-905X"
+    ],
+    "PLOS-One": [
+      "1932-6203"
+    ],
+    "Front-AI": [
+      "2624-8212"
+    ],
+    "ARI": [
+      "0969-8043",
+      "1872-9800"
+    ],
+    "J-Adv-Res": [
+      "2090-1232",
+      "2090-1224"
+    ],
+    "IJNDI": [
+      "2653-6226"
+    ],
+    "AAP": [
+      "0001-4575",
+      "1879-2057"
+    ],
+    "Brain-Pathol": [
+      "1015-6305",
+      "1750-3639"
+    ],
+    "CBC": [
+      "1476-9271",
+      "1476-928X"
+    ],
+    "IJMI": [
+      "1386-5056",
+      "1872-8243"
+    ],
+    "Front-DH": [
+      "2673-253X"
+    ],
+    "Front-CVM": [
+      "2297-055X"
+    ],
+    "BMC-WH": [
+      "1472-6874"
+    ],
+    "Front-PH": [
+      "2296-2565"
+    ],
+    "PNAS-Nexus": [
+      "2752-6542"
+    ],
+    "Front-Neuroanat": [
+      "1662-5129"
+    ],
+    "PLOS-DH": [
+      "2767-3170"
+    ],
+    "JMIR-FR": [
+      "2561-326X"
+    ],
+    "iScience": [
+      "2589-0042"
+    ],
+    "Talanta": [
+      "0039-9140",
+      "1873-3573"
+    ],
+    "Scientific-Reports": [
+      "2045-2322"
+    ],
+    "Dig-Endosc": [
+      "0915-5635",
+      "1443-1661"
+    ],
+    "eClinicalMedicine": [
+      "2589-5370"
+    ],
+    "JSC": [
+      "0920-8542",
+      "1573-0484"
+    ],
+    "Front-Oncol": [
+      "2234-943X"
+    ],
+    "CRM": [
+      "2667-2375"
+    ],
+    "MLST": [
+      "2632-2153"
+    ],
+    "JMI": [
+      "2329-4302",
+      "2329-4310"
+    ],
+    "Adv-Sci": [
+      "2198-3844"
+    ],
+    "JFS": [
+      "0022-1198",
+      "1556-4029"
     ]
   },
   "journal_registry": {
@@ -1245,6 +1393,151 @@
       "MELBA",
       "",
       "2766-905X"
+    ],
+    "PLOS-One": [
+      "Public Library of Science (PLoS)",
+      "",
+      "1932-6203"
+    ],
+    "Front-AI": [
+      "Frontiers Media SA",
+      "",
+      "2624-8212"
+    ],
+    "ARI": [
+      "Elsevier BV",
+      "0969-8043",
+      "1872-9800"
+    ],
+    "J-Adv-Res": [
+      "Elsevier BV",
+      "2090-1232",
+      "2090-1224"
+    ],
+    "IJNDI": [
+      "Scilight Press Pty Ltd",
+      "",
+      "2653-6226"
+    ],
+    "AAP": [
+      "Elsevier BV",
+      "0001-4575",
+      "1879-2057"
+    ],
+    "Brain-Pathol": [
+      "Wiley",
+      "1015-6305",
+      "1750-3639"
+    ],
+    "CBC": [
+      "Elsevier BV",
+      "1476-9271",
+      "1476-928X"
+    ],
+    "IJMI": [
+      "Elsevier BV",
+      "1386-5056",
+      "1872-8243"
+    ],
+    "Front-DH": [
+      "Frontiers Media SA",
+      "",
+      "2673-253X"
+    ],
+    "Front-CVM": [
+      "Frontiers Media SA",
+      "2297-055X",
+      "2297-055X"
+    ],
+    "BMC-WH": [
+      "Springer Science and Business Media LLC",
+      "",
+      "1472-6874"
+    ],
+    "Front-PH": [
+      "Frontiers Media SA",
+      "",
+      "2296-2565"
+    ],
+    "PNAS-Nexus": [
+      "Oxford University Press (OUP)",
+      "",
+      "2752-6542"
+    ],
+    "Front-Neuroanat": [
+      "Frontiers Media SA",
+      "1662-5129",
+      "1662-5129"
+    ],
+    "PLOS-DH": [
+      "Public Library of Science (PLoS)",
+      "",
+      "2767-3170"
+    ],
+    "JMIR-FR": [
+      "JMIR Publications Inc.",
+      "",
+      "2561-326X"
+    ],
+    "iScience": [
+      "Elsevier BV",
+      "",
+      "2589-0042"
+    ],
+    "Talanta": [
+      "Elsevier BV",
+      "0039-9140",
+      "1873-3573"
+    ],
+    "Scientific-Reports": [
+      "Springer Science and Business Media LLC",
+      "2045-2322",
+      "2045-2322"
+    ],
+    "Dig-Endosc": [
+      "Wiley",
+      "0915-5635",
+      "1443-1661"
+    ],
+    "eClinicalMedicine": [
+      "Elsevier BV",
+      "",
+      "2589-5370"
+    ],
+    "JSC": [
+      "Springer Science and Business Media LLC",
+      "0920-8542",
+      "1573-0484"
+    ],
+    "Front-Oncol": [
+      "Frontiers Media SA",
+      "2234-943X",
+      "2234-943X"
+    ],
+    "CRM": [
+      "Elsevier BV",
+      "2667-2375",
+      "2667-2375"
+    ],
+    "MLST": [
+      "IOP Publishing",
+      "",
+      "2632-2153"
+    ],
+    "JMI": [
+      "SPIE-Intl Soc Optical Eng",
+      "2329-4302",
+      "2329-4310"
+    ],
+    "Adv-Sci": [
+      "Wiley",
+      "",
+      "2198-3844"
+    ],
+    "JFS": [
+      "Wiley",
+      "0022-1198",
+      "1556-4029"
     ]
   },
   "conferences": [
@@ -1293,7 +1586,14 @@
     "SCA",
     "WWW",
     "CIKM",
-    "WSDM"
+    "WSDM",
+    "IJCNN",
+    "ICASSP",
+    "ICME",
+    "EMBC",
+    "AACL",
+    "FUSION",
+    "CASE"
   ],
   "journals": [
     "CVIU",
@@ -1391,7 +1691,36 @@
     "BED",
     "EJRS",
     "PHOR",
-    "GI"
+    "GI",
+    "PLOS-One",
+    "Front-AI",
+    "ARI",
+    "J-Adv-Res",
+    "IJNDI",
+    "AAP",
+    "Brain-Pathol",
+    "CBC",
+    "IJMI",
+    "Front-DH",
+    "Front-CVM",
+    "BMC-WH",
+    "Front-PH",
+    "PNAS-Nexus",
+    "Front-Neuroanat",
+    "PLOS-DH",
+    "JMIR-FR",
+    "iScience",
+    "Talanta",
+    "Scientific-Reports",
+    "Dig-Endosc",
+    "eClinicalMedicine",
+    "JSC",
+    "Front-Oncol",
+    "CRM",
+    "MLST",
+    "JMI",
+    "Adv-Sci",
+    "JFS"
   ],
   "tracks": [
     "main",
@@ -1628,7 +1957,36 @@
     "BED": "Big Earth Data",
     "EJRS": "European Journal of Remote Sensing",
     "PHOR": "The Photogrammetric Record",
-    "GI": "Geocarto International"
+    "GI": "Geocarto International",
+    "PLOS-One": "PLOS One",
+    "Front-AI": "Frontiers in Artificial Intelligence",
+    "ARI": "Applied Radiation and Isotopes",
+    "J-Adv-Res": "Journal of Advanced Research",
+    "IJNDI": "International Journal of Network Dynamics and Intelligence",
+    "AAP": "Accident Analysis & Prevention",
+    "Brain-Pathol": "Brain Pathology",
+    "CBC": "Computational Biology and Chemistry",
+    "IJMI": "International Journal of Medical Informatics",
+    "Front-DH": "Frontiers in Digital Health",
+    "Front-CVM": "Frontiers in Cardiovascular Medicine",
+    "BMC-WH": "BMC Women's Health",
+    "Front-PH": "Frontiers in Public Health",
+    "PNAS-Nexus": "PNAS Nexus",
+    "Front-Neuroanat": "Frontiers in Neuroanatomy",
+    "PLOS-DH": "PLOS Digital Health",
+    "JMIR-FR": "JMIR Formative Research",
+    "iScience": "iScience",
+    "Talanta": "Talanta",
+    "Scientific-Reports": "Scientific Reports",
+    "Dig-Endosc": "Digestive Endoscopy",
+    "eClinicalMedicine": "eClinicalMedicine",
+    "JSC": "The Journal of Supercomputing",
+    "Front-Oncol": "Frontiers in Oncology",
+    "CRM": "Cell Reports Methods",
+    "MLST": "Machine Learning: Science and Technology",
+    "JMI": "Journal of Medical Imaging",
+    "Adv-Sci": "Advanced Science",
+    "JFS": "Journal of Forensic Sciences"
   },
   "conference_pool": [
     "CVPR",
@@ -2949,6 +3307,334 @@
           "Q2",
           884
         ]
+      ],
+      "PLOS-One": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q2",
+          655
+        ]
+      ],
+      "Front-AI": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          148
+        ],
+        [
+          "COMPUTER SCIENCE, INFORMATION SYSTEMS",
+          "Q1",
+          163
+        ]
+      ],
+      "ARI": [
+        [
+          "CHEMISTRY, INORGANIC & NUCLEAR",
+          "Q3",
+          111
+        ],
+        [
+          "NUCLEAR SCIENCE & TECHNOLOGY",
+          "Q2",
+          674
+        ],
+        [
+          " ",
+          "Q3",
+          856
+        ]
+      ],
+      "J-Adv-Res": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          654
+        ]
+      ],
+      "IJNDI": [
+        [
+          "COMPUTER SCIENCE, INFORMATION SYSTEMS",
+          "Q1",
+          168
+        ]
+      ],
+      "AAP": [
+        [
+          "ERGONOMICS",
+          "Q1",
+          352
+        ],
+        [
+          " ",
+          "Q1",
+          831
+        ],
+        [
+          "SOCIAL SCIENCES, INTERDISCIPLINARY",
+          "Q1",
+          896
+        ],
+        [
+          "TRANSPORTATION",
+          "Q1",
+          950
+        ]
+      ],
+      "Brain-Pathol": [
+        [
+          "CLINICAL NEUROLOGY",
+          "Q1",
+          131
+        ],
+        [
+          "NEUROSCIENCES",
+          "Q1",
+          667
+        ],
+        [
+          "PATHOLOGY",
+          "Q1",
+          721
+        ]
+      ],
+      "CBC": [
+        [
+          "BIOLOGY",
+          "Q1",
+          64
+        ],
+        [
+          " ",
+          "Q3",
+          175
+        ]
+      ],
+      "IJMI": [
+        [
+          "COMPUTER SCIENCE, INFORMATION SYSTEMS",
+          "Q2",
+          168
+        ],
+        [
+          "HEALTH CARE SCIENCES & SERVICES",
+          "Q1",
+          410
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q2",
+          616
+        ]
+      ],
+      "Front-DH": [
+        [
+          "HEALTH CARE SCIENCES & SERVICES",
+          "Q1",
+          409
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q2",
+          615
+        ]
+      ],
+      "Front-CVM": [
+        [
+          "CARDIAC & CARDIOVASCULAR SYSTEMS",
+          "Q2",
+          96
+        ]
+      ],
+      "BMC-WH": [
+        [
+          "OBSTETRICS & GYNECOLOGY",
+          "Q1",
+          684
+        ],
+        [
+          " ",
+          "Q2",
+          834
+        ]
+      ],
+      "Front-PH": [
+        [
+          "SCIE,",
+          "Q1",
+          838
+        ]
+      ],
+      "PNAS-Nexus": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          655
+        ],
+        [
+          "SOCIAL SCIENCES, INTERDISCIPLINARY",
+          "Q1",
+          901
+        ]
+      ],
+      "Front-Neuroanat": [
+        [
+          "ANATOMY & MORPHOLOGY",
+          "Q1",
+          14
+        ],
+        [
+          "NEUROSCIENCES",
+          "Q3",
+          669
+        ]
+      ],
+      "PLOS-DH": [
+        [
+          "HEALTH CARE SCIENCES & SERVICES",
+          "Q1",
+          413
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q1",
+          616
+        ]
+      ],
+      "JMIR-FR": [
+        [
+          "HEALTH CARE SCIENCES & SERVICES",
+          "Q2",
+          410
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q3",
+          616
+        ]
+      ],
+      "iScience": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          654
+        ]
+      ],
+      "Talanta": [
+        [
+          "CHEMISTRY, ANALYTICAL",
+          "Q1",
+          109
+        ]
+      ],
+      "Scientific-Reports": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          656
+        ]
+      ],
+      "Dig-Endosc": [
+        [
+          "GASTROENTEROLOGY & HEPATOLOGY",
+          "Q2",
+          372
+        ],
+        [
+          "SURGERY",
+          "Q1",
+          931
+        ]
+      ],
+      "eClinicalMedicine": [
+        [
+          "MEDICINE, GENERAL & INTERNAL",
+          "Q1",
+          620
+        ]
+      ],
+      "JSC": [
+        [
+          " ",
+          "Q2",
+          159
+        ],
+        [
+          "COMPUTER SCIENCE, THEORY & METHODS",
+          "Q2",
+          193
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q2",
+          307
+        ]
+      ],
+      "Front-Oncol": [
+        [
+          "ONCOLOGY",
+          "Q2",
+          693
+        ]
+      ],
+      "CRM": [
+        [
+          "BIOCHEMICAL RESEARCH METHODS",
+          "Q1",
+          50
+        ],
+        [
+          "CELL BIOLOGY",
+          "Q2",
+          102
+        ]
+      ],
+      "MLST": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          153
+        ],
+        [
+          " ",
+          "Q2",
+          182
+        ],
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          655
+        ]
+      ],
+      "JMI": [
+        [
+          " ",
+          "Q2",
+          861
+        ]
+      ],
+      "Adv-Sci": [
+        [
+          "CHEMISTRY, MULTIDISCIPLINARY",
+          "Q1",
+          115
+        ],
+        [
+          "MATERIALS SCIENCE, MULTIDISCIPLINARY",
+          "Q1",
+          560
+        ],
+        [
+          "NANOSCIENCE & NANOTECHNOLOGY",
+          "Q1",
+          661
+        ]
+      ],
+      "JFS": [
+        [
+          "MEDICINE, LEGAL",
+          "Q2",
+          627
+        ]
       ]
     }
   },
@@ -3042,6 +3728,95 @@
   "serial_evidence": {
     "TMLR": "https://portal.issn.org/custom-search/print/2835-8856/public",
     "MELBA": "https://melba.scholasticahq.com/",
-    "IJAEOG": "https://portal.issn.org/custom-search/print/1872-826X/public"
+    "IJAEOG": "https://portal.issn.org/custom-search/print/1872-826X/public",
+    "PLOS-One": "https://portal.issn.org/resource/ISSN/1932-6203",
+    "Front-AI": "https://portal.issn.org/resource/ISSN/2624-8212",
+    "ARI": "https://portal.issn.org/resource/ISSN/0969-8043",
+    "J-Adv-Res": "https://portal.issn.org/resource/ISSN/2090-1232",
+    "IJNDI": "https://portal.issn.org/resource/ISSN/2653-6226",
+    "AAP": "https://portal.issn.org/resource/ISSN/0001-4575",
+    "Brain-Pathol": "https://portal.issn.org/resource/ISSN/1015-6305",
+    "CBC": "https://portal.issn.org/resource/ISSN/1476-9271",
+    "IJMI": "https://portal.issn.org/resource/ISSN/1386-5056",
+    "Front-DH": "https://portal.issn.org/resource/ISSN/2673-253X",
+    "Front-CVM": "https://portal.issn.org/resource/ISSN/2297-055X",
+    "BMC-WH": "https://portal.issn.org/resource/ISSN/1472-6874",
+    "Front-PH": "https://portal.issn.org/resource/ISSN/2296-2565",
+    "PNAS-Nexus": "https://portal.issn.org/resource/ISSN/2752-6542",
+    "Front-Neuroanat": "https://portal.issn.org/resource/ISSN/1662-5129",
+    "PLOS-DH": "https://portal.issn.org/resource/ISSN/2767-3170",
+    "JMIR-FR": "https://portal.issn.org/resource/ISSN/2561-326X",
+    "iScience": "https://portal.issn.org/resource/ISSN/2589-0042",
+    "Talanta": "https://portal.issn.org/resource/ISSN/0039-9140",
+    "Scientific-Reports": "https://portal.issn.org/resource/ISSN/2045-2322",
+    "Dig-Endosc": "https://portal.issn.org/resource/ISSN/0915-5635",
+    "eClinicalMedicine": "https://portal.issn.org/resource/ISSN/2589-5370",
+    "JSC": "https://portal.issn.org/resource/ISSN/0920-8542",
+    "Front-Oncol": "https://portal.issn.org/resource/ISSN/2234-943X",
+    "CRM": "https://portal.issn.org/resource/ISSN/2667-2375",
+    "MLST": "https://portal.issn.org/resource/ISSN/2632-2153",
+    "JMI": "https://portal.issn.org/resource/ISSN/2329-4302",
+    "Adv-Sci": "https://portal.issn.org/resource/ISSN/2198-3844",
+    "JFS": "https://portal.issn.org/resource/ISSN/0022-1198"
+  },
+  "additional_journals": [
+    "PLOS-One",
+    "Front-AI",
+    "ARI",
+    "J-Adv-Res",
+    "IJNDI",
+    "AAP",
+    "Brain-Pathol",
+    "CBC",
+    "IJMI",
+    "Front-DH",
+    "Front-CVM",
+    "BMC-WH",
+    "Front-PH",
+    "PNAS-Nexus",
+    "Front-Neuroanat",
+    "PLOS-DH",
+    "JMIR-FR",
+    "iScience",
+    "Talanta",
+    "Scientific-Reports",
+    "Dig-Endosc",
+    "eClinicalMedicine",
+    "JSC",
+    "Front-Oncol",
+    "CRM",
+    "MLST",
+    "JMI",
+    "Adv-Sci",
+    "JFS"
+  ],
+  "proceedings_series": {
+    "10.5194/isprs-annals-": [
+      "ISPRS Annals",
+      "ISPRS Annals of the Photogrammetry, Remote Sensing and Spatial Information Sciences"
+    ],
+    "10.1051/itmconf/": [
+      "ITM",
+      "ITM Web of Conferences"
+    ],
+    "10.1609/aaai.": [
+      "AAAI",
+      "Proceedings of the AAAI Conference on Artificial Intelligence"
+    ],
+    "10.5954/icarob.": [
+      "ICAROB",
+      "Proceedings of International Conference on Artificial Life and Robotics"
+    ]
+  },
+  "extra_proceedings": {
+    "Proceedings of the 15th International Joint Conference on Natural Language Processing and the 5th Conference of the Asia-Pacific Chapter of the Association for Computational Linguistics (Volume 1: Long Papers)": "AACL",
+    "2026 48th Annual International Conference of the IEEE Engineering in Medicine &amp; Biology Society (EMBC)": "EMBC",
+    "PROCEEDINGS OF THE AFRICAN SYMPOSIUM ON BIG DATA, ANALYTICS AND MACHINE INTELLIGENCE": "BDA-MI",
+    "2026 5th International Conference on Cloud Computing, Big Data Application and Software Engineering (CBASE)": "CBASE",
+    "2026 1st International Conference on Emerging Trends in Advancements and Applications of Computational Intelligence Techniques (ETAACT)": "ETAACT",
+    "Artificial Intelligence and Image and Signal Processing for Remote Sensing XXXII": "SPIE-AISPRS",
+    "2026 International Conference on Artificial Intelligence in Information and Communication (ICAIIC)": "ICAIIC",
+    "2026 9th International Conference on Trends in Electronics and Informatics (ICOEI)": "ICOEI",
+    "Third International Conference on Computer Network and Cloud Computing (ICCNCC 2026)": "ICCNCC"
   }
 }

@@ -20,7 +20,7 @@ from .reviewer import annotate, refine, assessment
 from .news import group, related
 from .reading import cues, question, title_guide
 
-FIELDS = """id kind title authors institutions venue doi arxiv_id pmid connections openalex_id forum_id dblp_id first_public_at published_at
+FIELDS = """record_type platform isbn edition_checked publication admission_hold linked_published linked_preprint linked_version_of version_of extension_of preprint_record publication_record id kind title authors institutions venue doi arxiv_id pmid connections openalex_id forum_id dblp_id first_public_at published_at
 publisher promoted first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
@@ -397,22 +397,6 @@ def board_snapshot(fetch):
     return public_board(json.dumps(records))
 
 
-def export_board():
-    import subprocess
-    def fetch(endpoint):
-        data=subprocess.check_output(["gh","api","repos/lijy115/PaperFathom/"+endpoint],
-                                     timeout=15,stderr=subprocess.DEVNULL)
-        return json.loads(data)
-    try:
-        clean=board_snapshot(fetch)
-        encoded=json.dumps(clean,ensure_ascii=False,separators=(",",":"))
-        if clean is not None and len(encoded.encode())<90000:
-            with open(os.environ["GITHUB_ENV"],"a",encoding="utf8") as out:
-                out.write("PF_APPROVED_BOARD="+encoded+"\n")
-    except (ValueError,KeyError,TypeError,OSError,subprocess.SubprocessError):
-        print("No verified feedback snapshot. See GitHub Issues.")
-
-
 def public_board(value):
     """Keep legacy metadata, require explicit approval for any public excerpts."""
     if not value:
@@ -486,10 +470,7 @@ def views(site,catalog):
     entries = resources(rows)
     from .static import collections
     shelves=collections(all_papers)
-    board=public_board(os.getenv("PF_BOARD"))
-    if os.getenv("PF_APPROVED_BOARD"):
-        board=json.loads(os.environ["PF_APPROVED_BOARD"])
-    shell.update(board=board,meta=dict(meta,health=health),summary=summary,
+    shell.update(meta=dict(meta,health=health),summary=summary,
                  collections={k:{n:v for n,v in group.items() if n!="ids"}|{"count":len(group["ids"])}
                               for k,group in shelves.items()},
                  resources={k:v["id"] for k,v in entries.items()},
@@ -523,6 +504,8 @@ def views(site,catalog):
             url = write(month+"-"+str(start//128),page)
             for row in page:
                 summary_row={k:v for k,v in row.items() if k not in trim}
+                if len(row.get("versions",{}))>1:
+                    summary_row["has_revision"]=True
                 if row.get("first_indexed_at"):
                     from .health import historical
                     admitted=local(row["first_indexed_at"])
@@ -605,6 +588,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
     rules["sources"]["sources"].update(rules["sources"].get("daily_feeds",{}))
     rules["sources"]["sources"].update(rules["sources"].get("extensions",{}))
     rules["sources"]["sources"].update(rules["sources"].get("directories",{}))
+    rules["sources"]["sources"].update(rules["sources"].get("preprints",{}))
     folder = root/"data"
     path = folder/"paperfathom.sqlite3"
     if not path.exists():
@@ -646,12 +630,15 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
             selected = {k:json.loads(v) for k,v in db.execute("SELECT id,labels FROM readings ORDER BY rowid")}
         from .ai import current, read_checked
         cache = read_checked(folder/"public"/"reviews.json")
+        from . import publication
+        editions=read_checked(folder/"public"/"editions.json")
         receipts = read_checked(folder/"public"/"verification.json")
         originals = {r["id"]:r.get("quality",{}).get("previous",baseline_labels(r)) for r in rows}
         for row in rows:
             current(row)
             if row["kind"]=="paper":
                 official(row,receipts.get(row["id"]))
+                publication.apply(row,editions,rules["watchlist"],local(stamp))
                 refine(row,rules)
                 words = cues(row,rules)
                 preferred = [k for k in selected.get(row["id"],[]) if k in words]
@@ -693,6 +680,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
         counterpart_review(rows)
         from .serials import enforce, directory
         enforce(rows,rules["watchlist"])
+        partition=publication.manage(rows,rules["watchlist"])
         from .health import tasks
         pulse=project(folder/"public"/"pulse.json",rows)
         threads={link:r for r in reports for link in r["discussions"] if r["reports"][0]==r["id"]}
@@ -764,6 +752,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
             meta["tasks"]["papers"]=dict(papers_run,new_candidates=len(counts["candidates"]),
                 new_indexed=len(counts["indexed"]),updated_records=len(counts["changed"]),
                 backfilled_records=len(counts["backfill"]))
+        meta["partition"]=partition
         meta["quality"]=quality_report(rows,health,meta["gaps"])
         meta["quality"]["raw"]=sum(h.get("returned",0) for k,h in health.items()
                                      if rules["sources"]["sources"].get(k,{}).get("kind")=="paper")
