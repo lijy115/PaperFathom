@@ -7,7 +7,7 @@ from collections import Counter
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta
 
-from .classifier import classify, contains, normalized
+from .classifier import classify, contains, normalized, discovery
 
 
 def cleaned(text):
@@ -108,6 +108,8 @@ def resolve(r, rules, semantic=None):
     data = classify(dict(title=title,abstract=abstract),rules) or {}
     hit = lambda k:any(contains(t,v) for v in kw["scope"][k])
     vertical, peripheral = hit("vertical"),hit("peripheral") or "peripheral" in r.get("cautions",[])
+    if re.search(r"\b(cryptocurrency|financial tokens?|market segmentation|customer segmentation|speech segmentation|cognitive psychology|human cognition|future vision|visual acuity|visual impairment|stock market)\b",t) and not re.search(r"\b(imaging|image|fundus|retinal|robotics|navigation|radiology|video)\b",t):
+        peripheral=True
     if re.search("action conditioned|robotics|visual navigation|latent dynamics",t):
         peripheral=False
     med = bool(re.search(r"\b(ct|pet|mri|polyp|polyps|platelet|renal|glioma|endoscopy|mammography|radiograph|x ray|ultrasound|retinal|pathology|radiolog\w*|medical|tumou?r|lesion|skin|dental|clinical|patient|surgical|endoscop\w*|anatom\w*|dermoscop\w*|computed tomography)\b|医学|病理",t))
@@ -144,6 +146,13 @@ def resolve(r, rules, semantic=None):
         med = False
     if med and re.search("optical coherence tomography|fundus|acquisition shift|retinal foundation",t):
         imaging = True
+    validation=[]
+    if "auxiliary" in r.get("cautions",[]) or re.search("downstream medical|evaluated on medical|validated on medical",t):
+        validation.append("B02")
+        med=False
+    if re.search("downstream remote sensing|evaluated on remote sensing|validated on satellite",t):
+        validation.append("B03")
+        geo=False
     domains = (["B02"] if med and imaging else [])+(["B03"] if geo else [])
     if transfer:
         domains.append("B05")
@@ -178,7 +187,7 @@ def resolve(r, rules, semantic=None):
     axes=list(dict.fromkeys(axes))
     r.update(display_title=title,directions=axes,domains=domains or ["B00"],topics=topics,
              primary=axes[0] if axes else None)
-    return dict(vertical=vertical,peripheral=peripheral,transfer=transfer,method=method,task=task,
+    return dict(validation=validation,vertical=vertical,peripheral=peripheral,transfer=transfer,method=method,task=task,
                 theme=bool(vision or world or geo or spectrum or med and imaging),medical=med)
 
 
@@ -334,6 +343,8 @@ def assess(r,rules,day,previous,semantic=None,second=None):
                   semantic=model.get("scope","pending" if not notice else "notice"),
                   checks=[key for key in dict.fromkeys(r["directions"]+r["domains"]+r.get("facets",{}).get("类型",[]))
                           if key in rules["scoring"]["checklist"]])
+    review["validation"]=flags["validation"]
+    review["recall"]=sorted(discovery(r,rules))
     r.update(quality=review,level=level,focus=level>=3,reason=reason)
     return review
 

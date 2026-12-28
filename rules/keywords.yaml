@@ -1,5 +1,16 @@
 {
-  "version":"1.3",
+  "version":"1.4",
+  "discovery":{
+    "A01":["Image Classification","Object Detection","Semantic Segmentation","Instance Segmentation","Panoptic Segmentation","Image Restoration","Image Enhancement","Visual Tracking","Video Understanding","Dense Prediction","Open-Vocabulary Vision"],
+    "A04":["Vision Foundation Model","Vision Transformer","Self-Supervised Learning","Masked Image Modeling","Dense Representation","Universal Segmentation","Domain Generalization"],
+    "A02":["Vision-Language Model","Multimodal Large Language Model","Image-Text Alignment","Multimodal Reasoning","Referring Segmentation","Visual Question Answering","Document Understanding","Multimodal Agent","Spatial Reasoning"],
+    "A03":["World Model","World Simulator","Predictive Representation","Latent Dynamics","Action-Conditioned Prediction","Interactive Generation","Model-Based Reinforcement Learning","Embodied Intelligence","Video Prediction","Joint Embedding Predictive Architecture","Long-Horizon Prediction"],
+    "A05":["Diffusion Model","Flow Matching","Autoregressive Generation","Visual Generation","Video Generation","Image Editing"],
+    "A06":["3D Reconstruction","Gaussian Splatting","Point Cloud","Multi-view Learning","Occupancy Prediction","Scene Understanding","Spatial Intelligence","3D Vision-Language Model"],
+    "B02":["Medical Image Analysis","Medical Foundation Model","Medical Vision-Language Model","3D Medical Imaging","Medical Image Segmentation","Ultrasound","Multi-organ Segmentation","Lesion Detection","Medical Image Registration","Medical Image Reconstruction"],
+    "B03":["Remote Sensing Foundation Model","Earth Observation","Geospatial Foundation Model","Hyperspectral Image Classification","Hyperspectral Image Segmentation","Multispectral Imaging","LiDAR","Change Detection","Land Cover Classification","Remote Sensing Vision-Language Model","Spectral-Spatial Learning","Multi-temporal Learning"],
+    "A09":["Visual Token Compression","Token Pruning","Token Merging","Efficient Transformer","Parameter-Efficient Fine-Tuning","Sparse Attention","High-Resolution Vision","Low-Rank Adaptation"]
+  },
   "scope":{
     "vertical":["attendance","presensi mahasiswa","pengenalan wajah","potato","honey","white tea","fruit grading","commercial size","short circuit","fault classification","fault diagnosis","remote rehabilitation","telerehabilitation","management system","hospital information system","healthcare information system","marine plastic debris","food quality","banana diseases","tree species identification","web platform","weed detection","product grading","考勤","蜂蜜","马铃薯","白茶","故障分类","食品检测","医院管理"],
     "peripheral":["financial","psychology","philosophy","psychological","worldview","macroeconomic","human cognition","speaker verification","microbiome","poster to manuscript","music retrieval","alternative to vision","video clip duration","bibliometric","non visual","金融市场","社会科学","哲学"],

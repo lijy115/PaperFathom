@@ -183,6 +183,34 @@ def classify(item, r, *, historical=False):
             if contains(text, word)] for k in ("models", "datasets")}}
 
 
+def discovery(item, rules):
+    """Additional recall lanes only. A match never confers admission."""
+    title=normalized(item["title"])
+    visual=bool(re.search(r"\b(visual|image|vision|multimodal|scene|video|spatial|pixel|vit|vlm|satellite|radiology|robot)\w*\b",title))
+    guard=bool(re.search(r"\b(cognitive psychology|investment|cryptocurrency|stock market|food quality|chemical analysis|eye care|future vision|speech segmentation|customer segmentation)\b",title))
+    if guard:
+        return {}
+    found={}
+    for field,terms in rules["keywords"]["discovery"].items():
+        for term in terms:
+            if not contains(title,term):
+                continue
+            if field=="A09" and not visual:
+                continue
+            if field=="A03" and not visual and not re.search(r"world model|action conditioned|latent dynamics|jepa",title):
+                continue
+            if field=="B03" and not re.search(r"remote sensing|earth observation|geospat|satellite|land cover|aerial|airborne|地球|遥感",title):
+                continue
+            found[field]=term
+            break
+    if visual:
+        for name in rules["watchlist"]["models"]:
+            if contains(title,name) and (name not in ("CLIP","Clay","DINO") or name in item["title"]):
+                found["model"]=name
+                break
+    return found
+
+
 def news_category(item, r):
     text = normalized(item["title"] + " " + (item.get("abstract") or ""))
     return next((name for name, words in r["keywords"]["news"].items()

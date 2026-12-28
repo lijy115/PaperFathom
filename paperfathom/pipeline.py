@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from .catalog import connect, consolidate
-from .classifier import ROOT, classify, load_rules, news_category
+from .classifier import ROOT, classify, discovery, load_rules, news_category
 from .collector import Client, collect
 from .tracker import remember, pending
 
@@ -267,6 +267,17 @@ def by_source(args):
         if name in special.blocked:
             break
         result.append((label,*collect(special,name,date.fromisoformat(left),date.fromisoformat(right),q,offset,True)))
+    if name=="arxiv" and policy.get("incremental") and name not in client.blocked:
+        # Only use spare capacity. Finish the active category window before opening another.
+        key="category/cs.CV"
+        gaps={label:w for (src,label),w in policy.get("catchup",{}).items() if src==name and w}
+        if key in gaps:
+            l,r,n=gaps[key][0]
+            result.append((key,*collect(client,name,date.fromisoformat(l),date.fromisoformat(r),key,n,True)))
+        elif not gaps and all(a["status"]=="ok" and not a["limited"] for _,_,a in result):
+            day=end-timedelta(days=1)
+            if previous.get((name,key),"")!=str(day):
+                result.append((key,*collect(client,name,day,day,key)))
     historical = []
     for label, query, *_ in queries:
         gaps = compact(policy.get("catchup", {}).get((name, label),[]))
@@ -331,11 +342,13 @@ def screen(groups, rules):
                 audit["rejected"]["publication_type"] += 1
                 continue
             else:
-                if label and label.startswith("target/"):
+                if label=="category/cs.CV":
+                    matches=labels["queries"][:1] or ([label] if discovery(item,rules) else [])
+                elif label and label.startswith("target/"):
                     from .quality import identify
                     copy=dict(item,status="published")
                     identify(copy,rules["watchlist"])
-                    matches=labels["queries"][:1] if copy.get("venue_code")==label.split("/")[1] else []
+                    matches=(labels["queries"][:1] or ([label] if discovery(item,rules) else [])) if copy.get("venue_code")==label.split("/")[1] else []
                 else:
                     matches = [q for q in labels["queries"] if not label or q == label]
                 if not matches:

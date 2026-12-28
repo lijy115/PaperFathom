@@ -291,6 +291,8 @@ def paper_page(client, name, query, start, end, n, offset):
         categories = " OR ".join("cat:"+c for c in ("cs.CV","cs.LG","cs.AI","cs.CL","cs.RO","cs.MM","eess.IV"))
         expr = (f'({categories}) AND (ti:"{query}" OR abs:"{query}") AND '
                 f'submittedDate:[{start:%Y%m%d}0000 TO {end:%Y%m%d}2359]')
+        if query=="category/cs.CV":
+            expr=f'cat:cs.CV AND submittedDate:[{start:%Y%m%d}0000 TO {end:%Y%m%d}2359]'
         raw = client.get(name, dict(search_query=expr, sortBy="submittedDate",
                                     sortOrder="descending", start=offset, max_results=n))
         return list(parse_arxiv(raw)), int(ET.fromstring(raw).findtext("{*}totalResults"))

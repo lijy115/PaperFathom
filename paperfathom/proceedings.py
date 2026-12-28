@@ -10,7 +10,7 @@ from urllib.request import urlopen,Request
 from http.client import HTTPException
 
 from .catalog import consolidate, connect, identity
-from .classifier import ROOT, load_rules, normalized, classify
+from .classifier import ROOT, load_rules, normalized, classify, discovery
 from .pipeline import inspect_text
 
 
@@ -71,7 +71,7 @@ def candidates(name,source,body):
         url=urljoin(home,path)
         if urlsplit(url).hostname!=urlsplit(home).hostname or not re.fullmatch(r"https://[\w./:-]+",url):
             continue
-        if not re.search(r'vision.language|multimodal|world model|foundation model|medical image|remote sensing|hyperspectral|visual token|self.supervised visual',title,re.I):
+        if not (source.get("_rules") and discovery({"title":title},source["_rules"])) and not re.search(r'vision.language|multimodal|world model|foundation model|medical image|remote sensing|hyperspectral|visual token|self.supervised visual',title,re.I):
             continue
         track=source.get("track")
         if source.get("parser")=="neurips":
@@ -106,14 +106,13 @@ def ingest(root=ROOT,all_sources=False):
         keys=[keys[now.toordinal()%len(keys)]]
     with closing(connect(root/"data/paperfathom.sqlite3")) as db, db:
         rows=[json.loads(x[0]) for x in db.execute("SELECT payload FROM entries WHERE kind='paper'")]
-        seen={normalized(x["title"]) for x in rows}
         identities={k for x in rows for k in identity(x)[0]}
         health={}
         for (raw,) in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
             for name,state in json.loads(raw).items():
                 health.setdefault(name,state)
         for name in keys:
-            source=dirs[name]
+            source=dict(dirs[name],_rules=rules)
             state=health.get(name,{})
             checkpoint=state.get("position",0)
             checked=0
@@ -124,7 +123,7 @@ def ingest(root=ROOT,all_sources=False):
                 body=download(source["url"])
                 size=sum(1 for _ in entries(name,source,body))
                 for item in candidates(name,source,body):
-                    if (classify(item,rules) or {}).get("queries"):
+                    if (classify(item,rules) or {}).get("queries") or discovery(item,rules):
                         eligible.append(item)
                 if not eligible:
                     raise ValueError("empty directory")
@@ -135,9 +134,8 @@ def ingest(root=ROOT,all_sources=False):
             selected=[]
             for item in eligible[checkpoint:checkpoint+12] if not failed else []:
                 checkpoint+=1
-                title=normalized(item["title"])
                 keys_now=set(identity(item)[0])
-                if title in seen or keys_now & identities:
+                if keys_now & identities:
                     continue
                 if not item["abstract"] and checked<1:
                     time.sleep(source["delay"])
@@ -147,7 +145,6 @@ def ingest(root=ROOT,all_sources=False):
                     except (HTTPException,OSError,ValueError):
                         checkpoint-=1
                         break
-                seen.add(title)
                 identities.update(keys_now)
                 selected.append((item,source["venue"],len(selected)))
                 if len(selected)==(8 if source.get("parser") else 3):

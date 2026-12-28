@@ -62,7 +62,7 @@
     "paper-fe37ba73875ca4bcbeb4ea9a",
     "paper-fec6d3d1c38058bb235c2ebf"
   ],
-  "version":"1.5",
+  "version":"1.6",
   "conference_identity":[
     ["CVPR","Conference on Computer Vision and Pattern Recognition","IEEE/CVF","openaccess.thecvf.com","A01","Computer Vision and Pattern Recognition,CVPRF"],
     ["ICCV","International Conference on Computer Vision","IEEE/CVF","openaccess.thecvf.com","A01"],
@@ -237,7 +237,7 @@
   "journals":["CMIG","TPAMI","IJCV","TIP","TNNLS","TMM","TCSVT","JMLR","AIJ","PR","Information Fusion","Neural Networks","CSUR","Nature Machine Intelligence","TMLR","TMI","MedIA","JBHI","Radiology","Radiology AI","Nature Medicine","Nature Biomedical Engineering","npj Digital Medicine","The Lancet Digital Health","NEJM AI","Medical Physics","PMB","CBM","CMPB","JBI","AIIM","MELBA","TGRS","ISPRS JPRS","RSE","JSTARS","GRSL","IJAEOG","Remote Sensing","GRSM","GSIS","GIScience & Remote Sensing","ESSD","CVIU","IVC","TCI","ML","TKDE","TAI","IJRS","IJGI","PNAS","Nature","Nature Communications","Nature Computational Science","Nature Methods","Science","Science Advances","Science Robotics","National Science Review","Research","The Innovation"],
   "tracks":["main","workshop","findings","demo","short","challenge","industry","dataset","unknown"],
   "institutions":["Google DeepMind","Microsoft Research","Stanford AIMI","上海人工智能实验室","中科院空天院"],
-  "models":["DINOv2","DINOv3","SAM 2","CLIP","SigLIP","LLaVA","Qwen-VL","V-JEPA","MedSAM","BiomedCLIP","SatMAE","Prithvi","Clay","DINO","iBOT","BEiT","InternVL","BLIP","Flamingo","DreamerV3","JEPA"],
+  "models":["DINOv2","DINOv3","SAM 2","CLIP","SigLIP","LLaVA","Qwen-VL","V-JEPA","MedSAM","BiomedCLIP","SatMAE","Prithvi","Clay","DINO","iBOT","BEiT","InternVL","BLIP","Flamingo","DreamerV3","JEPA","I-JEPA","Swin Transformer","Vision Mamba","Segment Anything","Masked Autoencoders","Vision Transformer"],
   "datasets":["ImageNet","COCO","Kinetics","ScanNet","BraTS","BTCV","MIMIC-CXR","AMOS","BigEarthNet","SpaceNet","Indian Pines","Pavia University","Pavia Centre","Salinas","Houston","Botswana","KSC","WHU-Hi","WHU-OHS","Chikusei","HyRANK","UAV-HSI","AVIRIS","ROSIS","PRISMA","EnMAP","GF-5"],
   "projects":["facebookresearch/dinov3","facebookresearch/sam2","openai/CLIP"],
   "topics":{

@@ -19,7 +19,7 @@ from .reviewer import annotate, refine, assessment
 from .news import group, related
 from .reading import cues, question, title_guide
 
-FIELDS = """id kind title authors institutions venue doi arxiv_id pmid first_public_at published_at
+FIELDS = """id kind title authors institutions venue doi arxiv_id pmid openalex_id forum_id dblp_id first_public_at published_at
 first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
@@ -130,7 +130,11 @@ def validate_rows(rows):
         check_public(row)
         if "quality" in row:
             q=row["quality"]
-            if (set(q)-{"C","shelves","second"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+            if (set(q)-{"C","shelves","second","validation","recall","counterparts"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+                    or any(not re.fullmatch(r"paper-[0-9a-f]{24}",uid) or set(keys)-{"authors","venue_code","venue_year","index_hash"}
+                           for uid,keys in q.get("counterparts",{}).items())
+                    or set(q.get("validation",[]))-{"B02","B03"}
+                    or any(not re.fullmatch(r"A(?:0[1-9]|10)|B0[23]|model",k) for k in q.get("recall",[]))
                     or q.get("C","limited") not in ("limited","medium","high")
                     or set(q.get("shelves",[]))-{"academic","frontier","venues","open","follow"}
                     or set(q["previous"])!=set(baseline_labels({})) or q["level"]!=row["level"]
@@ -480,6 +484,8 @@ def publish(root=ROOT, persist=False):
                 hypothesis=transfer_question(row)
                 if hypothesis:
                     row["transfer"]=hypothesis
+        from .catalog import counterpart_review
+        counterpart_review(rows)
         from .health import tasks
         from .pulse import project
         pulse=project(folder/"public"/"pulse.json",rows)

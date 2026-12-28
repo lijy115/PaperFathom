@@ -5,7 +5,7 @@ import re
 import sqlite3
 from urllib.parse import unquote, urlsplit, urlunsplit
 
-from .classifier import classify
+from .classifier import classify, normalized
 from .tracker import migrate, timeline
 
 
@@ -32,11 +32,39 @@ def identity(item):
     pmid = item.get("pmid")
     keys = [f"{name}:{value}" for name, value in
             (("arxiv", aid), ("doi", doi), ("pmid", pmid)) if value]
+    for name,pattern in (("pmcid",r"PMC[1-9]\d+"),("openalex_id",r"W[1-9]\d+"),
+                         ("forum_id",r"[\w-]{5,64}"),("dblp_id",r"(?:conf|journals)/[\w-]+/[\w.-]+")):
+        value=item.get(name)
+        if isinstance(value,str) and re.fullmatch(pattern,value):
+            keys.append(f"{name}:{value}")
     if not keys:
         url = urlsplit(item["url"])
         keys = ["url:" + urlunsplit((url.scheme, url.netloc.lower(), url.path.rstrip("/"),
                                      url.query, ""))]
     return keys, version
+
+
+def counterpart_review(rows):
+    """Link title collisions for review, without changing any public identity."""
+    groups={}
+    for r in rows:
+        if r["kind"]=="paper":
+            r["quality"].pop("counterparts",None)
+            groups.setdefault(normalized(r["title"]),[]).append(r)
+    for title,group in groups.items():
+        if not title or len(group)<2:
+            continue
+        for r in group:
+            matches={}
+            for s in sorted(group,key=lambda x:x["id"]):
+                if r is s or len(matches)>=5:
+                    continue
+                fields=[]
+                for k in ("authors","venue_code","venue_year","index_hash"):
+                    if r.get(k) and r[k]==s.get(k):
+                        fields.append(k)
+                matches[s["id"]]=fields
+            r["quality"]["counterparts"]=matches
 
 
 def connect(path):
@@ -121,7 +149,7 @@ def consolidate(db, selected, now, rules, batch=None):
         # Prefer the newest explicit arXiv version; keep alternate observations.
         newer = version and (not row.get("version") or int(version[1:]) > int(row["version"][1:]))
         for k in ("title", "abstract", "first_public_at", "version_at", "published_at",
-                  "online_at","issue_at","volume","issue","pmcid","pdf", "authors", "index_hash", "venue", "issn", "url", "repository", "institutions", "type"):
+                  "online_at","issue_at","volume","issue","pmcid","openalex_id","forum_id","dblp_id","pdf", "authors", "index_hash", "venue", "issn", "url", "repository", "institutions", "type"):
             if k == "venue" and item.get("published_at") and item.get("venue"):
                 row[k] = item[k]
             elif k not in row or not row[k] or (newer and item.get(k) and k != "first_public_at"):

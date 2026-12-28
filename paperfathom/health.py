@@ -169,7 +169,7 @@ def resume(client, name, policy, queries, end):
     for (src,label),windows in policy.get("catchup",{}).items():
         if src != name:
             continue
-        query = terms.get(label)
+        query = label if name=="arxiv" and label=="category/cs.CV" else terms.get(label)
         if label.startswith("target/"):
             query = policy["venue_queries"].get(label.split("/")[1])
         if name!="hf" and not query:
