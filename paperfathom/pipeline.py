@@ -432,6 +432,13 @@ def write_batch(path, objects):
     (path / "SHA256SUMS").write_bytes(("\n".join(lines) + "\n").encode())
 
 
+def isolated_failure(health, prior):
+    """An unsuccessful retry may report diagnostics against an intact prior archive."""
+    return bool(health and set(health)<set(prior) and
+                all(h.get("continuation") for h in health.values()) and
+                any(h.get("statuses",{}).get("ok") for k,h in prior.items() if k not in health))
+
+
 def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False, paper_only=False, targets_only=False, supplement=None):
     rules = load_rules(root)
     policy = rules["sources"]
@@ -517,7 +524,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         from .tracker import diagnostics
         for source in policy["sources"]:
             scans = [x for x in audits if x["source"] == source]
-            health[source] = dict(started_at=now.isoformat(timespec="seconds"),**diagnostics(db,source,scans,stamp,dest.name),statuses=Counter(x["status"] for x in scans),
+            health[source] = dict(continuation=bool(supplement or news_only),started_at=now.isoformat(timespec="seconds"),**diagnostics(db,source,scans,stamp,dest.name),statuses=Counter(x["status"] for x in scans),
                                   returned=sum(x["returned"] for x in scans),
                                   kept=sum(x["kept"] for x in scans),
                                   requests=sum(len(x["calls"]) for x in scans),

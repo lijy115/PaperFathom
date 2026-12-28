@@ -106,6 +106,13 @@ def main():
     print(dest.relative_to(ROOT).as_posix())
     print(json.dumps(meta["health"], ensure_ascii=False))
     print(json.dumps(meta["totals"], ensure_ascii=False))
+    if args.action in ("news","supplement") and not any(a["status"]=="ok" for a in meta["audits"]):
+        from .pipeline import isolated_failure
+        from .publisher import read_archive
+        folder=ROOT/"data"/"public"
+        if (folder/"manifest.json").exists() and isolated_failure(meta["health"],read_archive(folder)[2]["meta"]["health"]):
+            print("No successful new pages. Retaining the last verified archive and pending windows.")
+            return 0
     if args.action in ("news","papers","targets","supplement"):
         return 0 if any(a["status"]=="ok" for a in meta["audits"]) else 1
     if args.action == "update":

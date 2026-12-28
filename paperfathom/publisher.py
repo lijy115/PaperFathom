@@ -412,7 +412,10 @@ def publish(root=ROOT, persist=False):
             raise ValueError("run update before publishing")
         stamp, health = latest[0], json.loads(latest[1])
         if not any(h["statuses"].get("ok") for h in health.values()):
-            raise ValueError("no healthy sources")
+            from .pipeline import isolated_failure
+            source=folder/"public"
+            if not (source/"manifest.json").is_file() or not isolated_failure(health,read_archive(source)[2]["meta"]["health"]):
+                raise ValueError("no healthy sources")
         # A feed-only recovery preserves the actual timestamp of each paper source.
         for timestamp, payload in db.execute("SELECT stamp,health FROM runs ORDER BY stamp DESC,rowid DESC"):
             for name, value in json.loads(payload).items():

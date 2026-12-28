@@ -20,6 +20,16 @@ class Recovery(unittest.TestCase):
         self.db = connect(":memory:")
         self.addCleanup(self.db.close)
 
+    def test_isolated_throttle(self):
+        from paperfathom.pipeline import isolated_failure
+        recent={"arxiv":{"continuation":True,"statuses":{"failed":1}}}
+        old={"arxiv":{"statuses":{"ok":1}},"hf":{"statuses":{"ok":2}}}
+        self.assertTrue(isolated_failure(recent,old))
+        self.assertFalse(isolated_failure(recent,{}))
+        self.assertFalse(isolated_failure(recent,{"arxiv":old["arxiv"]}))
+        recent["arxiv"]["continuation"]=False
+        self.assertFalse(isolated_failure(recent,old))
+
     def test_error_taxonomy(self):
         for exc, expected in [(URLError(socket.gaierror()), "dns"), (ssl.SSLError(), "tls"),
                               (TimeoutError(), "timeout"), (ValueError(), "parse")]:
