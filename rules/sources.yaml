@@ -1,7 +1,10 @@
 {
-  "version":"2.4",
+  "version":"2.5",
   "verified_containers":{
-    "2026":{"International Geoscience and Remote Sensing Symposium":"IGARSS 2026 - 2026 IEEE International Geoscience and Remote Sensing Symposium"}
+    "2026":{
+      "International Geoscience and Remote Sensing Symposium":"IGARSS 2026 - 2026 IEEE International Geoscience and Remote Sensing Symposium",
+      "Conference on Information and Knowledge Management":"Proceedings of the 35th ACM International Conference on Information and Knowledge Management"
+    }
   },
   "directories":{
     "acl26":{"venue":"ACL","year":"2026","url":"https://aclanthology.org/volumes/2026.acl-long/","label":"ACL 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},

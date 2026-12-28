@@ -43,6 +43,25 @@ class HealthTests(unittest.TestCase):
             self.assertEqual(args["query.title"],"remote sensing foundation model")
             self.assertEqual(args["query.container-title"],query[5:])
 
+    def test_cikm_resume_uses_verified_edition_only_in_2026(self):
+        from unittest.mock import Mock
+        from paperfathom.classifier import load_rules
+        from paperfathom.collector import paper_page
+        rules=load_rules()
+        client=Mock()
+        client.policy=rules["sources"]
+        client.get.return_value=b'{"message":{"total-results":0,"items":[]}}'
+        name=next(row[1] for row in rules["watchlist"]["conference_identity"] if row[0]=="CIKM")
+        # Crossref DOI 10.1145/3799682.3841123, ACM main proceedings.
+        title="Proceedings of the 35th ACM International Conference on Information and Knowledge Management"
+        for yr,offset in [(2026,0),(2026,40),(2025,0),(2027,0)]:
+            paper_page(client,"crossref","CONF "+name,date(yr,9,30),date(yr,11,13),20,offset)
+            args=client.get.call_args.args[1]
+            self.assertEqual("container-title:"+title in args["filter"],yr==2026)
+            self.assertIn("type:proceedings-article",args["filter"])
+            self.assertEqual(args["offset"],offset)
+            self.assertEqual(args["query.title"],"vision language model")
+
     def test_retry_offset(self):
         policy=dict(supplement={"pubmed":"retry"},catchup_budget=3,
                     catchup={("pubmed","Medical"):[["2026-12-27","2026-12-28",40]]})
