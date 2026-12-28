@@ -62,200 +62,1480 @@
     "paper-fe37ba73875ca4bcbeb4ea9a",
     "paper-fec6d3d1c38058bb235c2ebf"
   ],
-  "version":"1.6",
-  "conference_identity":[
-    ["CVPR","Conference on Computer Vision and Pattern Recognition","IEEE/CVF","openaccess.thecvf.com","A01","Computer Vision and Pattern Recognition,CVPRF"],
-    ["ICCV","International Conference on Computer Vision","IEEE/CVF","openaccess.thecvf.com","A01"],
-    ["ECCV","European Conference on Computer Vision","ECVA","www.ecva.net/papers.php","A01"],
-    ["WACV","Winter Conference on Applications of Computer Vision","IEEE/CVF","openaccess.thecvf.com","A01"],
-    ["BMVC","British Machine Vision Conference","BMVA","www.bmvc.org","A01"],
-    ["ACCV","Asian Conference on Computer Vision","AFCV","openaccess.thecvf.com","A01"],
-    ["3DV","International Conference on 3D Vision","IEEE","3dvconf.github.io","A06"],
-    ["ICIP","International Conference on Image Processing","IEEE","signalprocessingsociety.org","A01"],
-    ["ICPR","International Conference on Pattern Recognition","IAPR","iapr.org","A01"],
-    ["NeurIPS","Advances in Neural Information Processing Systems","NeurIPS Foundation","proceedings.neurips.cc","A03","NIPS,Conference on Neural Information Processing Systems"],
-    ["ICML","International Conference on Machine Learning","IMLS","proceedings.mlr.press","A03"],
-    ["ICLR","International Conference on Learning Representations","ICLR","openreview.net","A03"],
-    ["AAAI","AAAI Conference on Artificial Intelligence","AAAI","ojs.aaai.org/index.php/AAAI","A01"],
-    ["IJCAI","International Joint Conference on Artificial Intelligence","IJCAI","www.ijcai.org/proceedings","A01"],
-    ["AISTATS","International Conference on Artificial Intelligence and Statistics","AISTATS","proceedings.mlr.press","A10"],
-    ["UAI","Conference on Uncertainty in Artificial Intelligence","AUAI","proceedings.mlr.press","A10"],
-    ["KDD","Conference on Knowledge Discovery and Data Mining","ACM SIGKDD","kdd.org","A09","Knowledge Discovery and Data Mining"],
-    ["ACM MM","ACM International Conference on Multimedia","ACM SIGMM","dl.acm.org/conference/mm","A02","ACM Multimedia,ACM Conference on Multimedia"],
-    ["ACL","Annual Meeting of the Association for Computational Linguistics","ACL","aclanthology.org/venues/acl","A02"],
-    ["EMNLP","Conference on Empirical Methods in Natural Language Processing","ACL","aclanthology.org/venues/emnlp","A02"],
-    ["NAACL","North American Chapter of the Association for Computational Linguistics","ACL","aclanthology.org/venues/naacl","A02"],
-    ["COLING","International Conference on Computational Linguistics","ICCL","aclanthology.org/venues/coling","A02"],
-    ["ACM ICMR","International Conference on Multimedia Retrieval","ACM SIGMM","dl.acm.org/conference/icmr","A02","ICMR"],
-    ["CoRL","Conference on Robot Learning","CoRL","proceedings.mlr.press","A08"],
-    ["RSS","Robotics Science and Systems","RSS Foundation","www.roboticsproceedings.org","A08"],
-    ["ICRA","International Conference on Robotics and Automation","IEEE","www.ieee-ras.org","A08"],
-    ["IROS","International Conference on Intelligent Robots and Systems","IEEE/RSJ","www.ieee-ras.org","A08"],
-    ["MICCAI","Medical Image Computing and Computer Assisted Intervention","MICCAI Society","papers.miccai.org","B02"],
-    ["MIDL","Medical Imaging with Deep Learning","MIDL","proceedings.mlr.press","B02"],
-    ["ISBI","International Symposium on Biomedical Imaging","IEEE","biomedicalimaging.org","B02"],
-    ["IPMI","Information Processing in Medical Imaging","IPMI","ipmi-conference.org","B02"],
-    ["SPIE Medical Imaging","SPIE Medical Imaging","SPIE","spie.org","B02"],
-    ["IGARSS","International Geoscience and Remote Sensing Symposium","IEEE GRSS","www.grss-ieee.org","B03"],
-    ["ISPRS Congress","ISPRS Congress","ISPRS","www.isprs.org","B03"],
-    ["ISPRS Geospatial Week","ISPRS Geospatial Week","ISPRS","www.isprs.org","B03"],
-    ["JURSE","Joint Urban Remote Sensing Event","JURSE","www.grss-ieee.org","B03"],
-    ["WHISPERS","Workshop on Hyperspectral Image and Signal Processing","IEEE GRSS","www.grss-ieee.org","B03"],
-    ["EarthVision","EarthVision","CVF","openaccess.thecvf.com","B03"],
-    ["SIGGRAPH Asia","SIGGRAPH Asia","ACM SIGGRAPH","dl.acm.org/conference/siggraphasia","A06"],
-    ["SIGGRAPH","International Conference on Computer Graphics and Interactive Techniques","ACM SIGGRAPH","dl.acm.org/conference/siggraph","A06"],
-    ["Eurographics","Eurographics","Eurographics","diglib.eg.org","A06"],
-    ["SCA","Symposium on Computer Animation","ACM SIGGRAPH/Eurographics","diglib.eg.org","A06"]
+  "version": "2.2",
+  "conference_identity": [
+    [
+      "CVPR",
+      "Conference on Computer Vision and Pattern Recognition",
+      "IEEE/CVF",
+      "openaccess.thecvf.com",
+      "A01",
+      "Computer Vision and Pattern Recognition,CVPRF"
+    ],
+    [
+      "ICCV",
+      "International Conference on Computer Vision",
+      "IEEE/CVF",
+      "openaccess.thecvf.com",
+      "A01"
+    ],
+    [
+      "ECCV",
+      "European Conference on Computer Vision",
+      "ECVA",
+      "www.ecva.net/papers.php",
+      "A01"
+    ],
+    [
+      "WACV",
+      "Winter Conference on Applications of Computer Vision",
+      "IEEE/CVF",
+      "openaccess.thecvf.com",
+      "A01"
+    ],
+    [
+      "BMVC",
+      "British Machine Vision Conference",
+      "BMVA",
+      "www.bmvc.org",
+      "A01"
+    ],
+    [
+      "ACCV",
+      "Asian Conference on Computer Vision",
+      "AFCV",
+      "openaccess.thecvf.com",
+      "A01"
+    ],
+    [
+      "3DV",
+      "International Conference on 3D Vision",
+      "IEEE",
+      "3dvconf.github.io",
+      "A06"
+    ],
+    [
+      "ICIP",
+      "International Conference on Image Processing",
+      "IEEE",
+      "signalprocessingsociety.org",
+      "A01"
+    ],
+    [
+      "ICPR",
+      "International Conference on Pattern Recognition",
+      "IAPR",
+      "iapr.org",
+      "A01"
+    ],
+    [
+      "NeurIPS",
+      "Advances in Neural Information Processing Systems",
+      "NeurIPS Foundation",
+      "proceedings.neurips.cc",
+      "A03",
+      "NIPS,Conference on Neural Information Processing Systems"
+    ],
+    [
+      "ICML",
+      "International Conference on Machine Learning",
+      "IMLS",
+      "proceedings.mlr.press",
+      "A03"
+    ],
+    [
+      "ICLR",
+      "International Conference on Learning Representations",
+      "ICLR",
+      "openreview.net",
+      "A03"
+    ],
+    [
+      "AAAI",
+      "AAAI Conference on Artificial Intelligence",
+      "AAAI",
+      "ojs.aaai.org/index.php/AAAI",
+      "A01"
+    ],
+    [
+      "IJCAI",
+      "International Joint Conference on Artificial Intelligence",
+      "IJCAI",
+      "www.ijcai.org/proceedings",
+      "A01"
+    ],
+    [
+      "AISTATS",
+      "International Conference on Artificial Intelligence and Statistics",
+      "AISTATS",
+      "proceedings.mlr.press",
+      "A10"
+    ],
+    [
+      "UAI",
+      "Conference on Uncertainty in Artificial Intelligence",
+      "AUAI",
+      "proceedings.mlr.press",
+      "A10"
+    ],
+    [
+      "KDD",
+      "Conference on Knowledge Discovery and Data Mining",
+      "ACM SIGKDD",
+      "kdd.org",
+      "A09",
+      "Knowledge Discovery and Data Mining"
+    ],
+    [
+      "ACM MM",
+      "ACM International Conference on Multimedia",
+      "ACM SIGMM",
+      "dl.acm.org/conference/mm",
+      "A02",
+      "ACM Multimedia,ACM Conference on Multimedia"
+    ],
+    [
+      "ACL",
+      "Annual Meeting of the Association for Computational Linguistics",
+      "ACL",
+      "aclanthology.org/venues/acl",
+      "A02"
+    ],
+    [
+      "EMNLP",
+      "Conference on Empirical Methods in Natural Language Processing",
+      "ACL",
+      "aclanthology.org/venues/emnlp",
+      "A02"
+    ],
+    [
+      "NAACL",
+      "North American Chapter of the Association for Computational Linguistics",
+      "ACL",
+      "aclanthology.org/venues/naacl",
+      "A02"
+    ],
+    [
+      "COLING",
+      "International Conference on Computational Linguistics",
+      "ICCL",
+      "aclanthology.org/venues/coling",
+      "A02"
+    ],
+    [
+      "ACM ICMR",
+      "International Conference on Multimedia Retrieval",
+      "ACM SIGMM",
+      "dl.acm.org/conference/icmr",
+      "A02",
+      "ICMR"
+    ],
+    [
+      "CoRL",
+      "Conference on Robot Learning",
+      "CoRL",
+      "proceedings.mlr.press",
+      "A08"
+    ],
+    [
+      "RSS",
+      "Robotics Science and Systems",
+      "RSS Foundation",
+      "www.roboticsproceedings.org",
+      "A08"
+    ],
+    [
+      "ICRA",
+      "International Conference on Robotics and Automation",
+      "IEEE",
+      "www.ieee-ras.org",
+      "A08"
+    ],
+    [
+      "IROS",
+      "International Conference on Intelligent Robots and Systems",
+      "IEEE/RSJ",
+      "www.ieee-ras.org",
+      "A08"
+    ],
+    [
+      "MICCAI",
+      "Medical Image Computing and Computer Assisted Intervention",
+      "MICCAI Society",
+      "papers.miccai.org",
+      "B02"
+    ],
+    [
+      "MIDL",
+      "Medical Imaging with Deep Learning",
+      "MIDL",
+      "proceedings.mlr.press",
+      "B02"
+    ],
+    [
+      "ISBI",
+      "International Symposium on Biomedical Imaging",
+      "IEEE",
+      "biomedicalimaging.org",
+      "B02"
+    ],
+    [
+      "IPMI",
+      "Information Processing in Medical Imaging",
+      "IPMI",
+      "ipmi-conference.org",
+      "B02"
+    ],
+    [
+      "SPIE Medical Imaging",
+      "SPIE Medical Imaging",
+      "SPIE",
+      "spie.org",
+      "B02"
+    ],
+    [
+      "IGARSS",
+      "International Geoscience and Remote Sensing Symposium",
+      "IEEE GRSS",
+      "www.grss-ieee.org",
+      "B03"
+    ],
+    [
+      "ISPRS Congress",
+      "ISPRS Congress",
+      "ISPRS",
+      "www.isprs.org",
+      "B03"
+    ],
+    [
+      "ISPRS Geospatial Week",
+      "ISPRS Geospatial Week",
+      "ISPRS",
+      "www.isprs.org",
+      "B03"
+    ],
+    [
+      "JURSE",
+      "Joint Urban Remote Sensing Event",
+      "JURSE",
+      "www.grss-ieee.org",
+      "B03"
+    ],
+    [
+      "WHISPERS",
+      "Workshop on Hyperspectral Image and Signal Processing",
+      "IEEE GRSS",
+      "www.grss-ieee.org",
+      "B03"
+    ],
+    [
+      "EarthVision",
+      "EarthVision",
+      "CVF",
+      "openaccess.thecvf.com",
+      "B03"
+    ],
+    [
+      "SIGGRAPH Asia",
+      "SIGGRAPH Asia",
+      "ACM SIGGRAPH",
+      "dl.acm.org/conference/siggraphasia",
+      "A06"
+    ],
+    [
+      "SIGGRAPH",
+      "International Conference on Computer Graphics and Interactive Techniques",
+      "ACM SIGGRAPH",
+      "dl.acm.org/conference/siggraph",
+      "A06"
+    ],
+    [
+      "Eurographics",
+      "Eurographics",
+      "Eurographics",
+      "diglib.eg.org",
+      "A06"
+    ],
+    [
+      "SCA",
+      "Symposium on Computer Animation",
+      "ACM SIGGRAPH/Eurographics",
+      "diglib.eg.org",
+      "A06"
+    ],
+    [
+      "WWW",
+      "The Web Conference",
+      "ACM",
+      "www.thewebconf.org",
+      "A02",
+      "International World Wide Web Conference,ACM Web Conference"
+    ],
+    [
+      "CIKM",
+      "Conference on Information and Knowledge Management",
+      "ACM",
+      "dl.acm.org/conference/cikm",
+      "A02"
+    ],
+    [
+      "WSDM",
+      "International Conference on Web Search and Data Mining",
+      "ACM",
+      "www.wsdm-conference.org",
+      "A02"
+    ]
   ],
-  "journal_aliases":{"Physics in Medicine and Biology":"PMB","IEEE Journal of Biomedical and Health Informatics":"JBHI","Proceedings of the National Academy of Sciences of the United States of America":"PNAS"},
-  "presentations":["poster","oral","spotlight"],
-  "issn":{
-    "TPAMI":["0162-8828","2160-9292","1939-3539"],
-    "IJCV":["0920-5691","1573-1405"],
-    "TIP":["1057-7149","1941-0042"],
-    "TMI":["0278-0062","1558-254X"],
-    "TGRS":["0196-2892","1558-0644"],
-    "RSE":["0034-4257","1879-0704"],
-    "ISPRS JPRS":["0924-2716","1872-8235"],
-    "CMIG":["0895-6111"],
-    "Radiology":["0033-8419","1527-1315"],
-    "CVIU":["1077-3142","1090-235X"],
-    "IVC":["0262-8856"],
-    "TCI":["2573-0436","2333-9403","2334-0118"],
-    "ML":["0885-6125","1573-0565"],
-    "TKDE":["1041-4347","1558-2191","2326-3865"],
-    "TAI":["2691-4581"],
-    "IJRS":["0143-1161","1366-5901"],
-    "IJGI":["2220-9964"],
-    "PNAS":["0027-8424","1091-6490"],
-    "Nature Communications":["2041-1723"],
-    "Nature Computational Science":["2662-8457"],
-    "Nature Methods":["1548-7091","1548-7105"],
-    "Science Advances":["2375-2548"],
-    "Science Robotics":["2470-9476"],
-    "National Science Review":["2095-5138","2053-714X"],
-    "TNNLS":["2162-237X","2162-2388"],
-    "TMM":["1520-9210","1941-0077"],
-    "TCSVT":["1051-8215","1558-2205"],
-    "JMLR":["1532-4435","1533-7928"],
-    "AIJ":["0004-3702"],
-    "PR":["0031-3203"],
-    "Information Fusion":["1566-2535"],
-    "Neural Networks":["0893-6080"],
-    "CSUR":["0360-0300","1557-7341"],
-    "Nature Machine Intelligence":["2522-5839"],
-    "MedIA":["1361-8415","1361-8423"],
-    "JBHI":["2168-2194","2168-2208"],
-    "Radiology AI":["2638-6100"],
-    "Nature Medicine":["1078-8956","1546-170X"],
-    "Nature Biomedical Engineering":["2157-846X"],
-    "npj Digital Medicine":["2398-6352"],
-    "The Lancet Digital Health":["2589-7500"],
-    "NEJM AI":["2836-9386"],
-    "Medical Physics":["0094-2405","2473-4209"],
-    "CBM":["0010-4825"],
-    "CMPB":["0169-2607"],
-    "JBI":["1532-0464","1532-0480"],
-    "AIIM":["0933-3657"],
-    "JSTARS":["1939-1404","2151-1535"],
-    "GRSL":["1545-598X","1558-0571"],
-    "IJAEOG":["0303-2434"],
-    "Remote Sensing":["2072-4292"],
-    "GRSM":["2473-2397","2168-6831","2373-7468"],
-    "GSIS":["1009-5020","1993-5153"],
-    "ESSD":["1866-3516"],
-    "Nature":["0028-0836","1476-4687"],
-    "Science":["0036-8075","1095-9203"],
-    "Research":["2639-5274"],
-    "The Innovation":["2666-6758"],
-    "PMB":["0031-9155","1361-6560"],
-    "GIScience & Remote Sensing":["1548-1603","1943-7226"]
+  "journal_aliases": {
+    "Physics in Medicine and Biology": "PMB",
+    "IEEE Journal of Biomedical and Health Informatics": "JBHI",
+    "Proceedings of the National Academy of Sciences of the United States of America": "PNAS",
+    "Phys Med Biol": "PMB",
+    "IEEE Trans Pattern Anal Mach Intell": "TPAMI",
+    "IEEE Trans Med Imaging": "TMI",
+    "IEEE Trans Image Process": "TIP",
+    "Med Image Anal": "MedIA"
   },
-  "journal_registry":{
-    "CVIU":["Elsevier","1077-3142","1090-235X"],
-    "IVC":["Elsevier","0262-8856",""],
-    "TCI":["Institute of Electrical and Electronics Engineers","2573-0436","2333-9403"],
-    "ML":["Springer-Verlag","0885-6125","1573-0565"],
-    "TKDE":["Institute of Electrical and Electronics Engineers","1041-4347","1558-2191"],
-    "TAI":["Institute of Electrical and Electronics Engineers","","2691-4581"],
-    "IJRS":["Informa UK (Taylor & Francis)","0143-1161","1366-5901"],
-    "IJGI":["MDPI AG","","2220-9964"],
-    "PNAS":["Proceedings of the National Academy of Sciences","0027-8424","1091-6490"],
-    "Nature Communications":["Springer Science and Business Media LLC","","2041-1723"],
-    "Nature Computational Science":["Springer Science and Business Media LLC","","2662-8457"],
-    "Nature Methods":["Springer Science and Business Media LLC","1548-7091","1548-7105"],
-    "Science Advances":["American Association for the Advancement of Science (AAAS)","2375-2548","2375-2548"],
-    "Science Robotics":["American Association for the Advancement of Science (AAAS)","","2470-9476"],
-    "National Science Review":["Oxford University Press","2095-5138","2053-714X"],
-    "CMIG":["Elsevier","0895-6111",""],
-    "TPAMI":["Institute of Electrical and Electronics Engineers","0162-8828","2160-9292"],
-    "IJCV":["Springer-Verlag","0920-5691","1573-1405"],
-    "TIP":["Institute of Electrical and Electronics Engineers","1057-7149","1941-0042"],
-    "TNNLS":["Institute of Electrical and Electronics Engineers","2162-237X","2162-2388"],
-    "TMM":["Institute of Electrical and Electronics Engineers","1520-9210","1941-0077"],
-    "TCSVT":["Institute of Electrical and Electronics Engineers","1051-8215","1558-2205"],
-    "JMLR":["JMLR","1532-4435","1533-7928"],
-    "AIJ":["Elsevier","0004-3702",""],
-    "PR":["Elsevier","0031-3203",""],
-    "Information Fusion":["Elsevier","1566-2535",""],
-    "Neural Networks":["Elsevier","0893-6080",""],
-    "CSUR":["Association for Computing Machinery","0360-0300","1557-7341"],
-    "Nature Machine Intelligence":["Springer Science and Business Media LLC","","2522-5839"],
-    "TMI":["Institute of Electrical and Electronics Engineers","0278-0062","1558-254X"],
-    "MedIA":["Elsevier","1361-8415","1361-8423"],
-    "JBHI":["Institute of Electrical and Electronics Engineers","2168-2194","2168-2208"],
-    "Radiology":["Radiological Society of North America","0033-8419","1527-1315"],
-    "Radiology AI":["Radiological Society of North America","","2638-6100"],
-    "Nature Medicine":["Springer Science and Business Media LLC","1078-8956","1546-170X"],
-    "Nature Biomedical Engineering":["Springer Science and Business Media LLC","","2157-846X"],
-    "npj Digital Medicine":["Springer Science and Business Media LLC","","2398-6352"],
-    "The Lancet Digital Health":["Elsevier","2589-7500",""],
-    "NEJM AI":["New England Journal of Medicine","2836-9386","2836-9386"],
-    "Medical Physics":["Wiley (John Wiley & Sons)","0094-2405","2473-4209"],
-    "CBM":["Elsevier","0010-4825",""],
-    "CMPB":["Elsevier","0169-2607",""],
-    "JBI":["Elsevier","1532-0464","1532-0480"],
-    "AIIM":["Elsevier","0933-3657",""],
-    "TGRS":["Institute of Electrical and Electronics Engineers","0196-2892","1558-0644"],
-    "ISPRS JPRS":["Elsevier","0924-2716","1872-8235"],
-    "RSE":["Elsevier","0034-4257","1879-0704"],
-    "JSTARS":["Institute of Electrical and Electronics Engineers","1939-1404","2151-1535"],
-    "GRSL":["Institute of Electrical and Electronics Engineers","1545-598X","1558-0571"],
-    "IJAEOG":["Elsevier ","0303-2434",""],
-    "Remote Sensing":["MDPI AG","","2072-4292"],
-    "GRSM":["Institute of Electrical and Electronics Engineers","2473-2397","2168-6831"],
-    "GSIS":["Informa UK (Taylor & Francis)","1009-5020","1993-5153"],
-    "ESSD":["Copernicus GmbH","","1866-3516"],
-    "Nature":["Springer Science and Business Media LLC","0028-0836","1476-4687"],
-    "Science":["American Association for the Advancement of Science (AAAS)","0036-8075","1095-9203"],
-    "Research":["American Association for the Advancement of Science (AAAS)","2639-5274","2639-5274"],
-    "The Innovation":["Elsevier","2666-6758",""],
-    "PMB":["IOP Publishing","0031-9155","1361-6560"],
-    "GIScience & Remote Sensing":["Informa UK (Taylor & Francis)","1548-1603","1943-7226"]
+  "presentations": [
+    "poster",
+    "oral",
+    "spotlight"
+  ],
+  "issn": {
+    "TPAMI": [
+      "0162-8828",
+      "1939-3539",
+      "2160-9292"
+    ],
+    "IJCV": [
+      "0920-5691",
+      "1573-1405"
+    ],
+    "TIP": [
+      "1057-7149",
+      "1941-0042"
+    ],
+    "TMI": [
+      "0278-0062",
+      "1558-254X"
+    ],
+    "TGRS": [
+      "0196-2892",
+      "1558-0644"
+    ],
+    "RSE": [
+      "0034-4257",
+      "1879-0704"
+    ],
+    "ISPRS JPRS": [
+      "0924-2716",
+      "1872-8235"
+    ],
+    "CMIG": [
+      "0895-6111",
+      "1879-0771"
+    ],
+    "Radiology": [
+      "0033-8419",
+      "1527-1315"
+    ],
+    "CVIU": [
+      "1077-3142",
+      "1090-235X"
+    ],
+    "IVC": [
+      "0262-8856",
+      "1872-8138"
+    ],
+    "TCI": [
+      "2573-0436",
+      "2333-9403",
+      "2334-0118"
+    ],
+    "ML": [
+      "0885-6125",
+      "1573-0565"
+    ],
+    "TKDE": [
+      "1041-4347",
+      "1558-2191",
+      "2326-3865"
+    ],
+    "TAI": [
+      "2691-4581"
+    ],
+    "IJRS": [
+      "0143-1161",
+      "1366-5901"
+    ],
+    "IJGI": [
+      "2220-9964"
+    ],
+    "PNAS": [
+      "0027-8424",
+      "1091-6490"
+    ],
+    "Nature Communications": [
+      "2041-1723"
+    ],
+    "Nature Computational Science": [
+      "2662-8457"
+    ],
+    "Nature Methods": [
+      "1548-7091",
+      "1548-7105"
+    ],
+    "Science Advances": [
+      "2375-2548"
+    ],
+    "Science Robotics": [
+      "2470-9476"
+    ],
+    "National Science Review": [
+      "2095-5138",
+      "2053-714X"
+    ],
+    "TNNLS": [
+      "2162-237X",
+      "2162-2388"
+    ],
+    "TMM": [
+      "1520-9210",
+      "1941-0077"
+    ],
+    "TCSVT": [
+      "1051-8215",
+      "1558-2205"
+    ],
+    "JMLR": [
+      "1532-4435",
+      "1533-7928"
+    ],
+    "AIJ": [
+      "0004-3702",
+      "1872-7921"
+    ],
+    "PR": [
+      "0031-3203",
+      "1873-5142"
+    ],
+    "Information Fusion": [
+      "1566-2535",
+      "1872-6305"
+    ],
+    "Neural Networks": [
+      "0893-6080",
+      "1879-2782"
+    ],
+    "CSUR": [
+      "0360-0300",
+      "1557-7341"
+    ],
+    "Nature Machine Intelligence": [
+      "2522-5839"
+    ],
+    "MedIA": [
+      "1361-8415",
+      "1361-8423"
+    ],
+    "JBHI": [
+      "2168-2194",
+      "2168-2208"
+    ],
+    "Radiology AI": [
+      "2638-6100"
+    ],
+    "Nature Medicine": [
+      "1078-8956",
+      "1546-170X"
+    ],
+    "Nature Biomedical Engineering": [
+      "2157-846X"
+    ],
+    "npj Digital Medicine": [
+      "2398-6352"
+    ],
+    "The Lancet Digital Health": [
+      "2589-7500"
+    ],
+    "NEJM AI": [
+      "2836-9386"
+    ],
+    "Medical Physics": [
+      "0094-2405",
+      "2473-4209"
+    ],
+    "CBM": [
+      "0010-4825"
+    ],
+    "CMPB": [
+      "0169-2607",
+      "1872-7565"
+    ],
+    "JBI": [
+      "1532-0464",
+      "1532-0480"
+    ],
+    "AIIM": [
+      "0933-3657",
+      "1873-2860"
+    ],
+    "JSTARS": [
+      "1939-1404",
+      "2151-1535"
+    ],
+    "GRSL": [
+      "1545-598X",
+      "1558-0571"
+    ],
+    "IJAEOG": [
+      "1569-8432",
+      "1872-826X"
+    ],
+    "Remote Sensing": [
+      "2072-4292"
+    ],
+    "GRSM": [
+      "2473-2397",
+      "2168-6831",
+      "2373-7468"
+    ],
+    "GSIS": [
+      "1009-5020",
+      "1993-5153"
+    ],
+    "ESSD": [
+      "1866-3508",
+      "1866-3516"
+    ],
+    "Nature": [
+      "0028-0836",
+      "1476-4687"
+    ],
+    "Science": [
+      "0036-8075",
+      "1095-9203"
+    ],
+    "Research": [
+      "2096-5168",
+      "2639-5274"
+    ],
+    "The Innovation": [
+      "2666-6758"
+    ],
+    "PMB": [
+      "0031-9155",
+      "1361-6560"
+    ],
+    "GIScience & Remote Sensing": [
+      "1548-1603",
+      "1943-7226"
+    ],
+    "TOG": [
+      "0730-0301",
+      "1557-7368"
+    ],
+    "TVCG": [
+      "1077-2626",
+      "1941-0506"
+    ],
+    "TCYB": [
+      "2168-2267",
+      "2168-2275"
+    ],
+    "TAFFC": [
+      "1949-3045"
+    ],
+    "TOMM": [
+      "1551-6857",
+      "1551-6865"
+    ],
+    "AIR": [
+      "0269-2821",
+      "1573-7462"
+    ],
+    "T-RO": [
+      "1552-3098",
+      "1941-0468"
+    ],
+    "IJRR": [
+      "0278-3649",
+      "1741-3176"
+    ],
+    "RAS": [
+      "0921-8890",
+      "1872-793X"
+    ],
+    "AURO": [
+      "0929-5593",
+      "1573-7527"
+    ],
+    "RBME": [
+      "1937-3333",
+      "1941-1189"
+    ],
+    "EJNMMI": [
+      "1619-7070",
+      "1619-7089"
+    ],
+    "JNM": [
+      "0161-5505",
+      "1535-5667"
+    ],
+    "JMRI": [
+      "1053-1807",
+      "1522-2586"
+    ],
+    "JRS": [
+      "2694-1589"
+    ],
+    "SRS": [
+      "2666-0172"
+    ],
+    "IJDE": [
+      "1753-8947",
+      "1753-8955"
+    ],
+    "ISPRS OJPRS": [
+      "2667-3932"
+    ],
+    "Nat. Geosci.": [
+      "1752-0894",
+      "1752-0908"
+    ],
+    "CEE": [
+      "2662-4435"
+    ],
+    "PRL": [
+      "0167-8655",
+      "1872-7344"
+    ],
+    "TBIOM": [
+      "2637-6407"
+    ],
+    "TETCI": [
+      "2471-285X"
+    ],
+    "THMS": [
+      "2168-2291",
+      "2168-2305"
+    ],
+    "RA-L": [
+      "2377-3766"
+    ],
+    "JFR": [
+      "1556-4959",
+      "1556-4967"
+    ],
+    "TCDS": [
+      "2379-8920",
+      "2379-8939"
+    ],
+    "MRM": [
+      "0740-3194",
+      "1522-2594"
+    ],
+    "JIIM": [
+      "2948-2925",
+      "2948-2933"
+    ],
+    "IJCARS": [
+      "1861-6410",
+      "1861-6429"
+    ],
+    "BED": [
+      "2096-4471",
+      "2574-5417"
+    ],
+    "EJRS": [
+      "2279-7254"
+    ],
+    "PHOR": [
+      "0031-868X",
+      "1477-9730"
+    ],
+    "GI": [
+      "1010-6049",
+      "1752-0762"
+    ]
   },
-  "conferences":["NAACL","COLING","CVPR","ICCV","ECCV","NeurIPS","ICML","ICLR","AAAI","IJCAI","ACM MM","ACL","EMNLP","MICCAI","MIDL","ISBI","IGARSS","ISPRS","WACV","BMVC","ACCV","3DV","ICIP","ICPR","AISTATS","UAI","KDD","ACM ICMR","CoRL","RSS","ICRA","IROS","IPMI","SPIE Medical Imaging","ISPRS Congress","ISPRS Geospatial Week","JURSE","WHISPERS","EarthVision","SIGGRAPH Asia","SIGGRAPH","Eurographics","SCA"],
-  "journals":["CMIG","TPAMI","IJCV","TIP","TNNLS","TMM","TCSVT","JMLR","AIJ","PR","Information Fusion","Neural Networks","CSUR","Nature Machine Intelligence","TMLR","TMI","MedIA","JBHI","Radiology","Radiology AI","Nature Medicine","Nature Biomedical Engineering","npj Digital Medicine","The Lancet Digital Health","NEJM AI","Medical Physics","PMB","CBM","CMPB","JBI","AIIM","MELBA","TGRS","ISPRS JPRS","RSE","JSTARS","GRSL","IJAEOG","Remote Sensing","GRSM","GSIS","GIScience & Remote Sensing","ESSD","CVIU","IVC","TCI","ML","TKDE","TAI","IJRS","IJGI","PNAS","Nature","Nature Communications","Nature Computational Science","Nature Methods","Science","Science Advances","Science Robotics","National Science Review","Research","The Innovation"],
-  "tracks":["main","workshop","findings","demo","short","challenge","industry","dataset","unknown"],
-  "institutions":["Google DeepMind","Microsoft Research","Stanford AIMI","上海人工智能实验室","中科院空天院"],
-  "models":["DINOv2","DINOv3","SAM 2","CLIP","SigLIP","LLaVA","Qwen-VL","V-JEPA","MedSAM","BiomedCLIP","SatMAE","Prithvi","Clay","DINO","iBOT","BEiT","InternVL","BLIP","Flamingo","DreamerV3","JEPA","I-JEPA","Swin Transformer","Vision Mamba","Segment Anything","Masked Autoencoders","Vision Transformer"],
-  "datasets":["ImageNet","COCO","Kinetics","ScanNet","BraTS","BTCV","MIMIC-CXR","AMOS","BigEarthNet","SpaceNet","Indian Pines","Pavia University","Pavia Centre","Salinas","Houston","Botswana","KSC","WHU-Hi","WHU-OHS","Chikusei","HyRANK","UAV-HSI","AVIRIS","ROSIS","PRISMA","EnMAP","GF-5"],
-  "projects":["facebookresearch/dinov3","facebookresearch/sam2","openai/CLIP"],
-  "topics":{
-    "T01":["Vision Foundation Models","vision_foundation"],
-    "T02":["Self-supervised Visual Learning","self_supervised","visual"],
-    "T03":["Multimodal Large Language Models","mllm"],
-    "T04":["World Models","world"],
-    "T05":["Spatial Intelligence","spatial"],
-    "T06":["Efficient Visual Representation","efficient","visual"],
-    "T07":["Medical Foundation Models","medical","foundation"],
-    "T08":["3D Medical Vision-Language Models","volume","medical","vlm"],
-    "T09":["Medical World Models","medical","world"],
-    "T10":["Remote Sensing Foundation Models","remote","foundation"],
-    "T11":["Hyperspectral Intelligence","hyperspectral"],
-    "T12":["Earth Observation World Models","remote","world"]
+  "journal_registry": {
+    "CVIU": [
+      "Elsevier",
+      "1077-3142",
+      "1090-235X"
+    ],
+    "IVC": [
+      "Elsevier",
+      "0262-8856",
+      "1872-8138"
+    ],
+    "TCI": [
+      "Institute of Electrical and Electronics Engineers",
+      "2573-0436",
+      "2333-9403"
+    ],
+    "ML": [
+      "Springer-Verlag",
+      "0885-6125",
+      "1573-0565"
+    ],
+    "TKDE": [
+      "Institute of Electrical and Electronics Engineers",
+      "1041-4347",
+      "1558-2191"
+    ],
+    "TAI": [
+      "Institute of Electrical and Electronics Engineers",
+      "",
+      "2691-4581"
+    ],
+    "IJRS": [
+      "Informa UK (Taylor & Francis)",
+      "0143-1161",
+      "1366-5901"
+    ],
+    "IJGI": [
+      "MDPI AG",
+      "",
+      "2220-9964"
+    ],
+    "PNAS": [
+      "Proceedings of the National Academy of Sciences",
+      "0027-8424",
+      "1091-6490"
+    ],
+    "Nature Communications": [
+      "Springer Science and Business Media LLC",
+      "",
+      "2041-1723"
+    ],
+    "Nature Computational Science": [
+      "Springer Science and Business Media LLC",
+      "",
+      "2662-8457"
+    ],
+    "Nature Methods": [
+      "Springer Science and Business Media LLC",
+      "1548-7091",
+      "1548-7105"
+    ],
+    "Science Advances": [
+      "American Association for the Advancement of Science (AAAS)",
+      "",
+      "2375-2548"
+    ],
+    "Science Robotics": [
+      "American Association for the Advancement of Science (AAAS)",
+      "2470-9476",
+      "2470-9476"
+    ],
+    "National Science Review": [
+      "Oxford University Press",
+      "2095-5138",
+      "2053-714X"
+    ],
+    "CMIG": [
+      "Elsevier",
+      "0895-6111",
+      "1879-0771"
+    ],
+    "TPAMI": [
+      "Institute of Electrical and Electronics Engineers",
+      "0162-8828",
+      "1939-3539"
+    ],
+    "IJCV": [
+      "Springer-Verlag",
+      "0920-5691",
+      "1573-1405"
+    ],
+    "TIP": [
+      "Institute of Electrical and Electronics Engineers",
+      "1057-7149",
+      "1941-0042"
+    ],
+    "TNNLS": [
+      "Institute of Electrical and Electronics Engineers",
+      "2162-237X",
+      "2162-2388"
+    ],
+    "TMM": [
+      "Institute of Electrical and Electronics Engineers",
+      "1520-9210",
+      "1941-0077"
+    ],
+    "TCSVT": [
+      "Institute of Electrical and Electronics Engineers",
+      "1051-8215",
+      "1558-2205"
+    ],
+    "JMLR": [
+      "JMLR",
+      "1532-4435",
+      ""
+    ],
+    "AIJ": [
+      "Elsevier",
+      "0004-3702",
+      "1872-7921"
+    ],
+    "PR": [
+      "Elsevier",
+      "0031-3203",
+      "1873-5142"
+    ],
+    "Information Fusion": [
+      "Elsevier",
+      "1566-2535",
+      "1872-6305"
+    ],
+    "Neural Networks": [
+      "Elsevier",
+      "0893-6080",
+      "1879-2782"
+    ],
+    "CSUR": [
+      "Association for Computing Machinery",
+      "0360-0300",
+      "1557-7341"
+    ],
+    "Nature Machine Intelligence": [
+      "Springer Science and Business Media LLC",
+      "",
+      "2522-5839"
+    ],
+    "TMI": [
+      "Institute of Electrical and Electronics Engineers",
+      "0278-0062",
+      "1558-254X"
+    ],
+    "MedIA": [
+      "Elsevier",
+      "1361-8415",
+      "1361-8423"
+    ],
+    "JBHI": [
+      "Institute of Electrical and Electronics Engineers",
+      "2168-2194",
+      "2168-2208"
+    ],
+    "Radiology": [
+      "Radiological Society of North America",
+      "0033-8419",
+      "1527-1315"
+    ],
+    "Radiology AI": [
+      "Radiological Society of North America",
+      "2638-6100",
+      "2638-6100"
+    ],
+    "Nature Medicine": [
+      "Springer Science and Business Media LLC",
+      "1078-8956",
+      "1546-170X"
+    ],
+    "Nature Biomedical Engineering": [
+      "Springer Science and Business Media LLC",
+      "2157-846X",
+      "2157-846X"
+    ],
+    "npj Digital Medicine": [
+      "Springer Science and Business Media LLC",
+      "2398-6352",
+      "2398-6352"
+    ],
+    "The Lancet Digital Health": [
+      "Elsevier",
+      "",
+      "2589-7500"
+    ],
+    "NEJM AI": [
+      "New England Journal of Medicine",
+      "2836-9386",
+      "2836-9386"
+    ],
+    "Medical Physics": [
+      "Wiley (John Wiley & Sons)",
+      "0094-2405",
+      "2473-4209"
+    ],
+    "CBM": [
+      "Elsevier",
+      "0010-4825",
+      ""
+    ],
+    "CMPB": [
+      "Elsevier",
+      "0169-2607",
+      "1872-7565"
+    ],
+    "JBI": [
+      "Elsevier",
+      "1532-0464",
+      "1532-0480"
+    ],
+    "AIIM": [
+      "Elsevier",
+      "0933-3657",
+      "1873-2860"
+    ],
+    "TGRS": [
+      "Institute of Electrical and Electronics Engineers",
+      "0196-2892",
+      "1558-0644"
+    ],
+    "ISPRS JPRS": [
+      "Elsevier",
+      "0924-2716",
+      "1872-8235"
+    ],
+    "RSE": [
+      "Elsevier",
+      "0034-4257",
+      "1879-0704"
+    ],
+    "JSTARS": [
+      "Institute of Electrical and Electronics Engineers",
+      "1939-1404",
+      "2151-1535"
+    ],
+    "GRSL": [
+      "Institute of Electrical and Electronics Engineers",
+      "1545-598X",
+      "1558-0571"
+    ],
+    "IJAEOG": [
+      "Elsevier",
+      "1569-8432",
+      "1872-826X"
+    ],
+    "Remote Sensing": [
+      "MDPI AG",
+      "",
+      "2072-4292"
+    ],
+    "GRSM": [
+      "Institute of Electrical and Electronics Engineers",
+      "2473-2397",
+      "2168-6831"
+    ],
+    "GSIS": [
+      "Informa UK (Taylor & Francis)",
+      "1009-5020",
+      "1993-5153"
+    ],
+    "ESSD": [
+      "Copernicus GmbH",
+      "1866-3508",
+      "1866-3516"
+    ],
+    "Nature": [
+      "Springer Science and Business Media LLC",
+      "0028-0836",
+      "1476-4687"
+    ],
+    "Science": [
+      "American Association for the Advancement of Science (AAAS)",
+      "0036-8075",
+      "1095-9203"
+    ],
+    "Research": [
+      "American Association for the Advancement of Science (AAAS)",
+      "2096-5168",
+      "2639-5274"
+    ],
+    "The Innovation": [
+      "Elsevier",
+      "2666-6758",
+      "2666-6758"
+    ],
+    "PMB": [
+      "IOP Publishing",
+      "0031-9155",
+      "1361-6560"
+    ],
+    "GIScience & Remote Sensing": [
+      "Informa UK (Taylor & Francis)",
+      "1548-1603",
+      "1943-7226"
+    ],
+    "TOG": [
+      "ACM",
+      "0730-0301",
+      "1557-7368"
+    ],
+    "TVCG": [
+      "IEEE",
+      "1077-2626",
+      "1941-0506"
+    ],
+    "TCYB": [
+      "IEEE",
+      "2168-2267",
+      "2168-2275"
+    ],
+    "TAFFC": [
+      "IEEE",
+      "1949-3045",
+      "1949-3045"
+    ],
+    "TOMM": [
+      "ACM",
+      "1551-6857",
+      "1551-6865"
+    ],
+    "AIR": [
+      "Springer Nature",
+      "0269-2821",
+      "1573-7462"
+    ],
+    "T-RO": [
+      "IEEE",
+      "1552-3098",
+      "1941-0468"
+    ],
+    "IJRR": [
+      "SAGE",
+      "0278-3649",
+      "1741-3176"
+    ],
+    "RAS": [
+      "Elsevier",
+      "0921-8890",
+      "1872-793X"
+    ],
+    "AURO": [
+      "Springer Nature",
+      "0929-5593",
+      "1573-7527"
+    ],
+    "RBME": [
+      "IEEE",
+      "1937-3333",
+      "1941-1189"
+    ],
+    "EJNMMI": [
+      "Springer Nature",
+      "1619-7070",
+      "1619-7089"
+    ],
+    "JNM": [
+      "Society of Nuclear Medicine and Molecular Imaging",
+      "0161-5505",
+      "1535-5667"
+    ],
+    "JMRI": [
+      "Wiley",
+      "1053-1807",
+      "1522-2586"
+    ],
+    "JRS": [
+      "AAAS / AIR-CAS",
+      "",
+      "2694-1589"
+    ],
+    "SRS": [
+      "Elsevier",
+      "2666-0172",
+      "2666-0172"
+    ],
+    "IJDE": [
+      "Taylor & Francis",
+      "1753-8947",
+      "1753-8955"
+    ],
+    "ISPRS OJPRS": [
+      "Elsevier",
+      "",
+      "2667-3932"
+    ],
+    "Nat. Geosci.": [
+      "Springer Nature",
+      "1752-0894",
+      "1752-0908"
+    ],
+    "CEE": [
+      "Springer Nature",
+      "",
+      "2662-4435"
+    ],
+    "PRL": [
+      "Elsevier",
+      "0167-8655",
+      "1872-7344"
+    ],
+    "TBIOM": [
+      "IEEE",
+      "",
+      "2637-6407"
+    ],
+    "TETCI": [
+      "IEEE",
+      "2471-285X",
+      "2471-285X"
+    ],
+    "THMS": [
+      "IEEE",
+      "2168-2291",
+      "2168-2305"
+    ],
+    "RA-L": [
+      "IEEE",
+      "2377-3766",
+      "2377-3766"
+    ],
+    "JFR": [
+      "Wiley",
+      "1556-4959",
+      "1556-4967"
+    ],
+    "TCDS": [
+      "IEEE",
+      "2379-8920",
+      "2379-8939"
+    ],
+    "MRM": [
+      "Wiley",
+      "0740-3194",
+      "1522-2594"
+    ],
+    "JIIM": [
+      "Springer Nature",
+      "2948-2925",
+      "2948-2933"
+    ],
+    "IJCARS": [
+      "Springer Nature",
+      "1861-6410",
+      "1861-6429"
+    ],
+    "BED": [
+      "Taylor & Francis",
+      "2096-4471",
+      "2574-5417"
+    ],
+    "EJRS": [
+      "Taylor & Francis",
+      "",
+      "2279-7254"
+    ],
+    "PHOR": [
+      "Wiley",
+      "0031-868X",
+      "1477-9730"
+    ],
+    "GI": [
+      "Taylor & Francis",
+      "1010-6049",
+      "1752-0762"
+    ]
+  },
+  "conferences": [
+    "NAACL",
+    "COLING",
+    "CVPR",
+    "ICCV",
+    "ECCV",
+    "NeurIPS",
+    "ICML",
+    "ICLR",
+    "AAAI",
+    "IJCAI",
+    "ACM MM",
+    "ACL",
+    "EMNLP",
+    "MICCAI",
+    "MIDL",
+    "ISBI",
+    "IGARSS",
+    "ISPRS",
+    "WACV",
+    "BMVC",
+    "ACCV",
+    "3DV",
+    "ICIP",
+    "ICPR",
+    "AISTATS",
+    "UAI",
+    "KDD",
+    "ACM ICMR",
+    "CoRL",
+    "RSS",
+    "ICRA",
+    "IROS",
+    "IPMI",
+    "SPIE Medical Imaging",
+    "ISPRS Congress",
+    "ISPRS Geospatial Week",
+    "JURSE",
+    "WHISPERS",
+    "EarthVision",
+    "SIGGRAPH Asia",
+    "SIGGRAPH",
+    "Eurographics",
+    "SCA",
+    "WWW",
+    "CIKM",
+    "WSDM"
+  ],
+  "journals": [
+    "CVIU",
+    "IVC",
+    "TCI",
+    "ML",
+    "TKDE",
+    "TAI",
+    "IJRS",
+    "IJGI",
+    "PNAS",
+    "Nature",
+    "Nature Communications",
+    "Nature Computational Science",
+    "Nature Methods",
+    "Science",
+    "Science Advances",
+    "Science Robotics",
+    "National Science Review",
+    "Research",
+    "The Innovation",
+    "CMIG",
+    "TPAMI",
+    "IJCV",
+    "TIP",
+    "TNNLS",
+    "TMM",
+    "TCSVT",
+    "JMLR",
+    "AIJ",
+    "PR",
+    "Information Fusion",
+    "Neural Networks",
+    "CSUR",
+    "Nature Machine Intelligence",
+    "TMLR",
+    "TMI",
+    "MedIA",
+    "JBHI",
+    "Radiology",
+    "Radiology AI",
+    "Nature Medicine",
+    "Nature Biomedical Engineering",
+    "npj Digital Medicine",
+    "The Lancet Digital Health",
+    "NEJM AI",
+    "Medical Physics",
+    "PMB",
+    "CBM",
+    "CMPB",
+    "JBI",
+    "AIIM",
+    "MELBA",
+    "TGRS",
+    "ISPRS JPRS",
+    "RSE",
+    "JSTARS",
+    "GRSL",
+    "IJAEOG",
+    "Remote Sensing",
+    "GRSM",
+    "GSIS",
+    "GIScience & Remote Sensing",
+    "ESSD",
+    "TOG",
+    "TVCG",
+    "TCYB",
+    "TAFFC",
+    "TOMM",
+    "AIR",
+    "T-RO",
+    "IJRR",
+    "RAS",
+    "AURO",
+    "RBME",
+    "EJNMMI",
+    "JNM",
+    "JMRI",
+    "JRS",
+    "SRS",
+    "IJDE",
+    "ISPRS OJPRS",
+    "Nat. Geosci.",
+    "CEE",
+    "PRL",
+    "TBIOM",
+    "TETCI",
+    "THMS",
+    "RA-L",
+    "JFR",
+    "TCDS",
+    "MRM",
+    "JIIM",
+    "IJCARS",
+    "BED",
+    "EJRS",
+    "PHOR",
+    "GI"
+  ],
+  "tracks": [
+    "main",
+    "workshop",
+    "findings",
+    "demo",
+    "short",
+    "challenge",
+    "industry",
+    "dataset",
+    "unknown"
+  ],
+  "institutions": [
+    "Google DeepMind",
+    "Microsoft Research",
+    "Stanford AIMI",
+    "上海人工智能实验室",
+    "中科院空天院"
+  ],
+  "models": [
+    "DINOv2",
+    "DINOv3",
+    "SAM 2",
+    "CLIP",
+    "SigLIP",
+    "LLaVA",
+    "Qwen-VL",
+    "V-JEPA",
+    "MedSAM",
+    "BiomedCLIP",
+    "SatMAE",
+    "Prithvi",
+    "Clay",
+    "DINO",
+    "iBOT",
+    "BEiT",
+    "InternVL",
+    "BLIP",
+    "Flamingo",
+    "DreamerV3",
+    "JEPA",
+    "I-JEPA",
+    "Swin Transformer",
+    "Vision Mamba",
+    "Segment Anything",
+    "Masked Autoencoders",
+    "Vision Transformer"
+  ],
+  "datasets": [
+    "ImageNet",
+    "COCO",
+    "Kinetics",
+    "ScanNet",
+    "BraTS",
+    "BTCV",
+    "MIMIC-CXR",
+    "AMOS",
+    "BigEarthNet",
+    "SpaceNet",
+    "Indian Pines",
+    "Pavia University",
+    "Pavia Centre",
+    "Salinas",
+    "Houston",
+    "Botswana",
+    "KSC",
+    "WHU-Hi",
+    "WHU-OHS",
+    "Chikusei",
+    "HyRANK",
+    "UAV-HSI",
+    "AVIRIS",
+    "ROSIS",
+    "PRISMA",
+    "EnMAP",
+    "GF-5"
+  ],
+  "projects": [
+    "facebookresearch/dinov3",
+    "facebookresearch/sam2",
+    "openai/CLIP"
+  ],
+  "topics": {
+    "T01": [
+      "Vision Foundation Models",
+      "vision_foundation"
+    ],
+    "T02": [
+      "Self-supervised Visual Learning",
+      "self_supervised",
+      "visual"
+    ],
+    "T03": [
+      "Multimodal Large Language Models",
+      "mllm"
+    ],
+    "T04": [
+      "World Models",
+      "world"
+    ],
+    "T05": [
+      "Spatial Intelligence",
+      "spatial"
+    ],
+    "T06": [
+      "Efficient Visual Representation",
+      "efficient",
+      "visual"
+    ],
+    "T07": [
+      "Medical Foundation Models",
+      "medical",
+      "foundation"
+    ],
+    "T08": [
+      "3D Medical Vision-Language Models",
+      "volume",
+      "medical",
+      "vlm"
+    ],
+    "T09": [
+      "Medical World Models",
+      "medical",
+      "world"
+    ],
+    "T10": [
+      "Remote Sensing Foundation Models",
+      "remote",
+      "foundation"
+    ],
+    "T11": [
+      "Hyperspectral Intelligence",
+      "hyperspectral"
+    ],
+    "T12": [
+      "Earth Observation World Models",
+      "remote",
+      "world"
+    ]
   },
   "venue_names": {
-    "CVIU":"Computer Vision and Image Understanding","IVC":"Image and Vision Computing","TCI":"IEEE Transactions on Computational Imaging","ML":"Machine Learning","TKDE":"IEEE Transactions on Knowledge and Data Engineering","TAI":"IEEE Transactions on Artificial Intelligence","IJRS":"International Journal of Remote Sensing","IJGI":"ISPRS International Journal of Geo-Information","PNAS":"Proceedings of the National Academy of Sciences","Nature":"Nature","Nature Communications":"Nature Communications","Nature Computational Science":"Nature Computational Science","Nature Methods":"Nature Methods","Science":"Science","Science Advances":"Science Advances","Science Robotics":"Science Robotics","National Science Review":"National Science Review","Research":"Research","The Innovation":"The Innovation",
+    "CVIU": "Computer Vision and Image Understanding",
+    "IVC": "Image and Vision Computing",
+    "TCI": "IEEE Transactions on Computational Imaging",
+    "ML": "Machine Learning",
+    "TKDE": "IEEE Transactions on Knowledge and Data Engineering",
+    "TAI": "IEEE Transactions on Artificial Intelligence",
+    "IJRS": "International Journal of Remote Sensing",
+    "IJGI": "ISPRS International Journal of Geo-Information",
+    "PNAS": "Proceedings of the National Academy of Sciences",
+    "Nature": "Nature",
+    "Nature Communications": "Nature Communications",
+    "Nature Computational Science": "Nature Computational Science",
+    "Nature Methods": "Nature Methods",
+    "Science": "Science",
+    "Science Advances": "Science Advances",
+    "Science Robotics": "Science Robotics",
+    "National Science Review": "National Science Review",
+    "Research": "Research",
+    "The Innovation": "The Innovation",
     "CMIG": "Computerized Medical Imaging and Graphics",
     "TPAMI": "IEEE Transactions on Pattern Analysis and Machine Intelligence",
     "IJCV": "International Journal of Computer Vision",
@@ -298,7 +1578,41 @@
     "GRSM": "IEEE Geoscience and Remote Sensing Magazine",
     "GSIS": "Geo-spatial Information Science",
     "GIScience & Remote Sensing": "GIScience & Remote Sensing",
-    "ESSD": "Earth System Science Data"
+    "ESSD": "Earth System Science Data",
+    "TOG": "ACM Transactions on Graphics",
+    "TVCG": "IEEE Transactions on Visualization and Computer Graphics",
+    "TCYB": "IEEE Transactions on Cybernetics",
+    "TAFFC": "IEEE Transactions on Affective Computing",
+    "TOMM": "ACM Transactions on Multimedia Computing, Communications, and Applications",
+    "AIR": "Artificial Intelligence Review",
+    "T-RO": "IEEE Transactions on Robotics",
+    "IJRR": "International Journal of Robotics Research",
+    "RAS": "Robotics and Autonomous Systems",
+    "AURO": "Autonomous Robots",
+    "RBME": "IEEE Reviews in Biomedical Engineering",
+    "EJNMMI": "European Journal of Nuclear Medicine and Molecular Imaging",
+    "JNM": "Journal of Nuclear Medicine",
+    "JMRI": "Journal of Magnetic Resonance Imaging",
+    "JRS": "Journal of Remote Sensing",
+    "SRS": "Science of Remote Sensing",
+    "IJDE": "International Journal of Digital Earth",
+    "ISPRS OJPRS": "ISPRS Open Journal of Photogrammetry and Remote Sensing",
+    "Nat. Geosci.": "Nature Geoscience",
+    "CEE": "Communications Earth & Environment",
+    "PRL": "Pattern Recognition Letters",
+    "TBIOM": "IEEE Transactions on Biometrics, Behavior, and Identity Science",
+    "TETCI": "IEEE Transactions on Emerging Topics in Computational Intelligence",
+    "THMS": "IEEE Transactions on Human-Machine Systems",
+    "RA-L": "IEEE Robotics and Automation Letters",
+    "JFR": "Journal of Field Robotics",
+    "TCDS": "IEEE Transactions on Cognitive and Developmental Systems",
+    "MRM": "Magnetic Resonance in Medicine",
+    "JIIM": "Journal of Imaging Informatics in Medicine",
+    "IJCARS": "International Journal of Computer Assisted Radiology and Surgery",
+    "BED": "Big Earth Data",
+    "EJRS": "European Journal of Remote Sensing",
+    "PHOR": "The Photogrammetric Record",
+    "GI": "Geocarto International"
   },
   "conference_pool": [
     "CVPR",
@@ -504,5 +1818,1209 @@
     "SpaceNet",
     "fMoW",
     "RSICD"
-  ]
+  ],
+  "jcr": {
+    "release": 2026,
+    "year": 2025,
+    "metric": "JIF Quartile",
+    "source": "https://uefiscdi.gov.ro/resource-832709-JCR-2025.iunie-2026.site.pdf",
+    "checked": "2026-12-28",
+    "journals": {
+      "CVIU": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          147
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q2",
+          299
+        ]
+      ],
+      "IVC": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          150
+        ],
+        [
+          "COMPUTER SCIENCE, SOFTWARE ENGINEERING",
+          "Q1",
+          187
+        ],
+        [
+          "COMPUTER SCIENCE, THEORY & METHODS",
+          "Q1",
+          192
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q2",
+          305
+        ],
+        [
+          "OPTICS",
+          "Q1",
+          708
+        ]
+      ],
+      "TCI": [
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q2",
+          302
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q2",
+          457
+        ]
+      ],
+      "ML": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          153
+        ]
+      ],
+      "TKDE": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          149
+        ],
+        [
+          "COMPUTER SCIENCE, INFORMATION SYSTEMS",
+          "Q1",
+          165
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          303
+        ]
+      ],
+      "IJRS": [
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q3",
+          458
+        ],
+        [
+          "REMOTE SENSING",
+          "Q3",
+          884
+        ]
+      ],
+      "PNAS": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          656
+        ]
+      ],
+      "Nature": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          655
+        ]
+      ],
+      "Nature Communications": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          655
+        ]
+      ],
+      "Nature Computational Science": [
+        [
+          "COMPUTER SCIENCE, INTERDISCIPLINARY APPLICATIONS",
+          "Q1",
+          182
+        ],
+        [
+          "COMPUTER SCIENCE, THEORY & METHODS",
+          "Q1",
+          194
+        ],
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          655
+        ]
+      ],
+      "Nature Methods": [
+        [
+          "BIOCHEMICAL RESEARCH METHODS",
+          "Q1",
+          51
+        ]
+      ],
+      "Science": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          656
+        ]
+      ],
+      "Science Advances": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          656
+        ]
+      ],
+      "Science Robotics": [
+        [
+          "ROBOTICS",
+          "Q1",
+          893
+        ]
+      ],
+      "National Science Review": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          655
+        ]
+      ],
+      "Research": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          656
+        ]
+      ],
+      "The Innovation": [
+        [
+          "MULTIDISCIPLINARY SCIENCES",
+          "Q1",
+          654
+        ]
+      ],
+      "CMIG": [
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q2",
+          284
+        ],
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q1",
+          857
+        ]
+      ],
+      "TPAMI": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          149
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          304
+        ]
+      ],
+      "IJCV": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          151
+        ]
+      ],
+      "TIP": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          149
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          303
+        ]
+      ],
+      "TNNLS": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          149
+        ],
+        [
+          "COMPUTER SCIENCE, HARDWARE & ARCHITECTURE",
+          "Q1",
+          158
+        ],
+        [
+          "COMPUTER SCIENCE, THEORY & METHODS",
+          "Q1",
+          192
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          303
+        ]
+      ],
+      "TMM": [
+        [
+          "COMPUTER SCIENCE, INFORMATION SYSTEMS",
+          "Q1",
+          165
+        ],
+        [
+          "COMPUTER SCIENCE, SOFTWARE ENGINEERING",
+          "Q1",
+          186
+        ],
+        [
+          "TELECOMMUNICATIONS",
+          "Q1",
+          940
+        ]
+      ],
+      "TCSVT": [
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          302
+        ]
+      ],
+      "JMLR": [
+        [
+          "AUTOMATION & CONTROL SYSTEMS",
+          "Q1",
+          47
+        ],
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          153
+        ]
+      ],
+      "AIJ": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          146
+        ]
+      ],
+      "PR": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          154
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          308
+        ]
+      ],
+      "Information Fusion": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          150
+        ],
+        [
+          "COMPUTER SCIENCE, THEORY & METHODS",
+          "Q1",
+          192
+        ]
+      ],
+      "Neural Networks": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          154
+        ],
+        [
+          "NEUROSCIENCES",
+          "Q1",
+          672
+        ]
+      ],
+      "CSUR": [
+        [
+          "COMPUTER SCIENCE, THEORY & METHODS",
+          "Q1",
+          190
+        ]
+      ],
+      "Nature Machine Intelligence": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          154
+        ],
+        [
+          "COMPUTER SCIENCE, INTERDISCIPLINARY APPLICATIONS",
+          "Q1",
+          182
+        ]
+      ],
+      "TMI": [
+        [
+          "COMPUTER SCIENCE, INTERDISCIPLINARY APPLICATIONS",
+          "Q1",
+          178
+        ],
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q1",
+          285
+        ],
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          303
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q1",
+          457
+        ],
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q1",
+          859
+        ]
+      ],
+      "MedIA": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          154
+        ],
+        [
+          "COMPUTER SCIENCE, INTERDISCIPLINARY APPLICATIONS",
+          "Q1",
+          182
+        ],
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q1",
+          286
+        ],
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q1",
+          863
+        ]
+      ],
+      "JBHI": [
+        [
+          "COMPUTER SCIENCE, INFORMATION SYSTEMS",
+          "Q1",
+          164
+        ],
+        [
+          "COMPUTER SCIENCE, INTERDISCIPLINARY APPLICATIONS",
+          "Q1",
+          178
+        ],
+        [
+          "MATHEMATICAL & COMPUTATIONAL BIOLOGY",
+          "Q1",
+          575
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q1",
+          615
+        ]
+      ],
+      "Radiology": [
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q1",
+          865
+        ]
+      ],
+      "Radiology AI": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          155
+        ],
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q1",
+          865
+        ]
+      ],
+      "Nature Medicine": [
+        [
+          "BIOCHEMISTRY & MOLECULAR BIOLOGY",
+          "Q1",
+          59
+        ],
+        [
+          "CELL BIOLOGY",
+          "Q1",
+          105
+        ],
+        [
+          "MEDICINE, RESEARCH & EXPERIMENTAL",
+          "Q1",
+          631
+        ]
+      ],
+      "Nature Biomedical Engineering": [
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q1",
+          286
+        ]
+      ],
+      "npj Digital Medicine": [
+        [
+          "HEALTH CARE SCIENCES & SERVICES",
+          "Q1",
+          412
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q1",
+          616
+        ]
+      ],
+      "The Lancet Digital Health": [
+        [
+          "MEDICAL INFORMATICS",
+          "Q1",
+          616
+        ],
+        [
+          "MEDICINE, GENERAL & INTERNAL",
+          "Q1",
+          624
+        ]
+      ],
+      "Medical Physics": [
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q2",
+          863
+        ]
+      ],
+      "PMB": [
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q2",
+          286
+        ],
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q2",
+          864
+        ]
+      ],
+      "CMPB": [
+        [
+          "COMPUTER SCIENCE, INTERDISCIPLINARY APPLICATIONS",
+          "Q1",
+          175
+        ],
+        [
+          "COMPUTER SCIENCE, THEORY & METHODS",
+          "Q1",
+          191
+        ],
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q1",
+          284
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q1",
+          615
+        ]
+      ],
+      "JBI": [
+        [
+          "COMPUTER SCIENCE, INTERDISCIPLINARY APPLICATIONS",
+          "Q2",
+          180
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q2",
+          616
+        ]
+      ],
+      "AIIM": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          146
+        ],
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q1",
+          283
+        ],
+        [
+          "MEDICAL INFORMATICS",
+          "Q1",
+          615
+        ]
+      ],
+      "TGRS": [
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          303
+        ],
+        [
+          "GEOCHEMISTRY & GEOPHYSICS",
+          "Q1",
+          381
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q1",
+          457
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          884
+        ]
+      ],
+      "ISPRS JPRS": [
+        [
+          "GEOGRAPHY, PHYSICAL",
+          "Q1",
+          389
+        ],
+        [
+          "GEOSCIENCES, MULTIDISCIPLINARY",
+          "Q1",
+          395
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q1",
+          458
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          885
+        ]
+      ],
+      "RSE": [
+        [
+          "ENVIRONMENTAL SCIENCES",
+          "Q1",
+          345
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q1",
+          458
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          885
+        ]
+      ],
+      "JSTARS": [
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q1",
+          301
+        ],
+        [
+          "GEOGRAPHY, PHYSICAL",
+          "Q1",
+          389
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q2",
+          457
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          884
+        ]
+      ],
+      "GRSL": [
+        [
+          "ENGINEERING, ELECTRICAL & ELECTRONIC",
+          "Q2",
+          300
+        ],
+        [
+          "GEOCHEMISTRY & GEOPHYSICS",
+          "Q1",
+          381
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q2",
+          457
+        ],
+        [
+          "REMOTE SENSING",
+          "Q2",
+          884
+        ]
+      ],
+      "IJAEOG": [
+        [
+          "GEOGRAPHY, PHYSICAL",
+          "Q1",
+          389
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          884
+        ]
+      ],
+      "GRSM": [
+        [
+          "GEOCHEMISTRY & GEOPHYSICS",
+          "Q1",
+          381
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q1",
+          457
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          884
+        ]
+      ],
+      "GSIS": [
+        [
+          "REMOTE SENSING",
+          "Q1",
+          884
+        ]
+      ],
+      "GIScience & Remote Sensing": [
+        [
+          "GEOGRAPHY, PHYSICAL",
+          "Q1",
+          389
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          884
+        ]
+      ],
+      "ESSD": [
+        [
+          "GEOSCIENCES, MULTIDISCIPLINARY",
+          "Q1",
+          393
+        ],
+        [
+          "METEOROLOGY & ATMOSPHERIC SCIENCES",
+          "Q1",
+          642
+        ]
+      ],
+      "TOG": [
+        [
+          "COMPUTER SCIENCE, SOFTWARE ENGINEERING",
+          "Q1",
+          184
+        ]
+      ],
+      "TVCG": [
+        [
+          "COMPUTER SCIENCE, SOFTWARE ENGINEERING",
+          "Q1",
+          187
+        ]
+      ],
+      "TCYB": [
+        [
+          "AUTOMATION & CONTROL SYSTEMS",
+          "Q1",
+          46
+        ],
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          149
+        ],
+        [
+          "COMPUTER SCIENCE, CYBERNETICS",
+          "Q1",
+          156
+        ]
+      ],
+      "TAFFC": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          149
+        ],
+        [
+          "COMPUTER SCIENCE, CYBERNETICS",
+          "Q1",
+          156
+        ]
+      ],
+      "TOMM": [
+        [
+          "COMPUTER SCIENCE, INFORMATION SYSTEMS",
+          "Q1",
+          160
+        ],
+        [
+          "COMPUTER SCIENCE, SOFTWARE ENGINEERING",
+          "Q1",
+          184
+        ],
+        [
+          "COMPUTER SCIENCE, THEORY & METHODS",
+          "Q1",
+          190
+        ]
+      ],
+      "AIR": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q1",
+          146
+        ]
+      ],
+      "T-RO": [
+        [
+          "ROBOTICS",
+          "Q1",
+          892
+        ]
+      ],
+      "IJRR": [
+        [
+          "ROBOTICS",
+          "Q1",
+          892
+        ]
+      ],
+      "RAS": [
+        [
+          "AUTOMATION & CONTROL SYSTEMS",
+          "Q1",
+          47
+        ],
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          155
+        ],
+        [
+          "ROBOTICS",
+          "Q1",
+          893
+        ]
+      ],
+      "AURO": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          146
+        ],
+        [
+          "ROBOTICS",
+          "Q1",
+          891
+        ]
+      ],
+      "RBME": [
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q1",
+          285
+        ]
+      ],
+      "EJNMMI": [
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q1",
+          858
+        ]
+      ],
+      "JNM": [
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q1",
+          862
+        ]
+      ],
+      "JMRI": [
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q1",
+          861
+        ]
+      ],
+      "JRS": [
+        [
+          "ENVIRONMENTAL SCIENCES",
+          "Q1",
+          343
+        ],
+        [
+          "GEOSCIENCES, MULTIDISCIPLINARY",
+          "Q1",
+          396
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q1",
+          458
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          885
+        ]
+      ],
+      "SRS": [
+        [
+          "ENVIRONMENTAL SCIENCES",
+          "Q1",
+          345
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q1",
+          458
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          885
+        ]
+      ],
+      "IJDE": [
+        [
+          "GEOGRAPHY, PHYSICAL",
+          "Q1",
+          389
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          884
+        ]
+      ],
+      "ISPRS OJPRS": [
+        [
+          "GEOGRAPHY, PHYSICAL",
+          "Q1",
+          389
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q1",
+          458
+        ],
+        [
+          "REMOTE SENSING",
+          "Q1",
+          885
+        ]
+      ],
+      "Nat. Geosci.": [
+        [
+          "GEOSCIENCES, MULTIDISCIPLINARY",
+          "Q1",
+          397
+        ]
+      ],
+      "CEE": [
+        [
+          "ENVIRONMENTAL SCIENCES",
+          "Q1",
+          338
+        ],
+        [
+          "GEOSCIENCES, MULTIDISCIPLINARY",
+          "Q1",
+          393
+        ],
+        [
+          "METEOROLOGY & ATMOSPHERIC SCIENCES",
+          "Q1",
+          642
+        ]
+      ],
+      "PRL": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          155
+        ]
+      ],
+      "TBIOM": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          149
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q2",
+          457
+        ]
+      ],
+      "TETCI": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          149
+        ]
+      ],
+      "THMS": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          149
+        ],
+        [
+          "COMPUTER SCIENCE, CYBERNETICS",
+          "Q2",
+          156
+        ]
+      ],
+      "RA-L": [
+        [
+          "ROBOTICS",
+          "Q2",
+          892
+        ]
+      ],
+      "JFR": [
+        [
+          "ROBOTICS",
+          "Q2",
+          892
+        ]
+      ],
+      "TCDS": [
+        [
+          "COMPUTER SCIENCE, ARTIFICIAL INTELLIGENCE",
+          "Q2",
+          149
+        ],
+        [
+          "NEUROSCIENCES",
+          "Q1",
+          669
+        ],
+        [
+          "ROBOTICS",
+          "Q2",
+          892
+        ]
+      ],
+      "MRM": [
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q2",
+          863
+        ]
+      ],
+      "JIIM": [
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q2",
+          861
+        ]
+      ],
+      "IJCARS": [
+        [
+          "ENGINEERING, BIOMEDICAL",
+          "Q3",
+          285
+        ],
+        [
+          "RADIOLOGY, NUCLEAR MEDICINE & MEDICAL IMAGING",
+          "Q2",
+          859
+        ],
+        [
+          "SURGERY",
+          "Q1",
+          933
+        ]
+      ],
+      "BED": [
+        [
+          "COMPUTER SCIENCE, INFORMATION SYSTEMS",
+          "Q2",
+          161
+        ],
+        [
+          "GEOSCIENCES, MULTIDISCIPLINARY",
+          "Q2",
+          392
+        ],
+        [
+          "REMOTE SENSING",
+          "Q2",
+          884
+        ]
+      ],
+      "EJRS": [
+        [
+          "REMOTE SENSING",
+          "Q2",
+          884
+        ]
+      ],
+      "PHOR": [
+        [
+          "GEOGRAPHY, PHYSICAL",
+          "Q2",
+          389
+        ],
+        [
+          "GEOSCIENCES, MULTIDISCIPLINARY",
+          "Q2",
+          397
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q2",
+          458
+        ],
+        [
+          "REMOTE SENSING",
+          "Q2",
+          885
+        ]
+      ],
+      "GI": [
+        [
+          "ENVIRONMENTAL SCIENCES",
+          "Q2",
+          341
+        ],
+        [
+          "GEOSCIENCES, MULTIDISCIPLINARY",
+          "Q2",
+          394
+        ],
+        [
+          "IMAGING SCIENCE & PHOTOGRAPHIC TECHNOLOGY",
+          "Q2",
+          457
+        ],
+        [
+          "REMOTE SENSING",
+          "Q2",
+          884
+        ]
+      ]
+    }
+  },
+  "issn_history": {
+    "IJAEOG": [
+      "0303-2434"
+    ]
+  },
+  "excluded_publisher": {
+    "name": "MDPI",
+    "source": "https://www.mdpi.com/about/journals",
+    "identifiers": [
+      "1099-4300",
+      "1424-8220",
+      "1996-1073",
+      "1996-1944",
+      "1999-4893",
+      "2071-1050",
+      "2072-4292",
+      "2072-6694",
+      "2073-445X",
+      "2073-8994",
+      "2075-4418",
+      "2076-2615",
+      "2076-3417",
+      "2077-0383",
+      "2077-0472",
+      "2078-2489",
+      "2079-3197",
+      "2079-9292",
+      "2218-1989",
+      "2220-9964",
+      "2227-7080",
+      "2227-7390",
+      "2227-9059",
+      "2306-5354",
+      "2313-433X",
+      "2313-7673",
+      "2412-3811",
+      "2504-2289",
+      "2504-446X",
+      "2504-4990",
+      "2624-7402",
+      "2673-2688"
+    ],
+    "titles": [
+      "remote sensing",
+      "sensors",
+      "sensors basel switzerland",
+      "applied sciences",
+      "electronics",
+      "mathematics",
+      "algorithms",
+      "information",
+      "diagnostics",
+      "bioengineering",
+      "journal of imaging",
+      "journal of clinical medicine",
+      "drones",
+      "isprs international journal of geo information",
+      "biomimetics basel switzerland",
+      "entropy basel switzerland",
+      "metabolites",
+      "agriengineering",
+      "big data and cognitive computing",
+      "machine learning and knowledge extraction",
+      "biomedicines",
+      "cancers"
+    ],
+    "ambiguous": [
+      "ai",
+      "land",
+      "agriculture",
+      "technologies",
+      "animals",
+      "computation",
+      "energies",
+      "infrastructures",
+      "entropy",
+      "biomimetics"
+    ]
+  },
+  "category_match": {
+    "B02": "RADIOLOGY|BIOMEDICAL|MEDICAL INFORMATICS|MEDICINE",
+    "B03": "REMOTE SENSING|GEOGRAPHY|GEOSCIENCES",
+    "A01": "IMAGING SCIENCE|COMPUTER SCIENCE, ARTIFICIAL",
+    "A02": "ARTIFICIAL INTELLIGENCE",
+    "A08": "ROBOTICS",
+    "A09": "HARDWARE"
+  }
 }

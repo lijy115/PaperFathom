@@ -186,7 +186,8 @@ def target_windows(rules,end):
     config=policy["targeted"]
     watch=rules["watchlist"]
     n=end.toordinal()
-    journals=list(watch["issn"])
+    from .serials import directory
+    journals=list(directory(watch)["journals"])
     journal=journals[n%len(journals)]
     year=end.year if end.month>=10 else end.year-1
     venue=config["venues"][n%len(config["venues"])]

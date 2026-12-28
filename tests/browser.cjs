@@ -134,7 +134,14 @@ async function documents(browser,dir){
   if(archived){
    await visit('papers/'+archived.id+'/')
    assert.ok(await page.locator('meta[name=robots][content^=noindex]').count())
-   await page.locator('section.detail > .star').first().click()
+   const star=page.locator('section.detail > .star').first()
+   if(await star.evaluate(x=>x.classList.contains('on'))){
+    assert.equal(archived.id,id)
+    await star.click()
+    await page.waitForSelector('section.detail > .star:not(.on)')
+   }
+   await star.click()
+   await page.waitForSelector('section.detail > .star.on')
    await visit('saved/')
    assert.ok(await page.locator('a[href*="'+archived.id+'"]').count())
    await visit('papers/?q='+encodeURIComponent(archived.doi))
@@ -488,6 +495,24 @@ async function go(){
   await shot('saved')
   await visit('papers')
   await page.waitForSelector('.gallery .tile')
+  assert.deepEqual(await page.locator('.discovery a').allTextContents(),['发现','最新','会议','期刊','探索'])
+  for(const group of ['latest','conferences','journals','explore']){
+   await page.locator('.discovery a[href$="/papers/'+group+'/"]').click()
+   await page.waitForSelector('.discovery .selected[href$="/papers/'+group+'/"]')
+   assert.equal(await page.locator('aside nav:first-of-type a').count(),7)
+   if(group==='latest'){
+    const day=await page.locator('#stream-date').inputValue()
+    const count=await page.evaluate(d=>papers.filter(x=>x.indexedDay===d).length,day)
+    assert.equal(parseInt(await page.locator('.results b').innerText()),count)
+   }
+   if(group==='journals'){
+    await page.locator('.outlets a[href*="rank=Q1"]').first().click()
+    await page.waitForURL(/rank=Q1/)
+    for(const label of await page.locator('.tile > small:first-of-type').allTextContents())assert.match(label,/Q1/)
+   }
+  }
+  await visit('papers')
+  await page.waitForSelector('.gallery .tile')
   const firstTile=page.locator('.tile .read-paper').first()
   const address=await firstTile.getAttribute('href')
   await firstTile.click()
@@ -644,6 +669,14 @@ async function go(){
   })
   assert.deepEqual(previewColors,['rgb(255, 255, 255)','rgb(7, 89, 189)'])
   await page.locator('#issue-kind label').nth(1).click()
+  assert.equal(await page.locator('#autosave').isChecked(),false)
+  await page.check('#autosave')
+  await page.fill('#letter','Test preview only')
+  await page.reload()
+  await page.waitForSelector('body[data-ready] #letter')
+  assert.equal(await page.locator('#letter').inputValue(),'Test preview only')
+  await page.click('[data-act=clear-draft]')
+  assert.equal(await page.locator('#letter').inputValue(),'')
   await page.fill('#letter','视觉研究'.repeat(500))
   await page.click('[data-act=proof]')
   assert.equal(await page.locator('#letters').innerText(),'2000 / 2000')

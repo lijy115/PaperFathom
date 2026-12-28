@@ -5,8 +5,8 @@ async function main(){
  const browser=await chromium.launch({channel:'chrome',headless:true})
  try{
   const page=await browser.newPage()
-  await page.goto('http://127.0.0.1:8765/#/papers')
-  await page.waitForSelector('article h3')
+  await page.goto(new URL('papers/',process.argv[2]||'http://127.0.0.1:8765/').href)
+  await page.waitForSelector('.gallery .tile')
   console.log('Chrome',browser.version())
   console.log(await page.evaluate(()=>{
    const samples=papers.slice(0,150)
@@ -19,12 +19,27 @@ async function main(){
     const searched=rows.filter(match),search=performance.now()-start
     q={}
     start=performance.now()
+    const index=12*Math.floor(n/24),batch=rows.slice(index,index+12)
+    const paging=performance.now()-start
+    start=performance.now()
     const list=document.createElement('div')
-    list.innerHTML=rows.slice(0,12).map(r=>card(r)).join('')
-    return {n, matched:found.length,results:searched.length,filter:Math.round(filter),search:Math.round(search),
+    list.className='gallery'
+    list.innerHTML=batch.map(r=>tile(r)).join('')
+    document.body.append(list)
+    const height=list.offsetHeight
+    list.remove()
+    return {n,height,paging,heap:performance.memory?.usedJSHeapSize, matched:found.length,results:searched.length,filter:Math.round(filter),search:Math.round(search),
             render:+(performance.now()-start).toFixed(2),nodes:list.querySelectorAll('*').length}
    })
   }))
+  for(let i=0;i<3;i++){
+   const started=Date.now()
+   await page.locator('.tile .read-paper').nth(i).click()
+   await page.waitForSelector('.reader .guidebox #record')
+   console.log('reader ms',Date.now()-started)
+   await page.keyboard.press('Escape')
+   await page.waitForSelector('.reader',{state:'detached'})
+  }
  }finally{await browser.close()}
 }
 main().catch(e=>{console.error(e.message);process.exitCode=1})

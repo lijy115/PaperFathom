@@ -355,6 +355,9 @@ def process(daily=False,root=ai.ROOT):
     archive=folder/"issues.json"
     issues=json.loads(archive.read_bytes()) if archive.is_file() else []
     picks=set(issues[-1].get("stats",{}).get("picks",[])) if issues else set()
+    from .serials import exclusions
+    omitted=exclusions(rows,rules["watchlist"])
+    rows=[r for r in rows if r["id"] not in omitted]
     rows.sort(key=lambda r:priority(r,queue,picks))
     pmc=pmc_ids(rows,20 if daily else 120)
     blocked=set()

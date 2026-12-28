@@ -4,6 +4,10 @@
 
 ## Overview
 
+Discover includes every currently eligible work. Latest groups first admissions by Beijing date, with separate views for historical additions and updates. Older records without a documented admission time stay undated. The reader offers a guide, evidence-based deep reading and on-demand PDF access. Feedback drafts stay on the device only when enabled.
+
+Journal filters use subject-specific [JIF quartiles for 2025 from the 2026 JCR release](https://uefiscdi.gov.ro/scientometrie-reviste). We preserve mixed classifications. Quartiles do not contribute to paper scores. The active journal directory requires a verified Q1 or Q2 category. MDPI records remain accessible through historical links and personal libraries but are excluded from discovery and new recommendations. A DOI prefix alone triggers review. The [previous venue directory](https://lijy115.github.io/PaperFathom/venues/) remains available.
+
 PaperFathom brings together technology reporting, academic discovery and open projects in a single daily edition. Explore the source trail behind each event, open a paper without leaving the digest and return to the same reading position.
 
 [Papers](https://lijy115.github.io/PaperFathom/papers/) · [News feed](https://lijy115.github.io/PaperFathom/trending/?mode=live) · [Event archive](https://lijy115.github.io/PaperFathom/events/) · [Feedback](https://lijy115.github.io/PaperFathom/feedback/)
@@ -40,7 +44,7 @@ Budget tests use a fixed Beijing clock. When the approved price window expires, 
 | [Daily Digest](https://lijy115.github.io/PaperFathom/daily/) | Read today's cross-source briefing, follow citations and browse the [archive](https://lijy115.github.io/PaperFathom/daily/archive/). |
 | [Top Stories](https://lijy115.github.io/PaperFathom/news/) | Compare ranked events and their reporting timelines. |
 | [Live Feed](https://lijy115.github.io/PaperFathom/trending/) | Filter observations by time, topic and platform. |
-| [Papers](https://lijy115.github.io/PaperFathom/papers/) | Discover papers, filter new publications, visit [Conferences & Journals](https://lijy115.github.io/PaperFathom/venues/), read in depth and explore the research matrix. |
+| [Papers](https://lijy115.github.io/PaperFathom/papers/) | Browse the full index, [daily admissions](https://lijy115.github.io/PaperFathom/papers/latest/), [conferences](https://lijy115.github.io/PaperFathom/papers/conferences/), [journals](https://lijy115.github.io/PaperFathom/papers/journals/) and [research maps](https://lijy115.github.io/PaperFathom/papers/explore/). |
 | [Open Source](https://lijy115.github.io/PaperFathom/code/) | Find research code, model cards, datasets and tools. Check the license at the source. |
 | [My Library](https://lijy115.github.io/PaperFathom/saved/) | Keep bookmarks, reading history and queues in this browser. Export or import a local copy. |
 
@@ -138,4 +142,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V2.1.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.2.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

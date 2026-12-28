@@ -29,7 +29,7 @@ NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 REDIRECTS = {}
 PAPER = r"paper-[a-f0-9]{24}"
 ROUTE = re.compile(r"(?:events/event-[a-f0-9]{24}|trending/event-[a-f0-9]{24}|news/news-[a-f0-9]{24}|papers/"+PAPER+
-                   r"|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
+                   r"|papers/(?:latest|conferences|journals|explore)|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
                    r"|code/r-[a-f0-9]{24}|daily/\d{4}-\d\d-\d\d|(?:papers|news|code)/page/[1-9]\d*)")
 CHUNK = re.compile(r"records/(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
 
@@ -119,7 +119,7 @@ def collections(rows):
             year=edition_year(row)
             for part in (["","/"+year] if year else [""]):
                 name=code+part.replace("/"," · ")
-                group=data.setdefault("venues/"+stem+part,dict(zh=name,en=name,venue=code,ids=[]))
+                group=data.setdefault("venues/"+stem+part,dict(zh=name,en=name,venue=code,publication=row.get("venue_kind"),ids=[]))
                 if group["venue"]!=code:
                     raise ValueError("venue collision")
                 group["ids"].append(row["id"])
@@ -341,6 +341,7 @@ class Site:
                 self.by_paper[paper["id"]].append((url,item))
         ordered = sorted(self.rows.values(), key=lambda x:(x["date"],bool(x.get("focus"))),reverse=True)
         from .quality import formal
+        self.venue_index={}
         self.all_papers = [r for r in ordered if r["kind"]=="paper"]
         self.papers = [r for r in self.all_papers if formal(r)]
         self.news = [r for r in ordered if r["kind"]=="news"]
@@ -381,9 +382,15 @@ class Site:
         if forward is not None:
             header += f'<a id="forward" href="{prefix+route(forward)}">打开规范页面</a>'
         if root in ("papers","venues"):
-            tabs=[("papers/","论文发现"),("papers/?mode=latest","最新发表"),("venues/","顶会顶刊"),
-                  ("papers/?qualification=full","深度精读"),("papers/?mode=matrix","研究探索")]
-            body='<div class="tabs discovery">'+''.join(a("./"+u,t) for u,t in tabs)+'</div>'+body
+            tabs=[("papers/","发现"),("papers/latest/","最新"),("papers/conferences/","会议"),
+                  ("papers/journals/","期刊"),("papers/explore/","探索")]
+            selected=key if key in ("papers/latest","papers/conferences","papers/journals","papers/explore") else "papers"
+            if root=="venues":
+                code=self.venue_index.get(key)
+                selected="papers/journals" if code in self.data.get("directory",{}).get("journals",{}) else "papers/conferences"
+            if key.startswith("papers/topics/"):
+                selected="papers/explore"
+            body='<div class="tabs discovery">'+''.join('<a href="./'+u+'"'+(' class="selected" aria-current="page"' if u==selected+'/' else '')+'>'+t+'</a>' for u,t in tabs)+'</div>'+body
         meta = metadata(key,name,description,canonical,entity or {},index,tags)
         payload = f'<script type="application/json" id="reader">{jsdata(context)}</script>' if context else ""
         # Expand template tokens once. Untrusted text cannot introduce another template substitution.
@@ -427,6 +434,11 @@ class Site:
         if warning(x):
             body += '<p class="alert">更正或撤回提示 · 请先核查原始来源。</p>'
             desc = "更正或撤回提示 · "+original
+        if x.get("publisher_rule"):
+            body+='<p class="alert">'+e(x["reason"])+'</p>'
+        if x.get("quartiles"):
+            ranks=" / ".join(x["quartiles"])
+            body+='<p>JCR 2026 · JIF 2025 · '+e(ranks)+'</p>'
         if name != original:
             body += f'<h2>{e(original)}</h2>'
         if x.get("authors"):
@@ -687,6 +699,13 @@ class Site:
         watch=load_rules(self.root)["watchlist"]
         hosts={x[0]:x for x in watch["conference_identity"]}
         groups=collections(self.all_papers)
+        self.venue_index={k:v.get("venue") for k,v in groups.items()}
+        for code in ("remote-sensing","ijgi"):
+            old={edition_year(r) for r in self.all_papers if r.get("publisher_rule") and (r.get("venue_code") or "").lower().replace(" ","-")==code}
+            if old:
+                for suffix in [""]+["/"+y for y in old if y]:
+                    self.page("venues/"+code+suffix,"历史期刊目录","该出版来源不再纳入检索。",
+                              "<h1>历史期刊目录</h1><p>该出版来源已移出，原论文链接保持有效。</p>"+a("./papers/journals/","期刊"),index=False)
         if "venues/miccai/2026" in groups and "venues/miccai/2027" not in groups:
             self.page("venues/miccai/2027","MICCAI 年度更正","早期档案按卷期年份归组，已更正为会议年份。",
                       "<h1>MICCAI 会议年度已校正</h1>",forward="venues/miccai/2026")
@@ -801,6 +820,19 @@ class Site:
                     if 1<=j<=count:
                         content += a("./"+route(index(j)),caption)
                 self.page(index(n),name,brief+f"第 {n} 页。",content+"</div>",entity={"@type":"CollectionPage"})
+        from .digest import local
+        last=self.data["meta"].get("tasks",{}).get("papers",{}).get("last_success_day") or self.data["meta"]["day"]
+        for sub,caption,scope,rows in [
+                ("latest","最新",last+" · 按北京时间首次正式收录，含历史补录。",
+                 [r for r in papers if local(r.get("first_indexed_at"))==last]),
+                ("conferences","会议","已核实会议论文。轨道和展示形式分别记录。",
+                 [r for r in papers if r.get("venue_kind")=="conference" and r["status"]=="published"]),
+                ("journals","期刊","JCR 2026 · JIF 2025 按学科核验，不计入论文质量分。",
+                 [r for r in papers if set(r.get("quartiles",[])) & {"Q1","Q2"}]),
+                ("explore","探索","从专题与研究方向发现论文。",ranked[:12])]:
+            body="<h1>学术论文 · "+caption+"</h1><p>"+e(scope)+"</p>"
+            body+=menus["papers"] if sub=="explore" else ""
+            self.page("papers/"+sub,"学术论文 · "+caption,scope,body+"<section>"+self.listing(rows)+"</section>",entity={"@type":"CollectionPage"})
         selected = [r for r in papers if r.get("venue_code") and r["status"]=="published"]
         self.page("venues","计算机视觉与人工智能顶会顶刊","按会刊匹配的已发表论文，预印本单独标记。",
                   "<h1>顶会顶刊</h1>"+menus["venues"]+"<section>"+self.listing(selected[:36])+"</section>",entity={"@type":"CollectionPage"})

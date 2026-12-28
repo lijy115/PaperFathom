@@ -380,8 +380,12 @@ def select(rows, entries, task, day):
     if task=="expand" and extended>=30:
         return []
     pool, hits = [],0
+    from .serials import exclusions
+    blocked=exclusions(rows)
     by_id={x["id"]:x for x in rows}
     for r in rows:
+        if r["id"] in blocked:
+            continue
         current(r)
         if task in ("new","daily") and r["kind"]=="paper" and r.get("quality",{}).get("state") in ("EXCLUDED","NOTICE"):
             continue
@@ -1036,6 +1040,9 @@ def prepare_study(root,seven=False):
     with closing(connect(root/"data"/"paperfathom.sqlite3")) as db:
         r=next(item for (s,) in db.execute("SELECT payload FROM entries")
                if (item:=json.loads(s)).get("pmid")==ARTICLE[1])
+    from .serials import exclusions
+    if r["id"] in exclusions([r]):
+        return
     pending=remaining_reviews(r,entries,seven)
     if not pending or r.get("alerts") or r.get("status")!="published" or not r.get("baseline"):
         print("Study skipped")
@@ -1442,6 +1449,9 @@ def scope_waves(root=ROOT, daily=False,second=False,briefing=False):
     cache=read_checked(folder/"reviews.json")
     with closing(connect(root/"data"/"paperfathom.sqlite3")) as db:
         rows=[json.loads(v) for v, in db.execute("select payload from entries where kind='paper' order by id")]
+    from .serials import exclusions
+    blocked=exclusions(rows)
+    rows=[x for x in rows if x["id"] not in blocked]
     if briefing:
         from .publisher import publish
         bundle=publish(root,prepare_digest=True)

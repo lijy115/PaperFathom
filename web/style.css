@@ -461,6 +461,53 @@ body:has(dialog[open]){overflow:hidden}
 .tile>small:first-of-type{margin-right:28px;color:var(--sea);font-weight:600}
 .tile h3,.tile p,.tile .byline{margin:0;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;-webkit-line-clamp:3}
 .tile h3{font-size:17px;line-height:1.45}
+
+/* Publication views share the site frame and reading controls. */
+@media(min-height:740px){aside nav:not(.bottom){padding-top:40px}}
+@media(max-height:739px){aside nav:not(.bottom){padding-block:9px 16px}}
+main>.discovery{gap:4px;border-bottom:1px solid var(--line);padding-bottom:7px}
+main>.discovery a{font-weight:600;min-width:64px;justify-content:center}
+main:has(.gallery) .title{margin:15px 0 6px}
+main:has(.gallery) .title p{display:none}
+.stream-day,.outlets{padding:14px 18px;margin:10px 0 12px}
+.stream-day .pills,.outlets .pills{margin:8px 0;gap:5px}
+.outlets .pills a,.stream-day .pills a,.days a{padding:5px 10px;font-size:13px;min-height:31px}
+.outlets a small{font-variant-numeric:tabular-nums;color:inherit;opacity:.85;pointer-events:none}
+.outlets details{margin:5px 0}
+.outlets summary{color:var(--blue);font-size:13px}
+.outlets p{font-size:13px;line-height:1.6;padding:9px;background:var(--shade)}
+.days{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.days small{margin-left:auto}
+.days input{padding:6px;border-radius:6px;font-weight:600}
+.calendar a{font-variant-numeric:tabular-nums}
+.tile h3:lang(zh){-webkit-line-clamp:2}
+.tile h3:lang(en),.tile p.subtitle,.tile .abstract{-webkit-line-clamp:3}
+.tile p.subtitle{font-size:13px;line-height:1.45}
+.tile .byline{font-weight:400}
+.tile .tilefoot a{padding-inline:0}
+.deepbox{overflow:auto;overscroll-behavior:contain;padding:22px clamp(14px,4vw,42px);flex:1;scrollbar-gutter:stable}
+.deepbox>h2{font-size:21px;line-height:1.55;overflow-wrap:anywhere}
+.draft{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.draft label{display:flex;align-items:center;gap:7px}
+.draft input{width:auto;min-height:0;accent-color:var(--blue)}
+.draft button{font-size:13px}
+.letter-avatar{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;margin-right:9px;background:var(--pale);color:var(--blue)}
+#issue-kind{flex-wrap:wrap}
+@media(max-width:1000px){
+ main>.discovery{flex-wrap:wrap;gap:2px}
+ main>.discovery a{min-width:0;font-size:13px;padding-inline:8px}
+ .days small{margin-left:0}
+ .outlets,.stream-day{padding:10px}
+ .outlets .pills a,.stream-day .pills a,.days a{padding-inline:7px;max-width:100%}
+}
+@media(max-width:600px){
+ .gallery .tile{padding:14px}
+ .paper-reader .bar{gap:3px;flex-wrap:wrap}
+ .paper-reader .bar button,.paper-reader .bar a{padding-inline:5px}
+ main>.discovery a{padding-inline:6px}
+ .days input{width:138px}
+}
+
 .tile h3 a{color:var(--ink)}
 .tile .subtitle{-webkit-line-clamp:2;line-height:1.45}
 .tile .byline{-webkit-line-clamp:1}

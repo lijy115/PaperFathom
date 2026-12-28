@@ -16,9 +16,14 @@ def cleaned(text):
 
 def identify(row, watch):
     venue = normalized(row.get("venue"))
-    issn = set(row.get("issn",[]))
+    from .serials import issn as canonical
+    issn = set()
+    for key in ("issn","eissn","issn_l"):
+        values=row.get(key) or []
+        issn.update(filter(None,map(canonical,[values] if isinstance(values,str) else values)))
+    legacy = {x for v in watch.get("issn_history",{}).values() for x in v}
     journal = next((k for k,v in watch["issn"].items() if issn.intersection(v)),None)
-    if not journal:
+    if not journal and not issn.intersection(legacy):
         names = {normalized(v):k for k,v in watch["venue_names"].items()}
         names.update({normalized(v):k for v,k in watch["journal_aliases"].items()})
         journal = names.get(venue)
@@ -28,6 +33,9 @@ def identify(row, watch):
                        r"proceedings|conference|findings|workshop|20\d\d|symposium|annual meeting",venue)))),None)
     if journal:
         record = None
+    if issn.intersection(legacy) and not journal and row.get("venue_code")=="IJAEOG":
+        for k in ("venue_code","venue_kind","venue_year"):
+            row.pop(k,None)
     if record:
         code,_,_,source,*_ = record
         track = next((k for k in watch["tracks"] if k not in ("main","unknown") and contains(venue,k)),None)
@@ -40,7 +48,7 @@ def identify(row, watch):
         row.update(venue_code=code,venue_kind="conference",track=track or "unknown",
                    presentation=next((k for k in watch["presentations"] if contains(venue,k)),None),
                    proceedings="https://"+source)
-    elif journal and row.get("status")!="preprint":
+    elif journal and row.get("status")!="preprint" and not row.get("track"):
         row.update(venue_code=journal,venue_kind="journal")
     if row.get("venue_kind"):
         year = re.search(r"\b(?:19|20)\d{2}\b",venue) or re.match(r"(?:19|20)\d{2}",row.get("published_at") or row.get("date",""))

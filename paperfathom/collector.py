@@ -47,7 +47,7 @@ def parse_crossref(data):
         containers=x.get("container-title",[])
         container=next((v for v in containers if re.search("MICCAI|Medical Image Computing|European Conference on Computer Vision",v,re.I)),None)
         yield dict(title=clean((x.get("title") or [None])[0]), doi=x.get("DOI"), updates=updates,
-                   url=x.get("URL"), issn=x.get("ISSN",[]), venue=clean(container or (containers or [None])[0]),
+                   publisher=clean(x.get("publisher")), url=x.get("URL"), issn=x.get("ISSN",[]), venue=clean(container or (containers or [None])[0]),
                    abstract=plaintext(x.get("abstract")), type=x.get("type"),
                    institutions=sorted({a["name"] for person in x.get("author", [])
                                         for a in person.get("affiliation", []) if a.get("name")}),

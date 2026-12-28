@@ -6,6 +6,7 @@ import re
 import shutil
 import tempfile
 from contextlib import closing
+from datetime import date as calendar_date, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -20,7 +21,7 @@ from .news import group, related
 from .reading import cues, question, title_guide
 
 FIELDS = """id kind title authors institutions venue doi arxiv_id pmid connections openalex_id forum_id dblp_id first_public_at published_at
-first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
+publisher promoted first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
 
@@ -118,7 +119,7 @@ def apply_edit(row,edits):
 
 
 def validate_rows(rows):
-    allowed = set(FIELDS) | set("""url sources added date changed signals body_check quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
+    allowed = set(FIELDS) | set("""publisher_rule quartiles promoted url sources added date changed signals body_check quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
         grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history beats samples attribution advances evidence_chains discussions latest_report publishers assessment
         question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
@@ -128,6 +129,11 @@ def validate_rows(rows):
                 from datetime import datetime
                 if not datetime.fromisoformat(row[k]).tzinfo:
                     raise ValueError("missing observation zone")
+        if row.get("publisher_rule") not in (None,"publisher","issn","journal","related","pending") or (
+                row.get("publisher_rule") and (formal(row) or row.get("focus"))):
+            raise ValueError("publisher scope")
+        if "quartiles" in row and (not isinstance(row["quartiles"],list) or set(row["quartiles"])-{"Q1","Q2","Q3","Q4"}):
+            raise ValueError("invalid JIF quartile")
         if "event_notice" in row and (row.get("kind")!="news" or row["event_notice"] not in notices):
             raise ValueError("invalid notice reference")
         from .ai import check_public
@@ -416,7 +422,7 @@ def public_board(value):
     categories={k:i for group in (labels,english) for i,k in enumerate(group)}
     try:
         result=[]
-        categories.update({"问题反馈":2,"内容纠错":4,"推荐来源":7,"Report a problem":2,"Correction":4,"Suggest a source":7})
+        categories.update({"问题反馈":2,"推荐来源":7,"Report a problem":2,"Suggest a source":7,"推荐会刊":10,"Suggest venue":10,"开源项目":8,"Open source":8,"内容纠错":11,"Correction":11})
         for item in json.loads(value)[:50]:
             if (type(item["number"])==int and item["number"]>0 and item["state"] in ("open","closed")
                 and type(item["comments"])==int and item["comments"]>=0
@@ -517,9 +523,23 @@ def views(site,catalog):
             url = write(month+"-"+str(start//128),page)
             for row in page:
                 summary_row={k:v for k,v in row.items() if k not in trim}
+                if row.get("first_indexed_at"):
+                    from .health import historical
+                    admitted=local(row["first_indexed_at"])
+                    cutoff=(calendar_date.fromisoformat(admitted)-timedelta(days=7)).isoformat()
+                    summary_row["indexedDay"]=admitted
+                    summary_row["backfill"]=historical(row.get("date"),cutoff)
+                changes={"version":[*row.get("versions",{}).values()],"reading":[row.get("first_fulltext_at"),row.get("first_abstract_at"),(row.get("ai") or {}).get("at")],
+                         "open":[j.get("at") for j in row.get("resource_changes",[])]}
+                for url_key in [row.get("repository"),*(item.get("url") for item in row.get("cards",[]))]:
+                    if url_key in entries:
+                        changes["open"].append(meta.get("resource_dates",{}).get(entries[url_key]["id"]))
+                if row.get("version") not in (None,"v1"):
+                    changes["version"].append(row.get("version_at"))
+                summary_row["activity"]={k:sorted({local(v) for v in vals if v}) for k,vals in changes.items() if any(vals)}
                 if row.get("quality"):
                     summary_row["quality"]={k:v for k,v in row["quality"].items() if k in
-                        ("state","level","R","P","Q","depth","readable","shelves","semantic","C","coverage","version")}
+                        ("state","level","R","P","Q","depth","readable","shelves","semantic","C","coverage","version","codes")}
                 index.append(dict(summary_row,part=url,groups=memberships.get(row["id"],[])))
     pulse = catalog.get("pulse",{})
     events = pulse.get("events",[])
@@ -542,7 +562,7 @@ def views(site,catalog):
         lean["samples"]=item.get("samples",[])[-24:]
         lean["heat_parts"]={k:v for k,v in item.get("heat_parts",{}).items() if k in ("24","72")}
         headlines.append(lean)
-    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=headlines,pulse=pulse)),
+    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=headlines,pulse=pulse,directory=shell.pop("directory",{}))),
                  search=[write("search-"+str(i//1000),index[i:i+1000]) for i in range(0,len(index),1000)])
     for file in chunks.iterdir():
         if file.name not in allowed:
@@ -671,6 +691,8 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                     row["transfer"]=hypothesis
         from .catalog import counterpart_review
         counterpart_review(rows)
+        from .serials import enforce, directory
+        enforce(rows,rules["watchlist"])
         from .health import tasks
         pulse=project(folder/"public"/"pulse.json",rows)
         threads={link:r for r in reports for link in r["discussions"] if r["reports"][0]==r["id"]}
@@ -697,6 +719,10 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                 previous={r["id"]:r for r in read_archive(folder/"public")[0]}
         observed=os.getenv("PF_BUILD_AT") or stamp
         transitions(rows,previous,observed)
+        for row in rows:
+            old=previous.get(row["id"])
+            if old and old.get("level")==1 and formal(row) and not old.get("first_indexed_at"):
+                row["promoted"]=True
         dates=prior_meta.get("resource_dates",{}).copy()
         for rid,first in receipts.items():
             dates[rid]=min(dates.get(rid,first),first)
@@ -751,7 +777,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                 meta["tasks"][key].update(status="waiting",error_category=reason)
         if len(rows)>=100:
             print("Quality",json.dumps(meta["quality"],sort_keys=True))
-        catalog = dict(checklist=rules["scoring"]["checklist"],meta=meta, rows=rows, issues=issues, version=(root/"VERSION").read_text().strip(),
+        catalog = dict(directory=directory(rules["watchlist"]),checklist=rules["scoring"]["checklist"],meta=meta, rows=rows, issues=issues, version=(root/"VERSION").read_text().strip(),
                        sources={k:v["label"] for k,v in rules["sources"]["sources"].items()},
                        axes={k:d["values"] for k,d in rules["taxonomy"]["dimensions"].items() if k in "AB"},
                        topics={k:v[0] for k,v in rules["watchlist"]["topics"].items()})
