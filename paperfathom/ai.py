@@ -118,7 +118,7 @@ INCOMPLETE_STUDY = "aaf394004ab939fb1827d40573b268c792d4231ad6a10f462019fe1a63cd
 def current(r):
     from .notes import refresh
     refresh(r)
-    if r.get("deep") and (r["deep"]["source_key"]!=source_key(r) or r.get("alerts")
+    if r.get("deep") and (r["deep"].get("doi",r.get("doi"))!=r.get("doi") or r["deep"]["source_key"]!=source_key(r) or r.get("alerts")
                          or r.get("status") in ("notice","withdrawn","retracted")):
         r.pop("deep")
         r["evidence"]="E1" if r.get("material",{}).get("found") else "E0"
@@ -800,6 +800,16 @@ def evidence_blocks(sections):
 SEVEN=("problem","innovation","soundness","rigour","generality","reproduction","transparency")
 
 
+def review_profile(row):
+    labels=set(row.get("quality",{}).get("checks",[]))
+    title=row.get("title","").lower()
+    fields=[("综述",r"\bsurvey\b|systematic review|meta.analysis"),("理论",r"\btheory\b|theoretical|convergence proof"),
+            ("数据集",r"\bdatasets?\b"),("基准",r"\bbenchmarks?\b"),("系统",r"\bsystem\b|on.device")]
+    labels.update(k for k,pattern in fields if re.search(pattern,title))
+    labels.update(row.get("domains",[])+row.get("directions",[]))
+    return sorted(labels & {"综述","文献回顾","理论","数据集","基准","系统","B02","B03","A03","A02"}) or ["A01"]
+
+
 def review_job(row,sections,model,seven=False,general=False):
     if sum(map(len,sections.values()))>88000:
         raise ValueError("oversize")
@@ -824,7 +834,8 @@ def review_job(row,sections,model,seven=False,general=False):
         instructions=instructions.replace("P 问题价值、I 方法创新、E 实验与证据、G 泛化、T 透明度",
             "problem 问题重要性、innovation 方法创新性、soundness 技术合理性、rigour 实验严谨性、"
             "generality 泛化能力、reproduction 可复现性、transparency 局限与透明度").replace("五项","七项")
-        instructions+=("高光谱分类核对空间隔离、邻近像素泄漏、跨区域传感器验证、指标与预处理公平性。"
+        if not general:
+            instructions+=("高光谱分类核对空间隔离、邻近像素泄漏、跨区域传感器验证、指标与预处理公平性。"
                        "严谨性须直接指向结果、实验或表格证据。仅高准确率不足以证明可靠泛化。")
     if general:
         from .classifier import load_rules
@@ -835,7 +846,12 @@ def review_job(row,sections,model,seven=False,general=False):
                        "每项说明依据、可疑之处及是否待核。方法和实验项具体说明做法、数据和结果方向，"
                        "禁止输出未经核对的测量值。附录及图像未核实。按研究类型选用适用标准。")
         rules=load_rules()["scoring"]["checklist"]
-        instructions+=" ".join(rules[k] for k in row.get("quality",{}).get("checks",[]) if k in rules)
+        instructions+=("以研究类型为准。综述按检索和偏倚、理论按证明和边界评价严谨性，无须训练消融。"
+                       "不适用项说明等价依据，未知不判零，材料不足请标 sufficient=false 并在 gap 标注缺失。"
+                       "仅明确反证可给零。作者明确陈述的局限写在透明度项，评阅推断的风险写在 gap。"
+                       "技术合理性说明输入、核心机制和输出。复现区分作者声称开源和实际核实。"
+                       "实验说明数据集、划分、指标与可比基线，未知细节不要猜测。")
+        instructions+="；".join(rules[k] for k in review_profile(row) if k in rules)
     data=encode(dict(model=model,instructions=instructions,input=encode(dict(title=row["title"],sections=indexed)).decode(),
                      max_output_tokens=2600,reasoning=dict(effort="none"),store=False,service_tier="default",
                      text=dict(format=dict(type="json_schema",name="assessment",strict=True,schema=obj(props)))))

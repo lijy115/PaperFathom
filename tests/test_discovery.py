@@ -3,7 +3,7 @@ from contextlib import closing
 from datetime import date
 from unittest.mock import Mock
 
-from paperfathom import catalog, classifier, collector, quality, pipeline
+from paperfathom import ai, catalog, classifier, collector, deep, quality, pipeline
 
 
 class Discovery(unittest.TestCase):
@@ -54,3 +54,43 @@ class Discovery(unittest.TestCase):
         catalog.counterpart_review([a,b])
         self.assertEqual(a["quality"]["counterparts"],{"b":[]})
         self.assertEqual(b["id"],"b")
+
+    def test_rights_and_detached_tables(self):
+        row=dict(title="Testing imaging",doi="10.1234/test",authors=["Wang, Y"])
+        doc=('<article article-type="research-article" xmlns:xlink="http://www.w3.org/1999/xlink"><front><article-meta>'
+             '<article-id pub-id-type="doi">10.1234/test</article-id><article-id pub-id-type="pmcid">PMC1234</article-id>'
+             '<article-id pub-id-type="pmcid-ver">PMC1234.1</article-id><contrib contrib-type="author">'
+             '<name><surname>Wang</surname></name></contrib><title-group><article-title>Testing imaging</article-title></title-group>'
+             '<permissions><license><license-p><ext-link xlink:href="https://creativecommons.org/licenses/by/4.0/"/>'
+             '</license-p></license></permissions><abstract>Example abstract</abstract></article-meta></front>'
+             '<body><sec id="intro"><title>Introduction</title>'+'sample '*1100+'</sec>'
+             '<sec id="result"><title>Experimental results</title></sec><sec id="end"><title>Conclusion and limits</title></sec>'
+             '</body><floats-group><table-wrap id="t01"><caption>Validation sample</caption>'
+             '<table><tr><td>test cell</td></tr></table></table-wrap></floats-group></article>').encode()
+        sections,tables,code=deep.parse_pmc(doc,row,"PMC1234")
+        self.assertEqual(code,"PMC1234.1")
+        self.assertEqual(tables,["t01"])
+        self.assertIn("test cell",sections["t01"])
+        for a,b in [(b"by/4",b"by-nc/4"),(b"Wang",b"Chen"),(b"PMC1234.1",b"PMC9999.1"),(b"10.1234",b"10.4321"),(b"td>",b"th>")]:
+            with self.assertRaises(ValueError):
+                deep.parse_pmc(doc.replace(a,b),row,"PMC1234")
+
+    def test_depth_requires_evidence(self):
+        r=dict(body_check={"source":"arxiv"})
+        self.assertEqual(quality.depth(r,None),0)
+        r.update(title_zh="速览",brief="导读")
+        self.assertEqual(quality.depth(r,None),1)
+        r.update(ai=dict(basis="abstract",abstract_zh="摘要"))
+        self.assertEqual(quality.depth(r,None),2)
+        r.update(evidence="E2",deep=dict(fingerprint="hash",reviews=[dict(model=m,sufficient=True) for m in deep.FAMILIES]))
+        self.assertEqual(quality.depth(r,None),3)
+        self.assertEqual(quality.depth(r,72),4)
+        self.assertEqual(quality.depth(dict(r,status="retracted"),72),0)
+
+    def test_profile_and_legacy(self):
+        r=dict(id="paper-test",arxiv_id="2601.12345",version="v2",title="Survey of remote sensing datasets",domains=["B03"])
+        self.assertEqual(set(ai.review_profile(r)),{"综述","B03","数据集"})
+        cached={deep.cache_key(r,deep.LEGACY):dict(state="paired")}
+        self.assertEqual(deep.previous(r,cached)[1]["state"],"paired")
+        self.assertFalse(deep.previous(dict(r,version="v3"),cached)[1])
+        self.assertLess(deep.priority(r,set(),{r["id"]}),deep.priority(dict(r,id="other",level=4),set(),{r["id"]}))

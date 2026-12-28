@@ -470,9 +470,15 @@ def pmc_permission(document,doi):
     """Require a single matching article and a machine-readable BY 4.0 grant."""
     root=ET.fromstring(document)
     meta=root.find("./front/article-meta")
-    return (root.tag=="article" and meta is not None and doi and
+    if meta is None:
+        return False
+    href="{http://www.w3.org/1999/xlink}href"
+    licenses=meta.findall("permissions/license")
+    links=[node.get(href) for license in licenses for node in license.iter() if node.get(href)]
+    grants=[url for url in links if "creativecommons.org/licenses/" in url.lower()]
+    return (root.tag=="article" and doi and
             any((n.text or "").strip().lower()==doi.lower() for n in meta.findall("article-id[@pub-id-type='doi']"))
-            and open_by(n.get("{http://www.w3.org/1999/xlink}href") for n in meta.findall("permissions/license")))
+            and len(licenses)==1 and bool(grants) and all(open_by([url]) for url in grants))
 
 
 def lookup(group, source):

@@ -4,6 +4,8 @@
 
 ## Overview
 
+Separates reading depth from ranking, expands licensed full-text checks to versioned Europe PMC articles with detached tables, and prioritizes eligible studies for independent reviews. Prior verified readings remain available. No score is inferred from text availability.
+
 Adds a capacity-aware vision category sweep, guarded topic and model recall, and new identifier checks. Title collisions stay separate for review. A recall match never confers recommendation.
 
 Official proceedings now include additional PMLR and ACL Anthology volumes and track-specific NeurIPS entries. Directory activity is separate from the number of indexed papers.
@@ -117,4 +119,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.8.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.9.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

@@ -79,6 +79,21 @@ def material_state(r):
     return "missing" if r.get("evidence")=="E0" else "record"
 
 
+DEPTH=("基础题录","中文速览","摘要解读","全文精读","深度评析")
+
+
+def depth(r,score):
+    if r.get("alerts") or r.get("status") in ("notice","withdrawn","retracted"):
+        return 0
+    if r.get("evidence") in ("E2","E3","E4") and (r.get("deep") or r.get("study") or {}).get("fingerprint"):
+        reviewed=(r.get("deep") or r.get("qstudy") or {}).get("reviews",[])
+        return 4 if score is not None and len({v["model"] for v in reviewed if v.get("sufficient")})>=2 else 3
+    if r.get("ai",{}).get("basis")=="abstract" and r.get("ai",{}).get("abstract_zh"):
+        return 2
+    return int(bool((r.get("title_zh") or r.get("ai",{}).get("title_zh")) and
+                    (r.get("guide") or r.get("brief") or r.get("signals") or r.get("ai",{}).get("one_line"))))
+
+
 def formal(row):
     return row.get("quality",{}).get("state","INDEXED") in ("INDEXED","RECOMMENDED","FEATURED")
 
@@ -343,6 +358,7 @@ def assess(r,rules,day,previous,semantic=None,second=None):
                   semantic=model.get("scope","pending" if not notice else "notice"),
                   checks=[key for key in dict.fromkeys(r["directions"]+r["domains"]+r.get("facets",{}).get("类型",[]))
                           if key in rules["scoring"]["checklist"]])
+    review["depth"]=depth(r,q["score"])
     review["validation"]=flags["validation"]
     review["recall"]=sorted(discovery(r,rules))
     r.update(quality=review,level=level,focus=level>=3,reason=reason)

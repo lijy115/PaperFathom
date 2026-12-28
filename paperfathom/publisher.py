@@ -130,7 +130,8 @@ def validate_rows(rows):
         check_public(row)
         if "quality" in row:
             q=row["quality"]
-            if (set(q)-{"C","shelves","second","validation","recall","counterparts"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+            if (set(q)-{"C","shelves","second","validation","recall","counterparts","depth"}!=set("version previous state level codes basis R P coverage Q confidence model reviewed_at semantic checks".split())
+                    or type(q.get("depth",0))!=int or not 0<=q.get("depth",0)<=4
                     or any(not re.fullmatch(r"paper-[0-9a-f]{24}",uid) or set(keys)-{"authors","venue_code","venue_year","index_hash"}
                            for uid,keys in q.get("counterparts",{}).items())
                     or set(q.get("validation",[]))-{"B02","B03"}

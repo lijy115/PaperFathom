@@ -456,6 +456,8 @@ class Site:
                            ("版本",x.get("version")),("版次记录"," · ".join(f"{v} {d}" for v,d in x.get("versions",{}).items())),
                            ("证据等级",x.get("evidence")),("既有五维评价",x.get("grade")),("模型"," · ".join(x.get("models",[]))),
                            ("数据集"," · ".join(x.get("datasets",[])))]
+            from .quality import DEPTH
+            publication.append(("阅读深度",DEPTH[x.get("quality",{}).get("depth",0)]))
             publication.extend((k," · ".join(v)) for k,v in sorted(x.get("facets",{}).items()))
             body += '<h2 id="record">出版与版次</h2>'+fields(publication)
             if not warning(x):
@@ -463,8 +465,8 @@ class Site:
                 if x.get("deep"):
                     from .deep import url as source, DIMS
                     s=x["deep"]
-                    body+='<h2 id="reading">七维精读 · Q-2</h2><p>两次独立模型评阅。仅核查 HTML 主文与表格文字，未核对原图、附录及复现实验。U 表示证据不足或待复核。</p>'
-                    body+=linkout(source(x),"arXiv "+s["code"]+" · CC BY 4.0 · 中文评阅")
+                    body+='<h2 id="reading">七维精读 · '+e(" / ".join(dict.fromkeys(v["prompt"] for v in s["reviews"])))+'</h2><p>两次独立模型评阅。仅核查主文与表格文字，未核对原图、附录及复现实验。U 表示证据不足或待复核。</p>'
+                    body+=linkout(source(x),("Europe PMC " if s.get("doi") else "arXiv ")+s["code"]+" · CC BY 4.0 · 中文评阅")
                     for v in s["reviews"]:
                         body+='<h3>'+e(v["model"])+' · '+e(v["at"][:10])+'</h3><p>'+e(v["gap"])+'</p>'
                         for k,label in DIMS.items():
