@@ -107,6 +107,10 @@ def assign(reports,policy):
                      (len(sig)>=5 and sig==signature(p.get("title","")))),None)
         r["attribution"]=dict(org=org,role="media" if media else "official",by=reason,confidence=confidence,
                                reference=rule.get("reference"),copy=repeat["id"] if repeat else rule.get("copy"),step=rule.get("step"))
+        # An outbound citation is neither an event merge nor a new catalog entry.
+        cited=policy.get("outbound",{}).get(r["id"])
+        if cited:
+            r["attribution"]["cited"]=list(dict.fromkeys(cited))
         entries.append(r)
     return groups
 

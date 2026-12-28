@@ -45,6 +45,13 @@
     "news-0c8d115e8b14d98d448d9d33":{"key":"safety-cases-dec-26","reference":"https://openai.com/index/openai-safety-cases-update"},
     "news-b5a0b831c4c64fbf6e9205d4":{"key":"safety-cases-dec-26","reference":"https://openai.com/index/openai-safety-cases-update"},
     "news-32afe625d9d1baccc3841915":{"key":"gyurareru-2026","reference":"https://www.nippon.com/en/articles/-/58275"}
+  },"outbound":{
+    "news-79dd36016a450c5740f50ed7":["https://github.com/huggingface/diffusers.js"],
+    "news-4fb7d06e111f3a7628085968":["https://huggingface.co/collections/allenai/molmo3","https://github.com/allenai/molmo3-vllm","https://arxiv.org/abs/2603.28069"],
+    "news-59bdc3d2525b1d34d35f403c":["https://huggingface.co/datasets/huggingface/recall-eval"],
+    "news-ddf0a2c7c096e814ee3ae2b7":["https://github.com/huggingface/smol-swarm","https://huggingface.co/collections/HuggingFaceSwarms/smolswarm","https://huggingface.co/HuggingFaceSwarms/SmolSwarm-9B"],
+    "news-84185d592af9744454dd49fd":["https://huggingface.co/google/medgemma-2-e4b-it","https://huggingface.co/google/medgemma-2-26b-a4b-it"],
+    "news-d7417dfadd3c8dbcfe25c863":["https://github.com/dacorvo/video-generation"]
   },"windows":[24,72,168,720],"weights":{"recency":40,"independent":30,"progress":20,"evidence":10}},
   "news":{"half_life_hours":36,"window_hours":72,"recent_source_hours":6,"weights":{"independent":3,"official":2,"new_sources":1,"progress":3,"community":1}},
   "popularity":"按同领域同龄样本比较引用和社区关注，缺值单列",

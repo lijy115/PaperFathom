@@ -94,6 +94,20 @@ class EventTests(unittest.TestCase):
         self.assertIsNone(r["heat"]["6"])
         self.assertGreater(r["samples"][0][1],r["samples"][1][1])
 
+    def test_outbound_sources(self):
+        from paperfathom.publisher import validate_rows
+        rules=load_rules()["scoring"]["event_attention"]
+        key=next(iter(rules["outbound"]))
+        item=dict(id=key,url="https://example.org/post",published_at="2026-12-26T08:00:00Z",kind="news")
+        group([item],"2026-12-27T00:00:00Z",rules)
+        self.assertEqual(item["attribution"]["cited"],rules["outbound"][key])
+        self.assertEqual(item["reports"],[key])
+        for url in ["javascript:alert(1)","https://arxiv.org.example.com/abs/2603.28069",
+                    "https://github.com/../repo","https://huggingface.co/org/name?token=x"]:
+            item["attribution"]["cited"]=[url]
+            with self.assertRaisesRegex(ValueError,"research citation"):
+                validate_rows([item])
+
     def test_issue_privacy(self):
         from paperfathom.publisher import public_board
         sample=[dict(number=6,state="open",comments=0,created_at="2026-12-28",category="untrusted text",user="hidden")]

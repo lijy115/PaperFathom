@@ -368,6 +368,8 @@ function eventView(x,opts=q,dialog=false){
  const tabs={summary:t('事件概览','Overview'),timeline:t('后续时间线','Timeline'),threads:t('相关讨论','Discussion'),history:t('关注度走势','History')}
  const related=[...new Set(r.flatMap(y=>y.links||[]).map(l=>l.id))].map(k=>map[k]).filter(Boolean)
  const fallback=t('尚无可核验的关联','No verified links yet')
+ const cited=r.flatMap((y,i)=>(y.attribution?.cited||[]).map(u=>
+  '<p>'+link(u,esc(u.slice(8))+' ↗')+' · '+link(y.url,t('报道 ','Report ')+(i+1))+'</p>')).join('')
  const refs=[...new Set(r.map(y=>y.attribution?.reference).filter(u=>u?.startsWith('https://')))]
  const labels={coverage:t('机构覆盖','Outlets'),velocity:t('新增来源','New sources'),growth:t('近期报道','Recent coverage'),community:t('社区变化','Community'),freshness:t('时效','Recency'),progress:t('进展','Developments')}
  let html=overviewNote(x)+'<div class="actions">'+refs.map((u,i)=>link(u,t('原始资料 ','Reference ')+(i+1)+icon('up'))).join('')+'</div>'+
@@ -381,7 +383,7 @@ function eventView(x,opts=q,dialog=false){
  return '<section class="detail eventpage">'+back+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'<h1>'+titleOf(latest)+'</h1>'+mediaStack(x)+
   '<p>'+t('首次报道 ','First report ')+stamp(x.published_at)+' · '+t('最新报道 ','Latest report ')+stamp(x.latest_report)+
   (x.advances?.length?' · '+t('最近进展 ','Last development ')+stamp(x.event_at):'')+' · '+t('证据链 ','Evidence chains ')+x.evidence_chains+' · '+t('讨论 ','Discussions ')+(x.discussions?.length||0)+' · '+t('72h 关注度 ','72h score ')+(x.heat?.[72]??'—')+'</p>'+
-  '<div class="tabs event-tabs">'+Object.entries(tabs).map(([k,v])=>link(eventUrl(x,{tab:k}),v,k===tab?'selected':'')).join('')+'</div>'+html+'<h2>'+t('相关研究线索','Research leads')+'</h2>'+(related.map(y=>link(path(y),titleOf(y))).join('<br>')||fallback)+'</section>'
+  '<div class="tabs event-tabs">'+Object.entries(tabs).map(([k,v])=>link(eventUrl(x,{tab:k}),v,k===tab?'selected':'')).join('')+'</div>'+html+'<h2>'+t('相关研究线索','Research leads')+'</h2>'+(cited?'<small>'+t('以下链接由报道引用，开放条件以原站为准。','Cited in reporting. Check the source for access terms.')+'</small>'+cited:'')+(related.map(y=>link(path(y),titleOf(y))).join('<br>')||(cited?'':fallback))+'</section>'
 }
 function previewNews(x){
  const d=document.createElement('dialog')

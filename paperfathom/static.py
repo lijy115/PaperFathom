@@ -805,6 +805,9 @@ class Site:
             body+="<h2>报道时间线</h2>"
             for item in reports:
                 body+='<p>'+e(item["published_at"])+" · "+self.item(item)+" · "+a(item["url"],"原文")+"</p>"
+            cited=list(dict.fromkeys(u for item in reports for u in item.get("attribution",{}).get("cited",[])))
+            if cited:
+                body+="<h2>报道引用的论文与资源</h2>"+"".join("<p>"+linkout(u,u.split("//",1)[1])+"</p>" for u in cited)
             connected={l["id"] for item in reports for l in item.get("links",[]) if l["id"] in self.rows}
             mini=[{k:self.rows[uid][k] for k in ("title","id","date","kind","level","sources","title_zh") if k in self.rows[uid]}
                   for uid in sorted(connected)]

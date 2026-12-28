@@ -186,8 +186,14 @@ def validate_rows(rows):
             record=row.get("attribution",{})
             if "event" in row and not re.fullmatch("event-[0-9a-f]{24}",row["event"]):
                 raise ValueError("event identity")
-            if set(record)-{"org","role","by","confidence","copy","reference","step"}:
+            if set(record)-{"org","role","by","confidence","copy","reference","step","cited"}:
                 raise ValueError("attribution metadata")
+            cited=record.get("cited",[])
+            if not isinstance(cited,list) or len(cited)>12 or any(
+                    not isinstance(u,str) or link(u)!=u or not re.fullmatch(
+                        r"https://(?:arxiv\.org/abs/\d{4}\.\d{4,5}(?:v\d+)?|(?:github\.com|huggingface\.co)/(?:[\w-][\w.-]*/){1,2}[\w-][\w.-]*)",u)
+                    for u in cited):
+                raise ValueError("unapproved research citation")
             ref=record.get("reference")
             if ref and (not ref.startswith("https://") or not link(ref)):
                 raise ValueError("event reference")
