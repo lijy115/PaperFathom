@@ -12,6 +12,8 @@ def main():
     parser = argparse.ArgumentParser(prog="paperfathom")
     parser.add_argument("--version", action="version", version=(ROOT / "VERSION").read_text().strip())
     commands = parser.add_subparsers(dest="action")
+    from . import board
+    board.register(commands)
     commands.add_parser("recover", help="verify a snapshot in a separate directory").add_argument("batch")
     commands.add_parser("snapshot", help="back up the catalog and verify a temporary restore")
     scan = commands.add_parser("verify", help="check rules, storage, paths and sensitive patterns")
@@ -38,6 +40,8 @@ def main():
     reading.add_argument("--port", type=int, default=8080)
     reading.add_argument("--budget", type=int, default=0)
     args = parser.parse_args()
+    if args.action == "board":
+        return board.run(args)
     if args.action == "review":
         from contextlib import closing
         from .catalog import connect

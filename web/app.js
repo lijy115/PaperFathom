@@ -1392,6 +1392,7 @@ function daily(){
  return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+(i.digest?nav().daily:t('PaperFathom 科研日报','PaperFathom Research Daily'))+'</h1><small>'+info+'</small>'+navs+(id||i.digest?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
 const publishedNotes={
+ "V2.3.1":{"date":"2026-12-28","zh":"新增　管理端审核、官方回复及加密备份工具。|优化　加强验证超时后的重试，保留未提交的输入。|数据　使用隔离云端数据库验证编号与恢复，正式留言服务尚未接通。","en":"Added operator tools for moderation, replies and encrypted backups. |Improved retries after verification failures while retaining unsent input. |Verified numbering and recovery on a separate D1 database. Hosted posting remains offline."},
  "V2.3.0":{"date":"2026-12-28","zh":"新增　预印平台、出版版本关系及独立站内留言和 Issues 接口。|优化　六个论文栏目和按宽度折叠的来源筛选。|数据　补查历史 DOI，核对会议论文集与期刊分区。|修复　发现栏目按唯一研究身份核对三类数量。","en":"Added a preprint collection, version links and an independent board API. |Improved responsive filters across six papers tabs. |Checked historical DOIs, proceedings and JIF quartiles. |Fixed overlapping or unresolved publication categories."},
  "V2.2.0":{"date":"2026-12-28","zh":"新增　发现、最新、会议、期刊、探索五栏。每日流以北京时间首次正式收录为准。|优化　论文弹窗可切换导读、精读和 PDF。留言可选择在本机自动保存。|修复　排除 MDPI 出版记录，修正 IJAEOG 编号。|数据　按 JIF 学科分区复核期刊，保留证据年份和来源。","en":"New　Discover, Latest, Conferences, Journals and Explore. Daily admissions follow Beijing time.|Improved　Switch between the guide, deep reading and PDF. Drafts are opt-in.|Fixed　MDPI exclusions and IJAEOG identifiers.|Data　Category-specific JIF quartiles with year and source."},
  "V2.1.0":{"date":"2026-12-28","zh":"新增　今日日报综合选编科技报道、社区动态、学术论文与开源资源。|优化　七项导航与内容共同居中。学术论文集中提供五个入口。反馈支持长文、预览和经审核的站方回复。|修复　顶会顶刊、论文详情和历史日报的导航归属。","en":"New　Daily Digest brings together reporting, community signals, papers and open resources.|Improved　A centered navigation rail, five paper views and a feedback editor with reviewed owner replies.|Fixed　Navigation highlighting on venue, paper and historical digest pages."},
@@ -1501,21 +1502,32 @@ async function verifyGuest(config){
   if(!challengeScript)challengeScript=new Promise((ok,fail)=>{
    const tag=document.createElement('script')
    tag.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
-   tag.onload=ok;tag.onerror=fail;document.head.append(tag)
+   const timeout=setTimeout(()=>tag.onerror(),16000)
+   tag.onload=()=>{clearTimeout(timeout);if(window.turnstile)ok();else tag.onerror()}
+   tag.onerror=()=>{clearTimeout(timeout);tag.remove();challengeScript=null;fail()}
+   document.head.append(tag)
   })
   await challengeScript
  }
  const node=$('#challenge')
  return new Promise((ok,fail)=>{
-  const done=token=>{clearTimeout(timer);if(widget!=null)window.turnstile.remove(widget);token?ok(token):fail()}
-  let widget
+  let widget,settled=false
+  const done=token=>{
+   if(settled)return
+   settled=true;clearTimeout(timer)
+   try{if(widget!=null)window.turnstile.remove(widget)}finally{token?ok(token):fail()}
+  }
   const timer=setTimeout(()=>done(),90000)
-  widget=window.turnstile.render(node,{sitekey:config.dataset.sitekey,action:'feedback',callback:done,'error-callback':()=>done(),appearance:'interaction-only'})
+  try{
+   widget=window.turnstile.render(node,{sitekey:config.dataset.sitekey,action:'feedback',callback:done,
+    'error-callback':()=>{done();return true},'expired-callback':()=>done(),'timeout-callback':()=>done(),
+    'before-interactive-callback':()=>node.scrollIntoView({block:'center'}),appearance:'interaction-only',size:'flexible'})
+  }catch{done()}
  })
 }
 async function bindBoard(){
  const area=$('#letter'),form=$('#compose'),title=$('#subject'),nick=$('#nickname'),issue=!!title,output=$('#posts'),state=$('#board-state')
- const key=q.item||(issue?'issue':'message'),max=issue?2000:1000,submit=form.querySelector('[type=submit]'),config=boardConfig()
+ const key=(issue?'issue':'message')+':'+(q.item||''),max=issue?2000:1000,submit=form.querySelector('[type=submit]'),config=boardConfig()
  const last=scratch.get(key)
  if(last){area.value=last.content;nick.value=last.nickname;if(title)title.value=last.title}
  const draft=()=>({nickname:nick.value,title:title?.value||'',content:area.value})
@@ -1566,7 +1578,7 @@ async function bindBoard(){
  async function send(payload,control){
   if(busy)return
   if(sensitiveLetter([payload.content,payload.title,payload.nickname].join('\n'))){state.textContent=t('请移除敏感信息','Remove sensitive data');return}
-  busy=true;control.disabled=true
+  busy=true;control.disabled=true;submit.disabled=true
   state.textContent=t('正在验证…','Verifying…')
   try{
    const challenge=await verifyGuest(config)
@@ -1578,11 +1590,11 @@ async function bindBoard(){
    if(payload.action==='like'||payload.action==='unlike'){
     if(payload.action==='like')localStorage.setItem(likes(payload.id),payload.proof)
     else localStorage.removeItem(likes(payload.id))
-   }else if(!payload.id&&payload.content===area.value){area.value='';if(title)title.value='';scratch.delete(key)}
+   }else if(!payload.id&&payload.content===area.value&&payload.title===(title?.value||'')){area.value='';if(title)title.value='';scratch.delete(key)}
    state.textContent=saved.visibility==='review'?t('已转入审核。','Awaiting moderation.'):t('已保存。','Saved.')
    await refresh()
   }catch(code){
-   state.textContent=code===409?t('内容重复或目标已不可用。','Duplicate or unavailable.'):code===429?t('操作频繁，请稍后再试。','Rate limited. Try again later.'):code===400?t('请检查输入内容和长度。','Check content and length.'):t('未能确认提交，请稍后重试。','Submission unconfirmed. Please retry.')
+   state.textContent=code===403?t('验证失效，请重新提交以获取验证。','Verification expired. Please submit again.'):code===409?t('内容重复或目标已不可用。','Duplicate or unavailable.'):code===429?t('操作频繁，请稍后再试。','Rate limited. Try again later.'):code===400?t('请检查输入内容和长度。','Check content and length.'):t('未能确认提交，请稍后重试。','Submission unconfirmed. Please retry.')
   }finally{busy=false;control.disabled=false;if(form.isConnected)changed()}
  }
  form.onsubmit=e=>{e.preventDefault();if(!submit.disabled)send({...draft(),action:issue?'issue':'message'},submit)}

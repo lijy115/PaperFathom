@@ -13,6 +13,11 @@ build/
 site/
 node_modules/
 .env*
+.wrangler/
+.dev.vars*
+backend/wrangler.private*.toml
+backend/*.sql.gz
+backend/*.dump
 *.local*
 private/
 secrets/

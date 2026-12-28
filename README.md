@@ -57,6 +57,8 @@ Click the logo to return to the [overview](https://lijy115.github.io/PaperFathom
 | ![Desktop dashboard](web/previews/home.png) | ![Trending by platform](web/previews/trending.png) |
 | ![Paper discovery](web/previews/papers.png) | ![Daily Digest](web/previews/daily.png) |
 | ![Preprint filters](web/previews/preprints.png) | ![Community board and availability](web/previews/board.png) |
+| ![Conference papers](web/previews/conferences.png) | ![Journal papers](web/previews/journals.png) |
+| ![Paper reader](web/previews/reader.png) | ![Community issues form](web/previews/issues.png) |
 
 ## Research coverage
 
@@ -89,15 +91,24 @@ The existing project limits are USD 1.50 per day, USD 50 over 32 days, USD 10 fo
 
 ## Community feedback
 
-The [board](https://lijy115.github.io/PaperFathom/feedback/) has separate message and [issue](https://lijy115.github.io/PaperFathom/feedback/?type=issue) forms. GitHub Issues are independent. Current hosted status **offline pending Cloudflare authorization**. Drafts stay in memory. The [release timeline](https://lijy115.github.io/PaperFathom/feedback/?tab=updates) works offline from the feedback service.
+The [message board](https://lijy115.github.io/PaperFathom/feedback/) and [community issues](https://lijy115.github.io/PaperFathom/feedback/?type=issue) are independent of GitHub Issues. **Hosted posting is offline while Worker activation is pending.** Drafts stay in the current page session. The [release timeline](https://lijy115.github.io/PaperFathom/feedback/?tab=updates) remains available.
 
-The optional [Worker](backend/worker.mjs) provides anonymous submissions, threaded replies, votes, moderation and issue status changes. It uses D1, a Turnstile challenge and a ten-minute pseudonymous throttle. The API only returns public entries. Feedback never enters paper processing or the public-data branch.
+### Anonymous messages, community issues and reactions
 
-1. Use a project-authorized Cloudflare account. From `backend/`, run `npx wrangler login`, then `npx wrangler d1 create paperfathom-board`. Substitute the returned database ID in a private copy of [wrangler.toml](backend/wrangler.toml). Keep the origin restricted to the hosting origin.
-2. Apply [schema.sql](backend/schema.sql) using `npx wrangler d1 execute paperfathom-board --remote --file=schema.sql` with the configured binding. Register a Turnstile widget restricted to the Pages hostname. Set `TURNSTILE_SECRET`, `ADMIN_SECRET` and `RATE_SECRET` separately via `npx wrangler secret put`. Use independent high-entropy values of at least 32 characters for the latter two.
-3. Deploy using `npx wrangler deploy` with that configuration. Set repository **variables** `PF_BOARD_API` (the deployed HTTPS workers.dev origin with no trailing slash) and `PF_BOARD_SITEKEY` (the public widget key). Rebuild with collection and analysis off. The feedback page alone permits the configured endpoints.
-4. Manage entries from a trusted non-browser client. Authenticate with a bearer secret at `/admin`. GET accepts `view=review` or `view=log` and `page`. POST JSON includes `id` and an `action`. Use `reply` with `content`, `visibility` with a `value` of public, hidden or review, `status` with pending, progress, resolved or closed, or `delete` for confirmed spam. Export D1 to protected storage with `wrangler d1 export` before migration. Keep exports out of Git. Test restoration into a separate database.
-5. Run `node tests/board.mjs` with Node 24 to exercise the Worker against in-memory SQLite and a simulated challenge verifier. This test does not send user messages.
+A connected board accepts anonymous messages, issues, replies and votes. Visitors can choose a nickname and do not need a GitHub account. Only approved public records are returned to visitors. The feedback database is independent of paper processing, AI inputs, the public data branch and Pages artifacts.
+
+### Deployment and privacy
+
+1. Verify the Cloudflare account email and choose a free workers.dev subdomain. From `backend/`, use `npx wrangler login --scopes account:read user:read workers_scripts:write d1:write challenge-widgets.write`. Check the account and existing resources before creating a dedicated D1 database.
+2. Keep the actual binding in an ignored copy named `wrangler.private.toml` of [the template](backend/wrangler.toml). Back up existing data before applying [the migration](backend/schema.sql) with `npx wrangler d1 execute paperfathom-board --remote --config wrangler.private.toml --file schema.sql`.
+3. Restrict the managed Turnstile widget to the Pages hostname. The Worker checks the origin, verification result, hostname, time and feedback action. Provide the private widget secret, an independent admin secret and a separate rate limit secret as Worker secrets. Only publish the configured endpoint after checking its health and its access controls. The throttle uses ten-minute pseudonymous buckets. Raw addresses are never stored.
+4. Set repository variables `PF_BOARD_API` to the HTTPS Worker origin without a trailing slash and `PF_BOARD_SITEKEY` to the public site key. Rebuild with collection and analysis off. Only the feedback page permits these endpoints.
+
+### Moderation, backup and recovery
+
+Use `python -m paperfathom board --help` on a trusted Windows operator machine with a provisioned user-protected credential. The client never puts an admin key in the browser. Review queued entries, moderate visibility and reply as the operator. Issue status changes are recorded without copying message bodies into the audit log.
+
+Use `board backup` to save a protected archive and `board verify-backup` to rebuild it in a separate SQLite database. The export checks for changes between pages and excludes short-lived throttle data. Keep backups out of Git. Review [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) before any live recovery. Run `node tests/board.mjs` with Node 24 to exercise the Worker against SQLite with a simulated challenge verifier.
 
 ## Architecture
 
@@ -155,4 +166,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V2.3.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.3.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

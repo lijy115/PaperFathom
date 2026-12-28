@@ -209,6 +209,22 @@ jobs:
             export PF_BOOTSTRAP=1
           fi
           python -m paperfathom publish --archive
+          python - <<'PY'
+          from pathlib import Path
+          import os
+          html = Path('site/feedback/index.html').read_text('utf8')
+          api = os.getenv('PF_BOARD_API')
+          if api:
+              assert f'name="board-api" content="{api}"' in html
+              assert 'data-sitekey="' + os.environ['PF_BOARD_SITEKEY'] + '"' in html
+              assert "connect-src 'self' " + api in html
+              assert "script-src 'self' https://challenges.cloudflare.com" in html
+              assert "frame-src https://challenges.cloudflare.com" in html
+          else:
+              assert 'name="board-api"' not in html
+          assert 'name="board-api"' not in Path('site/index.html').read_text('utf8')
+          print('Feedback configuration checked', bool(api))
+          PY
           node tests/render.cjs
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
@@ -256,6 +272,8 @@ jobs:
         env:
           EXPECTED: ${{ needs.build.outputs.stamp }}
           CHECKSUM: ${{ needs.build.outputs.checksum }}
+          BOARD: ${{ vars.PF_BOARD_API }}
+          WIDGET: ${{ vars.PF_BOARD_SITEKEY }}
         run: |
           python - <<'PY'
           import os, json, time, urllib.request, hashlib
@@ -289,6 +307,12 @@ jobs:
                       paths.append('trending/'+data['pulse']['events'][0]['id']+'/')
                   if data['issues']:
                       paths.append('daily/'+data['issues'][0]['day']+'/')
+                  board = fetch('feedback/').decode()
+                  if os.getenv('BOARD'):
+                      assert 'name="board-api" content="' + os.environ['BOARD'] + '"' in board
+                      assert 'data-sitekey="' + os.environ['WIDGET'] + '"' in board
+                  else:
+                      assert 'name="board-api"' not in board
                   for path in paths:
                       doc = fetch(path)
                       assert b'<h1>' in doc and ('rel="canonical" href="'+base+path+'"').encode() in doc

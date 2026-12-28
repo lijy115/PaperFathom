@@ -24,7 +24,12 @@ const DB={
 const env={DB,ORIGIN:'https://lijy115.github.io',RATE_SECRET:crypto.randomUUID(),ADMIN_SECRET:crypto.randomUUID(),TURNSTILE_SECRET:crypto.randomUUID()}
 globalThis.fetch=async (url,opts)=>{
  assert.equal(url,'https://challenges.cloudflare.com/turnstile/v0/siteverify')
- return Response.json({success:opts.body.get('response')==='test-only',action:'feedback',hostname:new URL(env.ORIGIN).hostname})
+ const code=opts.body.get('response')
+ if(code==='outage')throw new Error('offline')
+ if(code==='reused')return Response.json({success:false,'error-codes':['timeout-or-duplicate']})
+ return Response.json({success:['test-only','wrong-action','wrong-host','expired'].includes(code),
+  challenge_ts:new Date(Date.now()-(code==='expired'?310000:0)).toISOString(),
+  action:code==='wrong-action'?'login':'feedback',hostname:code==='wrong-host'?'other.invalid':new URL(env.ORIGIN).hostname})
 }
 const call=async(path,b,status=200,{admin=false,ip='local',origin=env.ORIGIN}={})=>{
  const headers={'Content-Type':'application/json','CF-Connecting-IP':ip}
@@ -47,11 +52,19 @@ if(process.argv.includes('--serve')){
  const post=(b,...rest)=>call('/posts',b,...rest),admin=(b,status=200)=>call('/admin',b,status,{admin:true})
  const msg={action:'message',content:'本地测试🌊\n第二行'},issue={action:'issue',title:'资料核对',content:'说明'}
  assert.equal((await call('/posts')).rows.length,0)
+ assert.deepEqual(await call('/health'),{ok:true})
+ await call('/admin',null,403,{origin:env.ORIGIN})
+ await call('/posts?type=other',null,400)
+ for(const challenge of ['expired','wrong-host','wrong-action','reused'])await post({...msg,challenge},403,{ip:'verify'})
+ await post({...msg,challenge:'outage'},503,{ip:'verify'})
+ await post({...msg,content:'a'.repeat(19000)},413,{ip:'size'})
  await call('/admin',null,403)
  await post(msg,403,{origin:'https://example.com'})
  for(const extra of [{content:''},{status:'closed'},{official:true},{nickname:'Paper Fathom'},{content:'<svg>'},{content:'x'.repeat(1001)}])await post({...msg,...extra},400,{ip:'invalid'})
  await post({...msg,challenge:'bad'},403)
  await post({...issue,title:''},400)
+ await post({...issue,title:'X'.repeat(121)},400,{ip:'title'})
+ await post({...issue,content:'字'.repeat(2001)},400,{ip:'title'})
  const {id}=await post(msg)
  await post(msg,409)
  const number=await post(issue)
@@ -72,6 +85,11 @@ if(process.argv.includes('--serve')){
  assert.deepEqual(page.counts,{message:1,issue:2})
  assert.equal(page.rows[0].like_count,1)
  assert.deepEqual(page.rows[0].replies.map(x=>x.official),[0,1])
+ for(const [view,n] of [['issues',2],['replies',2],['log',1]]){
+  assert.equal((await call('/admin?view='+view,null,200,{admin:true})).length,n)
+ }
+ await call('/admin?view=backup&table=throttle',null,400,{admin:true})
+ await call('/admin?view=backup&table=posts',null,403)
  assert(!JSON.stringify(page).includes('fingerprint'))
  const task={id:number.id,action:'status'}
  for(const value of ['progress','resolved','closed'])await admin({...task,value})
@@ -84,6 +102,19 @@ if(process.argv.includes('--serve')){
  }
  await admin({action:'delete',id})
  assert.equal((await call('/posts?id='+id)).rows.length,0)
+ assert.equal(db.prepare('SELECT count(*) n FROM likes').get().n,0)
+ assert.equal(db.prepare('SELECT count(*) n FROM posts WHERE parent=?').get(id).n,0)
+ const rev=db.prepare('SELECT revision FROM board_revision').get().revision
+ const pages=await Promise.all(Array.from({length:21},(_,i)=>post({...issue,title:'Request '+i,nickname:'新访客 🌊'},200,{ip:'p'+i})))
+ assert.equal(new Set(pages.map(x=>x.issue_number)).size,21)
+ assert.deepEqual(pages.map(x=>x.issue_number).sort((a,b)=>a-b),Array.from({length:21},(_,i)=>3+i))
+ assert.equal((await call('/posts?type=issue')).rows.length,20)
+ assert.equal((await call('/posts?type=issue&page=2')).rows.length,3)
+ const exportPage=await call('/admin?view=backup&table=posts',null,200,{admin:true})
+ assert.equal(exportPage.rows.length,24)
+ assert.ok(exportPage.revision>rev)
+ assert.equal((await call('/admin?view=backup&table=numbering',null,200,{admin:true})).rows[0].value,23)
+ assert.equal((await call('/posts?status=closed')).rows.length,1)
  for(let n=0;n<12;n++)await post({...msg,content:'limit'+n},200,{ip:'rate'})
  await post(msg,429,{ip:'rate'})
  const restored=new DatabaseSync(':memory:')

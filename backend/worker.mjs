@@ -8,6 +8,7 @@ function clean(value,min,max){
  const text=value.trim().normalize('NFKC')
  guard(Array.from(text).length>=min&&Array.from(text).length<=max)
  guard(!/[\u0000-\u0008\u000b-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]|(?:javascript|data|file|vbscript):|[\w.+-]+@[\w.-]+\.[a-z]+|(?:gh[pousr]_|sk-|github_pat_)[\w-]{7}|(?:^|\D)\d{10,}(?!\d)|\b(?:password|token|api[_-]?key)\s*[=:]|\b[a-z]:[\\/]/i.test(text.replaceAll('\r\n','\n')))
+ guard(!/(?:^|\s)\/(?:home|Users|root|private|mnt|tmp|var)\/|(?:bearer|secret|密码|密钥)\s*[=: ]\s*\S{5,}|(?:\+?86[- ]?)?1[3-9]\d[- ]?\d{4}[- ]?\d{4}/i.test(text))
  return text
 }
 async function body(req){
@@ -23,7 +24,7 @@ async function body(req){
   guard(n<buf.length,413)
   buf.set(value,n-value.length)
  }
- try{const v=JSON.parse(new TextDecoder().decode(buf.subarray(0,n)));guard(v&&typeof v==='object'&&!Array.isArray(v));return v}catch{throw 400}
+ try{const v=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buf.subarray(0,n)));guard(v&&typeof v==='object'&&!Array.isArray(v));return v}catch{throw 400}
 }
 async function endpoint(req,env){
  const url=new URL(req.url),q=url.searchParams,path=url.pathname
@@ -33,6 +34,11 @@ async function endpoint(req,env){
  const stmt=(sql,...args)=>args.length?env.DB.prepare(sql).bind(...args):env.DB.prepare(sql)
  const batch=(...steps)=>env.DB.batch(steps)
  const now=new Date(),time=now.toISOString()
+ if(path==='/health'&&req.method==='GET'){
+  guard(env.ADMIN_SECRET?.length>=32&&env.RATE_SECRET?.length>=32&&env.TURNSTILE_SECRET,503)
+  guard((await stmt('SELECT 1 FROM board_revision WHERE singleton=1').all()).results.length===1,503)
+  return {ok:true}
+ }
  if(admin){
   guard(!req.headers.has('Origin')&&env.ADMIN_SECRET?.length>=32,403)
   const actual=await digest(req.headers.get('Authorization')||''),expected=await digest('Bearer '+env.ADMIN_SECRET)
@@ -44,8 +50,17 @@ async function endpoint(req,env){
   const offset=Math.min(1000000,integer(q.get('page')||1)-1)*(admin?100:20)
   if(admin){
    const view=q.get('view')
+   if(view==='backup'){
+    const table=q.get('table')
+    guard(['posts','actions','likes','numbering','sqlite_sequence'].includes(table))
+    const [marker,records]=await batch(stmt('SELECT revision FROM board_revision WHERE singleton=1'),
+      stmt('SELECT * FROM '+table+(table==='sqlite_sequence'?" WHERE name='posts'":'')+' ORDER BY rowid LIMIT 100 OFFSET ?',offset))
+    return {revision:marker.results[0].revision,rows:records.results}
+   }
    if(view==='log')return (await stmt('SELECT * FROM actions ORDER BY id DESC LIMIT 100 OFFSET ?',offset).all()).results
-   const where=view==='review'?" WHERE visibility='review'":''
+   const filters=new Map([['review'," WHERE visibility='review'"],['issues'," WHERE type='issue'"],['replies'," WHERE type='reply'"],['hidden'," WHERE visibility='hidden'"],['list',''],[null,'']])
+   guard(filters.has(view))
+   const where=filters.get(view)
    return (await stmt('SELECT id,type,parent,issue_number,nickname,title,content,status,visibility,official,created_at,updated_at FROM posts'+where+' ORDER BY id DESC LIMIT 100 OFFSET ?',offset).all()).results
   }
   let where="p.visibility='public' AND p.parent IS NULL",args=[]
@@ -79,9 +94,7 @@ async function endpoint(req,env){
   if(action==='visibility')guard(['public','review','hidden'].includes(b.value))
   const sql=action==='delete'?'DELETE FROM posts WHERE id=?':
    'UPDATE posts SET '+action+'=?,updated_at=? WHERE id=?'+(action==='status'?" AND type='issue'":'')
-  const value=action==='delete'?'removed':b.value
-  const [result]=await batch(stmt(sql,...(action==='delete'?[id]:[value,time,id])),
-   stmt("INSERT INTO actions(post,action,value,created_at) SELECT ?,?,?,? WHERE changes()>0",id,action,value,time))
+  const result=await stmt(sql,...(action==='delete'?[id]:[b.value,time,id])).run()
   guard(result.meta.changes,404)
   return {ok:true}
  }
@@ -98,11 +111,13 @@ async function endpoint(req,env){
   const v=await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify',{method:'POST',
    body:new URLSearchParams({secret:env.TURNSTILE_SECRET,response:b.challenge}),signal:AbortSignal.timeout(8000)})
   const check=await v.json()
-  guard(v.ok&&check.success===true&&check.action==='feedback'&&check.hostname===new URL(env.ORIGIN).hostname,403)
+  guard(v.ok,503)
+  const age=Date.now()-Date.parse(check.challenge_ts)
+  guard(check.success===true&&check.action==='feedback'&&check.hostname===new URL(env.ORIGIN).hostname&&age>=-30000&&age<=300000,403)
  }
  if(action==='like'||action==='unlike'){
   const id=integer(b.id)
-  guard(/^[a-f0-9-]{36}$/.test(b.proof))
+  guard(typeof b.proof==='string'&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(b.proof))
   const hash=await digest(env.RATE_SECRET+'like'+id+b.proof)
   const x=action==='unlike'?await stmt('DELETE FROM likes WHERE post=? AND proof=?',id,hash).run():await stmt("INSERT OR IGNORE INTO likes SELECT id,? FROM posts WHERE id=? AND visibility='public' AND parent IS NULL",hash,id).run()
   guard(x.meta.changes,409)
@@ -119,7 +134,7 @@ async function endpoint(req,env){
   "WHERE NOT EXISTS (SELECT 1 FROM posts WHERE fingerprint=? AND created_at>?) AND "+
   "(? IS NULL OR EXISTS (SELECT 1 FROM posts WHERE id=? AND visibility='public' AND parent IS NULL)) RETURNING id,issue_number,visibility",
   action,parent,+issue,nickname,title,content,issue?'pending':null,review?'review':'public',+admin,key,time,time,key,new Date(+now-86400000).toISOString(),parent,parent)
- const [result]=await batch(insert,...(admin?[stmt("INSERT INTO actions(post,action,value,created_at) SELECT ?,'reply','official',? WHERE changes()>0",parent,time)]:[]))
+ const result=await insert.all()
  guard(result.results.length===1,409)
  return result.results[0]
 }
@@ -129,7 +144,7 @@ export default {
   const response=(data,status=200)=>new Response(JSON.stringify(data),{headers,status})
   try{
    if(req.headers.has('Origin')){
-    guard(req.headers.get('Origin')===env.ORIGIN,403)
+    guard(req.headers.get('Origin')===env.ORIGIN&&new URL(req.url).pathname!=='/admin',403)
     headers['Access-Control-Allow-Origin']=env.ORIGIN
     headers['Access-Control-Allow-Headers']='Content-Type'
     headers['Access-Control-Allow-Methods']='GET, POST, OPTIONS'
