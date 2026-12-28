@@ -61,6 +61,16 @@ class PublicationTests(unittest.TestCase):
         quality.identify(old,self.watch)
         self.assertNotIn("venue_code",old)
 
+    def test_specific_imaging_terms(self):
+        for title in ("A Surgical VFM for procedure recognition", "Deep learning for human radiographs",
+                      "Visual thyroid nodule classification with multimodal reasoning"):
+            row=dict(title=title)
+            quality.resolve(row,self.rules)
+            self.assertIn("B02",row["domains"])
+        row=dict(title="Surgical checklist management")
+        quality.resolve(row,self.rules)
+        self.assertNotIn("B02",row["domains"])
+
     def test_subject_quartile(self):
         fixture={"jcr":{"journals":{"sample":[["VISION","Q2",1],["MED","Q1",2]]}},
                  "category_match":{"B02":"MED"}}

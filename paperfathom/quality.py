@@ -137,8 +137,8 @@ def resolve(r, rules, semantic=None):
         peripheral=True
     if re.search("action conditioned|robotics|visual navigation|latent dynamics",t):
         peripheral=False
-    med = bool(re.search(r"\b(ct|pet|mri|polyp|polyps|platelet|renal|glioma|endoscopy|mammography|radiograph|x ray|ultrasound|retinal|pathology|radiolog\w*|medical|tumou?r|lesion|skin|dental|clinical|patient|surgical|endoscop\w*|anatom\w*|dermoscop\w*|computed tomography)\b|医学|病理",t))
-    imaging = bool(re.search(r"segment|imag|vision|visual|scan|reconstruc|\b(ct|mri|pet|radiology|ultrasound|vlm|multimodal)\b|影像|图像|视觉|多模态",t))
+    med = bool(re.search(r"\b(ct|pet|mri|polyp|polyps|platelet|renal|glioma|endoscopy|mammography|radiographs?|thyroid nodules?|x ray|ultrasound|retinal|pathology|radiolog\w*|medical|tumou?r|lesion|skin|dental|clinical|patient|surgical|endoscop\w*|anatom\w*|dermoscop\w*|computed tomography)\b|医学|病理",t))
+    imaging = bool(re.search(r"segment|imag|vision|visual|scan|reconstruc|\b(ct|mri|pet|radiology|radiographs?|ultrasound|vlm|multimodal|surgical vfms?)\b|影像|图像|视觉|多模态",t))
     geo = hit("geo") or any(contains(t,v) for v in kw["terms"]["remote"]+kw["context"]["B03"])
     spectrum = "hyperspectral" in t or "高光谱" in t
     if spectrum and not vertical:

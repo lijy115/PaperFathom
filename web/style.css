@@ -469,7 +469,10 @@ main>.discovery{gap:4px;border-bottom:1px solid var(--line);padding-bottom:7px}
 main>.discovery a{font-weight:600;min-width:64px;justify-content:center}
 main:has(.gallery) .title{margin:15px 0 6px}
 main:has(.gallery) .title p{display:none}
-.stream-day,.outlets{padding:14px 18px;margin:10px 0 12px}
+.stream-day,section.outlets{padding:14px 18px;margin:10px 0 12px}
+section.outlets{display:block}
+.aggregate{font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.library-modes{scrollbar-width:thin}
 .stream-day .pills,.outlets .pills{margin:8px 0;gap:5px}
 .outlets .pills a,.stream-day .pills a,.days a{padding:5px 10px;font-size:13px;min-height:31px}
 .outlets a small{font-variant-numeric:tabular-nums;color:inherit;opacity:.85;pointer-events:none}
@@ -497,7 +500,7 @@ main:has(.gallery) .title p{display:none}
  main>.discovery{flex-wrap:wrap;gap:2px}
  main>.discovery a{min-width:0;font-size:13px;padding-inline:8px}
  .days small{margin-left:0}
- .outlets,.stream-day{padding:10px}
+ section.outlets,.stream-day{padding:10px}
  .outlets .pills a,.stream-day .pills a,.days a{padding-inline:7px;max-width:100%}
 }
 @media(max-width:600px){
@@ -506,6 +509,12 @@ main:has(.gallery) .title p{display:none}
  .paper-reader .bar button,.paper-reader .bar a{padding-inline:5px}
  main>.discovery a{padding-inline:6px}
  .days input{width:138px}
+ body[data-route=papers] .pills.library-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;overflow:visible}
+ body[data-route=papers] .library-modes a{padding:4px 0;text-align:center}
+ body[data-route=papers] .library-options summary{padding-block:2px}
+ body[data-route=papers] .library-options+section{margin-top:6px}
+ body[data-route=papers] .results{margin-block:6px}
+ .calendar a{padding-inline:7px}
 }
 
 .tile h3 a{color:var(--ink)}
@@ -547,8 +556,8 @@ dialog.reader:has(.eventpage) form{position:sticky;top:0;text-align:right;z-inde
 .logbook article{padding-left:22px;border-left:3px solid var(--sea);margin:16px 0}
 .newsfeed .story-blurb{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--muted);margin:5px 0}
 @media(max-width:680px){
- body[data-route=papers] .tabs.discovery,body[data-route=papers] .pills.library-modes{display:flex;flex-wrap:nowrap;gap:5px;overflow-x:auto;scrollbar-width:thin;max-width:100%;margin:6px 0}
- body[data-route=papers] .tabs.discovery a,body[data-route=papers] .library-modes a{flex:none;padding:4px 7px;font-size:13px;min-height:30px}
+ body[data-route=papers] .tabs.discovery{display:flex;flex-wrap:wrap;gap:3px;max-width:100%;margin:6px 0}
+ body[data-route=papers] .tabs.discovery a{flex:1 0 auto;min-width:0;padding:4px;font-size:13px;min-height:32px}
  body[data-route=papers] .title{margin:10px 0 4px}
  body[data-route=papers] .library-options{margin:5px 0}
  body[data-route=papers] .results{gap:9px;margin:9px 0;font-size:12px}

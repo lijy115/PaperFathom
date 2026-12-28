@@ -757,6 +757,12 @@
     "GI": [
       "1010-6049",
       "1752-0762"
+    ],
+    "TMLR": [
+      "2835-8856"
+    ],
+    "MELBA": [
+      "2766-905X"
     ]
   },
   "journal_registry": {
@@ -1229,6 +1235,16 @@
       "Taylor & Francis",
       "1010-6049",
       "1752-0762"
+    ],
+    "TMLR": [
+      "TMLR",
+      "",
+      "2835-8856"
+    ],
+    "MELBA": [
+      "MELBA",
+      "",
+      "2766-905X"
     ]
   },
   "conferences": [
@@ -3022,5 +3038,10 @@
     "A02": "ARTIFICIAL INTELLIGENCE",
     "A08": "ROBOTICS",
     "A09": "HARDWARE"
+  },
+  "serial_evidence": {
+    "TMLR": "https://portal.issn.org/custom-search/print/2835-8856/public",
+    "MELBA": "https://melba.scholasticahq.com/",
+    "IJAEOG": "https://portal.issn.org/custom-search/print/1872-826X/public"
   }
 }
