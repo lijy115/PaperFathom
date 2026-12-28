@@ -67,7 +67,8 @@ class HealthTests(unittest.TestCase):
     def test_other_tasks_do_not_refresh_papers(self):
         h=sources()
         specs={k:dict(kind="paper") for k in h}
-        old=health.tasks(h,{},[],{},[],specs)
+        with patch.dict(os.environ,{"PF_VERIFIED":""}):
+            old=health.tasks(h,{},[],{},[],specs)
         specs["feed"]=dict(kind="news")
         h["feed"]=dict(statuses={"ok":1},checked_at=LATER,last_success=LATER)
         with patch.dict(os.environ,{"PF_VERIFIED":"123,"+LATER}):
