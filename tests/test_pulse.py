@@ -66,6 +66,10 @@ class Community(unittest.TestCase):
         self.assertEqual(p.scale("GitHub",[-1,0],True),0)
 
     def test_news_and_topic_boundaries(self):
+        self.assertIn("媒体报道",p.industry("世界模型突破，机器人动作规划","quantum",True))
+        self.assertIsNone(p.industry("Cloud AI customer story about financial management","aws"))
+        self.assertIsNone(p.industry("机器人培训班限时报名","ithome"))
+        self.assertIn("开源项目",p.industry("v2.3.4","vllm",False,True))
         self.assertIn("工业智能",p.industry("Digital twins for factory automation","nvidia"))
         self.assertIn("媒体报道",p.industry("Robot motion planning","spectrum"))
         self.assertIsNone(p.industry("Holiday gift guide for AI","aws"))

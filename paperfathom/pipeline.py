@@ -1,5 +1,6 @@
 """Bounded samples with per-source audit and immutable run folders."""
 import hashlib
+import os
 import json
 import re
 import shutil
@@ -317,7 +318,7 @@ def screen(groups, rules):
                 if outlet.get("editorial"):
                     from .pulse import industry
                     from .publisher import link
-                    cat = industry(item["title"], item["source"])
+                    cat = industry(item["title"], item["source"], outlet["editorial"]=="media", outlet.get("release"))
                     if not cat or not link(item["url"]):
                         audit["rejected"]["out_of_scope"] += 1
                         continue
@@ -465,6 +466,10 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         policy["sources"].update(policy.get("extensions",{}))
     if news_only:
         policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="news"}
+        if os.getenv("PF_NEWS_LIGHT")=="1":
+            policy["sources"]={k:v for k,v in policy["sources"].items()
+                               if v.get("editorial")=="media" or k in ("openai","nvidia","github_blog","deepmind","aiblog")}
+            policy["feed_days"]=3
     if paper_only:
         policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="paper"}
     if pages is not None:
@@ -521,7 +526,12 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         policy["clinical"]=("target/"+name,"ISSN "+rules["watchlist"]["issn"][name][0])
     config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
     with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
-        groups = [g for group in pool.map(fetch, config) for g in group]
+        # Keep release feeds on the same GitHub host sequential.
+        direct=[job for job in config if not policy["sources"][job[0]].get("release")]
+        groups = [g for group in pool.map(fetch, direct) for g in group]
+        for job in config:
+            if policy["sources"][job[0]].get("release"):
+                groups.extend(fetch(job))
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     audits, selected, mentions = screen(groups, rules)
     if policy.get("targets"):

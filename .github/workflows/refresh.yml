@@ -112,7 +112,9 @@ jobs:
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.papers_only == true
         run: python -m paperfathom papers
       - name: Retry the news feeds without repeating paper searches
-        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.news_only == true || github.event.schedule == '41 */2 * * *')
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.news_only == true || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
+        env:
+          PF_NEWS_LIGHT: ${{ github.event.schedule == '41 1-23/2 * * *' && '1' || '0' }}
         run: python -m paperfathom news
       - name: Bounded targeted catch-up only
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.analysis == 'sources' && !inputs.collect && !inputs.news_only && !inputs.papers_only

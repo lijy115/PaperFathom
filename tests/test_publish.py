@@ -52,7 +52,10 @@ class Publish(unittest.TestCase):
                                   query=None,calls=[],warnings=[],limited=False,status="ok",returned=0))]
         _, news=run(root=self.root,fetch=feed_only,news_only=True)
         self.assertEqual(set(news["health"]),{"msr","hf_blog","nasa","google","deepmind",
-                                              "openai","spectrum","nvidia","aws","github_blog","mit","pytorch"})
+                                              "openai","spectrum","nvidia","aws","github_blog","mit","pytorch",
+                                              "techcrunch","verge","wired","ars","unite","mitreview","tom","sth","amd","appleml",
+                                              "amazon","berkeley","robotics","phys","techx","quantum","ithome","leiphone","science","aiblog",
+                                              "silicon","sci","radiology","spacenews","eos","huggingfacepapers","torchrel","vllm","cvlib"})
         self.assertNotIn("arxiv",news["health"])
         publish(self.root,True)
         rows,_,coverage=read_archive(self.root/"data"/"public")

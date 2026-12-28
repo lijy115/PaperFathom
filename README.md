@@ -4,6 +4,8 @@
 
 ## Overview
 
+Adds 29 feed endpoints, Chinese and English relevance checks, hourly lightweight updates and a two-hour reconciliation pass. Listings credit the original source and link directly to its publication.
+
 Explore seven or thirty days of co-occurrence across eight fields, distinct first-release counts and links to the underlying studies.
 
 A separate overview link, a narrower layout and a motion preference keep the workspace readable. The existing six sections, personal storage and article links remain available.
@@ -133,4 +135,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V1.11.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V1.12.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

@@ -38,16 +38,29 @@ UNIT = {"GitHub":("Stars","Forks"),"Hugging Face":("Likes","Downloads"),"Hacker 
 NETWORK = (OSError, HTTPException, ValueError, TypeError, KeyError, IndexError, OverflowError, AttributeError)
 
 
+LOCAL = dict(H01=r"人工智能|深度学习|神经网络|AI[技术算产公应用模芯助]",H02=r"大模型|语言模型",H03="多模态",H04="计算机视觉|图像生成|视频生成",H05="世界模型",H06="机器人|自动驾驶|具身智能",H07="工业自动化|智能制造",H08="芯片|半导体|算力|加速器|光刻机|数据中心",H09="开源",H11="医学影像|医疗AI",H12="卫星|遥感|航天",H14="数据集|基准测试")
+TOPICS.update({k:(zh,en,exp+"|"+LOCAL.get(k,"(?!)")) for k,(zh,en,exp) in TOPICS.items()})
+TOPICS["H17"]=("技术政策","Tech policy",r"regulat(?:or|ion)|legislation|antitrust|监管|反垄断")
+
+
 def classify(value):
     return [k for k,(_,_,pattern) in TOPICS.items() if re.search(pattern,value,re.I)]
 
 
-def industry(title, source):
+def industry(title, source, media=False, release=False):
     labels=classify(title)
-    if not labels or re.search(r"holiday|gift guide|black friday|sweepstakes|gaming|year in review",title,re.I):
+    if release:
+        labels=["H09"]
+    if not labels or re.search(r"holiday|gift guide|black friday|sweepstakes|gaming|year in review|"
+        r"e[- ]?book|webinar|customer story|financial (results|management)|stock (price|market)|"
+        r"procurement|sponsored|coupon|save \$|deals? (?:on|of)|giveaway|广告|限时|优惠|抽奖|补贴价|优惠券|财报|报名|培训班",title,re.I):
+        return None
+    if not set(labels)-{"H13","H15","H16","H17"} and not re.search(r"quantum|openai|anthropic|量子",title,re.I):
+        return None
+    if source=="aws" and re.search(r"migrat|how .+ (?:uses?|built)|accounts?|business|tutorial|step.by.step|pricing|invoices?", title,re.I):
         return None
     primary=next((k for k in ("H07","H06","H08","H11","H12","H05","H03","H10","H04","H02") if k in labels),labels[0])
-    kind="媒体报道" if source=="spectrum" else ("机构评论" if re.match(r"How |Why |What ",title) else
+    kind="媒体报道" if media or source=="spectrum" else ("机构评论" if re.match(r"How |Why |What ",title) else
           "厂商产品动态" if source in ("aws","nvidia","github_blog") else "机构发布")
     return kind+" · "+TOPICS[primary][0]
 

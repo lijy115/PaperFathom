@@ -1,5 +1,5 @@
 {
-  "version":"2.3",
+  "version":"2.4",
   "verified_containers":{
     "2026":{"International Geoscience and Remote Sensing Symposium":"IGARSS 2026 - 2026 IEEE International Geoscience and Remote Sensing Symposium"}
   },
@@ -73,6 +73,35 @@
     "reddit_pending":["MachineLearning","LocalLLaMA","artificial","robotics","computerVision","programming","opensource"]
   },
   "daily_feeds": {
+    "techcrunch":{"kind":"news","label":"TechCrunch","url":"https://techcrunch.com/category/artificial-intelligence/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"TechCrunch","public":"headline, date and original link only","retries":1,"timeout":10},
+    "verge":{"kind":"news","label":"The Verge","url":"https://www.theverge.com/rss/ai-artificial-intelligence/index.xml","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Vox","public":"headline, date and original link only","retries":1,"timeout":10},
+    "wired":{"kind":"news","label":"WIRED","url":"https://www.wired.com/feed/tag/ai/latest/rss","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Condé Nast","public":"headline, date and original link only","retries":1,"timeout":10},
+    "ars":{"kind":"news","label":"Ars Technica","url":"https://arstechnica.com/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Condé Nast","public":"headline, date and original link only","retries":1,"timeout":10},
+    "unite":{"kind":"news","label":"Unite.AI","url":"https://www.unite.ai/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Unite.AI","public":"headline, date and original link only","retries":1,"timeout":10},
+    "mitreview":{"kind":"news","label":"MIT Technology Review","url":"https://www.technologyreview.com/topic/artificial-intelligence/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"MIT","public":"headline, date and original link only","retries":1,"timeout":10},
+    "tom":{"kind":"news","label":"Tom’s Hardware","url":"https://www.tomshardware.com/feeds/all","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Future","public":"headline, date and original link only","retries":1,"timeout":10},
+    "sth":{"kind":"news","label":"ServeTheHome","url":"https://www.servethehome.com/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"ServeTheHome","public":"headline, date and original link only","retries":1,"timeout":10},
+    "amd":{"kind":"news","label":"AMD","url":"https://ir.amd.com/news-events/press-releases/rss","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"AMD","public":"headline, date and original link only","retries":1,"timeout":10},
+    "appleml":{"kind":"news","label":"Apple ML Research","url":"https://machinelearning.apple.com/rss.xml","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"Apple ML Research","public":"headline, date and original link only","retries":1,"timeout":10},
+    "amazon":{"kind":"news","label":"Amazon Science","url":"https://www.amazon.science/index.rss","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"Amazon Science","public":"headline, date and original link only","retries":1,"timeout":10},
+    "berkeley":{"kind":"news","label":"BAIR","url":"https://bair.berkeley.edu/blog/feed.xml","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"BAIR","public":"headline, date and original link only","retries":1,"timeout":10},
+    "robotics":{"kind":"news","label":"Robotics & Automation News","url":"https://roboticsandautomationnews.com/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Robotics & Automation News","public":"headline, date and original link only","retries":1,"timeout":10},
+    "phys":{"kind":"news","label":"Phys.org","url":"https://phys.org/rss-feed/technology-news/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Science X","public":"headline, date and original link only","retries":1,"timeout":10},
+    "techx":{"kind":"news","label":"Tech Xplore","url":"https://techxplore.com/rss-feed/machine-learning-ai-news/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Science X","public":"headline, date and original link only","retries":1,"timeout":10},
+    "quantum":{"kind":"news","label":"量子位","url":"https://www.qbitai.com/feed","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"量子位","public":"headline, date and original link only","retries":1,"timeout":10},
+    "ithome":{"kind":"news","label":"IT之家","url":"https://www.ithome.com/rss/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"IT之家","public":"headline, date and original link only","retries":1,"timeout":10},
+    "leiphone":{"kind":"news","label":"雷峰网","url":"https://www.leiphone.com/feed","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"雷峰网","public":"headline, date and original link only","retries":1,"timeout":10},
+    "science":{"kind":"news","label":"ScienceDaily","url":"https://www.sciencedaily.com/rss/computers_math/artificial_intelligence.xml","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"ScienceDaily","public":"headline, date and original link only","retries":1,"timeout":10},
+    "aiblog":{"kind":"news","label":"Google AI","url":"https://blog.google/technology/ai/rss/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"Google","public":"headline, date and original link only","retries":1,"timeout":10},
+    "silicon":{"kind":"news","label":"SiliconANGLE","url":"https://siliconangle.com/category/ai/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"SiliconANGLE","public":"headline, date and original link only","retries":1,"timeout":10},
+    "sci":{"kind":"news","label":"SciTechDaily","url":"https://scitechdaily.com/news/technology/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"SciTechDaily","public":"headline, date and original link only","retries":1,"timeout":10},
+    "radiology":{"kind":"news","label":"Radiology Business","url":"https://radiologybusiness.com/rss.xml","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Radiology Business","public":"headline, date and original link only","retries":1,"timeout":10},
+    "spacenews":{"kind":"news","label":"SpaceNews","url":"https://spacenews.com/feed/","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"SpaceNews","public":"headline, date and original link only","retries":1,"timeout":10},
+    "eos":{"kind":"news","label":"Eos","url":"https://eos.org/feed","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"media","org":"Eos","public":"headline, date and original link only","retries":1,"timeout":10},
+    "huggingfacepapers":{"kind":"news","label":"Hugging Face Transformers","url":"https://github.com/huggingface/transformers/releases.atom","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"Hugging Face","public":"headline, date and original link only","retries":1,"timeout":10,"release":true},
+    "torchrel":{"kind":"news","label":"PyTorch Releases","url":"https://github.com/pytorch/pytorch/releases.atom","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"PyTorch Releases","public":"headline, date and original link only","retries":1,"timeout":10,"release":true},
+    "vllm":{"kind":"news","label":"vLLM Releases","url":"https://github.com/vllm-project/vllm/releases.atom","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"vLLM Releases","public":"headline, date and original link only","retries":1,"timeout":10,"release":true},
+    "cvlib":{"kind":"news","label":"OpenCV Releases","url":"https://github.com/opencv/opencv/releases.atom","delay":3,"date":"RSS/Atom UTC","weight":1,"editorial":"official","org":"OpenCV Releases","public":"headline, date and original link only","retries":1,"timeout":10,"release":true},
     "pytorch":{"kind":"news","label":"PyTorch","url":"https://pytorch.org/blog/feed.xml","delay":4,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
     "nvidia":{"kind":"news","label":"NVIDIA","url":"https://blogs.nvidia.com/feed/","delay":3,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
     "openai":{"kind":"news","label":"OpenAI","url":"https://openai.com/news/rss.xml","delay":3,"date":"pubDate UTC","weight":1,"editorial":"official","public":"headline, date and original link only"},
@@ -91,6 +120,6 @@
     "paper":["OpenAlex","Semantic Scholar","bioRxiv","medRxiv","OpenReview","DBLP"],
     "publication":["CVF Open Access","ECVA","NeurIPS Proceedings","PMLR","ACL Anthology","MICCAI","IEEE Xplore","ISPRS"],
     "resource":["GitHub","Hugging Face Models","Hugging Face Datasets","ModelScope"],
-    "news":["ESA","DLR","OpenAI","Meta AI","Adobe Research","NVIDIA Research","Anthropic","Stanford AIMI","中科院空天院","Nature News","Science News","量子位","机器之心"]
+    "news":["ESA","DLR","Meta AI","Adobe Research","NVIDIA Research","Anthropic","Stanford AIMI","中科院空天院","Nature News","Science News","机器之心"]
   }
 }

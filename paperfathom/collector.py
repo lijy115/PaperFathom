@@ -404,6 +404,10 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
             audit["total"] = len(data)
             audit["latest"]=max((x["published_at"] for x in data if x["published_at"]),default=None)
             for row in data:
+                if spec.get("release") and not re.search(r"github\.com/[^/]+/[^/]+/releases/tag/",row["url"] or ""):
+                    continue
+                if spec.get("editorial"):
+                    row["abstract"]=""
                 if not row["published_at"]:
                     audit["warnings"].append("unknown publication date")
                 elif start <= date.fromisoformat(row["published_at"][:10]) <= end:
