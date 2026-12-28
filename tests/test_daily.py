@@ -131,6 +131,93 @@ class EditionTests(unittest.TestCase):
         issue(self.db,[self.row] if rows is None else rows,stamp,dict(self.stats,status=status))
         return [json.loads(v[0]) for v in self.db.execute("SELECT payload FROM issues ORDER BY revision")]
 
+    def composite(self):
+        from paperfathom.digest import compose
+        paper=dict(self.row,id="paper-a",ai={"basis":"abstract","one_line":"研究对照了两种视觉学习方法。"})
+        rows=[paper,dict(paper,id="paper-b"),dict(paper,id="paper-c",ai={"basis":"title"})]
+        for key in ("a","b"):
+            rows.append(dict(id="news-"+key,kind="news",published_at=STAMP,event="event-a",
+                             sources=["press"],reports=["news-a","news-b"],title="New vision models"))
+        rows.append(dict(rows[-1],id="news-c",published_at="2026-12-27"))
+        base=dict(id="event-b",title="Project",platforms=["GitHub"],first=STAMP,items=[{}])
+        pulse={"events":[base,dict(base,id="event-c",rid="r-d"),dict(base,id="event-e",news="news-a")]}
+        stats=dict(picks=["paper-a"],frontier=["paper-a","paper-b","paper-c"],backfill=["paper-b"],resources=["r-d"])
+        return compose(STAMP[:10],rows,stats,pulse,{},{"news":dict(status="partial",finished_at=STAMP)},{})
+
+    def test_daily_de_duplicates_and_checks_evidence(self):
+        data=self.composite()
+        self.assertEqual(len(data["reports"]),2)
+        self.assertEqual(data["events"],["news-a"])
+        self.assertEqual(data["health"],{"news":"partial"})
+        self.assertEqual(data["outlets"],["press"])
+        self.assertNotIn("front",data["columns"])
+        ids=[x["id"] for group in data["columns"].values() for x in group]
+        self.assertCountEqual(ids,["news-b","paper-a","event-b","r-d"])
+
+    def test_digest_cache_and_attribution(self):
+        from paperfathom import digest, ai
+        data=self.composite()
+        job=ai.digest_job(data)
+        key=job["key"]
+        p=dict(source="s0",text="报道关注视觉模型。")
+        hit=dict(at=STAMP,kind="combined",paragraphs=[p])
+        result=digest.editorial(data,{key:hit})
+        self.assertEqual(result["summary"][0]["id"],job["labels"]["s0"])
+        for bad in ([p,p],[dict(p,source="s404")],[dict(p,text="模型提升42%")],[dict(p,text="<b>研究</b>")]):
+            self.assertNotIn("summary",digest.editorial(data,{key:dict(hit,paragraphs=bad)}))
+        with patch.object(ai,"now",return_value=STAMP),patch.object(ai,"execute") as send:
+            ai.plan_bulletin([],[],{key:hit},None,None,None,data)
+            send.assert_not_called()
+        data["columns"]["lead"][0]["title"]="Other news"
+        self.assertNotEqual(ai.digest_job(data)["key"],key)
+
+    def test_daily_rebuild_and_guid(self):
+        import json
+        from xml.etree import ElementTree as ET
+        from paperfathom import digest
+        data=self.composite()
+        def update():
+            digest.issue(self.db,[],STAMP,stats=self.stats,digest=data)
+            return [json.loads(v[0]) for v in self.db.execute("SELECT payload FROM issues ORDER BY revision")]
+        first,=update()
+        self.assertEqual(update(),[first])
+        data["columns"]["open"][0]["title"]="New project"
+        prior,second=update()
+        self.assertEqual(first,prior)
+        self.assertEqual(digest.feed([first],{}),digest.feed([json.loads(json.dumps(first,sort_keys=True))],{}))
+        self.assertEqual(first["number"],second["number"])
+        self.assertEqual(second["revision"],2)
+        def guid(i):
+            feed=ET.fromstring(digest.feed([i],{}))
+            self.assertIn("今日日报",feed.findtext("channel/title"))
+            return feed.findtext("channel/item/guid")
+        self.assertEqual(guid(first),guid(second))
+
+    def test_feedback_review_and_withdrawal(self):
+        from paperfathom.publisher import board_snapshot
+        issue=dict(number=12,created_at=STAMP,updated_at=STAMP,title="[功能建议] public feature",
+                   state="closed",body="可否增加领域筛选",user={"login":"example"},comments=1,labels=[{"name":"public-feedback"}])
+        owner=dict(id=212563614)
+        event=dict(event="labeled",label=issue["labels"][0],actor=owner,created_at=STAMP)
+        reply=dict(user={"id":0},author_association="OWNER",created_at=STAMP,updated_at=STAMP,body="已记录")
+        def snapshot():
+            return board_snapshot(lambda p: [reply] if "/comments" in p else [event] if "/events" in p else [issue])
+        row,=snapshot()
+        self.assertEqual(row["category"],1)
+        self.assertNotIn("progress",row)
+        self.assertNotIn("reply",row)
+        reply["user"]=owner
+        issue["state_reason"]="completed"
+        self.assertEqual(snapshot()[0]["reply"],reply["body"])
+        self.assertEqual(snapshot()[0]["progress"],"resolved")
+        issue["updated_at"]=LATER
+        self.assertEqual(snapshot(),[])
+        issue["updated_at"]=STAMP
+        issue["body"]="private"+"@"+"example.org"
+        self.assertEqual(snapshot(),[])
+        issue.update(body="公开反馈",labels=[])
+        self.assertEqual(snapshot(),[])
+
     def test_confirmed_zero(self):
         for state in ("waiting","running","unknown","failed","delayed","partial"):
             self.assertEqual(self.publish(state),[])

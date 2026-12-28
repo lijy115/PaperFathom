@@ -17,10 +17,10 @@ from .catalog import identity, digest
 from .digest import BASE, feed, ordered_groups
 from .pipeline import inspect_file
 
-NAV = {"news":"热点新闻","trending":"实时热点","daily":"科研日报","venues":"顶会顶刊",
+NAV = {"":"总览","daily":"今日日报","news":"热点新闻","trending":"实时动态","papers":"学术论文",
        "code":"开源资源","saved":"我的收藏"}
 AUX = {"mail": "邮件订阅", "thanks": "致谢", "feedback": "反馈"}
-LABEL = {"events":"事件档案","":"首页","papers":"学术论文",**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
+LABEL = {"events":"事件档案","venues":"顶会顶刊",**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
 BRAND = "PaperFathom"
 REPO = "https://github.com/lijy115/PaperFathom"
 ASSETS = ("app.js", "style.css", "mark.svg", "share.png")
@@ -369,15 +369,21 @@ class Site:
             if canonical in self.urls:
                 raise ValueError("duplicate canonical")
             self.urls[canonical] = modified
+        root = key.split("/")[0]
+        active = {"venues":"papers","events":"news","home":""}.get(root,root)
         def nav(items):
-            return "".join(f'<a href="{prefix+route(k)}" class="{"active" if k==key.split("/")[0] or (k=="daily" and key.startswith("papers")) else ""}">{v}</a>'
+            return "".join(f'<a href="{prefix+route(k)}" class="{"active" if k==active else ""}">{v}</a>'
                            for k,v in items.items())
         logo = f'<a class="brand" href="{prefix}"><img width="38" height="38" src="{prefix}mark.svg" alt="">PaperFathom</a>'
-        sidebar = logo+a(prefix,"总览")+'<nav>'+nav(NAV)+'</nav><nav class="bottom">'+a(REPO,"GitHub")+nav(AUX)+'</nav>'
+        sidebar = logo+'<nav>'+nav(NAV)+'</nav><nav class="bottom">'+a(REPO,"GitHub")+nav(AUX)+'</nav>'
         header = '<nav class="plain-nav">'+a(prefix,"PaperFathom")+nav(NAV)+nav(AUX)+a(REPO,"GitHub")+'</nav>'
         header += '<div class="trail">'+a(prefix,"PaperFathom")+(' / '+a(prefix+route(key.split("/")[0]),LABEL[key.split("/")[0]]) if key and key not in ("404","home") else "")+'</div>'
         if forward is not None:
             header += f'<a id="forward" href="{prefix+route(forward)}">打开规范页面</a>'
+        if root in ("papers","venues"):
+            tabs=[("papers/","论文发现"),("papers/?mode=latest","最新发表"),("venues/","顶会顶刊"),
+                  ("papers/?qualification=full","深度精读"),("papers/?mode=matrix","研究探索")]
+            body='<div class="tabs discovery">'+''.join(a("./"+u,t) for u,t in tabs)+'</div>'+body
         meta = metadata(key,name,description,canonical,entity or {},index,tags)
         payload = f'<script type="application/json" id="reader">{jsdata(context)}</script>' if context else ""
         # Expand template tokens once. Untrusted text cannot introduce another template substitution.
@@ -548,6 +554,34 @@ class Site:
             entity["codeRepository"] = url
         self.page("code/"+item["id"],name+" · "+category,desc,body,entity=entity,context=dict(rows=item["papers"],issues=[]))
 
+    def digest_html(self,bundle):
+        from .digest import COLUMNS, destination
+        columns=bundle["columns"]
+        entries={x["id"]:x for group in columns.values() for x in group}
+        def jump(item,label):
+            target=destination(item)
+            if item.get("event") and self.rows[item["id"]]["event"]!=item["event"]:
+                target="news/"+item["id"]
+            return a("./"+route(target),label)
+        body='<h2>今日速览</h2>'
+        if bundle.get("summary"):
+            body+='<small>AI 归纳 · 依据本期报道题名和论文摘要导读，社区动态未经独立核实</small>'
+            for idx,p in enumerate(bundle["summary"],1):
+                body+='<p>'+e(p["text"])+jump(entries[p["id"]],f"[{idx}]")+'</p>'
+        else:
+            body+='<p>按报道、研究和项目分栏选编 · '+e(" / ".join(bundle["outlets"]))+'</p>'
+        for key,label in COLUMNS.items():
+            if not columns.get(key):
+                continue
+            body+='<h2>'+label+'</h2>'
+            for x in columns[key]:
+                status="【更正或撤回提示】" if x["id"] in self.rows and warning(self.rows[x["id"]]) else ""
+                body+='<div class="brief">'+jump(x,status+x["title"])+'<p>'+e(x["source"])+' · '+e(x["date"])+'</p>'
+                if not status:
+                    body+='<p>'+e(" · ".join(filter(None,[x.get("note"),x.get("reason"),x.get("license")])))+'</p>'
+                body+='</div>'
+        return body
+
     def journal(self):
         items = self.issues
         nav = '<div class="actions">'+a("./daily/archive/","历史合订本")+a("./rss.xml","RSS")+'</div>'
@@ -558,25 +592,30 @@ class Site:
         for pos, i in enumerate(items):
             i=dict(i,groups=ordered_groups(i))
             day = i["day"]
-            name = "PaperFathom 科研日报 · "+day
+            name = ("PaperFathom 今日日报 · " if i.get("digest") else "PaperFathom 科研日报 · ")+day
             path = "daily/"+day
             months[day[:7]].append('<article>'+a("./"+route(path),f'{day} · 第 {i["number"]} 期 · r{i["revision"]}')+"</article>")
             body = f'<article class="detail daily"><h1>{name}</h1><p>第 {int(i["number"])} 期 · 修订 {int(i["revision"])} · '
             body += '发布 <time>'+e(i["published"])+'</time> · 更新 <time>'+e(i["updated"])+'</time></p>'+nav
             if i.get("stats"):
                 s=i["stats"]
-                body+='<p>'+("检索完成" if s["status"]=="success" else "部分数据源更新完成，当前统计仍在补充。")+'</p><div class="issue-metrics">'
+                partial=s["status"]!="success" or any(v!="success" for v in i.get("digest",{}).get("health",{}).values())
+                body+='<p>'+("部分数据源更新完成，当前统计仍在补充。" if partial else "检索完成")+'</p><div class="issue-metrics">'
                 metrics=[("indexed","新增收录"),("picks","今日精选"),("resources","新增开源"),("fulltext","新增全文")]
                 if "frontier" in s:
                     metrics=[("frontier","前沿新作 · 7 日"),metrics[1],metrics[2],("versions","版本更新"),
                              metrics[0],metrics[3],("candidates","新增候选"),("pending","待复核"),("backfill","历史补录"),
                              ("published","当日发表"),("changed","版本与资源变化"),("abstracts","新增摘要解读")]
+                if i.get("digest"):
+                    metrics=[("reports","科技新闻"),("events","热点事件"),("frontier","前沿新作 · 7 日"),("resources","新增开源")]+[
+                        pair for pair in metrics if pair[0] not in ("frontier","resources")]
                 for index,(field,caption) in enumerate(metrics):
                     if index==4:
                         body+='</div><details><summary>检索明细</summary><div>'
                     n=len(s[field])
-                    dest="code" if field=="resources" else "papers"
-                    value=str(n) if n or s["status"]=="success" else "—"
+                    is_news=field in ("reports","events")
+                    dest="news" if is_news else "code" if field=="resources" else "papers"
+                    value=str(n) if n or (s.get("news_status") if is_news else s["status"])=="success" else "—"
                     body+=a("./"+dest+"/?issue="+day+"&metric="+field,caption+" "+value)
                 body+="</div>"+("</details>" if len(metrics)>4 else "")
             for offset, caption in ((1,"上一期"),(-1,"下一期")):
@@ -584,18 +623,20 @@ class Site:
                     body += a("./"+route("daily/"+items[pos+offset]["day"]), caption)+"　"
             if i.get("zero"):
                 body+="<p>今日检索完成，暂无符合收录标准的新论文。</p>"
-            if i.get("overview",{}).get("items"):
+            if i.get("digest"):
+                body+=self.digest_html(i["digest"])
+            elif i.get("overview",{}).get("items"):
                 body+="<h2>今日科研速览</h2><p>"+("AI 选编 · " if i["overview"]["method"]=="selection" else "规则选编 · ")
                 for n,part in enumerate(i["overview"]["items"],1):
                     x=self.rows[part["id"]]
                     if not warning(x):
                         body+=e(part["text"])+a("./"+route(slug(x)),f"[{n}]")+" "
                 body+="</p>"
-            if i.get("projects"):
+            if not i.get("digest") and i.get("projects"):
                 body+="<h2>开源模型与数据集</h2>"+" · ".join(a("./"+route("code/"+p["id"]),p["title"]) for p in i["projects"])
             if i.get("policy") and not i["groups"].get("featured") and not i.get("stats"):
                 body += "<p>今日暂无达到精选标准的新论文。</p>"
-            for k, keys in i["groups"].items():
+            for k, keys in ({} if i.get("digest") else i["groups"]).items():
                 body += '<h2 id="part-'+e(k)+'">'+e(names.get(k,k))+'</h2>'
                 for uid in keys:
                     x = self.rows[uid]
@@ -614,11 +655,14 @@ class Site:
                     if k=="featured":
                         body += '<p>'+e(x.get("reason",""))+' · 摘要级跟踪，待全文评价</p>'
                     body += '<small>'+linkout(x["url"],"来源")+'</small></div>'
-            body += a("./papers/","完整论文库")+"</article>"
+            body += "</article>" if i.get("digest") else a("./papers/","完整论文库")+"</article>"
             desc = f'{day} 第 {i["number"]} 期 · '+"、".join(names.get(k,k) for k in i["groups"])
+            if i.get("digest"):
+                desc=day+" 科技新闻、实时动态、学术论文与开源资源 · 第 "+str(i["number"])+" 期"
             entity = {"@type":"Article","headline":name,"datePublished":i["published"],"dateModified":i["updated"]}
             keys = ("id","kind","title","url","sources","date","repository","question","status","event_notice","action","evidence","directions","domains","topics","alerts","first_indexed_at")
-            picked = dict.fromkeys(uid for group in i["groups"].values() for uid in group)
+            picked = dict.fromkeys(x["id"] for key in sorted(i.get("digest",{}).get("columns",{})) for x in i["digest"]["columns"][key]
+                                   if x["id"] in self.rows) if i.get("digest") else dict.fromkeys(uid for group in i["groups"].values() for uid in group)
             for lead in i.get("overview",{}).get("items",[]):
                 picked[lead["id"]]=None
             neighbors = [*brief_issues[max(0,pos-1):pos],i,*brief_issues[pos+1:pos+2]]
@@ -626,14 +670,14 @@ class Site:
                            issues=neighbors)
             self.page(path,name,desc,body,entity=entity,modified=i["updated"][:10],context=context)
             if not pos:
-                self.page("daily","PaperFathom 科研日报", "最新一期和历史目录 · "+desc,
+                self.page("daily","PaperFathom 今日日报", "最新一期和历史目录 · "+desc,
                           '<p>'+a("./papers/","全部论文")+' · '+a("./"+route(path),"本期永久链接 · "+day)+'</p>'+body,entity={"@type":"CollectionPage"},context=context)
         if not items:
-            self.page("daily","科研日报","日刊发布记录",'<h1>科研日报</h1>'+nav+"<p>暂无已编发的日报。</p>")
+            self.page("daily","今日日报","日刊发布记录",'<h1>今日日报</h1>'+nav+"<p>暂无已编发的日报。</p>")
         archive = '<h1>日报历史合订本</h1><section class="detail">'
         for month, articles in months.items():
             archive += "<details open><summary>"+e(month)+"</summary>"+"".join(articles)+"</details>"
-        self.page("daily/archive","日报历史合订本","按年月与日期浏览 PaperFathom 科研日报、期号和修订记录。",archive+"</section>",
+        self.page("daily/archive","日报历史合订本","按年月与日期浏览 PaperFathom 今日日报、期号和修订记录。",archive+"</section>",
                   entity={"@type":"CollectionPage"}, context=dict(rows=[],issues=brief_issues))
 
     def shelves(self):
@@ -711,9 +755,9 @@ class Site:
                     self.page(target,x["title"]+" · 开源资源",desc,body+a("./"+route(key),"查看社区观测")+"</section>",
                               modified=x["updated"][:10])
                 body+=a("./"+route(target),"查看资源")
-            self.page(key,x["title"]+" · 实时热点",desc,body+"</section>",modified=x["seen"][:10])
-        self.page("trending","实时热点","公开开发项目、模型、数据与技术讨论的定时采样。",
-                  '<h1>实时热点</h1><p>定时采集 · 最近观测 '+e(pulse.get("stamp") or "暂无数据")+'</p><section>'+"".join(cards)+'</section>',
+            self.page(key,x["title"]+" · 实时动态",desc,body+"</section>",modified=x["seen"][:10])
+        self.page("trending","实时动态","公开开发项目、模型、数据与技术讨论的定时采样。",
+                  '<h1>实时动态</h1><p>定时采集 · 最近观测 '+e(pulse.get("stamp") or "暂无数据")+'</p><section>'+"".join(cards)+'</section>',
                   entity={"@type":"CollectionPage"})
         return "".join(cards[:4]),"".join(projects)
 
@@ -723,7 +767,7 @@ class Site:
         papers, news = self.papers, self.news
         ranked = sorted(papers,key=lambda x:x.get("level",0),reverse=True)
         links = ''.join('<article>'+a("./code/"+r["id"]+"/",r["name"])+'</article>' for r in self.resources.values())
-        lead = '<div class="hero"><div><small>PaperFathom</small><h1>科研总览</h1></div>'+a("./daily/","最新科研日报")+'</div>'
+        lead = '<div class="hero"><div><small>PaperFathom</small><h1>科研总览</h1></div>'+a("./daily/","今日日报")+'</div>'
         project_ids={r["id"] for r in self.resources.values()}|{x["rid"] for x in self.data.get("pulse",{}).get("events",[]) if x.get("rid")}
         lead += f'<p>{len(papers)} 篇论文 · {len(news)} 条报道 · {len(project_ids)} 个资源</p>'
         if self.issues and self.issues[0].get("stats"):
@@ -733,7 +777,7 @@ class Site:
             lead+="<p>"+a("./papers/?issue="+recent["day"]+"&metric=indexed",recent["day"]+" · 新增收录 "+n)+"</p>"
         lead += '<div class="cols"><section><h2>论文选读</h2>'+self.listing(ranked[:6])+'</section>'
         lead += '<section><h2>科研动态</h2>'+self.listing(news[:4])+'</section></div>'
-        lead+='<section><h2>'+a("./trending/","实时热点")+'</h2>'+trending+'</section>'
+        lead+='<section><h2>'+a("./trending/","实时动态")+'</h2>'+trending+'</section>'
         lead+='<section><h2>'+a("./code/","开源项目与模型")+'</h2>'+projects.split("</article>")[0]+("</article>" if projects else "")+'</section>'
         lead+='<p>'+a("./papers/","全部论文")+' · '+a("./venues/","重点会刊")+'</p>'
         self.page("",BRAND,"探索学术之海，洞见科研前沿。每日追踪计算机视觉、多模态、世界模型、医学影像和遥感影像论文。",lead)
@@ -765,7 +809,7 @@ class Site:
         for k,desc,extra in [
             ("saved","收藏与阅读进度只存储在本机浏览器，请启用 JavaScript 查看。",""),
             ("search","启用 JavaScript 即可搜索论文、作者、模型和 DOI。",a("./papers/","浏览论文")),
-            ("mail","邮件服务尚未启用，不收集邮箱。可订阅科研日报。",a("./rss.xml","订阅 RSS")),
+            ("mail","邮件服务尚未启用，不收集邮箱。可订阅今日日报。",a("./rss.xml","订阅 RSS")),
             ("feedback","可通过本项目 Issues 纠错、补充公开资源和反馈网站问题。",a(REPO+"/issues","前往 GitHub Issues")),
             ("thanks","PaperFathom 独立开发，代码使用 MIT 许可。论文、新闻与资源归原权利人所有。",
              " · ".join(a("https://github.com/"+s,s) for s in ("KKKKhazix/AIHOT","ChunXiaostudy/AI4Health-Hub","wuyoscar/AISafetyHot"))+

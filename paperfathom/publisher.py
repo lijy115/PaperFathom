@@ -350,8 +350,65 @@ def atlas(rows,day):
     return out
 
 
+def feedback_text(value,limit):
+    """Plain excerpts only. Reject an entire field before clipping, including hidden tails."""
+    if not isinstance(value,str) or EMAIL.search(value) or re.search(
+            r"(?i)@|[<>\\]|https?://|[a-z]:/|(?:^|\s)/(?:\w+/)|\x60|!\[|(?:\+?\d[ .()-]*){7}|"
+            r"password|secret|passwd|token|api[ _-]?key|bearer|traceback|私人|身份证|手机号|电话|密码|密钥|"
+            r"gh[pousr]_|github_pat_|sk-|[a-z\d_-]{28,}|[\x00-\x08\x0b\x0c\x0e-\x1f\u202a-\u202e]",value):
+        return ""
+    text=" ".join(value.split())
+    return text[:limit]+("…" if len(text)>limit else "")
+
+
+def board_snapshot(fetch):
+    """Only re-publish excerpts explicitly reviewed after the last edit. No private archive."""
+    records=[]
+    for issue in fetch("issues?state=all&sort=updated&per_page=50"):
+        if "pull_request" in issue or issue.get("locked") or issue.get("state") not in ("open","closed"):
+            continue
+        tags={v["name"] for v in issue["labels"]}
+        if "public-feedback" not in tags:
+            continue
+        number=issue["number"]
+        events=fetch(f"issues/{number}/events?per_page=100")
+        approved=max((e["created_at"] for e in events if e.get("event")=="labeled"
+                      and e.get("label",{}).get("name")=="public-feedback"
+                      and (e.get("actor") or {}).get("id")==212563614),default="")
+        if not approved or issue["updated_at"]>approved:
+            continue
+        item={k:issue[k] for k in ("number","state","comments","created_at","title","body")}
+        item.update(approved=True,login=issue["user"]["login"],category=issue["title"].split("]")[0].lstrip("["),
+                    progress="resolved" if issue["state"]=="closed" and issue.get("state_reason")=="completed"
+                    else "working" if "in-progress" in tags else "planned" if "planned" in tags else "")
+        if item["comments"]:
+            responses=fetch(f"issues/{number}/comments?per_page=100")
+            for r in responses:
+                if (r.get("user",{}).get("id")==212563614 and r.get("author_association")=="OWNER"
+                        and r["updated_at"]<=approved):
+                    item.update(reply=r["body"],replied=r["created_at"])
+        records.append(item)
+    return public_board(json.dumps(records))
+
+
+def export_board():
+    import subprocess
+    def fetch(endpoint):
+        data=subprocess.check_output(["gh","api","repos/lijy115/PaperFathom/"+endpoint],
+                                     timeout=15,stderr=subprocess.DEVNULL)
+        return json.loads(data)
+    try:
+        clean=board_snapshot(fetch)
+        encoded=json.dumps(clean,ensure_ascii=False,separators=(",",":"))
+        if clean is not None and len(encoded.encode())<90000:
+            with open(os.environ["GITHUB_ENV"],"a",encoding="utf8") as out:
+                out.write("PF_APPROVED_BOARD="+encoded+"\n")
+    except (ValueError,KeyError,TypeError,OSError,subprocess.SubprocessError):
+        print("No verified feedback snapshot. See GitHub Issues.")
+
+
 def public_board(value):
-    """Only controlled categories and issue metadata. No free-form text or user identities."""
+    """Keep legacy metadata, require explicit approval for any public excerpts."""
     if not value:
         return None
     labels="留言|功能建议|网站问题|论文推荐|论文纠错|新闻纠错|热点纠错|数据来源推荐|开源项目补充|其他反馈".split("|")
@@ -359,12 +416,28 @@ def public_board(value):
     categories={k:i for group in (labels,english) for i,k in enumerate(group)}
     try:
         result=[]
+        categories.update({"问题反馈":2,"内容纠错":4,"推荐来源":7,"Report a problem":2,"Correction":4,"Suggest a source":7})
         for item in json.loads(value)[:50]:
             if (type(item["number"])==int and item["number"]>0 and item["state"] in ("open","closed")
                 and type(item["comments"])==int and item["comments"]>=0
                 and re.fullmatch(r"\d{4}-\d\d-\d\d",item["created_at"][:10])):
                 result.append(dict(number=item["number"],created_at=item["created_at"][:10],
                                    state=item["state"],comments=item["comments"],category=categories.get(item.get("category"),9)))
+                if item.get("approved") is True:
+                    title=feedback_text(item.get("title"),100)
+                    body=feedback_text(item.get("body"),280)
+                    login=item.get("login","")
+                    if not title or not body or not re.fullmatch("[a-zA-Z0-9-]{1,39}",login):
+                        result.pop()
+                        continue
+                    row=result[-1]
+                    row.update(title=title,excerpt=body,login=login)
+                    progress=item.get("progress")
+                    if progress in (("resolved",) if row["state"]=="closed" else ("working","planned")):
+                        row["progress"]=progress
+                    reply=feedback_text(item.get("reply"),230)
+                    if reply and re.fullmatch(r"\d{4}-\d\d-\d\d",item.get("replied","")[:10]):
+                        row.update(reply=reply,replied=item["replied"][:10])
         return result
     except (ValueError,TypeError,KeyError):
         return None
@@ -407,7 +480,10 @@ def views(site,catalog):
     entries = resources(rows)
     from .static import collections
     shelves=collections(all_papers)
-    shell.update(board=public_board(os.getenv("PF_BOARD")),meta=dict(meta,health=health),summary=summary,
+    board=public_board(os.getenv("PF_BOARD"))
+    if os.getenv("PF_APPROVED_BOARD"):
+        board=json.loads(os.environ["PF_APPROVED_BOARD"])
+    shell.update(board=board,meta=dict(meta,health=health),summary=summary,
                  collections={k:{n:v for n,v in group.items() if n!="ids"}|{"count":len(group["ids"])}
                               for k,group in shelves.items()},
                  resources={k:v["id"] for k,v in entries.items()},
@@ -504,7 +580,7 @@ def rate_paper(row,rules,day,previous,cache):
     row["assessment"] = {**assessment(row,rules["scoring"]),**row["assessment"]}
 
 
-def publish(root=ROOT, persist=False):
+def publish(root=ROOT, persist=False, *, prepare_digest=False):
     rules = load_rules(root)
     rules["sources"]["sources"].update(rules["sources"].get("daily_feeds",{}))
     rules["sources"]["sources"].update(rules["sources"].get("extensions",{}))
@@ -641,7 +717,15 @@ def publish(root=ROOT, persist=False):
             projects={x["id"]:x["name"] for x in linked.values()}
             projects.update({x["rid"]:x["title"] for x in pulse["events"] if x.get("rid")})
             selected=[dict(id=k,title=projects[k]) for k in counts["resources"][:6]]
-            issue(db,rows,observed,stats=counts,cache=cache,projects=selected)
+            from .digest import compose, editorial
+            bundle=compose(day,rows,counts,pulse,linked,work,rules["sources"]["sources"])
+            if prepare_digest:
+                db.rollback()
+                return bundle
+            issue(db,rows,observed,stats=counts,cache=cache,projects=selected,digest=editorial(bundle,cache))
+        elif prepare_digest:
+            db.rollback()
+            return None
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()

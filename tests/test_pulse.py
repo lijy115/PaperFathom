@@ -114,7 +114,8 @@ class Community(unittest.TestCase):
         self.assertEqual(p.read_checked(self.f)["health"]["hn-new"]["status"],"failed")
 
     def test_brand_schedule_and_sections(self):
-        self.assertEqual(list(NAV),["news","trending","daily","venues","code","saved"])
+        self.assertEqual(list(NAV),["","daily","news","trending","papers","code","saved"])
+        self.assertEqual(list(NAV.values()),["总览","今日日报","热点新闻","实时动态","学术论文","开源资源","我的收藏"])
         self.assertEqual(list(AUX),["mail","thanks","feedback"])
         y=(p.ROOT/".github/workflows/refresh.yml").read_text("utf8")
         self.assertIn("17 22 * * *",y)

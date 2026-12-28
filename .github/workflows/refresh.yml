@@ -26,6 +26,10 @@ on:
         description: Retry just the research feeds, keeping paper timestamps
         type: boolean
         default: false
+      compose:
+        description: Edit only today's digest from current evidence within the metered quota
+        type: boolean
+        default: false
       analysis:
         description: Metered reading on trusted main only
         type: choice
@@ -171,11 +175,14 @@ jobs:
           git -C data/public add -- usage.json
           git -C data/public commit -m '结算 PaperFathom 日常译读费用'
           git -C data/public push origin HEAD:public-data
-      - name: Process historical waves with independent checkpoints
-        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+      - name: Observe public community signals without model credentials
+        if: inputs.restore_revision == '' && (inputs.trending_only == true || inputs.compensate || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
+        run: python -m paperfathom.pulse
+      - name: Edit the digest and run only explicitly selected analysis
+        if: inputs.restore_revision == '' && !inputs.trending_only && !inputs.news_only && (inputs.compose || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          MODE: ${{ ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
+          MODE: ${{ (inputs.compose || github.event.schedule == '17 2,7,13 * * *') && 'briefing' || ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
           python -m paperfathom.ai "$MODE"
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai challenge-daily; fi
@@ -183,18 +190,10 @@ jobs:
             python -m paperfathom.ai deep-daily
             python -m paperfathom.ai briefing
           fi
-      - name: Observe public community signals without model credentials
-        if: inputs.restore_revision == '' && (inputs.trending_only == true || inputs.compensate || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
-        run: python -m paperfathom.pulse
-      - name: Read public issue metadata without names, bodies or comments
+      - name: Prepare owner-approved feedback excerpts for this deployment
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if result=$(gh api 'repos/lijy115/PaperFathom/issues?state=all&per_page=50' --jq '[.[] | select(.html_url | startswith("https://github.com/lijy115/PaperFathom/issues/")) | {number, state, comments, created_at, category: (.title | split("]")[0] | ltrimstr("[") | .[0:32])}]' | jq -ce .); then
-            echo "PF_BOARD=$result" >> "$GITHUB_ENV"
-          else
-            echo 'Public issue metadata unavailable. Retaining the GitHub link.'
-          fi
+        run: python -c "from paperfathom.publisher import export_board; export_board()"
       - name: Generate public site and validate before persistence
         id: check
         env:

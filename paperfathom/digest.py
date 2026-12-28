@@ -64,7 +64,117 @@ def revisit(rows,day,excluded):
     return picks[:5]
 
 
-def issue(db, rows, stamp, stats=None, cache=None, projects=None):
+COLUMNS = {
+    "lead":"今日头条", "hot":"热点新闻", "live":"实时动态精选", "front":"前沿科研",
+    "selected":"学术论文精选", "open":"开源模型与资源", "watch":"值得继续关注",
+}
+
+
+def compose(day, rows, stats, pulse, projects, work, sources):
+    """Freeze public evidence by editorial identity, independent of the build clock."""
+    import re
+    lookup={x["id"]:x for x in rows}
+    def origin(r):
+        return " / ".join(sources.get(k,{}).get("label",k) for k in r.get("sources",[]))
+    def headline(r):
+        return r.get("title_zh") or r["title"]
+    news=[x for x in rows if x["kind"]=="news" and local(x.get("published_at"))==day]
+    news.sort(key=lambda r:(r["published_at"],r["id"]),reverse=True)
+    groups={}
+    for r in news:
+        groups.setdefault(r["event"],[]).append(r)
+    roots=[lookup[(group[0].get("reports") or [group[0]["id"]])[0]] for group in groups.values()]
+    health={k:(work[k]["status"] if local(work[k].get("finished_at"))==day else "waiting")
+            for k in ("papers","news","trending") if k in work}
+    columns={k:[] for k in COLUMNS}
+    seen=set()
+    def add(section,uid,title,source,date,note="",reason="",**extra):
+        if uid in seen:
+            return
+        seen.add(uid)
+        columns[section].append(dict(id=uid,title=title,source=source,date=date,
+                                     note=note or "",reason=reason or "",**extra))
+    candidates=sorted(roots,key=lambda x:(x.get("chains",1),bool(x.get("advances")),
+                      (x.get("heat",{}).get("72") or 0),x["id"]),reverse=True)
+    for r in candidates:
+        x=groups[r["event"]][0]
+        if re.search("优惠|限时|补贴|预约|预热|轻薄|手机|获刑|招聘|financial management|customer story",x["title"],re.I):
+            continue
+        if not columns["lead"]:
+            section="lead"
+        elif len(columns["hot"])<5:
+            section="hot"
+        elif r.get("advances") and len(columns["watch"])<2:
+            section="watch"
+        else:
+            continue
+        articles=groups[r["event"]]
+        by=" / ".join(dict.fromkeys(origin(y) for y in articles))
+        why="多篇报道可对照时间线" if len(articles)>1 else "单一当日报道，细节以原始来源为准"
+        add(section,x["id"],headline(x),by,x["published_at"],x.get("brief"),why,
+            event=r["event"],heat=round(r.get("heat",{}).get("72") or 0,1) if r.get("heat",{}).get("72") is not None else None,
+            basis="announcement" if x.get("attribution",{}).get("by")=="official" else "report")
+    for field,section,limit in (("picks","selected",8),("frontier","front",4)):
+        pool=[lookup[k] for k in stats.get(field,[]) if k in lookup and k not in stats.get("backfill",[])]
+        for r in sorted(pool,key=lambda r:(r.get("level",0),r.get("date",""),r["id"]),reverse=True):
+            if len(columns[section])>=limit:
+                break
+            if (r.get("level",0)<2 or r.get("alerts") or r.get("status")=="notice"
+                or r.get("ai",{}).get("basis")!="abstract" or not excerpt(r)):
+                continue
+            add(section,r["id"],headline(r),r.get("venue_code") or origin(r),r.get("date",""),
+                excerpt(r),r.get("reason") if section=="selected" else "近七日公开 · 摘要导读",
+                original=r["title"],status=r.get("status"),basis="abstract",code=bool(r.get("repository")),
+                full=bool(r.get("quality",{}).get("readable")))
+    signals=sorted(pulse.get("events",[]),key=lambda r:(r.get("score",0),r["id"]),reverse=True)
+    hubs={x["rid"]:x for x in signals if x.get("rid")}
+    repos={x["id"]:x for x in projects.values()}
+    for uid in sorted(stats.get("resources",[]),key=lambda k:(k not in hubs,k)):
+        if len(columns["open"])>=5:
+            break
+        if uid in hubs:
+            x=hubs[uid]
+            obs=x["items"][0]
+            add("open",uid,x["title"]," / ".join(x["platforms"]),x["first"],
+                obs.get("description") or obs.get("task"),license=obs.get("license"),basis="resource")
+        elif uid in repos:
+            res=repos[uid]
+            item=res["papers"][0]
+            add("open",uid,res["name"],origin(item),day,headline(item),
+                license=(res["card"] or item.get("repo_info") or {}).get("license"),basis="resource")
+    for x in signals:
+        if len(columns["live"])>=4:
+            break
+        if local(x.get("first"))!=day or x.get("news") or x.get("event") in groups or x.get("rid") in seen:
+            continue
+        add("live",x["id"],x["title"]," / ".join(x["platforms"]),x["first"],
+            x["items"][0].get("description"),basis="community")
+    return dict(day=day,columns={k:v for k,v in columns.items() if v},health=health,
+                reports=[r["id"] for r in news],events=[r["id"] for r in roots],
+                outlets=sorted({origin(x) for x in news if origin(x)}))
+
+
+def destination(x):
+    uid=x["id"]
+    if x.get("event"):
+        return "events/"+x["event"]
+    return {"paper":"papers","r":"code","event":"trending"}[uid.split("-")[0]]+"/"+uid
+
+
+def editorial(bundle,cache):
+    from .ai import digest_job, validate_digest
+    job=digest_job(bundle)
+    hit=cache.get(job["key"]) if job else None
+    if hit and hit.get("kind")=="combined" and hit.get("paragraphs"):
+        try:
+            parts=validate_digest(hit,job)
+            return dict(bundle,summary=[dict(id=job["labels"][x["source"]],text=x["text"]) for x in parts],edited=hit["at"])
+        except (KeyError,TypeError,ValueError):
+            pass
+    return bundle
+
+
+def issue(db, rows, stamp, stats=None, cache=None, projects=None, digest=None):
     day = local(stamp)
     previous = [json.loads(x[0]) for x in db.execute(
         "SELECT payload FROM issues WHERE day=? ORDER BY revision", (day,))]
@@ -154,6 +264,8 @@ def issue(db, rows, stamp, stats=None, cache=None, projects=None):
         recent=[r for r in candidates if r["id"] in overview_ids]
         lead=overview(day,[r for r in recent if r.get("ai",{}).get("basis")=="abstract"],cache or {})
         material.extend([lead,retrospective,projects or [],{k:v for k,v in stats.items() if k not in ("observations","raw","retained","matches","duplicates","complete_audit")}])
+    if digest:
+        material.append(digest)
     fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
         return
@@ -170,6 +282,10 @@ def issue(db, rows, stamp, stats=None, cache=None, projects=None):
         reviewed=[by_id[uid]["quality"]["reviewed_at"] for uid in briefs if by_id[uid].get("quality",{}).get("model")]
         record["updated"]=max([stamp,*reviewed,*(i["updated"] for i in previous),*(datetime.fromisoformat(v["at"]).astimezone(timezone.utc).isoformat()
                                          for v in briefs.values())],key=lambda s:datetime.fromisoformat(s.replace("Z","+00:00")))
+    if digest:
+        record["digest"]=digest
+        record["stats"].update(reports=digest["reports"],events=digest["events"],news_status=digest["health"].get("news"))
+        record["updated"]=max([record["updated"],digest.get("edited",stamp)],key=lambda s:datetime.fromisoformat(s.replace("Z","+00:00")))
     db.execute("INSERT INTO issues VALUES(?,?,?)",(day,record["revision"],json.dumps(record)))
 
 
@@ -188,9 +304,9 @@ def ordered_groups(issue):
 def feed(issues, by_id, base=BASE):
     root = ET.Element("rss",version="2.0")
     channel = ET.SubElement(root,"channel")
-    ET.SubElement(channel,"title").text = "PaperFathom 科研日报"
+    ET.SubElement(channel,"title").text = "PaperFathom 今日日报"
     ET.SubElement(channel,"link").text = base+"daily/"
-    ET.SubElement(channel,"description").text = "PaperFathom Research Daily · 论文、科研动态与代码线索"
+    ET.SubElement(channel,"description").text = "PaperFathom Daily Digest · 科技新闻、实时动态、学术论文与开源资源"
     def summary(item,key):
         row=by_id[key]
         title=item.get("headlines",{}).get(key,row["title"])
@@ -207,6 +323,12 @@ def feed(issues, by_id, base=BASE):
         ET.SubElement(entry,"guid").text = guid
         ET.SubElement(entry,"pubDate").text = format_datetime(datetime.fromisoformat(item["published"]))
         prefix = "今日检索完成，暂无符合收录标准的新论文。 " if item.get("zero") else ""
+        if item.get("digest"):
+            digest=item["digest"]
+            lines=[x["text"] for x in digest.get("summary",[])] or [
+                digest["columns"][k][0]["title"] for k in COLUMNS if digest["columns"].get(k)]
+            ET.SubElement(entry,"description").text=prefix+" ｜ ".join(lines)
+            continue
         ET.SubElement(entry,"description").text = prefix+" ｜ ".join(summary(item,key) for key in dict.fromkeys(
             key for keys in ordered_groups(item).values() for key in keys if key in by_id))
     return ET.tostring(root,encoding="utf-8",xml_declaration=True)

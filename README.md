@@ -4,9 +4,9 @@
 
 ## Overview
 
-PaperFathom 2 brings together a research map, event timelines, a ranked news desk, a paper gallery with keyboard navigation and a privacy-conscious feedback board.
+PaperFathom brings together technology reporting, academic discovery and open projects in a single daily edition. Explore the source trail behind each event, open a paper without leaving the digest and return to the same reading position.
 
-[Live papers](https://lijy115.github.io/PaperFathom/papers/) · [News feed](https://lijy115.github.io/PaperFathom/trending/?mode=live) · [Event archive](https://lijy115.github.io/PaperFathom/events/) · [Feedback](https://lijy115.github.io/PaperFathom/feedback/)
+[Papers](https://lijy115.github.io/PaperFathom/papers/) · [News feed](https://lijy115.github.io/PaperFathom/trending/?mode=live) · [Event archive](https://lijy115.github.io/PaperFathom/events/) · [Feedback](https://lijy115.github.io/PaperFathom/feedback/)
 
 PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
 
@@ -20,11 +20,11 @@ Adds a capacity-aware vision category sweep, guarded topic and model recall, and
 
 Official proceedings now include additional PMLR and ACL Anthology volumes and track-specific NeurIPS entries. Directory activity is separate from the number of indexed papers.
 
-Research Daily now separates recent publications, admissions, historical additions and versions. Briefings select abstract-based evidence only. Shortcuts and date filters keep older links working.
+Daily Digest separates recent publications, admissions, historical additions and versions. Briefings select abstract-based evidence only. Shortcuts and date filters keep older links working.
 
 Source diagnostics distinguish feed publication, selected stories and collection activity. The arXiv client serializes requests, reuses identical queries and defers throttled windows.
 
-Research Daily combines cited excerpts, research filters, permanent issues and per-issue count snapshots. A confirmed empty day can include clearly dated reading suggestions. Missing evidence stays unconfirmed.
+Historical editions retain their original presentation and RSS identities. New issues cite their sources and mark partial coverage. Community signals describe observed interest only.
 
 Daily counts link to the exact record IDs captured at publication. First discovery and first verified admission are separate. Incomplete coverage is labelled explicitly. Resource discovery follows the first public observation of a link, even on an older paper. Before deployment, `node tests/render.cjs` checks the generated homepage, dated issues, metric links and Beijing date changes against the built data.
 
@@ -36,10 +36,11 @@ Budget tests use a fixed Beijing clock. When the approved price window expires, 
 
 | Section | What you can do |
 | --- | --- |
-| [News](https://lijy115.github.io/PaperFathom/news/) | Follow technology announcements, industrial applications and research news with dated sources. |
-| [Trending](https://lijy115.github.io/PaperFathom/trending/) | Filter periodic observations by time, topic and platform. Inspect the counters behind each ranking. |
-| [Research Daily](https://lijy115.github.io/PaperFathom/daily/) | Read the latest issue, visit the [archive](https://lijy115.github.io/PaperFathom/daily/archive/) or search [all indexed papers](https://lijy115.github.io/PaperFathom/papers/). |
-| [Conferences & Journals](https://lijy115.github.io/PaperFathom/venues/) | Explore venues, years, evidence and publication status. |
+| [Overview](https://lijy115.github.io/PaperFathom/) | Inspect the research map and today's highlights. |
+| [Daily Digest](https://lijy115.github.io/PaperFathom/daily/) | Read today's cross-source briefing, follow citations and browse the [archive](https://lijy115.github.io/PaperFathom/daily/archive/). |
+| [Top Stories](https://lijy115.github.io/PaperFathom/news/) | Compare ranked events and their reporting timelines. |
+| [Live Feed](https://lijy115.github.io/PaperFathom/trending/) | Filter observations by time, topic and platform. |
+| [Papers](https://lijy115.github.io/PaperFathom/papers/) | Discover papers, filter new publications, visit [Conferences & Journals](https://lijy115.github.io/PaperFathom/venues/), read in depth and explore the research matrix. |
 | [Open Source](https://lijy115.github.io/PaperFathom/code/) | Find research code, model cards, datasets and tools. Check the license at the source. |
 | [My Library](https://lijy115.github.io/PaperFathom/saved/) | Keep bookmarks, reading history and queues in this browser. Export or import a local copy. |
 
@@ -50,7 +51,7 @@ Click the logo to return to the [overview](https://lijy115.github.io/PaperFathom
 | Overview | Community observations |
 | --- | --- |
 | ![Desktop dashboard](web/previews/home.png) | ![Trending by platform](web/previews/trending.png) |
-| ![Paper discovery](web/previews/papers.png) | ![Research Daily](web/previews/daily.png) |
+| ![Paper discovery](web/previews/papers.png) | ![Daily Digest](web/previews/daily.png) |
 
 ## Research coverage
 
@@ -113,7 +114,7 @@ python -m paperfathom publish
 
 [Refresh and publish](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) schedules the main paper run for 06:17 Beijing time, a recovery pass at 10:17, bounded checks at 15:17 and 21:17, community observations at minute 41 each hour with alternating light and comprehensive news checks. Repository and Hub samples rotate on three- or six-hour intervals. GitHub may delay or skip scheduled runs. The sample timestamp and per-source status are visible on the website.
 
-For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
+The editor runs in the protected paper-processing slots. Its cache key covers the date, model, workflow revision and selected evidence. The optional `compose` input requests only a digest edit when used with collection and other analysis off. Hourly feeds never receive model credentials. For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
 
 ## Deployment
 
@@ -123,7 +124,7 @@ GitHub Pages uses the Actions build source. A fresh runner restores [public-data
 
 The overview links topic co-occurrences to the underlying studies. Open a paper from the gallery to switch between reading notes and a supported PDF. Use the arrow keys to move within the filtered results and Escape to return. A direct permanent link still opens an independent static article.
 
-Event scores measure attention across seven windows. Publisher identity, syndication and shared primary references are tracked separately. A headline summary can only describe what the headlines claim. Published reporting remains with its source. The feedback board includes a minimal snapshot of recent public issue categories and status. Writing, replying and final confirmation happen on GitHub.
+Event scores measure attention across seven windows. Publisher identity, syndication and shared primary references are tracked separately. A headline summary can only describe what the headlines claim. Published reporting remains with its source. The [feedback board](https://lijy115.github.io/PaperFathom/feedback/) previews drafts locally. Final submission and replies take place on GitHub. For long messages, copy the body into the GitHub editor. Only issue excerpts reviewed by the repository owner with the `public-feedback` label are eligible for display. Edits and new replies require fresh approval. Remove the label to withdraw a message on the next successful build. Neither drafts nor feedback enter the AI pipeline or public data branch.
 
 Library data stays in local storage under `pf1`. Back it up before clearing browser storage. Public records contain approved metadata and selected derived fields. Private databases, raw responses and local snapshots stay outside Git. The [issue tracker](https://github.com/lijy115/PaperFathom/issues) is public. Please omit private data.
 
@@ -137,4 +138,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V2.0.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.1.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

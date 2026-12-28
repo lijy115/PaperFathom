@@ -52,14 +52,14 @@ for(const issue of reading.issues.slice(0,3)){
  assert.ok(html.includes(issue.day))
  const staticHTML=read('daily/'+issue.day+'/index.html')
  if(!issue.stats)continue
- for(const metric of ['indexed','picks','resources','fulltext',...(issue.stats.frontier?['frontier','versions','backfill','pending','changed','published','candidates','abstracts']:[])]){
+ for(const metric of [...(issue.digest?['reports','events']:[]),'indexed','picks','resources','fulltext',...(issue.stats.frontier?['frontier','versions','backfill','pending','changed','published','candidates','abstracts']:[])]){
   ctx.field=metric
   const expected=issue.stats[metric].length
   assert.ok(html.includes('metric='+metric)&&staticHTML.includes('metric='+metric))
-  const n=String((expected||issue.stats.status==='success')?expected:'—')
+  const n=String((expected||(['reports','events'].includes(metric)?issue.stats.news_status:issue.stats.status)==='success')?expected:'—')
   assert.ok(html.includes('class="metric-'+metric+'"'))
   assert.ok(run('String(metric(db.issues.find(x=>x.day===dayKey).stats,field))')===n)
-  const result=run("route=field==='resources'?'code':'papers';q={issue:dayKey,metric:field};id=null;list()")
+  const result=run("route=['reports','events'].includes(field)?'news':field==='resources'?'code':'papers';q={issue:dayKey,metric:field};id=null;list()")
   if(n==='—')assert.ok(result.includes('统计仍在补充'))
   else assert.ok(result.includes('<b>'+expected+' 条结果</b>'))
   run("route='daily';q={}")
