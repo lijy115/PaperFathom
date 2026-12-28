@@ -165,9 +165,10 @@ def diagnostics(db, source, scans, stamp, batch):
     ok = [a for a in scans if a["status"]=="ok"]
     previous = old.get("last_success") or (old.get("checked_at") if old.get("statuses",{}).get("ok") else None)
     streak = 0 if ok else old.get("failures",int(bool(old.get("statuses",{}).get("failed"))))+1
-    ids = {uid for uid,p in db.execute("SELECT id,provenance FROM observations WHERE batch=?", (batch,))
-           if uid and json.loads(p)["source"] == source}
-    stats = [json.loads(db.execute("SELECT payload FROM entries WHERE id=?",(uid,)).fetchone()[0]) for uid in ids]
+    # Count each position once across repeated topic matches.
+    linked = Counter(uid for uid,p in db.execute("SELECT id,provenance FROM observations WHERE batch=?", (batch,))
+                     if uid and json.loads(p)["source"]==source)
+    stats = [json.loads(db.execute("SELECT payload FROM entries WHERE id=?",(uid,)).fetchone()[0]) for uid in linked]
     added = sum(x["first_seen_at"]==stamp for x in stats)
     changed = sum(x["first_seen_at"]!=stamp and x.get("last_substantive_update")==stamp for x in stats)
     limited = sum(bool(a["limited"]) for a in scans)
@@ -181,7 +182,7 @@ def diagnostics(db, source, scans, stamp, batch):
                   "denied":"review","configuration":"configuration","parse":"parse"}.get(reason,"unavailable"))
     delay = max([c.get("retry_after",0) for c in calls]+[min(86400,1800*2**min(streak,6))])
     retry = (datetime.fromisoformat(stamp)+timedelta(seconds=delay)).isoformat() if errors or limited else None
-    return dict(checked_at=checked,last_success=max((a.get("completed_at",stamp) for a in ok),default=previous),
+    return dict(identified=dict(linked),checked_at=checked,last_success=max((a.get("completed_at",stamp) for a in ok),default=previous),
                 added=added,changed=changed,failures=streak,state=state,errors=errors,limited=limited,
                 deferred=sum(bool(a.get("deferred")) for a in scans),next_retry=retry,
                 responses=Counter(str(c.get("status",c.get("error","unknown"))) for c in calls))

@@ -27,6 +27,22 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(health.due(records,tick,True),{"pubmed":"retry","arxiv":"missed"})
         self.assertNotIn("hf",health.due(records,tick))
 
+    def test_verified_proceedings_title_all_pages(self):
+        from unittest.mock import Mock
+        from paperfathom.classifier import load_rules
+        from paperfathom.collector import paper_page
+        client=Mock()
+        client.policy=load_rules()["sources"]
+        client.get.return_value=b'{"message":{"total-results":0,"items":[]}}'
+        query="CONF International Geoscience and Remote Sensing Symposium"
+        for year,offset in [(2026,0),(2026,20),(2025,0)]:
+            paper_page(client,"crossref",query,date(year,1,1),date(year,12,28),20,offset)
+            args=client.get.call_args.args[1]
+            self.assertEqual("container-title:IGARSS 2026 - 2026 IEEE "+query[5:] in args["filter"],year==2026)
+            self.assertEqual(args["offset"],offset)
+            self.assertEqual(args["query.title"],"remote sensing foundation model")
+            self.assertEqual(args["query.container-title"],query[5:])
+
     def test_retry_offset(self):
         policy=dict(supplement={"pubmed":"retry"},catchup_budget=3,
                     catchup={("pubmed","Medical"):[["2026-12-27","2026-12-28",40]]})
@@ -179,3 +195,19 @@ class EditionTests(unittest.TestCase):
             self.assertRaises(ValueError,ai.load_ledger,path)
             self.assertEqual(ai.load_ledger(path,audit_only=True),[reservation])
             self.assertRaises(ValueError,ai.balance,[reservation],"2026-12-28")
+
+    def test_overlap_and_idempotent_dedup(self):
+        sample=sources()
+        for source in sample.values():
+            source["identified"]={}
+        sample["crossref"]["identified"]={"p1":2,"p2":1}
+        sample["pubmed"]["identified"]={"p1":1}
+        task=health.collection(sample,STAMP)
+        counts=health.daily_counts([],STAMP[:10],sample,task,{},{})
+        self.assertEqual(counts["duplicates"],2)
+        self.assertTrue(counts["complete_audit"])
+        counts["day"]=STAMP[:10]
+        again=health.daily_counts([],STAMP[:10],sample,task,{},counts)
+        self.assertEqual(again["duplicates"],2)
+        sample["crossref"]["checked_at"]=LATER
+        self.assertEqual(health.daily_counts([],STAMP[:10],sample,task,{},counts)["duplicates"],5)

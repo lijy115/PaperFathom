@@ -313,7 +313,8 @@ def views(site,catalog):
     featured = {r["id"]:r for r in papers[:6]+focus[:4]+picks[:5]+projects[:4]}
     shell = {k:v for k,v in catalog.items() if k not in ("rows","issues","meta","pulse")}
     meta = catalog["meta"]
-    health = {k:{n:x for n,x in h.items() if n!="queue"} for k,h in meta["health"].items()}
+    health = {k:{n:x for n,x in h.items() if n not in ("queue","identified")} for k,h in meta["health"].items()}
+    meta={**meta,"counts":{k:v for k,v in meta.get("counts",{}).items() if k not in ("matches","observations")}}
     entries = resources(rows)
     from .static import collections
     shelves=collections(all_papers)
@@ -354,7 +355,7 @@ def views(site,catalog):
     events = pulse.get("events",[])
     projects = [r for r in events if r.get("rid") and r["url"] not in entries]
     summary["newResources"]={}
-    for date in [min((p.get("added") or "" for p in item["papers"]),default="") for item in entries.values()]+[local(r["first"]) for r in projects]:
+    for date in meta.get("resource_dates",{}).values():
         if date:
             summary["newResources"][date]=summary["newResources"].get(date,0)+1
     summary.update(trending=sum(r["current"] for r in events),
@@ -486,16 +487,21 @@ def publish(root=ROOT, persist=False):
         papers_run=work["papers"]
         from .health import transitions,bootstrap,daily_counts
         previous={}
+        receipts={}
         counts=prior_meta.get("counts",{})
         if previous_file.is_file():
-            if not prior_meta.get("metrics_version") and os.getenv("PF_BOOTSTRAP")=="1":
-                previous,observations=bootstrap(folder/"public")
-                counts={"observations":observations}
+            if prior_meta.get("metrics_version",0)<2 and os.getenv("PF_BOOTSTRAP")=="1":
+                previous,observations,receipts,successful=bootstrap(folder/"public")
+                if successful and not papers_run.get("last_success_at"):
+                    papers_run.update(last_success_at=successful,last_success_day=local(successful))
+                counts=dict(counts,observations=observations)
             else:
                 previous={r["id"]:r for r in read_archive(folder/"public")[0]}
         observed=os.getenv("PF_BUILD_AT") or stamp
         transitions(rows,previous,observed)
         dates=prior_meta.get("resource_dates",{}).copy()
+        for rid,first in receipts.items():
+            dates[rid]=min(dates.get(rid,first),first)
         linked=resources(rows)
         old_links=resources(previous.values())
         for url,item in linked.items():
@@ -519,7 +525,7 @@ def publish(root=ROOT, persist=False):
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
         meta["tasks"]=tasks(health,old_tasks,rows,pulse,issues,rules["sources"]["sources"])
-        meta.update(counts=counts,metrics_version=1,resource_dates=dates)
+        meta.update(counts=counts,metrics_version=2,resource_dates=dates)
         if counts and counts.get("day")==day:
             meta["tasks"]["papers"]=dict(papers_run,new_candidates=len(counts["candidates"]),
                 new_indexed=len(counts["indexed"]),updated_records=len(counts["changed"]),

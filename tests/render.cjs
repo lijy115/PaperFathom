@@ -1,0 +1,57 @@
+// Exercise deployed view functions on the generated public shards, without a network or a browser.
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
+const base='https://lijy115.github.io/PaperFathom/'
+const read=name=>fs.readFileSync('site/'+name,'utf8')
+function json(name){
+ assert.match(name,/^(start\.json|\.\/records\/[\w-]+\.json)$/)
+ return JSON.parse(read(name))
+}
+const shell=json('start.json'),reading=json(shell.reading)
+const noop=()=>{}
+const ctx=vm.createContext({
+ URL,URLSearchParams,location:new URL(base),history:{},addEventListener:noop,
+ document:{currentScript:{src:base+'app.js'},body:{dataset:{route:'404'}},querySelector:()=>null,addEventListener:noop},
+ window:{addEventListener:noop},shellData:shell
+})
+const run=source=>vm.runInContext(source,ctx,{timeout:5000})
+run(read('app.js'))
+run("install(shellData);route='home';q={}")
+assert.match(run("home()"),/class="stats"/)
+ctx.data={...shell,rows:[...reading.news,...shell.search.flatMap(json)],issues:reading.issues,pulse:reading.pulse}
+run("install(data);route='daily'")
+for(const issue of reading.issues.slice(0,3)){
+ ctx.dayKey=issue.day
+ const html=run('id=dayKey;daily()')
+ assert.ok(html.includes(issue.day))
+ const staticHTML=read('daily/'+issue.day+'/index.html')
+ if(!issue.stats)continue
+ for(const metric of ['indexed','picks','resources','fulltext']){
+  ctx.field=metric
+  const expected=issue.stats[metric].length
+  assert.ok(html.includes('metric='+metric)&&staticHTML.includes('metric='+metric))
+  const n=String((expected||issue.stats.status==='success')?expected:'—')
+  assert.ok(html.includes('class="metric-'+metric+'"'))
+  assert.ok(run('String(metric(db.issues.find(x=>x.day===dayKey).stats,field))')===n)
+  const result=run("route=field==='resources'?'code':'papers';q={issue:dayKey,metric:field};id=null;list()")
+  if(n==='—')assert.ok(result.includes('统计仍在补充'))
+  else assert.ok(result.includes('<b>'+expected+' 条结果</b>'))
+  run("route='daily';q={}")
+ }
+}
+const states=run(`(()=>{
+ const prev=db.meta.tasks
+ try{
+  const at=Date.parse('2027-01-01T02:00:00+08:00'),later=at+8*3600000
+  db.meta.tasks={papers:{status:'success',finished_at:'2026-12-31T15:59:59Z'}}
+  const values=[paperState(at),paperState(later)]
+  db.meta.tasks.papers={status:'running',started_at:new Date(later).toISOString()}
+  values.push(paperState(later))
+  for(const status of ['partial','success','failed','unknown']){
+   db.meta.tasks.papers={status,finished_at:new Date(later).toISOString()}
+   values.push(paperState(later))
+  }
+  return values.join('/')
+ }finally{db.meta.tasks=prev}
+})()`)
+assert.equal(states,'waiting/delayed/running/partial/success/failed/unknown')
+console.log('Rendered home, dated issues, metric lists and Beijing health transitions')

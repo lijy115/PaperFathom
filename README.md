@@ -6,7 +6,7 @@
 
 Research Daily combines cited excerpts, research filters, permanent issues and per-issue count snapshots. A confirmed empty day can include clearly dated reading suggestions. Missing evidence stays unconfirmed.
 
-Daily counts link to the exact record IDs captured at publication. First discovery and first verified admission are separate. Incomplete coverage is labelled explicitly.
+Daily counts link to the exact record IDs captured at publication. First discovery and first verified admission are separate. Incomplete coverage is labelled explicitly. Resource discovery follows the first public observation of a link, even on an older paper. Before deployment, `node tests/render.cjs` checks the generated homepage, dated issues, metric links and Beijing date changes against the built data.
 
 Task receipts isolate paper, news, community, reading, evidence, assessment, issue and verified deployment times. The browser checks freshness against the Beijing clock even if builds stop.
 
@@ -40,7 +40,7 @@ The [matrix](https://lijy115.github.io/PaperFathom/papers/?mode=matrix) spans te
 
 ## Data sources
 
-- Scholarly metadata comes from arXiv, Crossref, PubMed, Europe PMC and Hugging Face Daily Papers. Selected proceedings include PMLR, ECVA, ACL Anthology and IJCAI. MICCAI records use official evidence when available. Coverage is sampled and subject to access, pagination and rate limits.
+- Scholarly metadata comes from arXiv, Crossref, PubMed, Europe PMC and Hugging Face Daily Papers. Selected proceedings include PMLR, ECVA, ACL Anthology and IJCAI. MICCAI records use official evidence when available. The 2026 IGARSS search also filters by its confirmed Crossref proceedings title. Coverage is sampled and subject to access, pagination and rate limits.
 - Public feeds include Microsoft Research, Google Research, Google DeepMind, MIT News, NASA Earth, Hugging Face, OpenAI, NVIDIA, GitHub Blog, AWS Machine Learning and IEEE Spectrum. Headlines link to the original publisher. A vendor announcement is a first-party claim.
 - Trending samples [GitHub](https://docs.github.com/en/rest/search/search), [Hugging Face](https://huggingface.co/docs/hub/api) and [Hacker News](https://github.com/HackerNews/API). X and Reddit remain disabled pending authorization. No private browser sessions are used.
 - GitHub stars, model likes and discussion points use separate scales. Popular results rotate between platforms. The window refers to observation time. A growth figure requires a comparable observation within three hours of the target interval. Missing measurements stay unknown. Rankings are independent of all platform charts.

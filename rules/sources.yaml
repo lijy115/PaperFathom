@@ -1,5 +1,8 @@
 {
-  "version":"2.0",
+  "version":"2.1",
+  "verified_containers":{
+    "2026":{"International Geoscience and Remote Sensing Symposium":"IGARSS 2026 - 2026 IEEE International Geoscience and Remote Sensing Symposium"}
+  },
   "directories":{
     "pmlr": {
       "venue": "ICML",

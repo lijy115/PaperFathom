@@ -149,7 +149,7 @@ def issue(db, rows, stamp, stats=None, cache=None, projects=None):
     if stats:
         overview_ids=set(stats["indexed"])-set(stats["backfill"])
         lead=overview(day,[r for r in candidates if r["id"] in overview_ids],cache or {})
-        material.extend([lead,retrospective,projects or [],{k:v for k,v in stats.items() if k not in ("observations","raw","retained")}])
+        material.extend([lead,retrospective,projects or [],{k:v for k,v in stats.items() if k not in ("observations","raw","retained","matches","duplicates","complete_audit")}])
     fingerprint = hashlib.sha256(json.dumps(material, sort_keys=True).encode()).hexdigest()
     if previous and previous[-1]["hash"] == fingerprint:
         return
@@ -159,7 +159,7 @@ def issue(db, rows, stamp, stats=None, cache=None, projects=None):
                   headlines={k:by_id[k].get("title_zh") or by_id[k]["title"] for k in dict.fromkeys(
                       k for keys in groups.values() for k in keys)})
     if stats:
-        record["stats"]={k:v for k,v in stats.items() if k!="observations"}
+        record["stats"]={k:v for k,v in stats.items() if k not in ("observations","matches")}
         record.update(overview=lead,zero=zero,retrospective=retrospective,projects=projects or [])
     if briefs:
         record.update(briefs=briefs,highlights=highlights)

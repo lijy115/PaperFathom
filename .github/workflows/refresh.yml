@@ -182,11 +182,12 @@ jobs:
           RESTORE: ${{ inputs.restore_revision }}
         run: |
           export PF_BUILD_AT="$(date -u +%Y-%m-%dT%H:%M:%S+00:00)"
-          if [[ -z "$RESTORE" ]] && ! grep -q '"metrics_version":' data/public/coverage.json; then
+          if [[ -z "$RESTORE" ]] && ! grep -q '"metrics_version":2' data/public/coverage.json; then
             git -C data/public fetch --depth=100 origin public-data
             export PF_BOOTSTRAP=1
           fi
           python -m paperfathom publish --archive
+          node tests/render.cjs
           python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json
           meta=json.load(open("site/start.json"))["meta"]

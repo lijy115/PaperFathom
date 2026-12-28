@@ -270,6 +270,12 @@ def paper_page(client, name, query, start, end, n, offset):
             params={}
         elif query.startswith("CONF "):
             name_of_event=query[5:]
+            # Only exact, verified proceedings titles for their own year, on every page.
+            settings=getattr(client,"policy",None)
+            if isinstance(settings,dict) and start.year==end.year:
+                title=settings.get("verified_containers",{}).get(str(start.year),{}).get(name_of_event)
+                if title:
+                    filters+=",container-title:"+title
             medical="Medical Image Computing" in name_of_event
             filters+=",type:"+("book-chapter" if medical or "European Conference" in name_of_event else "proceedings-article")
             params={"query.container-title":name_of_event,"query.title":"medical image segmentation" if medical

@@ -161,7 +161,7 @@ function card(x,mini=false){
  if(x.items)return pulseCard(x)
  if(x.kind==='shelf')return '<article>'+save(x)+link(x.target,esc(x.title))+'</article>'
  const paper=x.kind==='paper',res=x.kind==='resource',isNews=x.kind==='news'
- let info=paper?[levels()[x.level],x.venue_code||source(x),status(x.status),x.date,x.version,x.track&&x.track!=='unknown'?x.track:x.quality?.Q?.score!=null?'Q · '+x.quality.Q.grade:x.evidence==='E2'?t('待复核','Pending'):x.level>=3&&x.grade==='U'?t('待全文评阅','Unrated'):null]:[res?(x.hub?'Hugging Face · '+x.hub.kind:'GitHub'):source(x),res?t('收录 ','Indexed ')+x.added:x.date]
+ let info=paper?[levels()[x.level],x.venue_code||source(x),status(x.status),x.date,x.version,x.track&&x.track!=='unknown'?x.track:x.quality?.Q?.score!=null?'Q · '+x.quality.Q.grade:x.evidence==='E2'?t('待复核','Pending'):x.level>=3&&x.grade==='U'?t('待全文评阅','Unrated'):null]:[res?(x.hub?'Hugging Face · '+x.hub.kind:'GitHub'):source(x),res?t('观测 ','Observed ')+(x.added||'—'):x.date]
  return '<article class="'+(mini?'mini':isNews?'report':paper?'study':'resource')+'">'+save(x)+'<div class="meta">'+(isNews&&q.mode==='hot'?'<b class="number">'+String(last.indexOf(x)+1+12*((+q.page||1)-1)).padStart(2,'0')+'</b>':'')+info.filter(Boolean).map(s=>'<span>'+esc(s)+'</span>').join('')+(prefs.read.includes(x.id)?icon('check'):'')+'</div><h3>'+link(path(x),esc(en()||res?x.title:x.title_zh||x.title))+'</h3>'+(!en()&&x.title_zh&&!res?'<p>'+esc(x.title)+'</p>':'')+
  (res?'<p>'+esc(x.paper.title)+'</p><p class="guide">'+repoInfo(x)+'</p>':paper&&x.authors.length?'<p>'+esc(x.authors.slice(0,3).join(', '))+(x.authors.length>3?' et al.':'')+'</p>':'')+
  (!res?quick(x):'')+(!mini&&paper?(!en()&&x.level>=3?'<p class="why">'+esc(x.reason)+'</p>':'')+guide(x):isNews?newsInfo(x):'')+tags(x)+(!mini?'<div class="actions">'+link(x.url,t('原文','Source')+icon('up'))+(x.pdf?link(x.pdf,'PDF'+icon('up')):'')+materials(x)+link(path(x),x.ai_state==='completed'?t('AI 解读','AI analysis'):t('查看详情','Details'))+button('read',prefs.read.includes(x.id)?t('标为未读','Mark unread'):t('标为已读','Mark read'),x.id)+button('queue',prefs.queue.includes(x.id)?t('移出待读','Remove from queue'):t('待读','Read later'),x.id)+(paper?button('bib','BibTeX',x.id)+button('ris','RIS',x.id):'')+'</div>':'')+'</article>'
@@ -315,7 +315,7 @@ function dailyStats(i){
  const to=k=>url(k==='resources'?'code':'papers',{issue:i.day,metric:k})
  const row=k=>link(to(k),labels[k]+' <b>'+metric(s,k)+'</b>', 'metric-'+k)
  return '<section class="issue-stats"><strong class="sr-only">'+esc(i.day)+' · '+t('第 '+String(i.number).padStart(3,'0')+' 期','Issue '+i.number)+'</strong>'+
- (s?'<div class="issue-metrics">'+Object.keys(labels).slice(0,4).map(row).join('')+'</div><details><summary>'+t('检索明细','Collection details')+'</summary><div class="pills">'+Object.keys(labels).slice(4).map(row).join('')+'</div><p>'+t('检索返回 ','Returned ')+(s.raw??'—')+t(' · 初筛保留 ',' · Retained ')+(s.retained??'—')+t(' · 累计正式收录 ',' · Indexed ')+s.total.toLocaleString()+' · '+t('完整来源 ','Complete sources ')+Object.values(s.sources).filter(x=>x==='success').length+' / '+Object.keys(s.sources).length+'</p></details>':' · '+t('历史期次未记录分项统计','No historical breakdown'))+'</section>'
+ (s?'<div class="issue-metrics">'+Object.keys(labels).slice(0,4).map(row).join('')+'</div><details><summary>'+t('检索明细','Collection details')+'</summary><div class="pills">'+Object.keys(labels).slice(4).map(row).join('')+'</div><p>'+t('五个核心来源返回 ','Core results ')+(s.raw|| (s.status==='success'&&s.raw===0?0:'—'))+t(' · 初筛保留 ',' · Retained ')+(s.retained|| (s.status==='success'&&s.retained===0?0:'—'))+t(' · 合并重复 ',' · Merged duplicates ')+(s.duplicates|| (s.complete_audit&&s.status==='success'?0:'—'))+(s.complete_audit?'':t('（仅可追溯批次）',' (audited batches only)'))+' · '+link(url('papers'),t('累计正式收录 ','Indexed ')+s.total.toLocaleString())+' · '+t('完整来源 ','Complete sources ')+Object.values(s.sources).filter(x=>x==='success').length+' / '+Object.keys(s.sources).length+' · '+esc(Object.keys(s.sources).filter(k=>s.sources[k]!=='success').map(k=>db.sources[k]).join(' / '))+'</p></details>':' · '+t('历史期次未记录分项统计','No historical breakdown'))+'</section>'
 }
 function home(){
  const today=day(),now=new Date(today+'T12:00:00Z'),picks=papers.filter(x=>x.level>=3).sort((a,b)=>priority(b)-priority(a)).slice(0,4)
@@ -541,7 +541,7 @@ function match(x){
  case 'focus':return x.focus
  case 'today':return db.issues.find(i=>i.day===day())?.stats?.indexed.includes(x.id)
  case 'changes':return x.changed===day()
- case 'archive':return Date.parse(x.added)-Date.parse(x.date)>7*86400000
+ case 'archive':return Date.parse(x.first_indexed_at?new Date(Date.parse(x.first_indexed_at)+28800000).toISOString().slice(0,10):x.added)-Date.parse(x.date)>7*86400000
  case 'published':return x.status==='published'
  case 'progress':return Boolean(x.progress||x.changed||['correction','withdrawal'].includes(x.action))
  }
@@ -558,7 +558,7 @@ function list(){
   const ids=db.issues.find(i=>i.day===q.issue)?.stats?.[q.metric]
   if(!Array.isArray(ids))return html+'<p class="guide">'+t('该日期无可核验的统计。','No verified breakdown for this date.')+'</p>'
   rows=ids.map(k=>map[k]).filter(x=>x?.kind===(route==='code'?'resource':'paper'))
-  if(!rows.length&&db.issues.find(i=>i.day===q.issue)?.stats.status!=='success')return html+'<p class="guide">'+t('统计仍在补充。','Counts pending.')+'</p>'
+  if(!rows.length&&db.issues.find(i=>i.day===q.issue)?.stats?.status!=='success')return html+'<p class="guide">'+t('统计仍在补充。','Counts pending.')+'</p>'
  }
  if(route==='papers')html=dailyLinks()+html
  if(Object.keys(tabs).length)html+='<div class="tabs">'+Object.entries(tabs).map(([k,v])=>link(url(route,k?{mode:k}:{}),v,k===(q.mode||'')?'selected':'')).join('')+'</div>'
@@ -931,7 +931,7 @@ function install(data){
   if(!cards.has(key))cards.set(key,{...x,kind:'resource',id:key,paper:x,title:r.url.split('/').slice(-2).join('/'),url:r.url,hub:r,repository:null,pdf:null,doi:null,pmid:null,arxiv_id:null,grade:null,status:null,venue:null,repo_info:null,published_at:null})
  }
  code.push(...cards.values())
- for(const x of code)x.added=opts(papers.filter(p=>p.repository===x.url||p.cards?.some(c=>c.url===x.url)).map(p=>p.added))[0]||x.added
+ for(const x of code)x.added=db.meta.resource_dates?.[db.resources[x.url]]||''
  papers=papers.filter(x=>x.level>=2)
  all=[...papers,...db.rows.filter(x=>x.kind==='news'),...code]
  map=Object.fromEntries([...db.rows,...code].map(x=>[x.id,x]))

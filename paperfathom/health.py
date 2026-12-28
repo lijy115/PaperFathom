@@ -54,8 +54,11 @@ def bootstrap(folder):
     base="ac90145f923b19a478ee6101c6beb3e867addb5a"
     git("merge-base","--is-ancestor",base,"HEAD")
     history=git("log","--reverse","--format=%H",base+"..HEAD","--","manifest.json").decode().splitlines()
+    from .static import resources
     previous={}
     counts={}
+    projects={}
+    successful=None
     for rev in [base,*history]:
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
@@ -68,12 +71,21 @@ def bootstrap(folder):
             rows,_,cov=read_archive(root)
             stamp=git("show","-s","--format=%cI",rev).decode().strip()
             transitions(rows,previous,stamp)
+            core={k:v for k,v in cov["meta"]["health"].items() if k in CORE}
+            if core:
+                finished=max(h["checked_at"] for h in core.values())
+                if collection(core,finished,expected=CORE)["status"]=="success":
+                    successful=finished
             if previous:
+                old_links=resources(previous.values())
+                for url,item in resources(rows).items():
+                    if url not in old_links:
+                        projects.setdefault(item["id"],local(stamp))
                 for k,h in cov["meta"]["health"].items():
                     if k in CORE and local(h.get("checked_at"))==local(stamp):
                         counts[k+"@"+h["checked_at"]]=[h.get("returned",0),h.get("kept",0),h.get("added",0)]
             previous={r["id"]:r for r in rows}
-    return previous,counts
+    return previous,counts,projects,successful
 
 
 def daily_counts(rows, day, health, task, resources, prior):
@@ -97,10 +109,17 @@ def daily_counts(rows, day, health, task, resources, prior):
                 resources=sorted(k for k,d in resources.items() if d==day),
                 total=len(indexed),status=task["status"],sources=task["source_status"])
     raw={k:v for k,v in prior.get("observations",{}).items() if local(k.split("@")[1])==day}
+    matches=dict(prior.get("matches",{})) if prior.get("day")==day else {}
     for k,h in health.items():
         if k not in CORE or local(h.get("checked_at"))!=day:
             continue
-        raw.setdefault(k+"@"+h["checked_at"],[h.get("returned",0),h.get("kept",0),h.get("added",0)])
+        key=k+"@"+h["checked_at"]
+        raw.setdefault(key,[h.get("returned",0),h.get("kept",0),h.get("added",0)])
+        if "identified" in h:
+            matches[key]=h["identified"]
+    ids_seen={uid for hits in matches.values() for uid in hits}
+    duplicates=sum(sum(hits.values()) for hits in matches.values())-len(ids_seen)
+    result.update(matches=matches,duplicates=duplicates if matches else None,complete_audit=bool(raw) and set(matches)==set(raw))
     result.update(observations=raw,raw=sum(v[0] for v in raw.values()) if raw else None,
                   retained=sum(v[1] for v in raw.values()) if raw else None)
     return result
