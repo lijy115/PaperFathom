@@ -62,6 +62,66 @@ class DataTests(unittest.TestCase):
             self.ui.operation(dict(op='restore', ids=[25], revision=4))
         self.call.assert_not_called()
 
+    def test_edit_review_uses_the_proposal_without_allowing_rewrites(self):
+        proposal = dict(row(21), pending_edit='资料 https://example.org/new', pending_at='v',
+                        author_id='private-proof', owner_key='private-identifier')
+        self.call.return_value = dict(posts=[proposal], actions=[], revision=5)
+        loaded = self.ui.load()
+        self.assertEqual(loaded['posts'][0]['pending_edit'], proposal['pending_edit'])
+        self.assertIn('链接', loaded['posts'][0]['reason'])
+        self.assertNotIn('private-', json.dumps(loaded))
+        self.call.reset_mock()
+        for op in ('approve_edit', 'reject_edit'):
+            with self.assertRaises(ui.Problem):
+                self.ui.operation(dict(op=op, revision=5, id=21, content='replacement'))
+        with self.assertRaises(ui.Problem):
+            self.ui.operation(dict(op='edit_official', revision=5, id=21, content='replacement'))
+        self.call.assert_not_called()
+        self.call.return_value = dict(ok=True)
+        self.ui.operation(dict(op='approve_edit', revision=5, id=21))
+        self.call.assert_called_once_with(payload=dict(action='approve_edit', revision=5, id=21))
+
+    def test_deleted_author_content_never_returns_in_local_ui(self):
+        deleted = dict(row(21), deleted_at='v', nickname='old name', content='old text',
+                       pending_edit='pending proposal', title='old title')
+        self.call.return_value = dict(posts=[deleted], actions=[], revision=5)
+        exposed = self.ui.load()['posts'][0]
+        self.assertEqual(exposed['deleted_at'], 'v')
+        for key in ('content', 'title', 'nickname', 'pending_edit'):
+            self.assertFalse(exposed[key])
+        self.call.reset_mock()
+        for op in ('approve_edit', 'reject_edit', 'reply', 'status', 'edit_official'):
+            with self.assertRaises(ui.Problem):
+                self.ui.operation(dict(op=op, revision=5, id=21, value='progress'))
+        self.call.assert_not_called()
+
+    def test_blocked_reply_proposal_can_be_rejected_not_published(self):
+        self.ui.rows[21]['visibility'] = 'hidden'
+        self.ui.rows[25].update(visibility='public', pending_edit='pending')
+        with self.assertRaises(ui.Problem):
+            self.ui.operation(dict(op='approve_edit', revision=4, id=25))
+        self.call.return_value = dict(ok=True)
+        self.ui.operation(dict(op='reject_edit', revision=4, id=25))
+        self.call.assert_called_once_with(payload=dict(action='reject_edit', revision=4, id=25))
+
+    def test_official_edit_allowed_only_once_and_only_for_official_replies(self):
+        change = dict(op='edit_official', revision=4, id=25, content='更新')
+        reply = self.ui.rows[25]
+        reply.update(visibility='public', content='原文')
+        with self.assertRaises(ui.Problem):
+            self.ui.operation(change)
+        reply.update(official=1, edit_count=1, edited_at='v')
+        with self.assertRaises(ui.Problem):
+            self.ui.operation(change)
+        reply.update(edit_count=0, edited_at=None)
+        for text in ('   ', ' 原文 ', '字'*1001):
+            with self.assertRaises(ui.Problem):
+                self.ui.operation(dict(change, content=text))
+        self.call.assert_not_called()
+        self.call.return_value = dict(ok=True)
+        self.ui.operation(change)
+        self.call.assert_called_once_with(payload=dict(action='edit_official', revision=4, id=25, content='更新'))
+
     def test_stale_write_and_replay(self):
         data = dict(op='status', id=21, value='resolved')
         with self.assertRaises(ui.Problem):

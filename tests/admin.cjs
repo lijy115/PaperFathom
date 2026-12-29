@@ -3,7 +3,7 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const channel=process.env.PF_BROWSER||'chrome',port=Number(process.env.PF_TEST_PORT)
-const base='http://127.0.0.1:'+port+'/',dir='data/live/v231/admin/'
+const base='http://127.0.0.1:'+port+'/',dir='data/live/v231/ownership/'
 const widths=[320,375,390,430,768,1024,1280,1366,1440,1536,1920,2048,2560,3440]
 let stage='initialization'
 
@@ -50,7 +50,7 @@ async function exercise(page){
   assert.ok(loaded.ok())
   data=await loaded.json()
   assert.equal(data.environment,'isolated')
-  assert.ok(data.posts.every(r=>!('fingerprint' in r)&&!('proof' in r)))
+  assert.ok(data.posts.every(r=>!('fingerprint' in r)&&!('proof' in r)&&!('author_id' in r)&&!('owner' in r)))
   assert.ok(data.actions.every(r=>!('content' in r)))
   await page.waitForSelector('#app[aria-busy=true]',{state:'hidden'})
   await overflow()
@@ -66,6 +66,26 @@ async function exercise(page){
  fixture=true
  fs.mkdirSync(dir,{recursive:true})
  await sync('load',()=>$('#refresh').click())
+ assert.equal(await $('[data-metric=review] strong').innerText(),'4')
+ await $('[data-metric=review]').click()
+ assert.equal(await $('#list article').count(),4)
+ assert.equal(await $('#list .proposal').count(),2)
+ const original=row(104).content, proposal=row(103).pending_edit
+ assert.ok(proposal&&proposal!==row(103).content)
+ assert.equal(await card(103).locator('.proposal .text').innerText(),proposal)
+ assert.equal(await card(103).locator('[data-action=edit_official]').count(),0)
+ await shot('edit-review')
+ await page.setViewportSize({width:320,height:720})
+ await overflow()
+ await page.setViewportSize({width:1440,height:940})
+ await sync('approve_edit',()=>act(103,'approve_edit'))
+ assert.equal(row(103).content,proposal)
+ assert.ok(row(103).edited_at&&row(103).edit_count===1&&!row(103).pending_edit)
+ await sync('reject_edit',()=>act(104,'reject_edit'))
+ assert.equal(row(104).content,original)
+ assert.ok(!row(104).edited_at&&row(104).edit_count===0&&!row(104).pending_edit)
+ assert.equal(await $('#list article').count(),2)
+ await go('overview')
  for(const [key,count] of Object.entries({public:102,issues:2,review:2,hidden:1,visitors:3,pending:2})){
   assert.equal(await $('[data-metric="'+key+'"] strong').innerText(),String(count))
  }
@@ -117,6 +137,19 @@ async function exercise(page){
  assert.ok(data.posts.some(r=>r.official&&r.parent===2&&r.content===reply.normalize('NFKC')))
  await act(2,'details')
  await card(3).waitFor()
+ const answer=data.posts.find(r=>r.official&&r.parent===2)
+ await act(answer.id,'edit_official')
+ const editor=card(answer.id).locator('textarea')
+ assert.equal(await editor.inputValue(),answer.content)
+ assert.ok(await card(answer.id).locator('[data-action=send]').isDisabled())
+ const updated='已记录筛选建议，感谢提供详细反馈。'
+ await editor.fill(updated)
+ await sync('edit_official',()=>act(answer.id,'send'))
+ assert.equal(row(answer.id).content,updated.normalize('NFKC'))
+ assert.equal(row(answer.id).edit_count,1)
+ assert.equal(await card(answer.id).locator('[data-action=edit_official]').count(),0)
+ assert.match(await card(answer.id).innerText(),/已编辑 1 次/)
+ assert.equal(await card(3).locator('[data-action=edit_official]').count(),0)
  await card(2).locator('details summary').click()
  assert.match(await card(2).locator('details').innerText(),/处理中/)
  await $('#back').click()

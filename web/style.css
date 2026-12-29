@@ -659,6 +659,61 @@ section.outlets>.strip:first-child{margin-right:32px}
 .post .progress{color:var(--blue)}
 .post .closed{color:var(--muted)}
 .post .pending{color:var(--amber)}
+.board-id,.board-id>span,.post-by,.alert-head,.notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.board-id>span:empty,#past-threads:empty,.write-result:empty{display:none}
+.board-id input{flex:1 1 155px}
+.board-id>span,.post-by{font-size:14px}
+.post-by{min-height:40px}
+.post-by strong,.board-id strong{min-width:0;overflow-wrap:anywhere}
+.guest-tag,.post-by small,[data-edited],#past-threads,.notice small{font-size:13px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.post-by .team,.post-by [data-me],.write-result{color:var(--sea)}
+.post-by [data-me]{background:var(--foam);border-radius:5px;padding:0 6px;font-size:12px}
+.post-by [data-pending-edit],.once{color:var(--blue)}
+.board-feed .post-text,.board-feed [data-deleted]{margin-block:8px;line-height:1.85}
+.board-feed [data-deleted]{color:var(--muted)}
+.post-by [data-edited]{padding:4px 0;text-decoration:underline dotted;text-underline-offset:3px}
+.post-by [data-board=menu]{margin-inline-start:auto;min-width:40px;min-height:40px;color:var(--muted)}
+.post-by [data-board=menu] svg{stroke-width:3.6}
+.post-by [data-board=menu][aria-expanded=true]{color:var(--blue);background:var(--pale)}
+svg.anon-avatar{width:30px;height:30px;stroke:none;fill:var(--muted)}
+.anon-avatar.tone-0{fill:#0868b6}.anon-avatar.tone-1{fill:#1b807e}.anon-avatar.tone-2{fill:#5260ba}
+.anon-avatar.tone-3{fill:#956226}.anon-avatar.tone-4{fill:#7853a4}.anon-avatar.tone-5{fill:#216d9e}
+.post blockquote .anon-avatar{width:25px;height:25px}
+.post form{padding-block:12px}
+.post form button:disabled,.board-feed [data-read-all]:disabled{cursor:not-allowed;opacity:.55}
+.post form textarea{resize:vertical;background:var(--card)}
+.post form .write-result{font-size:14px}
+.board-feed [data-inbox]{color:var(--blue);min-height:38px}
+.board-feed [data-inbox][aria-expanded=true]{background:var(--pale)}
+.board-feed [data-inbox].unread span{padding:1px 6px;border-radius:10px;background:#0759bd;color:white;font-size:12px}
+#past-threads:not(:empty){text-align:right;margin:0 0 12px}
+#alerts{margin:12px 0 20px;padding:9px 14px;background:var(--shade);border-radius:8px;max-height:50dvh;overflow:auto}
+#alerts .alert-head{justify-content:space-between}
+#alerts .notice{border-top:1px solid var(--line);padding-block:6px;font-size:14px;color:var(--muted)}
+#alerts .notice a{display:grid;flex:1 1 130px}
+#alerts button{color:var(--blue);font-size:13px;min-height:40px}
+#alerts .fresh a{color:var(--ink);font-weight:650}
+#alerts .fresh small{color:var(--blue);font-weight:400}
+#owner-menu,#own-delete{background:var(--card);color:var(--ink);border-radius:12px;border:1px solid var(--line);box-shadow:0 8px 26px #05183020}
+#owner-menu{position:fixed;z-index:12;width:158px;padding:5px;max-height:calc(100dvh - 16px);overflow:auto}
+#owner-menu button{display:flex;justify-content:flex-start;width:100%;padding:9px 14px;gap:12px;color:var(--blue);font-size:14px;min-height:42px}
+#owner-menu button[data-board=delete]{color:light-dark(#b12e42,#ff9ca4)}
+#own-delete{width:min(408px,calc(100vw - 28px));padding:22px}
+#own-delete h2{margin:0;font-size:19px;display:block}
+#own-delete p{color:var(--muted);line-height:1.8}
+#own-delete form>div{display:flex;gap:10px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}
+#own-delete button{padding:9px 18px;background:var(--shade);min-height:42px}
+#own-delete button[value=delete]{background:#b12e42;color:white}
+@media(max-width:680px){
+ .board-feed .tabs{gap:4px}
+ .board-feed .tabs a{padding:8px}
+ .post-by{gap:5px}
+ .post blockquote{padding:8px}
+ .board-feed textarea,.writeup #nickname{font-size:16px}
+ .board-feed button,#owner-menu button{min-height:44px}
+ .post .actions{font-size:13px;gap:4px}
+ .board-id>span,.board-id input#nickname{min-width:100%}
+}
 @media(max-width:680px){
  section.outlets{padding:10px}
  section.outlets .pills a,.strip button,.outlets summary{min-height:39px}

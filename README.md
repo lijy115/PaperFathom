@@ -97,7 +97,25 @@ The [message board](https://lijy115.github.io/PaperFathom/feedback/) and [commun
 
 Write a message (up to 1,000 characters) or describe an issue (up to 2,000 characters). Only the body is required. A nickname is optional. No account or email is needed. The list shows the body directly, and earlier titles remain available in issue details. Replies, likes and unlikes use the same Turnstile check as new posts. Unsent drafts stay in the current page session. Posts with links can enter moderation.
 
-Filter by All, Messages or Issues and sort by publication, latest reply or interactions. Each issue keeps its own number, status, history and official replies. Only public entries are returned to visitors. Feedback stays out of the research database, AI inputs, public data branch and Pages artifacts.
+Filter by All, Messages, Issues or [Mine](https://lijy115.github.io/PaperFathom/feedback/?filter=mine) and sort by publication, latest reply or interactions. Each issue keeps its own number, status, history and official replies. Feedback stays out of the research database, AI inputs, public data branch and Pages artifacts.
+
+### Anonymous content ownership
+
+The browser creates a random credential for this site and stores it separately from library preferences. The board shows a stable avatar and a short public identifier. **Me** marks your contributions. **Mine** shows discussions you started or replied to, including your own posts awaiting review. The inbox shows replies and issue status changes, with local read and unread controls. It refreshes when you return to the board. There are no email or push alerts.
+
+Keep your browser profile private. Anyone using that profile can manage its contributions. Clearing site data, switching browsers or losing the credential removes access to those controls. The credential is excluded from library exports. Older entries without verified ownership remain readable under the original moderation rules.
+
+### One-time editing
+
+Open the three-dot menu on your own message, issue or reply. Choose **Edit** to change the body once, with no time limit. Only an applied edit uses the allowance. Cancelled, unchanged, rejected and pending edits leave it available. The board displays the edit time while preserving the original publication date, votes, discussion and issue history.
+
+### Author-controlled deletion and reply preservation
+
+Choose **Delete** and confirm the target. Removing a reply affects just that reply. Deleting a thread with replies erases the original body, name, ownership link, likes and pending proposal. A placeholder keeps the remaining discussion accessible separately from active totals. Issue numbers are never recycled. Authors cannot undo deletion. Existing protected archives can still contain earlier snapshots.
+
+### Privacy and moderation
+
+The Worker verifies a private, high-entropy browser credential against a server-side digest. Nicknames, public tags and IP addresses grant no ownership. Writes require server-side Turnstile checks and rate limits. Edits can enter a separate review queue while the public text stays unchanged. A moderator may approve or reject the submitted wording. Only official replies can be edited through the operator interface, once per reply. The audit log contains action metadata and excludes message bodies.
 
 ### Deployment and privacy
 
@@ -133,6 +151,8 @@ Only the local Python process reads the user-protected Windows credential. The b
 Use `python -m paperfathom board --help` on a trusted Windows operator machine with a provisioned user-protected credential. The client never puts an admin key in the browser. Review queued entries, moderate visibility and reply as the operator. Issue status changes are recorded without copying message bodies into the audit log.
 
 ### Backup and recovery
+
+Before rolling out the ownership migration, verify a protected archive, apply the additive schema to a separate test database, then migrate D1 before updating the Worker and Pages. The current archive includes private ownership verifiers, pending edits and deletion markers. The recovery checker also reads earlier archives. Keep every archive private.
 
 Use the dashboard's backup view or `python -m paperfathom board backup` to save a protected archive. Use `python -m paperfathom board verify-backup NAME` to rebuild it in a separate in-memory SQLite database. Verification checks the rows, foreign keys and issue counter. The export checks for changes between pages and excludes short-lived throttle data. Live recovery is a separate operator procedure. Review [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) before any live recovery.
 

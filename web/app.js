@@ -12,6 +12,11 @@ function toast(s){$('#toast').textContent=s; clearTimeout(timer);timer=setTimeou
 function persist(){try{localStorage.setItem('pf1',JSON.stringify(prefs))}catch{toast(t('无法写入浏览器存储','Browser storage unavailable'))}}
 const paused=()=>prefs.pause||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches||globalThis.navigator?.hardwareConcurrency<=2
 const icons={
+bell:'M4 17h16l-2-4V9A6 6 0 0 0 6 9v4z M10 20q2 3 4 0 M12 3V2',
+options:'M5 12h.2m6.7 0h.2m6.7 0h.2',
+edit:'M4 20l1-5L17 3l4 4L9 19z M14 6l4 4',
+copy:'M9 9h11v12H9z M15 6V3H4v12h2',
+remove:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
 pause:'M8 5v14M16 5v14',play:'M6 4l13 8-13 8Z',
 trending:'M3 18l7-8 4 4 7-9M14 5h7v7',
 home:'M3 3h7v8H3z M14 3h7v5h-7z M3 15h7v6H3z M14 12h7v9h-7z',
@@ -1480,14 +1485,19 @@ function board(){
  const opts=(list,current)=>list.map(([k,v])=>'<option value="'+k+'" '+(current===k?'selected':'')+'>'+v+'</option>').join('')
  return title+'<section class="writeup"><form id="compose" data-kind="'+(issues?'issue':'message')+'"><div class="tabs">'+
   lists.slice(1).map(([k,v])=>link(url('feedback',{type:k,filter:k==='issue'?'issue':''}),v,issues===(k==='issue')?'selected':'')).join('')+
-  '</div><input id="nickname" maxlength="28" autocomplete="off" placeholder="'+t('昵称（选填）','Nickname (optional)')+'" aria-label="'+t('昵称','Nickname')+'">'+
+  '</div><div class="board-id"><span id="visitor"></span><input id="nickname" maxlength="28" autocomplete="off" placeholder="'+t('昵称（选填）','Nickname (optional)')+'" aria-label="'+t('昵称','Nickname')+'"></div>'+
   '<textarea id="letter" rows="4" required aria-label="'+t('正文','Body')+'" placeholder="'+(issues?t('描述遇到的问题或提出改进建议……','Describe the issue or propose an improvement…'):t('想说点什么……','Share your thoughts…'))+'">'+esc(seed)+'</textarea>'+
   '<div class="board-actions"><small id="letters"></small><button type="button" id="erase" hidden>'+t('清空','Clear')+'</button><button class="primary" type="submit" disabled>'+(issues?t('提交Issue','Submit issue'):t('发表留言','Post message'))+'</button></div>'+
-  '<small>'+t('公开内容请勿填写联系方式、密钥或日志。草稿仅在当前页面会话中暂存。','Keep personal details and secrets private. Drafts stay in this page session.')+'</small></form>'+
+  '<small>'+t('请勿填写联系方式、密钥或日志。匿名身份仅保存在本浏览器，清除网站数据或更换设备后无法管理旧内容。','Avoid contact details, secrets and logs. Your identity is local to this browser. Clearing site data or changing devices removes access to earlier posts.')+'</small></form>'+
   '<div id="challenge"></div><p id="board-state" role="status"></p></section>'+
   '<section class="board-feed"><div class="tabs">'+lists.map(([k,v])=>link(url('feedback',{type:issues?'issue':'message',filter:k,...(q.sort?{sort:q.sort}:{})}),v+' <span data-total="'+(k||'all')+'"></span>',active===k?'selected':'')).join('')+
+  '<a data-mine class="'+(active==='mine'?'selected':'')+'" href="'+esc(url('feedback',{filter:'mine',...(q.sort?{sort:q.sort}:{})}))+'">'+t('我的','Mine')+' <span></span></a>'+
+  '<button type="button" data-inbox aria-controls="alerts" aria-expanded="false">'+icon('bell')+t('消息','Inbox')+' <span data-unread></span></button>'+
   '<select id="post-sort" aria-label="'+t('排序','Sort')+'">'+opts([['',t('最新发布','Latest')],['replies',t('最近回复','Latest reply')],['popular',t('最多互动','Popular')]],q.sort)+'</select></div>'+
-  '<div id="posts"></div></section>'
+  '<div id="alerts" hidden></div><div id="past-threads"></div><div id="posts"></div>'+
+  '<div id="owner-menu" role="menu" aria-label="'+t('内容操作','Post actions')+'" hidden></div>'+
+  '<dialog id="own-delete" aria-labelledby="own-question"><form method="dialog"><h2 id="own-question"></h2><p></p>'+
+  '<div><button value="cancel" autofocus>'+t('取消','Cancel')+'</button><button value="delete">'+t('确认删除','Delete permanently')+'</button></div></form></dialog></section>'
 }
 const boardStatus=()=>({pending:t('待处理','Pending'),progress:t('处理中','In progress'),resolved:t('已解决','Resolved'),closed:t('已关闭','Closed')})
 const scratch=new Map()
@@ -1523,106 +1533,413 @@ async function verifyGuest(config){
   }catch{done()}
  })
 }
+// Only the dedicated board endpoint receives the random proof. It never enters preferences or URLs.
+const visitorKey='pf-visitor-v1',seenKey='pf-alerts-v1'
+let boardEvents
+function visitorProof(){
+ try{
+  let value=localStorage.getItem(visitorKey)
+  if(value===null){
+   const bytes=crypto.getRandomValues(new Uint8Array(32))
+   localStorage.setItem(visitorKey,Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''))
+   value=localStorage.getItem(visitorKey)
+  }
+  if(/^[a-f0-9]{64}$/.test(value))return value
+ }catch{}
+ return ''
+}
+function guest(tag,nickname=''){
+ const valid=/^[A-F0-9]{8}$/i.test(tag||'')
+ const seed=valid?parseInt(tag,16):0
+ const x=7+seed%18,y=7+(seed>>5&3),crest=12+(seed>>8&7)
+ const art='<svg class="anon-avatar tone-'+(valid?seed%6:'plain')+'" viewBox="0 0 32 32" aria-hidden="true">'+
+  '<circle cx="16" cy="16" r="16"/><circle cx="'+x+'" cy="'+y+'" r="3" fill="white"/>'+
+  '<path fill="white" d="M4 20Q10 '+(crest-6)+' 16 19T28 17V20Q22 26 16 22T4 23Z"/></svg>'
+ return art+'<strong>'+esc(nickname||t('匿名访客','Guest'))+'</strong>'+(valid?'<span class="guest-tag">#'+tag+'</span>':'')
+}
+function boardAlerts(signal){
+ const button=$('[data-inbox]'),panel=$('#alerts'),badge=$('[data-unread]')
+ let alerts=[],seen=new Set()
+ function readFlags(){
+  try{
+   const values=JSON.parse(localStorage.getItem(seenKey))
+   seen=new Set(Array.isArray(values)?values:[])
+  }catch{seen.clear()}
+ }
+ function render(){
+  const count=alerts.filter(a=>!seen.has(a.key)).length
+  badge.textContent=count
+  button.classList.toggle('unread',count>0)
+  button.setAttribute('aria-label',t('消息，未读 '+count,'Inbox, '+count+' unread'))
+  if(panel.hidden)return
+  panel.innerHTML='<div class="alert-head"><strong>'+t('回复与处理进展','Replies and updates')+'</strong>'+
+   '<button type="button" data-read-all '+(count?'':'disabled')+'>'+t('全部已读','Mark all read')+'</button></div>'+
+   (alerts.map((a,i)=>{
+    const read=seen.has(a.key)
+    const type=a.issue_number?'Issue #'+a.issue_number:t('讨论','Discussion')
+    const detail=a.value==='official'?t('收到官方回复','Official reply'):a.value==='reply'?t('有新回复','New reply'):t('状态变为','Changed to ')+boardStatus()[a.value]
+    const dest=url('feedback',{post:a.post,...(a.reply?{replies:a.page||1,focus:a.reply}:{})})
+    return '<div class="notice '+(read?'':'fresh')+'"><a data-alert="'+i+'" href="'+esc(dest)+'">'+esc(type+' · '+detail)+'<small>'+stamp(a.created_at)+'</small></a>'+
+     '<button type="button" data-mark="'+i+'">'+(read?t('标为未读','Mark unread'):t('标为已读','Mark read'))+'</button></div>'
+   }).join('')||'<p>'+t('暂无消息','No notifications')+'</p>')
+ }
+ button.onclick=()=>{
+  panel.hidden=!panel.hidden
+  button.setAttribute('aria-expanded',String(!panel.hidden))
+  render()
+ }
+ panel.onclick=e=>{
+  const flag=e.target.closest('[data-mark]'),entry=e.target.closest('[data-alert]')
+  if(!flag&&!entry&&!e.target.closest('[data-read-all]'))return
+  readFlags()
+  if(flag||entry){
+   const key=alerts[flag?.dataset.mark??entry.dataset.alert].key
+   if(flag&&seen.has(key))seen.delete(key)
+   else seen.add(key)
+  }else for(const a of alerts)seen.add(a.key)
+  try{localStorage.setItem(seenKey,JSON.stringify([...seen]))}catch{toast(t('无法保存已读状态','Could not save read status'))}
+  render()
+  if(flag)panel.querySelector('[data-mark="'+flag.dataset.mark+'"]')?.focus({preventScroll:true})
+ }
+ window.addEventListener('storage',e=>{
+  if(e.key===seenKey){readFlags();render()}
+ },{signal})
+ return items=>{
+  alerts=items
+  readFlags()
+  const live=new Set(items.map(a=>a.key)),before=seen.size
+  for(const key of seen)if(!live.has(key))seen.delete(key)
+  if(seen.size!==before)try{localStorage.setItem(seenKey,JSON.stringify([...seen]))}catch{}
+  render()
+ }
+}
 async function bindBoard(){
  const area=$('#letter'),form=$('#compose'),nick=$('#nickname'),kind=form.dataset.kind,issue=kind==='issue',output=$('#posts'),state=$('#board-state')
  const key=kind+':'+(q.item||''),max=issue?2000:1000,submit=form.querySelector('[type=submit]'),config=boardConfig()
  const last=scratch.get(key)
  if(last){area.value=last.content;nick.value=last.nickname}
  const draft=()=>({nickname:nick.value,content:area.value})
+ const origin=config?.content||''
+ const trusted=/^https:\/\/paperfathom-board\.[a-z0-9-]+\.workers\.dev$/.test(origin)||
+  (location.hostname==='127.0.0.1'&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin))
+ const proof=trusted?visitorProof():''
  let busy=false
  function changed(){
   const length=Array.from(area.value).length,invalid=length>max||!area.value.trim()
   const unsafe=sensitiveLetter(Object.values(draft()).join('\n'))
   $('#letters').textContent=length+' / '+max+(unsafe?t(' · 请移除敏感信息或标记',' · Remove sensitive text or markup'):'')
   area.style.height='auto';area.style.height=Math.min(360,Math.max(104,area.scrollHeight+2))+'px'
-  submit.disabled=!!(busy||!config||invalid||unsafe)
-  const empty=!length&&!nick.value
-  $('#erase').hidden=empty
-  if(unsafe||empty)scratch.delete(key);else scratch.set(key,draft())
+  submit.disabled=!!(busy||!proof||invalid||unsafe)
+  $('#erase').hidden=!length&&!nick.value
+  if(unsafe||$('#erase').hidden)scratch.delete(key);else scratch.set(key,draft())
  }
  form.oninput=changed;changed()
  $('#erase').onclick=()=>{area.value=nick.value='';changed();area.focus()}
  $('#post-sort').onchange=e=>navigate(url('feedback',{...q,sort:e.target.value,page:1}))
  form.onsubmit=e=>e.preventDefault()
- if(!config){
+ if(!trusted){
   state.textContent=t('留言服务尚未连接，暂时无法发表或回复。','The board is offline. Posting and replies are unavailable.')
   output.innerHTML='<p class="guide">'+t('公开留言与 Issues 将在服务接通后显示。','Public messages and issues will appear when the service connects.')+'</p>'
+  $('[data-inbox]').disabled=true
   return
  }
- const api=config.content+'/posts',filter=q.filter??(!q.post&&issue?'issue':''),page=Math.max(1,Number(q.page)||1)
- const thread=id=>url('feedback',{post:id})
- const likes=id=>'pf-like-'+id
- const action=(kind,id,text)=>'<button type="button" data-board="'+kind+'" data-post="'+id+'">'+text+'</button>'
- const postHTML=x=>{
-  const status=boardStatus()[x.status],linkTo=thread(x.id)
-  return '<article class="post"><b class="letter-avatar">'+esc(Array.from(x.nickname||'P')[0])+'</b><strong>'+esc(x.nickname||t('匿名访客','Guest'))+'</strong> <small>'+stamp(x.created_at)+'</small> '+
-  (status?'<b class="tag '+x.status+'">'+link(linkTo,'#'+x.issue_number+' · '+status)+'</b>':'')+
-  (status&&q.post&&x.title&&x.title!==x.content?'<h3>'+esc(x.title)+'</h3>':'')+'<p>'+esc(x.content)+'</p>'+
-  '<div class="actions">'+action('like',x.id,(localStorage.getItem(likes(x.id))?'♥ ':'♡ ')+x.like_count)+action('reply',x.id,t('回复 ','Reply ')+x.reply_count)+action('share',x.id,t('复制链接','Copy link'))+link(linkTo,t('查看详情','Details'))+'</div>'+
-  (q.post?'<small>'+t('更新 ','Updated ')+stamp(x.updated_at)+'</small>'+x.history.map(h=>'<p>'+stamp(h.created_at)+' · '+esc(boardStatus()[h.value])+'</p>').join(''):'')+
-  x.replies.map(r=>'<blockquote><b>'+esc(r.official?t('PaperFathom 官方回复','PaperFathom · Official'):r.nickname||t('匿名访客','Guest'))+'</b> <small>'+stamp(r.created_at)+'</small><p>'+esc(r.content)+'</p></blockquote>').join('')+
-  (q.post&&x.reply_count>100?Array.from({length:Math.ceil(x.reply_count/100)},(_,i)=>link(url('feedback',{post:x.id,replies:i+1}),t('回复页 ','Replies ')+(i+1))).join(' '):'')+'</article>'
+ boardEvents=new AbortController()
+ const signal=boardEvents.signal,alerts=boardAlerts(signal)
+ const api=origin+'/posts',filter=q.filter??(!q.post&&issue?'issue':''),page=Math.max(1,Number(q.page)||1)
+ const thread=id=>url('feedback',{post:id}),likes=id=>'pf-like-'+id
+ const headers=proof?{'X-PF-Visitor':proof}:{}
+ const options={headers,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'}
+ const records=new Map(),menu=$('#owner-menu'),dialog=$('#own-delete')
+ let opener,listRequest=0,loaded=false,unconfirmed=null
+ if(!proof)state.textContent=t('浏览器存储不可用，只能浏览公开内容。','Storage unavailable. You can browse public messages only.')
+ function feedback(msg){
+  state.textContent=msg
+  if(state.getBoundingClientRect().bottom<0||state.getBoundingClientRect().top>innerHeight)toast(msg)
  }
- async function refresh(){
+ const action=(kind,id,text,attrs='')=>'<button type="button" data-board="'+kind+'" data-post="'+id+'" '+attrs+'>'+text+'</button>'
+ function byline(x){
+  const mine=x.mine&&!x.official
+  const name=x.official?'<strong class="team">'+icon('check')+t('PaperFathom 官方回复','PaperFathom · Official')+'</strong>':guest(x.tag,x.nickname)
+  const when=x.edited_at&&new Date(x.edited_at).toLocaleString(t('zh-CN','en-GB'),{timeZone:'Asia/Shanghai',hour12:false})+' UTC+8'
+  return '<div class="post-by">'+name+(mine?'<small data-me>'+t('我','Me')+'</small>':'')+
+   (x.status?'<b class="tag '+esc(x.status)+'">'+link(thread(x.id),'#'+x.issue_number+' · '+esc(boardStatus()[x.status]))+'</b>':'')+
+   '<small>'+stamp(x.created_at)+'</small>'+
+   (x.edited_at?'<button type="button" data-edited title="'+esc(when)+'">'+t('已编辑','Edited')+'</button>':'')+
+   (mine&&x.pending_edit?'<small data-pending-edit>'+t('修改待审核','Edit in review')+'</small>':'')+
+   (mine&&x.visibility!=='public'?'<small class="pending">'+(x.visibility==='review'?t('待审核','In review'):t('已隐藏','Hidden'))+'</small>':'')+
+   (mine?action('menu',x.id,icon('options'),'aria-haspopup="menu" aria-expanded="false" aria-label="'+t('更多操作','More actions')+'"'):'')+'</div>'
+ }
+ const authorBody=x=>byline(x)+'<p class="post-text">'+esc(x.content)+'</p>'
+ function postHTML(x){
+  const name=x.type==='issue'?t('该 Issue 已由作者删除','This issue was deleted by its author'):t('该留言已由作者删除','This message was deleted by its author')
+  const blocked=x.deleted||x.visibility!=='public'||!proof
+  const linkTo=thread(x.id)
+  const liked=proof&&localStorage.getItem(likes(x.id))
+  return '<article class="post" data-id="'+x.id+'">'+
+   (x.unavailable?'<p data-deleted>'+t('主帖暂不可见，仅展示你的回复。','Thread unavailable. Only your replies are shown.')+'</p>':
+    x.deleted?'<p data-deleted>'+name+(x.issue_number?' · #'+x.issue_number:'')+'</p>':
+    byline(x)+(x.status&&q.post&&x.title&&x.title!==x.content?'<h3>'+esc(x.title)+'</h3>':'')+'<p class="post-text">'+esc(x.content)+'</p>')+
+   '<div class="actions">'+(blocked?'':action('like',x.id,(liked?'♥ ':'♡ ')+x.like_count,'aria-pressed="'+!!liked+'"')+action('reply',x.id,t('回复 ','Reply ')+x.reply_count))+
+   (x.visibility==='public'?action('share',x.id,t('复制链接','Copy link')):'')+
+   (!q.post||x.visibility==='public'?link(linkTo,t('查看详情','Details')):'')+'</div>'+
+   (q.post?x.history.map(h=>'<p>'+stamp(h.created_at)+' · '+esc(boardStatus()[h.value])+'</p>').join(''):'')+
+   x.replies.map(r=>'<blockquote data-id="'+r.id+'">'+authorBody(r)+'</blockquote>').join('')+
+   (q.post&&x.reply_count>100?Array.from({length:Math.ceil(x.reply_count/100)},(_,i)=>link(url('feedback',{post:x.id,replies:i+1}),t('回复页 ','Replies ')+(i+1))).join(' '):'')+'</article>'
+ }
+ async function retrieve(mine=0){
   const params=new URLSearchParams({page,type:filter,sort:q.sort||''})
   if(q.post){params.set('id',q.post);params.set('replies',q.replies||'1')}
+  if(mine)params.set('mine_id',mine)
+  const res=await fetch(api+'?'+params,{...options,signal:AbortSignal.timeout(12000)})
+  if(!res.ok)throw Error()
+  return res.json()
+ }
+ function display({counts,rows,more,visitor,notifications=[]},anchor){
+  const top=anchor?.getBoundingClientRect().top,ref=anchor?.dataset.id
+  closeMenu()
+  records.clear()
+  for(const x of rows){
+   records.set(x.id,x)
+   for(const r of x.replies)records.set(r.id,{...r,type:'reply'})
+  }
+  for(const k of ['message','issue','all'])$('[data-total="'+k+'"]').textContent=k==='all'?(counts.message||0)+(counts.issue||0):counts[k]||0
+  $('[data-mine] span').textContent=counts.mine||0
+  if(visitor)$('#visitor').innerHTML=guest(visitor)
+  alerts(notifications)
+  $('#past-threads').innerHTML=filter==='deleted'?t('这里保留了主帖移除后的讨论，不计入公开总数。','These threads preserve replies after deletion and are excluded from public totals.'):
+   counts.deleted?link(url('feedback',{filter:'deleted'}),t('查看保留回复的讨论','Threads with preserved replies')+' ('+counts.deleted+')'):''
+  output.innerHTML=(rows.map(postHTML).join('')||'<p>'+t('暂无可显示的内容。','No entries in this view.')+'</p>')+
+   (page>1?link(url('feedback',{...q,page:page-1}),t('上一页','Previous')):'')+(more?link(url('feedback',{...q,page:page+1}),t('下一页','Next')):'')
+  if(ref){
+   const target=output.querySelector('[data-id="'+ref+'"]')
+   if(target)window.scrollBy(0,target.getBoundingClientRect().top-top)
+  }else if(!loaded&&q.post&&/^\d+$/.test(q.focus||'')){
+   output.querySelector('[data-id="'+q.focus+'"]')?.scrollIntoView({block:'center'})
+  }
+  loaded=true
+ }
+ async function refresh(anchor,background=false){
+  const run=++listRequest
   try{
-   const res=await fetch(api+'?'+params,{signal:AbortSignal.timeout(12000)})
-   if(!res.ok)throw Error()
-   const {counts,rows,more}=await res.json()
-   if(!output.isConnected)return
-   for(const k of ['message','issue','all'])$('[data-total="'+k+'"]').textContent=k==='all'?(counts.message||0)+(counts.issue||0):counts[k]||0
-   output.innerHTML=(rows.map(postHTML).join('')||'<p>'+t('暂无可显示的内容。','No public entries in this view.')+'</p>')+
-    (page>1?link(url('feedback',{...q,page:page-1}),t('上一页','Previous')):'')+(more?link(url('feedback',{...q,page:page+1}),t('下一页','Next')):'')
-  }catch{state.textContent=t('暂时无法载入留言，请稍后重试。','Board unavailable. Please retry later.')}
+   const pending=unconfirmed
+   const data=await retrieve(pending?.id)
+   if(run!==listRequest||signal.aborted)return
+   if(pending){
+    unconfirmed=null
+    if(!data.owned||pending.op==='edit'&&(data.owned.edited_at||data.owned.pending_edit)){
+     display(data,pending.anchor)
+     feedback(!data.owned?t('此内容已删除或不可用。','Content deleted or unavailable.'):
+      data.owned.pending_edit?t('修改待审核。','Edit in review.'):t('已有修改生效，请核对正文。','An edit has been saved. Check the current text.'))
+     return
+    }
+    feedback(t('已重新联网，修改尚未生效。','Back online. No change has taken effect.'))
+   }
+   if(background&&(busy||output.querySelector('form')||opener||dialog.open))alerts(data.notifications||[])
+   else display(data,anchor)
+  }catch{
+   if(!signal.aborted&&!background)feedback(t('暂时无法载入留言，请稍后重试。','Board unavailable. Please retry later.'))
+  }
+ }
+ function closeMenu(restore=false){
+  if(!opener)return
+  menu.hidden=true
+  opener.setAttribute('aria-expanded','false')
+  if(restore)opener.focus({preventScroll:true})
+  opener=null
+ }
+ function placeMenu(){
+  if(!opener)return
+  const pos=opener.getBoundingClientRect(),h=menu.offsetHeight
+  const above=pos.bottom+h+12>innerHeight&&pos.top>innerHeight-pos.bottom
+  menu.style.left=Math.max(8,Math.min(pos.right-menu.offsetWidth,innerWidth-menu.offsetWidth-8))+'px'
+  menu.style.top=Math.max(8,Math.min(above?pos.top-h-4:pos.bottom+4,innerHeight-h-8))+'px'
+ }
+ function showMenu(button,x){
+  const same=button===opener
+  closeMenu()
+  if(same)return
+  opener=button
+  const item=(op,symbol,label)=>action(op,x.id,icon(symbol)+label,'role="menuitem"')
+  menu.innerHTML=(x.can_edit&&!x.pending_edit&&!x.edited_at?item('edit','edit',t('编辑','Edit')):'')+
+   item('copy','copy',t('复制','Copy'))+item('delete','remove',t('删除','Delete'))
+  button.setAttribute('aria-expanded','true')
+  menu.hidden=false
+  placeMenu()
+  menu.firstElementChild.focus({preventScroll:true})
+ }
+ menu.onkeydown=e=>{
+  const opts=[...menu.children],current=opts.indexOf(document.activeElement)
+  if(['ArrowUp','ArrowDown','Home','End'].includes(e.key)){
+   e.preventDefault()
+   const n=e.key==='Home'?0:e.key==='End'?opts.length-1:(current+(e.key==='ArrowUp'?-1:1)+opts.length)%opts.length
+   opts[n].focus({preventScroll:true})
+  }else if(e.key==='Escape'||e.key==='Tab')closeMenu(true)
+ }
+ window.addEventListener('resize',placeMenu,{signal})
+ window.addEventListener('scroll',placeMenu,{signal,passive:true})
+ function outside(e){if(opener&&!menu.contains(e.target)&&!opener.contains(e.target))closeMenu()}
+ document.addEventListener('click',outside,{capture:true,signal})
+ document.addEventListener('focusin',outside,{signal})
+ const removed=x=>x.type==='reply'?t('删除这条回复？','Delete this reply?'):x.type==='issue'?t('删除这个 Issue？','Delete this issue?'):t('删除这条留言？','Delete this message?')
+ function confirmDelete(x,button){
+  $('#own-question').textContent=removed(x)
+  dialog.querySelector('p').textContent=(x.reply_count?t('该讨论有 '+x.reply_count+' 条回复。移除你的正文后，其他人的回复将继续保留。','There are '+x.reply_count+' replies. Others’ replies will be preserved. '):'')+
+   t('删除后将无法自行恢复。','You cannot restore deleted content.')
+  dialog.returnValue='cancel'
+  dialog.onclose=()=>{
+   if(signal.aborted)return
+   if(dialog.returnValue==='delete')send({action:'delete_own',id:x.id},button)
+   else button.focus({preventScroll:true})
+  }
+  dialog.showModal()
+  dialog.querySelector('[value=cancel]').focus()
+ }
+ const normal=s=>s.trim().normalize('NFKC')
+ function editor(x,button,edit){
+  const box=button.closest('[data-id]'),body=box.querySelector(':scope > .post-text')
+  if(output.querySelector('form')){
+   output.querySelector('textarea').focus()
+   feedback(t('请先完成或取消当前输入。','Finish the current draft first.'))
+   return
+  }
+  const limit=edit&&x.type==='issue'?2000:1000
+  const pane=document.createElement('form')
+  pane.dataset[edit?'edit':'reply']=x.id
+  pane.innerHTML='<textarea required rows="'+(edit?4:2)+'" aria-label="'+(edit?t('编辑正文','Edit content'):t('回复','Reply'))+'"></textarea>'+
+   (edit?'<small class="once">'+t('每条内容仅可编辑一次，修改生效后将无法再次编辑。','One edit per post. Once published, your changes are final.')+'</small>':'')+
+   '<div class="board-actions"><small></small>'+action('cancel-edit',x.id,t('取消','Cancel'))+
+   '<button class="primary" type="submit">'+(edit?t('保存修改','Save changes'):t('发表回复','Send reply'))+'</button></div>'+
+   '<div class="write-result" role="status"></div>'
+  const entry=pane.querySelector('textarea'),save=pane.querySelector('[type=submit]')
+  if(edit){
+   body.hidden=true
+   body.after(pane)
+   entry.value=x.content
+  }else box.querySelector('.actions').after(pane)
+  pane.oninput=()=>{
+   const raw=entry.value,n=Array.from(raw).length,unsafe=sensitiveLetter(raw)
+   pane.querySelector('.board-actions small').textContent=n+' / '+limit+(unsafe?t(' · 请移除敏感信息',' · Sensitive text'):'')
+   save.disabled=busy||n>limit||!normal(raw)||unsafe||edit&&normal(raw)===normal(x.content)
+  }
+  pane.oninput()
+  pane.onsubmit=e=>{
+   e.preventDefault()
+   if(!save.disabled)send({action:edit?'edit':'reply',id:x.id,content:entry.value,...(edit?{}:{nickname:nick.value})},save)
+  }
+  function cancel(){
+   if(busy)return
+   body.hidden=false
+   pane.remove()
+   button.focus({preventScroll:true})
+  }
+  pane.querySelector('[data-board=cancel-edit]').onclick=cancel
+  pane.onkeydown=e=>{if(e.key==='Escape')cancel()}
+  entry.focus()
+ }
+ menu.onclick=async e=>{
+  const button=e.target.closest('[data-board]'),anchor=opener
+  if(!button||busy||!anchor)return
+  const x=records.get(Number(button.dataset.post))
+  closeMenu(true)
+  if(button.dataset.board==='copy'){
+   try{await navigator.clipboard.writeText(x.content);toast(t('正文已复制','Text copied'))}catch{toast(t('请手动复制正文','Please copy the text manually'))}
+  }else if(output.querySelector('form'))feedback(t('请先完成或取消当前输入。','Finish the current draft first.'))
+  else if(button.dataset.board==='edit')editor(x,anchor,true)
+  else confirmDelete(x,anchor)
+ }
+ function failure(code){
+  if(code===403)return t('验证失效或无权操作，请刷新核实。','Verification expired or permission denied. Please refresh.')
+  if(code===409)return t('内容重复、已更改或已不可用。','Duplicate, changed or unavailable.')
+  if(code===429)return t('操作频繁，请稍后再试。','Rate limited. Try again later.')
+  if(code===400)return t('请检查输入内容和长度。','Check content and length.')
+  return t('未能确认提交。请先联网核对，避免重复操作。','Result unknown. Reconnect to check before retrying.')
  }
  async function send(payload,control){
-  if(busy)return
-  if(sensitiveLetter([payload.content,payload.nickname].join('\n'))){state.textContent=t('请移除敏感信息','Remove sensitive data');return}
+  if(busy||!proof)return
+  const {action:op,id}=payload,anchor=control.closest('[data-id]'),pane=control.closest('form')
+  const inline=pane?.querySelector('.write-result')
+  const report=msg=>{
+   feedback(msg)
+   if(inline)inline.textContent=msg
+  }
+  if(output.querySelector('form')&&!inline){feedback(t('请先完成或取消当前输入。','Finish the current draft first.'));return}
+  if(sensitiveLetter([payload.content,payload.nickname].join('\n'))){report(t('请移除敏感信息','Remove sensitive data'));return}
   busy=true;control.disabled=true;submit.disabled=true
-  state.textContent=t('正在验证…','Verifying…')
+  const entry=pane?.querySelector('textarea')
+  if(entry)entry.readOnly=true
+  listRequest++
+  unconfirmed=null
+  report(t('正在验证…','Verifying…'))
   try{
    let challenge
    try{challenge=await verifyGuest(config)}
    catch{
-    if(form.isConnected)state.textContent=t('未完成人机验证，内容未发送。请重试验证。','Verification incomplete. Nothing was sent. Please try again.')
+    if(!signal.aborted)report(t('未完成人机验证，内容未发送。请重试验证。','Verification incomplete. Nothing was sent. Please try again.'))
     return
    }
-   if(!form.isConnected)return
-   state.textContent=t('正在提交…','Submitting…')
-   const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,challenge}),signal:AbortSignal.timeout(15000)})
+   if(signal.aborted||!form.isConnected)return
+   if(localStorage.getItem(visitorKey)!==proof){report(t('匿名身份已更改，请重新载入。','Visitor identity changed. Reload this page.'));return}
+   report(t('正在提交…','Submitting…'))
+   const res=await fetch(api,{...options,method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({...payload,challenge}),signal:AbortSignal.timeout(15000)})
    if(!res.ok)throw res.status
    const saved=await res.json()
-   if(!form.isConnected)return
-   if(payload.action==='like'||payload.action==='unlike'){
-    if(payload.action==='like')localStorage.setItem(likes(payload.id),payload.proof)
-    else localStorage.removeItem(likes(payload.id))
-   }else if(!payload.id&&payload.content===area.value){area.value='';scratch.delete(key)}
-   state.textContent=saved.visibility==='review'?t('已转入审核。','Awaiting moderation.'):t('已保存。','Saved.')
-   await refresh()
+   if(signal.aborted)return
+   if(op==='like'||op==='unlike'){
+    if(op==='like')localStorage.setItem(likes(id),payload.proof)
+    else localStorage.removeItem(likes(id))
+   }else if(op==='delete_own')localStorage.removeItem(likes(id))
+   else if(!id&&payload.content===area.value){area.value='';scratch.delete(key)}
+   report(saved.pending_edit?t('修改待审核，原文仍然公开。','Edit in review. The original stays public.'):
+    saved.visibility==='review'?t('已转入审核。','Awaiting moderation.'):op==='delete_own'?t('已删除。','Deleted.'):t('已保存。','Saved.'))
+   try{localStorage.setItem('pf-board-sync',String(Date.now()))}catch{}
+   await refresh(anchor)
   }catch(code){
-   state.textContent=code===403?t('验证失效，请重新提交以获取验证。','Verification expired. Please submit again.'):code===409?t('内容重复或目标已不可用。','Duplicate or unavailable.'):code===429?t('操作频繁，请稍后再试。','Rate limited. Try again later.'):code===400?t('请检查输入内容和长度。','Check content and length.'):t('未能确认提交，请稍后重试。','Submission unconfirmed. Please retry.')
-  }finally{busy=false;control.disabled=false;if(form.isConnected)changed()}
+   if(signal.aborted)return
+   if((op==='edit'||op==='delete_own')&&(code===409||!(Number(code)<500))){
+    try{
+     const current=await retrieve(id),x=current.owned
+     if(signal.aborted)return
+     if(!x||op==='edit'&&(x.edited_at||x.pending_edit)){
+      display(current,anchor)
+      report(!x?t('此内容已删除或不可用。','Content deleted or unavailable.'):x.pending_edit?t('修改待审核。','Edit in review.'):t('已有修改生效，请核对正文。','An edit has been saved. Check the current text.'))
+      return
+     }
+    }catch{unconfirmed={op,id,anchor}}
+   }
+   if(!signal.aborted)report(failure(code))
+  }finally{
+   busy=false;control.disabled=false
+   if(entry)entry.readOnly=false
+   if(!signal.aborted){changed();if(inline&&pane.isConnected)pane.oninput()}
+  }
  }
  form.onsubmit=e=>{e.preventDefault();if(!submit.disabled)send({...draft(),action:kind},submit)}
  output.onclick=async e=>{
-  const b=e.target.closest('[data-board]')
-  if(!b)return
+  const b=e.target.closest('[data-board]'),time=e.target.closest('[data-edited]')
+  if(time)toast(time.title)
+  if(!b||busy)return
   const id=Number(b.dataset.post),kind=b.dataset.board
   if(kind==='share'){
    try{await navigator.clipboard.writeText(new URL(thread(id),location.href).href);b.textContent=t('已复制','Copied')}catch{b.textContent=t('请复制详情地址','Copy the detail URL')}
   }else if(kind==='like'){
-   const proof=localStorage.getItem(likes(id))
-   await send({action:proof?'unlike':'like',id,proof:proof||crypto.randomUUID()},b)
-  }else{
-   const old=b.closest('article').querySelector('form')
-   if(old){old.hidden=!old.hidden;return}
-   const reply=document.createElement('form')
-   reply.innerHTML='<textarea required maxlength="1000" aria-label="'+t('回复','Reply')+'"></textarea><button type="submit">'+t('发表回复','Send reply')+'</button>'
-   reply.onsubmit=event=>{event.preventDefault();send({action:'reply',id,nickname:nick.value,content:reply.querySelector('textarea').value},reply.querySelector('button'))}
-   b.closest('article').append(reply);reply.querySelector('textarea').focus()
-  }
+   const vote=localStorage.getItem(likes(id))
+   await send({action:vote?'unlike':'like',id,proof:vote||crypto.randomUUID()},b)
+  }else if(kind==='reply')editor(records.get(id),b,false)
+  else if(kind==='menu')showMenu(b,records.get(id))
  }
+ let lastCheck=Date.now()
+ function update(){
+  if(busy||document.visibilityState!=='visible')return
+  lastCheck=Date.now()
+  refresh(null,true)
+ }
+ window.addEventListener('focus',()=>{if(Date.now()-lastCheck>5000)update()},{signal})
+ window.addEventListener('online',update,{signal})
+ window.addEventListener('storage',e=>{
+  if(e.key===visitorKey||!e.key)render()
+  else if(e.key==='pf-board-sync')update()
+ },{signal})
+ document.addEventListener('visibilitychange',update,{signal})
  await refresh()
 }
 function aux(){
@@ -1645,6 +1962,7 @@ function aux(){
  }).join('')+expansion+'<p>'+t('按来源列出最近检查时间（UTC+8）、去重前保留数 / 返回数。检索有分页预算，未覆盖全部研究。','Last check (UTC+8) and kept / returned before deduplication. Coverage is sampled.')+'</p><h2>'+t('证据边界','Evidence')+'</h2><p>'+t('题录 E0、摘要 E1 均不打学术分，U 表示未评价。规则提示与 AI 内容分开标注。模型只处理公开题名、逐篇核准的摘要和获准评阅的正文。浏览和收藏不会调用模型。新闻关注度独立计算。','E0 metadata and E1 abstract records are ungraded (U). AI briefs name their evidence. Browsing never triggers inference. News attention is independent.')+'</p><h2>'+t('致谢','Credits')+'</h2><p>'+['KKKKhazix/AIHOT','ChunXiaostudy/AI4Health-Hub','wuyoscar/AISafetyHot'].map(k=>link('https://github.com/'+k,k)).join(' · ')+'</p><p>'+t('PaperFathom 独立设计与实现。原创代码采用 MIT 许可，论文、报道及资源权利归原权利人。','Independent MIT-licensed code. Sources retain their respective rights.')+'</p></section>'
 }
 function render(){
+ boardEvents?.abort()
  let [page,entry,num]=doc.split('/')
  route=page||'home';id=entry==='page'?undefined:entry;q=Object.fromEntries(new URLSearchParams(location.search));if(num&&!q.page)q.page=num
  if(route==='papers'&&entry&&paperSections.some(([k])=>k===entry)){

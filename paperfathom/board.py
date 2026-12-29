@@ -16,7 +16,8 @@ from .classifier import ROOT
 
 PRIVATE = ROOT / 'data' / 'private' / 'board'
 CREDENTIAL = PRIVATE / 'operator.pf'
-TABLES = ('posts', 'likes', 'actions', 'numbering', 'sqlite_sequence')
+LEGACY_TABLES = ('posts', 'likes', 'actions', 'numbering', 'sqlite_sequence')
+TABLES = (*LEGACY_TABLES, 'ownership')
 VIEWS = ('list', 'issues', 'replies', 'hidden', 'review', 'log')
 
 
@@ -94,12 +95,13 @@ def export_pages(fetch):
                 break
         else:
             raise ValueError('export capacity reached')
-    return {'format': 1, 'revision': version, 'tables': tables}
+    return {'format': 2, 'revision': version, 'tables': tables}
 
 
 def restore_check(snapshot):
     """Rehearse in an isolated database. Keep the production database untouched."""
-    if snapshot['format'] != 1 or set(snapshot['tables']) != set(TABLES):
+    included = {1: LEGACY_TABLES, 2: TABLES}.get(snapshot['format'])
+    if not included or set(snapshot['tables']) != set(included):
         raise ValueError('snapshot format')
     schema = (ROOT / 'backend' / 'schema.sql').read_text(encoding='utf8')
     with closing(sqlite3.connect(':memory:')) as db:
@@ -111,7 +113,7 @@ def restore_check(snapshot):
             db.execute('DROP TRIGGER "' + t[0] + '"')
         db.execute('DELETE FROM numbering')
         db.execute('PRAGMA defer_foreign_keys=ON')
-        for table in TABLES:
+        for table in included:
             if table == 'sqlite_sequence':
                 db.execute("DELETE FROM sqlite_sequence WHERE name='posts'")
             cols = [c[1] for c in db.execute('PRAGMA table_info(' + table + ')')]
@@ -123,10 +125,16 @@ def restore_check(snapshot):
         db.execute('UPDATE board_revision SET revision=?', (snapshot['revision'],))
         db.commit()
         db.executescript(schema)
-        for table in TABLES:
+        for table in included:
             rows = [dict(row) for row in db.execute('SELECT * FROM ' + table + ' ORDER BY rowid')]
             if rows != snapshot['tables'][table]:
                 raise ValueError('row mismatch')
+        if db.execute("""SELECT 1 FROM ownership o JOIN posts p ON p.id=o.post WHERE
+                        (o.deleted_at IS NOT NULL AND (p.content<>'' OR p.title<>'' OR p.nickname<>'' OR
+                         p.fingerprint<>'' OR EXISTS(SELECT 1 FROM likes WHERE post=p.id))) OR
+                        (o.owner IS NOT NULL AND p.official=1) OR
+                        (o.owner IS NULL AND p.official=0 AND o.deleted_at IS NULL)""").fetchone():
+            raise ValueError('inconsistent author record')
         counters = db.execute('SELECT value FROM numbering').fetchall()
         maximum = db.execute('SELECT coalesce(max(issue_number),0) FROM posts').fetchone()[0]
         if len(counters) != 1 or counters[0][0] < maximum:

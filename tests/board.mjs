@@ -31,15 +31,28 @@ globalThis.fetch=async (url,opts)=>{
   challenge_ts:new Date(Date.now()-(code==='expired'?310000:0)).toISOString(),
   action:code==='wrong-action'?'login':'feedback',hostname:code==='wrong-host'?'other.invalid':new URL(env.ORIGIN).hostname})
 }
-const call=async(path,b,status=200,{admin=false,ip='local',origin=env.ORIGIN}={})=>{
+const call=async(path,b,status=200,{admin=false,ip='local',origin=env.ORIGIN,visitor=null}={})=>{
  const headers={'Content-Type':'application/json','CF-Connecting-IP':ip}
+ if(visitor)headers['X-PF-Visitor']=visitor
  if(admin)headers.Authorization='Bearer '+env.ADMIN_SECRET
  else headers.Origin=origin
  const res=await worker.fetch(new Request('https://board.invalid'+path,{method:b?'POST':'GET',headers,body:b?JSON.stringify({challenge:'test-only',...b}):null}),env)
  assert.equal(res.status,status,path+' '+b?.action)
  return res.json()
 }
-if(process.argv.includes('--admin-fixture')){
+if(process.argv.includes('--ownership-fixture')){
+ const {createInterface}=await import('node:readline')
+ for await(const line of createInterface({input:process.stdin})){
+  const {method,path,visitor,payload,admin}=JSON.parse(line)
+  const headers={'Content-Type':'application/json','CF-Connecting-IP':crypto.randomUUID()}
+  if(admin)headers.Authorization='Bearer '+env.ADMIN_SECRET
+  else headers.Origin=env.ORIGIN
+  if(visitor)headers['X-PF-Visitor']=visitor
+  const res=await worker.fetch(new Request('https://board.invalid'+path,{method,headers,
+   body:payload?JSON.stringify({challenge:'test-only',...payload}):undefined}),env)
+  console.log(JSON.stringify({status:res.status,body:await res.json()}))
+ }
+}else if(process.argv.includes('--admin-fixture')){
  // This in-memory fixture has no network transport or production bindings.
  const {createInterface}=await import('node:readline')
  const insert=db.prepare('INSERT INTO posts VALUES(?,?,?,?,?,?,?,?,?,?,?, ?,?)')
@@ -54,6 +67,10 @@ if(process.argv.includes('--admin-fixture')){
    id===4||id===5?'review':id===6?'hidden':'public',Number(id===9),'fixture-'+id,time,time)
  }
  db.exec("INSERT INTO likes VALUES(1,'sample')")
+ for(const id of [103,104]){
+  db.prepare('INSERT INTO ownership(post,owner,tag,pending_edit,pending_key,pending_at) VALUES(?,?,?,?,?,?)')
+   .run(id,'a'.repeat(64),'A170EC24','补充公开材料 https://example.org/study/'+id,'review-'+id,new Date().toISOString())
+ }
  for await(const line of createInterface({input:process.stdin})){
   const {query,payload}=JSON.parse(line)
   const req=new Request('https://board.invalid/admin?'+new URLSearchParams(query||{}),{
@@ -169,7 +186,7 @@ if(process.argv.includes('--admin-fixture')){
  // later status timestamp or duplicate audit entries in the restored DB.
  const triggers=restored.prepare("SELECT name FROM sqlite_master WHERE type='trigger' ORDER BY name").all()
  for(const {name} of triggers)restored.exec('DROP TRIGGER "'+name+'"')
- const tables=['posts','likes','actions','numbering','sqlite_sequence','board_revision']
+ const tables=['posts','likes','actions','numbering','sqlite_sequence','ownership','board_revision']
  restored.exec('BEGIN; PRAGMA defer_foreign_keys=ON')
  for(const table of tables){
   restored.exec('DELETE FROM '+table)
@@ -212,4 +229,147 @@ if(process.argv.includes('--admin-fixture')){
  await admin({action:'delete',id:next.id,revision:before},409)
  assert.equal((await call('/posts?id='+next.id)).rows[0].reply_count,1)
  console.log('Board SQLite migration, admission, anti-spam, admin, counters, moderation, export and restore OK')
+ // Visitor capabilities are independent of IP, display name and public tag.
+ const visitor=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('')
+ const A=visitor(),B=visitor()
+ const own=(proof,b,status=200,query='')=>call('/posts'+query,b,status,{visitor:proof,ip:crypto.randomUUID()})
+ const detailOf=async(proof,id)=>(await own(proof,null,200,'?id='+id)).rows[0]
+ const adminChange=async (payload,code=200)=>admin({...payload,revision:revisionOf(db)},code)
+ const draft=(id,content)=>({action:'edit',id,content})
+ const drop=id=>({action:'delete_own',id})
+ const create=(text,extra={})=>own(A,{action:'message',content:text,nickname:'海风',...extra})
+ const {id:m}=await create('一个问题')
+ const beforeEdit=await detailOf(A,m)
+ assert.ok(beforeEdit.mine&&beforeEdit.can_edit&&!beforeEdit.edited_at)
+ assert.equal((await detailOf(B,m)).mine,false)
+ assert.equal((await detailOf(A,created.id)).mine,false)
+ await own(A,draft(created.id,'旧记录'),403)
+ await own(B,draft(m,'同名'),403)
+ await own(null,drop(m),403)
+ await own(beforeEdit.tag,drop(m),403)
+ await own(B,drop(m),403)
+ await adminChange({action:'edit_official',id:m,content:'拒绝'},403)
+ for(const patch of [{content:''},{content:'字'.repeat(1001)},{content:'<bad>'},{content:'password=abcd'},
+  {official:true},{parent:m},{nickname:'改名'},{status:'resolved'},{edit_count:0},{issue_number:1},{author_id:A},{visibility:'hidden'}])
+  await own(A,{...draft(m,'无效编辑'),...patch},400)
+ await own(A,{...draft(m,'验证失败'),challenge:'reused'},403)
+ await own(A,draft(m,'  一个问题  '),409)
+ assert.deepEqual(await detailOf(A,m),beforeEdit)
+ await own(A,{action:'like',id:m,proof:crypto.randomUUID()})
+ const {id:child}=await own(B,{action:'reply',id:m,nickname:'海风',content:'本人回复'})
+ await adminChange({action:'reply',id:m,content:'官方说明'})
+ assert.equal((await own(A)).notifications.length,2)
+ const mine=(await own(B,null,200,'?type=mine'))
+ assert.equal(mine.rows[0].id,m)
+ assert.equal(mine.counts.mine,1)
+ const confirmed=await Promise.all(['编辑 1','编辑 2'].map(content=>
+  worker.fetch(new Request('https://board.invalid/posts',{method:'POST',headers:{
+   'Content-Type':'application/json','CF-Connecting-IP':'edit-race','Origin':env.ORIGIN,'X-PF-Visitor':A
+  },body:JSON.stringify({...draft(m,content),challenge:'test-only'})}),env)))
+ assert.deepEqual(confirmed.map(r=>r.status).sort(),[200,409])
+ const edited=await detailOf(A,m)
+ assert.equal(edited.created_at,beforeEdit.created_at)
+ assert.equal(edited.nickname,beforeEdit.nickname)
+ assert.equal(edited.tag,beforeEdit.tag)
+ assert.equal(edited.like_count,1)
+ assert.equal(edited.reply_count,2)
+ assert.ok(!edited.can_edit&&edited.edited_at)
+ assert.throws(()=>db.prepare("UPDATE posts SET content='again' WHERE id=?").run(m))
+ assert.throws(()=>db.prepare("UPDATE ownership SET edit_count=0,edited_at=NULL WHERE post=?").run(m))
+ await own(A,draft(m,'再次'),409)
+ await own(B,draft(child,'回复改动🌊'))
+ await own(B,draft(child,'重复'),409)
+ assert.equal((await own(A)).notifications.length,2)
+ await own(A,drop(m))
+ const placeholder=await detailOf(B,m)
+ assert.ok(placeholder.deleted&&!placeholder.content&&!placeholder.title&&!placeholder.nickname&&!placeholder.tag&&!placeholder.like_count)
+ assert.equal(placeholder.replies.length,2)
+ assert.equal((await own(A)).notifications.length,0)
+ await own(A,drop(m),403)
+ await own(A,draft(m,'无效'),403)
+ await own(A,{action:'like',id:m,proof:crypto.randomUUID()},409)
+ await own(B,{action:'reply',id:m,content:'删除后回复'},409)
+ for(const value of ['hidden','public'])await adminChange({action:'visibility',value,id:m})
+ assert.equal((await detailOf(A,m)).content,'')
+ await own(B,drop(child))
+ const retained=await detailOf(B,m)
+ assert.equal(retained.replies.length,1)
+ assert.equal(retained.replies[0].official,1)
+ assert.equal((await own(B)).counts.mine,0)
+ const issueA=await create('编辑 Issue',{action:'issue'})
+ const target=issueA.id
+ await adminChange({action:'status',value:'resolved',id:target})
+ await own(A,draft(target,'字'.repeat(2001)),400)
+ const proposal='https://example.org/材料'
+ await own(A,draft(target,proposal))
+ const waiting=await detailOf(A,target)
+ assert.equal(waiting.content,'编辑 Issue')
+ assert.ok(waiting.pending_edit&&!waiting.edited_at&&!waiting.can_edit)
+ assert.ok(!JSON.stringify(await detailOf(B,target)).includes(proposal))
+ await own(A,draft(target,'多份提案'),409)
+ await adminChange({action:'approve_edit',id:target,content:'替换为管理员文字'},400)
+ await adminChange({action:'reject_edit',id:target})
+ assert.ok((await detailOf(A,target)).can_edit)
+ await own(A,draft(target,proposal))
+ await adminChange({action:'approve_edit',id:target})
+ await adminChange({action:'approve_edit',id:target},409)
+ const approved=await detailOf(A,target)
+ assert.ok(approved.edited_at&&!approved.can_edit&&!approved.pending_edit)
+ assert.equal(approved.status,'resolved')
+ assert.equal(approved.content,proposal)
+ assert.equal(approved.issue_number,issueA.issue_number)
+ assert.equal((await own(A)).notifications.length,1)
+ await own(A,drop(target))
+ assert.equal((await own(A)).notifications.length,0)
+ const newer=await create('下一条',{action:'issue'})
+ assert.ok(newer.issue_number>issueA.issue_number)
+ await own(A,draft(newer.id,proposal))
+ const stale=revisionOf(db)
+ await own(A,drop(newer.id))
+ await admin({action:'approve_edit',id:newer.id,revision:stale},409)
+ assert.ok(!db.prepare('SELECT post FROM ownership WHERE post=?').get(newer.id))
+ assert.equal(await detailOf(B,newer.id),undefined)
+ const hidden=(await create('独立隐藏')).id
+ await adminChange({action:'visibility',id:hidden,value:'hidden'})
+ await own(A,draft(hidden,'不能改'),409)
+ assert.equal((await detailOf(A,hidden)).visibility,'hidden')
+ assert.equal(await detailOf(B,hidden),undefined)
+ await own(A,drop(hidden))
+ const review=(await create('https://example.org/待审核')).id
+ assert.equal((await detailOf(A,review)).visibility,'review')
+ assert.equal(await detailOf(B,review),undefined)
+ await own(A,drop(review))
+ const open=(await create('新讨论')).id
+ const late=(await own(B,{action:'reply',id:open,content:'https://example.org/待核实'})).id
+ await adminChange({action:'visibility',id:open,value:'hidden'})
+ const shell=await detailOf(B,open)
+ assert.ok(shell.unavailable&&!shell.content&&!shell.nickname&&!shell.tag&&!shell.history.length)
+ assert.deepEqual(shell.replies.map(r=>[r.id,r.type,r.can_edit]),[[late,'reply',false]])
+ assert.equal((await own(B,null,200,'?type=mine')).rows[0].id,open)
+ await adminChange({action:'visibility',id:open,value:'public'})
+ await own(A,drop(open))
+ assert.equal(await detailOf(A,open),undefined)
+ assert.equal((await detailOf(B,open)).replies[0].id,late)
+ await adminChange({action:'visibility',id:late,value:'public'})
+ assert.ok((await detailOf(A,open)).deleted)
+ const publicBody=JSON.stringify(await own(B))
+ const operatorBody=JSON.stringify(await dashboard())
+ const proof=db.prepare('SELECT owner FROM ownership WHERE post=?').get(late).owner
+ for(const value of [A,B,proof,proposal])assert.ok(!publicBody.includes(value)&&!operatorBody.includes(value))
+ // Both execution orders are legal. A committed reply must always survive.
+ for(const reverse of [true,false]){
+  const root=(await create('并发删除 '+reverse)).id
+  const send=payload=>worker.fetch(new Request('https://board.invalid/posts',{method:'POST',headers:{
+   'Content-Type':'application/json','CF-Connecting-IP':crypto.randomUUID(),Origin:env.ORIGIN,
+   'X-PF-Visitor':payload.action==='reply'?B:A},body:JSON.stringify({...payload,challenge:'test-only'})}),env)
+  const ops=[drop(root),{action:'reply',id:root,content:'并发回复 '+reverse}]
+  const results=await Promise.all((reverse?ops.reverse():ops).map(send))
+  if(reverse)results.reverse()
+  assert.equal(results[0].status,200)
+  const survivor=await detailOf(B,root)
+  if(results[1].status===200)assert.ok(survivor.deleted&&survivor.replies[0].content==='并发回复 '+reverse)
+  else{assert.equal(results[1].status,409);assert.equal(survivor,undefined)}
+ }
+ assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[])
+ console.log('Anonymous ownership, one-time edit, review, private alerts and safe thread removal OK')
 }

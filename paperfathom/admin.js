@@ -28,7 +28,9 @@ const icon=name=>`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[n
 const views={overview:'管理总览',messages:'留言管理',issues:'Issues 管理',replies:'回复管理',review:'待审核',hidden:'已隐藏',log:'操作记录',backups:'数据备份'}
 const states={pending:'待处理',progress:'处理中',resolved:'已解决',closed:'已关闭'}
 const visibility={public:'公开',hidden:'已隐藏',review:'待审核'}
-const events={reply:'官方回复',status:'修改状态',approve:'审核通过',hide:'隐藏',restore:'恢复公开',publish:'设为公开',delete:'永久删除',backup:'数据备份'}
+const events={reply:'官方回复',status:'修改状态',approve:'审核通过',hide:'隐藏',restore:'恢复公开',publish:'设为公开',
+ edit:'作者编辑',edit_pending:'修改待审核',approve_edit:'通过修改',reject_edit:'拒绝修改',edit_official:'编辑官方回复',
+ author_delete:'作者删除',delete:'记录已删除',backup:'数据备份'}
 const kinds={message:'留言',issue:'Issue',reply:'回复'}
 const dayTime=v=>new Date(new Date(v).getTime()+28800000).toISOString()
 const date=v=>v?dayTime(v).slice(0,10):''
@@ -36,7 +38,7 @@ const clock=v=>v?dayTime(v).slice(0,19).replace('T',' '):'—'
 const opt=(items,current='')=>Object.entries(items).map(([k,v])=>`<option value="${k}"${current===k?' selected':''}>${v}</option>`).join('')
 const pill=(name,label)=>`<span class="pill ${esc(name)}">${esc(label)}</span>`
 const titleOf=p=>p.type==='issue'?'Issue #'+p.issue_number:kinds[p.type]
-const nameOf=p=>p.official?'PaperFathom':p.nickname||'匿名访客'
+const nameOf=p=>p.deleted_at?'作者已删除':p.official?'PaperFathom':p.nickname||'匿名访客'
 const opOf=a=>a.action!=='visibility'?a.action:a.value==='hidden'?'hide':a.before==='review'?'approve':a.before==='hidden'?'restore':'publish'
 const searchMatch=(r,s,text)=>{
  if(!s)return true
@@ -56,6 +58,12 @@ $('#refresh').innerHTML=icon('refresh')+'<span>刷新数据</span>'
 for(const key of ['site','logout'])$('#'+key).insertAdjacentHTML('afterbegin',icon(key))
 
 const pageSize=10, drafts=new Map(), selected=new Set()
+const draftKey=(id,op)=>op+':'+id
+const canRevise=p=>p.type==='reply'&&p.official===1&&!p.deleted_at&&!p.edit_count&&!p.edited_at&&
+ !p.pending_edit&&p.visibility==='public'&&byId.get(p.parent)?.visibility==='public'
+const canReply=p=>p?.visibility==='public'&&!p.deleted_at
+const checkText=(text,p,editing)=>!text.trim()||Array.from(text).length>1000||
+ (editing&&text.trim().normalize('NFKC')===p.content)
 let data,byId,children,session='',ttl,expire,pending=false,connected=false
 let view='overview',page=1,thread=null,editor=null,toDelete=null,originScroll=0,total=0
 let metric='',filter='',sort='newest',keyword='',when=''
@@ -132,8 +140,13 @@ async function sync(){
  connection(true)
  selected.clear()
  if(!byId.has(thread))thread=null
- if(!byId.has(editor))editor=null
- for(const id of drafts.keys())if(!byId.has(id))drafts.delete(id)
+ for(const key of drafts.keys()){
+  const [op,target]=key.split(':'),record=byId.get(Number(target))
+  if(!record||!(op==='edit_official'?canRevise(record):canReply(byId.get(record.parent||record.id)))){
+   drafts.delete(key)
+   if(editor===key)editor=null
+  }
+ }
  render()
 }
 async function run(payload){
@@ -145,7 +158,7 @@ async function run(payload){
  try{
   if(writing){
    const r=await request({...payload,revision:data.revision})
-   if(payload.op==='reply'){drafts.delete(editor);editor=null}
+   if(payload.op==='reply'||payload.op==='edit_official'){drafts.delete(editor);editor=null}
    message=r.message||'操作已完成。'
    if(payload.op==='logout'){gate('已退出管理，本机服务已停止。',false);return}
   }
@@ -207,12 +220,14 @@ function navigate(next,focus=''){
  window.scrollTo(0,0)
 }
 const focusOf=(p,key)=>{
+ if(p.deleted_at&&key!=='hidden')return false
  switch(key){
   case 'public':return p.type==='message'&&p.visibility==='public'
   case 'issues':return p.type==='issue'
   case 'today':return date(p.created_at)===date(Date.now())
   case 'visitors':return p.type==='reply'&&!p.official
-  case 'hidden':case 'review':return p.visibility===key
+  case 'review':return p.visibility==='review'||!!p.pending_edit
+  case 'hidden':return p.visibility==='hidden'
   default:return p.status===key
  }
 }
@@ -251,13 +266,13 @@ function tools(){
   ${metric&&!states[metric]?'<button id="clear">'+metrics[metric]+' ×</button>':''}</div>`
 }
 function matches(p){
- if(filter&&p.status!==filter)return false
+ if(filter&&(p.deleted_at||p.status!==filter))return false
  if(metric&&!states[metric]&&!focusOf(p,metric))return false
  switch(view){
   case 'messages':return p.type==='message'
   case 'issues':return p.type==='issue'
   case 'replies':return p.type==='reply'
-  case 'review':case 'hidden':return p.visibility===view
+  case 'review':case 'hidden':return focusOf(p,view)
   default:return true
  }
 }
@@ -268,7 +283,7 @@ function filtered(){
  const rows=view==='log'?
   data.actions.filter(a=>(!filter||opOf(a)===filter)&&(!when||date(a.created_at)===when)&&
    searchMatch({id:a.post,issue_number:a.issue_number},s,'')):
-  data.posts.filter(p=>matches(p)&&searchMatch(p,s,[nameOf(p),p.content,p.title].join(' ')))
+  data.posts.filter(p=>matches(p)&&searchMatch(p,s,[nameOf(p),p.content,p.title,p.pending_edit].join(' ')))
  return rows.sort((a,b)=>sort==='newest'?dateSort(a,b):dateSort(b,a))
 }
 function statusHistory(p){
@@ -278,45 +293,62 @@ function statusHistory(p){
 }
 const act=(name,label,css='',disabled=false)=>`<button data-action="${name}" class="${css}" ${disabled?'disabled':''}>${label}</button>`
 const restorable=p=>p.visibility!=='public'&&(!p.parent||byId.get(p.parent)?.visibility==='public')
+function proposal(p,blocked){
+ if(!p.pending_edit)return ''
+ const disabled=blocked||p.visibility!=='public'||!!p.edit_count
+ return `<section class="proposal" aria-label="待审核修改">
+  <div class="byline"><strong>作者提交的修改</strong><time>${clock(p.pending_at)}</time></div>
+  <p class="text">${esc(p.pending_edit)}</p>
+  <div class="actions"><small>${esc(p.reason)}。${disabled?'仅已公开的内容和讨论可以通过修改。':'通过后替换原文，拒绝后保留编辑机会。'}</small>
+   ${act('reject_edit','拒绝修改','danger')}${act('approve_edit','通过修改','primary',disabled)}
+  </div></section>`
+}
 function card(p){
  const parent=p.parent&&byId.get(p.parent)
  const blocked=!!p.parent&&parent?.visibility!=='public'
  const root=parent||p
- const showReply=editor===p.id&&root.visibility==='public'
- const text=drafts.get(p.id)||''
+ const editing=editor===draftKey(p.id,'edit_official')&&canRevise(p)
+ const showEditor=editing||(editor===draftKey(p.id,'reply')&&canReply(root))
+ const text=showEditor?drafts.get(editor)||'':''
  const count=Array.from(text).length
  const replies=children.get(p.id)||[]
  const state=p.type==='issue'?pill(p.status,states[p.status]):''
  return `<article data-id="${p.id}" data-type="${esc(p.type)}">
   <div class="byline">
    <input type="checkbox" aria-label="选择记录 ${p.id}" data-select ${selected.has(p.id)?'checked':''}>
-   <span class="avatar">${esc(Array.from(nameOf(p))[0])}</span>
+   ${p.deleted_at?'':`<span class="avatar">${esc(Array.from(nameOf(p))[0])}</span>`}
    <strong>${esc(nameOf(p))}</strong>
    ${p.official?pill('official','官方回复'):''}
    <b>${esc(titleOf(p))}</b>
    <small>ID ${p.id}</small>
    ${state}${pill(p.visibility,visibility[p.visibility])}
+   ${p.pending_edit?pill('review','修改待审核'):''}
+   ${p.edit_count?pill('edited','已编辑 '+p.edit_count+' 次'):''}
    <time>${clock(p.created_at)}</time>
   </div>
   <div class="record">
-   ${parent&&!thread?`<button class="parent" data-action="details">${icon('replies')}<span>${esc(titleOf(parent))} · ID ${parent.id}　${esc(parent.content.slice(0,110))}</span></button>`:''}
+   ${parent&&!thread?`<button class="parent" data-action="details">${icon('replies')}<span>${esc(titleOf(parent))} · ID ${parent.id}　${parent.deleted_at?'主帖已由作者删除':esc(parent.content.slice(0,110))}</span></button>`:''}
    ${p.title&&thread?'<h3>'+esc(p.title)+'</h3>':''}
-   <p class="text${thread?'':' clip'}">${esc(p.content)}</p>
+   ${p.edited_at?`<small>编辑时间 · ${clock(p.edited_at)}</small>`:''}
+   ${p.pending_edit?'<small>原文</small>':''}
+   ${p.deleted_at?`<p class="removed">${clock(p.deleted_at)} · 原文已由作者删除，仅保留讨论占位。恢复可见性不会找回原文。</p>`:
+    `<p class="text${thread||p.pending_edit?'':' clip'}">${esc(p.content)}</p>${proposal(p,blocked)}`}
    ${p.visibility==='review'?'<div class="reason">'+esc(p.reason||'未记录具体审核原因，请人工复核。')+'</div>':''}
    ${blocked?'<div class="reason">主帖未公开，回复随主帖不可见。请先核查主帖。</div>':''}
    ${thread&&p.type==='issue'?statusHistory(p):''}
    <div class="actions">
     ${!p.parent?`<small>${icon('like')}${p.like_count} 赞　${icon('messages')}${replies.length} 条回复</small>`:''}
-    ${root.visibility==='public'&&!showReply?act('reply',p.parent?'回复主帖':'官方回复','accent'):''}
+    ${canReply(root)&&!showEditor?act('reply',p.parent?'回复主帖':'官方回复','accent'):''}
+    ${canRevise(p)&&!showEditor?act('edit_official','编辑官方回复','accent'):''}
     ${!thread?act('details',p.parent?'查看讨论':'查看详情'):''}
-    ${p.type==='issue'?`<select data-status aria-label="修改 Issue #${p.issue_number} 状态">${opt(states,p.status)}</select>`:''}
-    ${p.visibility!=='public'?act('restore',p.visibility==='review'?'审核通过':'恢复','accent',!restorable(p)):''}
-    ${p.visibility!=='hidden'?act('hide','隐藏'):''}
+    ${p.type==='issue'&&!p.deleted_at?`<select data-status aria-label="修改 Issue #${p.issue_number} 状态">${opt(states,p.status)}</select>`:''}
+    ${p.visibility!=='public'?act('restore',p.deleted_at?'恢复讨论占位':p.visibility==='review'?'审核通过':'恢复','accent',!restorable(p)):''}
+    ${p.visibility!=='hidden'?act('hide',p.deleted_at?'隐藏讨论':'隐藏'):''}
     ${act('delete',icon('trash')+'删除','danger')}
    </div>
-   ${showReply?`<div class="editor"><label>官方回复 · ${esc(titleOf(root))} · ID ${root.id}
+   ${showEditor?`<div class="editor"><label>${editing?'编辑官方回复 · 仅可修改一次 · ID '+p.id:'官方回复 · '+esc(titleOf(root))+' · ID '+root.id}
     <textarea rows="3" placeholder="输入回复内容……" autocomplete="off">${esc(text)}</textarea></label>
-    <div class="actions"><small>${count} / 1000</small>${act('cancel','取消')}${act('send','发布回复','primary',!text.trim()||count>1000)}</div></div>`:''}
+    <div class="actions"><small>${count} / 1000</small>${act('cancel','取消')}${act('send',editing?'保存修改':'发布回复','primary',checkText(text,p,editing))}</div></div>`:''}
   </div>
  </article>`
 }
@@ -350,7 +382,8 @@ function batch(){
  const allOn=all.length&&all.every(c=>c.checked)
  $('#batch').innerHTML=all.length?`<label><input type="checkbox" id="check-all" ${allOn?'checked':''}>本页全选</label>
   <span>${selected.size?'已选 '+selected.size+' 条':'共 '+total+' 条'}</span>
-  ${selected.size?`<button id="batch-restore" class="accent" ${rows.every(restorable)?'':'disabled'}>${view==='review'?'批量审核通过':'批量公开'}</button>
+  ${selected.size?`<button id="batch-restore" class="accent" ${rows.every(p=>restorable(p)&&!(view==='review'&&p.pending_edit))?'':'disabled'}>${view==='review'?'批量审核通过':'批量公开'}</button>
+  ${view==='review'&&rows.some(p=>p.pending_edit)?'<small>请逐条审核修改。</small>':''}
   <button id="batch-hide" ${rows.every(p=>p.visibility!=='hidden')?'':'disabled'}>批量隐藏</button><button id="uncheck">取消选择</button>`:''}`:''
 }
 function results(){
@@ -426,9 +459,10 @@ app.oninput=e=>{
  if(el.id==='search'){keyword=el.value;refilter()}
  if(el.tagName==='TEXTAREA'){
   const body=el.value,n=Array.from(body).length,pane=el.closest('.editor')
+  const id=Number(el.closest('article').dataset.id)
   drafts.set(editor,body)
   pane.querySelector('small').textContent=n+' / 1000'
-  pane.querySelector('button[data-action=send]').disabled=!body.trim()||n>1000
+  pane.querySelector('button[data-action=send]').disabled=checkText(body,byId.get(id),editor===draftKey(id,'edit_official'))
  }
 }
 app.onchange=async e=>{
@@ -465,13 +499,17 @@ app.addEventListener('click',e=>{
   case 'details':return details(p.parent||id)
   case 'delete':return confirmDelete(p)
   case 'hide':case 'restore':return run({op:action,ids:[id]})
-  case 'reply':
-   editor=id;results()
+  case 'approve_edit':case 'reject_edit':return run({op:action,id})
+  case 'reply':case 'edit_official':
+   editor=draftKey(id,action)
+   if(!drafts.has(editor))drafts.set(editor,action==='edit_official'?p.content:'')
+   results()
    $('#list textarea').focus()
    return
-  case 'cancel':editor=null;drafts.delete(id);results();return
+  case 'cancel':drafts.delete(editor);editor=null;results();return
   case 'send':
-   return run({op:'reply',id:p.parent||id,content:drafts.get(id)})
+   if(editor===draftKey(id,'edit_official'))return run({op:'edit_official',id,content:drafts.get(editor)})
+   return run({op:'reply',id:p.parent||id,content:drafts.get(editor)})
  }
 })
 

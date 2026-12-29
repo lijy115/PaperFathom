@@ -42,6 +42,44 @@ class BoardTests(unittest.TestCase):
         self.assertEqual((counts['posts'], counts['actions'], counts['likes']), (2, 2, 1))
         self.assertNotIn('throttle', snap['tables'])
 
+    def test_restore_pre_ownership_archive(self):
+        snap = sample()
+        snap['format'] = 1
+        del snap['tables']['ownership']
+        result = board.restore_check(snap)
+        self.assertEqual(result['posts'], 2)
+        self.assertEqual(result['likes'], 1)
+        self.assertNotIn('ownership', result)
+
+    def test_private_ownership_roundtrip(self):
+        snap = sample()
+        self.assertEqual(snap['format'], 2)
+        rows = snap['tables']['ownership']
+        self.assertEqual(rows[0]['post'], 2)
+        rows.insert(0, dict(post=1, owner='a' * 64, tag='1234BEEF', edit_count=0,
+                            edited_at=None, deleted_at=None, pending_edit='A proposed change',
+                            pending_at='w', pending_key='test'))
+        self.assertEqual(board.restore_check(snap)['ownership'], 2)
+        rows[0].update(pending_edit=None, pending_key=None, pending_at=None,
+                       owner=None, tag=None, deleted_at='z')
+        with self.assertRaisesRegex(ValueError, 'inconsistent author'):
+            board.restore_check(snap)
+
+    def test_additive_migration_never_infers_a_visitor(self):
+        sql = (board.ROOT / 'backend/schema.sql').read_text(encoding='utf8')
+        old, _ = sql.split('-- Additive ownership migration.')
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.executescript(old)
+            db.execute("""INSERT INTO posts VALUES
+                (30,'issue',NULL,15,'同名','','历史内容','pending','public',0,'fixture','t','t')""")
+            prior = db.execute('SELECT * FROM posts').fetchall()
+            for _ in range(2):
+                db.executescript(sql)
+                self.assertEqual(db.execute('SELECT * FROM posts').fetchall(), prior)
+                self.assertEqual(db.execute('SELECT value FROM numbering').fetchone(), (15,))
+                self.assertEqual(db.execute('SELECT * FROM ownership').fetchall(), [])
+                self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
     def test_resume_detects_mutation(self):
         with self.assertRaises(ValueError):
             board.export_pages(lambda q: {'revision': q['page'], 'rows': [{}] * 100})

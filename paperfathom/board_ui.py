@@ -6,6 +6,7 @@ import socket
 import sys
 import threading
 import time
+import unicodedata
 import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +27,7 @@ CSP = ("default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self';
 LINK = re.compile(r'https?:|www\.|[a-z0-9-]+\.(?:com|org|net|cn|io|xyz)\b', re.I)
 PUBLIC_FIELDS = ('id', 'type', 'parent', 'issue_number', 'nickname', 'title', 'content',
                  'status', 'visibility', 'official', 'created_at', 'updated_at', 'like_count')
+EDIT_FIELDS = ('edited_at', 'deleted_at', 'pending_edit', 'pending_at')
 
 
 class Problem(Exception):
@@ -44,10 +46,24 @@ def current(revision, expected):
 
 
 def reason(row):
-    if row['visibility'] != 'review':
+    if row.get('pending_edit'):
+        text = row['pending_edit']
+    elif row['visibility'] == 'review':
+        text = ' '.join(row[k] for k in ('nickname', 'title', 'content'))
+    else:
         return ''
-    text = ' '.join(row[k] for k in ('nickname', 'title', 'content'))
     return '含链接或域名，符合当前审核规则' if LINK.search(text) else '原始审核原因未记录'
+
+
+def display_row(row):
+    # Older Workers do not supply edit metadata. Never relay ownership credentials.
+    post = {k: row[k] for k in PUBLIC_FIELDS}
+    post.update({k: row.get(k) for k in EDIT_FIELDS})
+    post['edit_count'] = int(row.get('edit_count') or bool(post['edited_at']))
+    if post['deleted_at']:
+        post.update(nickname='', title='', content='', pending_edit=None, pending_at=None)
+    post['reason'] = reason(post)
+    return post
 
 
 class Dashboard:
@@ -114,8 +130,7 @@ class Dashboard:
             if page == 1:
                 revision = part['revision']
             current(part['revision'], revision)
-            for row in part['posts']:
-                posts.append({**{k: row[k] for k in PUBLIC_FIELDS}, 'reason': reason(row)})
+            posts.extend(display_row(row) for row in part['posts'])
             actions.extend({k: a[k] for k in ('id', 'post', 'action', 'value', 'created_at')}
                            for a in part['actions'])
             if max(len(part['posts']), len(part['actions'])) < 100:
@@ -135,7 +150,8 @@ class Dashboard:
             # and deleted issue numbers locally, without any message text.
             old, number = self.notes.get(stamp, [None, None])
             if self.last_action is not None and a['id'] > self.last_action:
-                old = previous.get(a['post'], {}).get(a['action'])
+                if a['action'] in ('visibility', 'status'):
+                    old = previous.get(a['post'], {}).get(a['action'])
                 number = self.numbers.get(a['post'])
                 if old or number:
                     self.notes[stamp] = [old, number]
@@ -191,12 +207,32 @@ class Dashboard:
             ensure(type(key) is int and key in self.rows)
             row = self.rows[key]
             payload.update(id=key)
+            if op != 'delete':
+                ensure(not row['deleted_at'], '作者已删除原文，仅保留讨论。', 409)
+            if op in ('approve_edit', 'edit_official'):
+                parent = self.rows.get(row['parent'])
+                ensure(row['visibility'] == 'public' and (row['parent'] is None or
+                       (parent and parent['visibility'] == 'public')), '请先核对正文和主帖的公开状态。', 409)
+                ensure(not row['edit_count'] and not row['edited_at'], '该内容已编辑。', 409)
             if op == 'reply':
                 ensure(row['parent'] is None and row['visibility'] == 'public', '请回复已公开的主帖。')
                 content = data.get('content')
                 ensure(isinstance(content, str) and 1 <= len(content.strip()) <= 1000)
                 payload.update(content=content.strip())
                 message = '已发布官方回复。'
+            elif op in ('approve_edit', 'reject_edit'):
+                ensure(row['pending_edit'] and not row['official'], '没有待审核修改。', 409)
+                ensure('content' not in data, '仅可接受或拒绝作者提交的修改。')
+                message = '已通过修改，正文已更新。' if op == 'approve_edit' else '已拒绝修改，作者仍可再次提交。'
+            elif op == 'edit_official':
+                ensure(row['type'] == 'reply' and row['official'] == 1 and not row['pending_edit'],
+                       '只能编辑官方回复。', 403)
+                content = data.get('content')
+                ensure(isinstance(content, str))
+                text = unicodedata.normalize('NFKC', content.strip())
+                ensure(1 <= len(text) <= 1000 and text != row['content'], '请填写与原文不同的回复。')
+                payload.update(content=text)
+                message = '已更新官方回复，此条不可再次编辑。'
             elif op == 'status':
                 value = data.get('value')
                 ensure(row['type'] == 'issue' and value in ('pending', 'progress', 'resolved', 'closed'))
@@ -239,6 +275,19 @@ class Console(ThreadingHTTPServer):
 
     def handle_error(self, *args):
         pass  # Never log request bodies, traceback paths or caller addresses.
+
+    def shutdown_request(self, request):
+        # A GET or rejected request may still have bytes in flight. On Windows
+        # closing with unread bytes can reset TCP before the reply reaches the
+        # client. Finish sending first, then discard at most one bounded chunk.
+        try:
+            request.shutdown(socket.SHUT_WR)
+            request.settimeout(0.1)
+            request.recv(16000)
+        except OSError:
+            pass
+        finally:
+            self.close_request(request)
 
     def transact(self, token, data):
         with self.lock:
