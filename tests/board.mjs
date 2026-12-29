@@ -142,14 +142,31 @@ if(process.argv.includes('--serve')){
  await post(msg,429,{ip:'rate'})
  const restored=new DatabaseSync(':memory:')
  restored.exec(schema)
- for(const table of ['posts','likes','actions','numbering']){
+ // Match board.restore_check: replaying old replies must not overwrite a
+ // later status timestamp or duplicate audit entries in the restored DB.
+ const triggers=restored.prepare("SELECT name FROM sqlite_master WHERE type='trigger' ORDER BY name").all()
+ for(const {name} of triggers)restored.exec('DROP TRIGGER "'+name+'"')
+ const tables=['posts','likes','actions','numbering','sqlite_sequence','board_revision']
+ restored.exec('BEGIN; PRAGMA defer_foreign_keys=ON')
+ for(const table of tables){
   restored.exec('DELETE FROM '+table)
   for(const row of db.prepare('SELECT * FROM '+table+' ORDER BY rowid').all()){
    const vals=Object.values(row)
    restored.prepare('INSERT INTO '+table+' VALUES('+vals.map(()=>'?').join()+')').run(...vals)
   }
-  assert.deepEqual(db.prepare('SELECT * FROM '+table).all(),restored.prepare('SELECT * FROM '+table).all())
  }
+ restored.exec('COMMIT')
+ restored.exec(schema)
+ for(const table of tables){
+  const sql='SELECT * FROM '+table+' ORDER BY rowid'
+  assert.deepEqual(restored.prepare(sql).all(),db.prepare(sql).all())
+ }
+ assert.deepEqual(restored.prepare("SELECT name FROM sqlite_master WHERE type='trigger' ORDER BY name").all(),triggers)
+ assert.deepEqual(restored.prepare('PRAGMA foreign_key_check').all(),[])
  assert.equal(restored.prepare('PRAGMA integrity_check').get().integrity_check,'ok')
+ restored.prepare("UPDATE posts SET status='closed' WHERE id=?").run(created.id)
+ assert.equal(restored.prepare("SELECT value FROM actions WHERE post=? AND action='status' ORDER BY id DESC LIMIT 1").get(created.id).value,'closed')
+ const revisionOf=conn=>conn.prepare('SELECT revision FROM board_revision').get().revision
+ assert.equal(revisionOf(restored),revisionOf(db)+1)
  console.log('Board SQLite migration, admission, anti-spam, admin, counters, moderation, export and restore OK')
 }
