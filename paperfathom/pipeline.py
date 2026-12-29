@@ -330,7 +330,14 @@ def screen(groups, rules):
             if item.get("kind") == "news":
                 cat = news_category(item, rules)
                 outlet = rules["sources"]["sources"].get(item["source"],{})
-                if outlet.get("editorial"):
+                if outlet.get("market"):
+                    from .markets import admit
+                    from .publisher import link
+                    if not link(item["url"]) or not admit(item["title"],item["source"]):
+                        audit["rejected"]["market_filter"] += 1
+                        continue
+                    cat = "财经市场"
+                elif outlet.get("editorial"):
                     from .pulse import industry
                     from .publisher import link
                     cat = industry(item["title"], item["source"], outlet["editorial"]=="media", outlet.get("release"))

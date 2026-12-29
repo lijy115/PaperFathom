@@ -29,7 +29,7 @@
   "evidence":{"E0":"仅题录","E1":"原文摘要","E2":"可使用的全文","E3":"全文与补充材料","E4":"全文与核对过的官方实现"},
   "eligibility":{"minimum":"E2","require_all_dimensions":true,"independent_reviews":2,"review_gap":10},
   "relevance":{"title":2,"abstract":1,"minimum_per_group":1},
-  "event_attention":{"revision":"24.0-1","periods":[1,6,12,24,72,168,720],"balance":{"coverage":25,"velocity":20,"authority":15,"progress":15,"community":10,"research":10,"platforms":5},"legacy_events":{
+  "event_attention":{"revision":"24.1-1","periods":[1,6,12,24,72,168,720],"balance":{"coverage":25,"velocity":20,"authority":15,"progress":15,"community":10,"research":10,"platforms":5},"legacy_events":{
     "event-0122682f2a0968de5b3729fb": "news-4f08dc2c52664393cc109600",
     "event-0156bd60ece87fb086948dd3": "news-e629ad56ba188dff349f6431",
     "event-0c1959b65310bacc19bcfa45": "news-3826195f3509937cda26f2ea",
@@ -117,7 +117,7 @@
     "news-84185d592af9744454dd49fd":["https://huggingface.co/google/medgemma-2-e4b-it","https://huggingface.co/google/medgemma-2-26b-a4b-it"],
     "news-d7417dfadd3c8dbcfe25c863":["https://github.com/dacorvo/video-generation"]
   },"windows":[24,72,168,720],"weights":{"recency":40,"independent":30,"progress":20,"evidence":10}},
-  "news":{"half_life_hours":36,"window_hours":72,"recent_source_hours":6,"weights":{"independent":3,"official":2,"new_sources":1,"progress":3,"community":1}},
+  "news":{"half_life_hours":36,"window_hours":24,"recent_source_hours":6,"weights":{"independent":3,"official":2,"new_sources":1,"progress":3,"community":1}},
   "popularity":"按同领域同龄样本比较引用和社区关注，缺值单列",
   "reproducibility":"分别核对许可、代码、权重、数据与训练条件，缺证据保持未知",
   "transfer":"记录源领域、候选任务、条件和风险，未经实测只作设想"

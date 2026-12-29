@@ -6,7 +6,7 @@ const [target='site',channel='chrome',label]=process.argv.slice(2)
 const local=!target.startsWith('https://')
 if(local)assert.match(target,/^[\w-]+(?:\/[\w-]+)*$/)
 const base=local?'http://127.0.0.1:8765/PaperFathom/':target
-const dir=label&&'data/live/v240/'+label
+const dir=label&&'data/live/v241/'+label
 const widths=[320,375,390,430,768,1024,1280,1366,1440,1536,1920,2560]
 if(dir){
  assert.match(label,/^[\w-]+$/)
@@ -21,7 +21,7 @@ async function verifyManifest(browser,script,css){
  const old='news-'+'a'.repeat(24),latest='news-'+'b'.repeat(24)
  const report=(id,date)=>({id,event:'event-'+id.slice(5),title:id,title_zh:'隔离测试',title_en:'Fixture',brief:'隔离筛选测试',brief_en:'Filter fixture',news_level:'E1',eligible:true,
   published_at:date,latest_report:date,event_at:date,date:date.slice(0,10),kind:'news',reports:[id],attribution:{org:'demo'},sources:['demo'],
-  nature:'科研成果',desk:'人工智能',source_type:'research',url:'https://example.org/',heat:{72:26}})
+  nature:'科研成果',desk:'人工智能',source_type:'research',url:'https://example.org/',heat:{24:26}})
  const first=report(old,older),next=report(latest,later)
  let changed=false
  await s.route('**/*',route=>{
@@ -45,7 +45,7 @@ async function verifyManifest(browser,script,css){
   assert.equal(await s.locator('.story').count(),1)
   await prompt.click()
   await s.locator('.story').nth(1).waitFor({timeout:5000})
-  assert.equal(new URL(s.url()).searchParams.get('channel'),'research')
+  assert.equal(new URL(s.url()).searchParams.get('channel'),null)
   assert.equal(await s.locator('.story').first().getAttribute('data-event'),next.event)
   assert.deepEqual(errors,[])
  }finally{await s.close()}
@@ -99,10 +99,8 @@ async function run(){
    if(width===390){
     await shot('mobile-'+route)
     if(route==='live-feed'){
-     assert.equal(await $('#flash-filters').isVisible(),false)
-     await click('.wire-toggle')
      assert.equal(await $('#flash-filters').isVisible(),true)
-     await click('.wire-toggle')
+     assert.equal(await $('.desk-filter a').count(),8)
     }
    }
   }
@@ -110,9 +108,10 @@ async function run(){
  }
  await visit('news/')
  assert.equal(await $('aside nav:first-of-type a').nth(3).innerText(),'实时快讯')
- const expected=await page.evaluate(()=>Math.min(10,news.filter(x=>x.eligible&&x.news_level!=='E0'&&x.heat?.[72]!=null).length))
+ const expected=await page.evaluate(()=>rankedStories(news).length)
  assert.equal(await $('.story').count(),expected)
  assert.equal(await $('.story .story-blurb').count(),expected)
+ assert.equal(await $('main .periods').count(),0)
  await shot('top-stories')
  await layout('news')
  if(expected>=4){
@@ -191,24 +190,44 @@ async function run(){
  const count=Number(tip.match(/· (\d+) /)[1])
  assert.equal(await $('.newsfeed .story').count(),Math.min(count,20))
  await click('.feed-count a')
- await click('[data-act=desks]')
- assert.equal(await $('#other-desks').isVisible(),true)
- if(total){
-  const link=await page.evaluate(()=>news.find(x=>x.event===document.querySelector('.story').dataset.event).desk)
-  await click('.flash-filter a[href*="desk='+encodeURIComponent(link)+'"]')
-  assert.ok(await $('.story').count())
- }else await click('.desk-filter a:nth-child(2)')
- await shot('news-category')
- await click('.channels>a:nth-child(2)')
- assert.equal(new URL(page.url()).searchParams.get('channel'),'official')
- await click('.feed-count a')
+ assert.equal(await $('.channels,.feed-range,.wire-toggle,#other-desks,.flash-filter select,.flash-filter input[type=date],.periods').count(),0)
+ await shot('controls','.flash-filter')
+ assert.ok(await page.evaluate(()=>Math.abs(document.querySelector('.modes a').getBoundingClientRect().top-document.querySelector('#flash-filters').getBoundingClientRect().top)<5))
+ for(let i=1;i<=8;i++){
+  await click('.desk-filter a:nth-child('+i+')')
+  assert.equal(await $('.desk-filter a.selected').count(),1)
+  if(i===8&&await $('.story').count()){
+   await shot('markets')
+   await click('.story [data-act=analysis]')
+   await $(dialog+'.evnote').waitFor()
+   await shot('markets-ai')
+   await page.keyboard.press('Escape')
+   await $('.event-reader').waitFor({state:'detached'})
+  }
+ }
+ await click('.desk-filter a:first-child')
  await click('.modes a:nth-child(3)')
- assert.equal(new URL(page.url()).searchParams.get('mode'),'timeline')
- await click('.periods a:nth-child(4)')
- assert.equal(new URL(page.url()).searchParams.get('hours'),'24')
+ const search=$('#flash-filters input')
+ for(const word of ['OpenAI','DeepMind','NVIDIA','机器之心','量子位','GitHub','世界模型','具身智能','医学影像','芯片','英伟达','NVDA','上证指数']){
+  await search.fill(word);await search.press('Enter')
+  assert.equal(new URL(page.url()).searchParams.get('mode'),'timeline')
+  assert.equal(new URL(page.url()).searchParams.get('q'),word)
+  console.log(word,await $('.feed-count').innerText())
+ }
+ await page.goBack()
+ assert.equal(await search.inputValue(),'NVDA')
+ await page.goForward()
+ assert.equal(await search.inputValue(),'上证指数')
+ await click('.clear-query')
+ assert.equal(await search.inputValue(),'')
  await click('.modes a:nth-child(4)')
  assert.equal(new URL(page.url()).searchParams.get('mode'),'attention')
  await click('.feed-count a')
+ if(await $('.pager a').count()){
+  await click('.pager a:last-child')
+  assert.equal(new URL(page.url()).searchParams.get('page'),'2')
+  await click('.pager a:first-child')
+ }
  await click('header [data-act=lang]')
  assert.equal(await $('main h1').innerText(),'Live Feed')
  assert.equal(await $('.story-blurb').count(),total)

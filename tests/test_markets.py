@@ -1,0 +1,65 @@
+"""V2.4.1. Tests use fixed public-style fixtures only."""
+import json
+import unittest
+from paperfathom import bulletin, markets, news
+from paperfathom.classifier import load_rules
+from test_newsdesk import report
+
+
+class Wire(unittest.TestCase):
+    stamp="2026-12-29T08:00:00Z"
+
+    def setUp(self):
+        rules=load_rules()
+        self.policy=dict(rules["scoring"]["event_attention"],sources={},window_hours=rules["scoring"]["news"]["window_hours"])
+        self.assertEqual(self.policy["window_hours"],24)
+
+    def test_boundary(self):
+        for at,expected in [("2026-12-28T07:59:59Z",False),("2026-12-28T08:00:00Z",False),
+                            ("2026-12-28T08:00:01Z",True),(self.stamp,True),("2026-12-29T08:00:01Z",False)]:
+            row=report("a","Observation",published_at=at,news_level="E1",eligible=True)
+            news.group([row],self.stamp,self.policy)
+            self.assertEqual(len(news.ranking([row])),int(expected))
+
+    def test_copy_backfill_and_new_step(self):
+        old=report("a","Product preview",published_at="2026-12-24T08:00:01Z",eligible=True,news_level="E1")
+        copy=report("b","Repost",published_at=self.stamp)
+        fresh=report("c","Launch",published_at=self.stamp,backfill=True)
+        self.policy["bindings"]={"a":{"key":"joint"},"b":{"key":"joint","copy":"a","step":"launch"},
+                                 "c":{"key":"joint","step":"launch"}}
+        news.group([copy,old,fresh],self.stamp,self.policy)
+        self.assertEqual(old["event_at"],old["published_at"])
+        self.assertEqual(news.ranking([old]),[])
+        fresh.pop("backfill")
+        news.group([old,copy,fresh],self.stamp,self.policy)
+        self.assertEqual(old["event_at"],self.stamp)
+        self.assertEqual(old["heat_parts"]["24"]["chains"],1)
+        self.assertEqual(len(news.ranking([old,old])),1)
+
+    def test_facets(self):
+        a=report("a","NVIDIA releases AI chip and reports earnings",desk="芯片与算力",nature="产品发布",reports=["a","b"])
+        b=report("b","临床医学影像与遥感卫星",desk="医学科技",reports=["a","b"])
+        markets.sections([a,b],{})
+        self.assertEqual(a["desk"],"芯片与算力")
+        self.assertEqual(set(a["sections"]),set(markets.SECTIONS)-{"科研开源"})
+        self.assertEqual(len(markets.LEGACY),12)
+        markets.sections([b,a],{})
+        self.assertEqual(len(a["sections"]),6)
+
+    def test_spam_and_financial_numbers(self):
+        self.assertTrue(markets.admit("外匯基金發行債券","hkbulletins"))
+        self.assertFalse(markets.admit("薦股 热门股票 目标价 买入","hkbulletins"))
+        self.assertFalse(markets.admit("荐股 目标价","other"))
+        self.assertTrue(markets.admit("SEC proposes a securities trading rule","secwire"))
+        markets.check_market(["同比 8%"],"Sales increased 8% YoY")
+        for claim in ["增长 8%","$8 million","同比 8","盘后 8","NASDAQ","目标价"]:
+            with self.assertRaises(ValueError):
+                markets.check_market([claim],"Reported 8 users")
+        r=report("m","Federal Reserve statement",category="财经市场")
+        job=bulletin.request([r],"flash")
+        self.assertIn("market",json.loads(job["raw"])["text"]["format"]["schema"]["properties"]["items"]["items"]["properties"])
+
+    def test_balance(self):
+        rows=[dict(eligible=True,event=str(i),id=str(i),reports=[str(i)],sections=["财经市场"] if i<6 else ["医学科技"],
+                   event_at=self.stamp,heat={"24":100-i}) for i in range(9)]
+        self.assertEqual([r["id"] for r in news.ranking(rows)],list("012678"))

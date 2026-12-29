@@ -376,7 +376,7 @@ async function go(){
    if(await page.locator('article').count())await shot(f)
   }
   await visit('trending')
-  assert.equal(await page.locator('.periods a').count(),7)
+  assert.equal(await page.locator('.periods a').count(),0)
   assert.equal(await page.locator('.hourly a').count(),24)
   assert.equal(await page.locator('.flash-filter .modes a').count(),4)
   await visit('trending?mode=hot')

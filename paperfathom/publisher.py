@@ -21,7 +21,7 @@ from .news import group, related
 from .reading import cues, question, title_guide
 
 FIELDS = """record_type platform isbn edition_checked publication admission_hold linked_published linked_preprint linked_version_of version_of extension_of preprint_record publication_record id kind title authors institutions venue doi arxiv_id pmid connections openalex_id forum_id dblp_id first_public_at published_at
-publisher promoted first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update category directions domains topics evidence""".split()
+publisher promoted first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update backfill category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
 
@@ -126,7 +126,7 @@ def apply_edit(row,edits):
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""publisher_rule quartiles promoted url sources added date changed signals body_check quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
         grade venue_code status versions event event_aliases source_updated_at event_notice reports chains event_at action signal heat_parts progress heat heat_history beats samples attribution advances evidence_chains discussions latest_report publishers assessment
-        story check verdicts desk nature news_level eligible title_en brief_en source_type summary_from question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        story check verdicts desk sections fine_tags nature news_level eligible title_en brief_en source_type summary_from question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
         for k in ("first_indexed_at","first_fulltext_at","first_abstract_at"):
@@ -455,7 +455,8 @@ def views(site,catalog):
             continue
         sources.setdefault(r["sources"][0],r)
     available=[r for r in events if r.get("eligible")]
-    picks=sorted(available,key=lambda r:r.get("heat",{}).get("72") or 0,reverse=True)[:2]
+    from .news import ranking
+    picks=ranking(available,catalog["meta"].get("news_window",24))[:3]
     picks.extend(r for r in list(sources.values())[:5] if r not in picks)
     picks.extend(r for r in available[:5] if r not in picks)
     focus = sorted((r for r in papers if r.get('focus') or r.get('level',0)>=3),key=lambda r:r.get('level',0),reverse=True)
@@ -555,12 +556,12 @@ def views(site,catalog):
         if item.get("ai"):
             lean["ai"]={"prompt":item["ai"]["prompt"],"basis":item["ai"]["basis"]}
         lean["samples"]=item.get("samples",[])[-2:]
-        lean["heat_parts"]={k:v for k,v in item.get("heat_parts",{}).items() if k in ("24","72")}
+        lean["heat_parts"]={k:v for k,v in item.get("heat_parts",{}).items() if k==str(meta.get("news_window",24))}
         headlines.append(lean)
     from .news import instant
     current={x["event"] for x in available if
              0<=(instant(meta["stamp"])-instant(x["event_at"])).total_seconds()<=30*86400}
-    keep=set("""id kind date title title_zh title_en brief brief_en url desk nature sources source_type
+    keep=set("""id kind date title title_zh title_en brief brief_en url desk sections fine_tags backfill nature sources source_type
                 event event_at latest_report published_at reports advances heat chains evidence_chains
                 discussions publishers progress samples beats eligible news_level summary_from event_aliases
                 category links action signal event_notice""".split())
@@ -583,7 +584,7 @@ def views(site,catalog):
     shell["rows"] = [{k:v for k,v in item.items() if k in (
         "id","kind","date","title","title_zh","sources","status","directions","domains","topics","authors",
         "repository","cards","reports","event_notice","venue_code","added","changed","version","focus",
-        "display_title","level","desk","nature","news_level","source_type","title_en","brief_en","eligible","event_at","latest_report","heat","chains","advances","brief","ai_state","url","action","category","event")} for item in featured.values()]
+        "display_title","level","desk","sections","fine_tags","backfill","nature","news_level","source_type","title_en","brief_en","eligible","event_at","latest_report","heat","chains","advances","brief","ai_state","url","action","category","event")} for item in featured.values()]
     for item in shell["rows"]:
         info=featured[item["id"]].get("quality",{})
         if "depth" in info:
@@ -689,13 +690,15 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                 r["beats"]=beats(r["title"])
                 r.setdefault("event","event-"+r["id"].split("-")[-1])
         community=project(folder/"public"/"pulse.json",rows)["events"]
-        policy=dict(rules["scoring"]["event_attention"],sources=rules["sources"]["sources"])
+        policy=dict(rules["scoring"]["event_attention"],window_hours=rules["scoring"]["news"]["window_hours"],sources=rules["sources"]["sources"])
         from .bulletin import merge_cache, prepare, promote
         reports=[r for r in rows if r["kind"]=="news"]
         merge_cache(reports,read_checked(folder/"public"/"newsroom.json"))
         prepare(reports,policy)
         group(reports,stamp,policy,community)
         promote(reports)
+        from .markets import sections
+        sections(reports,policy["sources"])
         related(rows)
         for report in reports:
             db.execute("INSERT OR IGNORE INTO heat VALUES(?,?,?)",
@@ -775,7 +778,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
         revisions = [json.loads(x[0]) for x in db.execute("SELECT payload FROM issues ORDER BY day,revision")]
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
-        meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
+        meta = dict(stamp=stamp, day=local(stamp), news_window=policy["window_hours"], health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
         # Successful collection receipts only. Never backfill missing polling windows.
         from .news import instant
         hours=set(prior_meta.get("news_hours",[]))

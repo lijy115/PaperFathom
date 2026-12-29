@@ -27,7 +27,7 @@ on:
         type: boolean
         default: false
       news_only:
-        description: Retry just the research feeds, keeping paper timestamps
+        description: Refresh technology and market feeds without changing paper timestamps
         type: boolean
         default: false
       briefs_only:
@@ -108,6 +108,7 @@ jobs:
         run: |
           python -m unittest discover -s tests
           node --check web/app.js
+          node --check web/preferences.js
           python -m paperfathom restore
           python -m paperfathom verify
       - name: Pin original paper identities before ingestion
@@ -225,9 +226,23 @@ jobs:
           previous=json.loads(Path("data/public/coverage.json").read_bytes())["meta"]
           stamp,raw=sqlite3.connect("data/paperfathom.sqlite3").execute("SELECT stamp,health FROM runs ORDER BY stamp DESC,rowid DESC LIMIT 1").fetchone()
           health=json.loads(raw)
+          # Rebuild on an expiration even when every feed returned 304.
+          from paperfathom.news import instant
+          from paperfathom.classifier import load_rules
+          window=load_rules()["scoring"]["news"]["window_hours"]
+          def expired():
+              for file in Path("data/public").glob("*.jsonl"):
+                  with file.open(encoding="utf8") as records:
+                      for line in records:
+                          row=json.loads(line)
+                          if row.get("kind")!="news" or not row.get("eligible") or row.get("heat",{}).get(str(window)) is None:
+                              continue
+                          if (instant(stamp)-instant(row["event_at"])).total_seconds()>=window*3600:
+                              return True
+              return False
           if (os.environ.get("PF_VERIFIED") and Path("data/public/usage.json").exists() and
               stamp[:10]==previous["stamp"][:10] and health and
-              all(h["statuses"].get("unchanged") for h in health.values())):
+              all(h["statuses"].get("unchanged") for h in health.values()) and not expired()):
               print("unchanged=true")
           PY
       - name: Generate public site and validate before persistence

@@ -11,11 +11,11 @@ from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from . import ai
+from . import ai, markets
 from .pipeline import inspect_text
 
 DESKS = ("人工智能","计算机视觉","世界模型","机器人与具身智能","芯片与算力","工业科技",
-         "医学科技","遥感与航天","开源与开发","科研前沿","企业动态","政策与产业")
+         "医学科技","遥感与航天","开源与开发","科研前沿","企业动态","政策与产业","财经市场")
 NATURE = ("官方发布","媒体报道","科研成果","产品发布","开源发布","社区讨论","产业动态","未证实消息")
 MATCH = {
     6:r"radiolog|clinical|medical|diagnos|hospital|ultrasound|\bmri\b|医疗|医学|诊断|医院",
@@ -46,7 +46,7 @@ def classify(row, spec):
     desk=next((n for n,pattern in MATCH.items() if re.search(pattern,text,re.I)),9)
     nature=7 if re.search(r"\brumou?r|传闻|传言|网传|据爆料",text,re.I) else (
         1 if source=="media" else 5 if source=="community" else 4 if source=="opensource" else 2 if source=="research" else 0)
-    row.update(desk=DESKS[desk],nature=NATURE[nature],source_type=source)
+    row.update(desk="财经市场" if spec.get("market") else DESKS[desk],nature=NATURE[nature],source_type=source)
 
 
 def clean(value, title):
@@ -268,13 +268,19 @@ conditional. Include source indices in refs (zero-based, short array). Chinese a
             cap=2000
             if mode=="focus":
                 model="gpt-6.1-terra"
+    market=mode!="match" and any(x.get("category")=="财经市场" or x.get("desk")=="财经市场"
+        or any(pattern.search(x["title"]) for pattern in markets.MARKET) for x in batch)
+    if market:
+        prompt+="\n"+markets.PROMPT
+        fields["market"]=structure({k+suffix:string for k in markets.FIELDS for suffix in ("","_en")})
+        cap+=300*len(batch)
     schema=structure(dict(items=dict(type="array",items=structure(fields))))
     payload=dict(model=model,input=ai.encode(facts).decode(),instructions=POLICY+"\n"+prompt,
                  store=False,service_tier="default",max_output_tokens=cap,reasoning=dict(effort="none"),
                  text=dict(format=dict(type="json_schema",name="wire",strict=True,schema=schema)))
     raw=ai.encode(payload)
     upper=((len(raw)+4096)*max(250,ai.PRICES[model][2])+cap*ai.PRICES[model][3])*11//10
-    return dict(model=model,raw=raw,full=True,revision=VERSION,upper=upper,mode=mode,batch=batch,
+    return dict(model=model,raw=raw,full=True,revision=VERSION,upper=upper,mode=mode,batch=batch,market=market,
                 key=ai.sha(VERSION+raw.decode()))
 
 
@@ -347,6 +353,17 @@ def accept(job, result):
                 level="E3" if multi and ample else "E2"
                 if level!="E3":
                     fields["impact"]=fields["impact_en"]=""
+            if (item["desk"]=="财经市场" or r.get("category")=="财经市场" or r.get("desk")=="财经市场"
+                    or any(rx.search(r["title"]) for rx in markets.MARKET)):
+                info=item.get("market",{})
+                if not isinstance(info,dict) or set(info)-{k+s for k in markets.FIELDS for s in ("","_en")}:
+                    continue
+                if job.get("market") and not info:
+                    continue
+                safe_strings(info.values(),source)
+                markets.check_market([v for v in fields.values() if isinstance(v,str)]+item["entities"]+list(info.values()),source)
+                if any(info.values()):
+                    fields["market"]=info
             r["story"]=dict(fields,refs=[x["id"] for x in cited],level=level,prompt=VERSION,
                             at=stamp,model=job["model"],source_key=ai.source_key(r),
                             fingerprint=ai.sha(VERSION+mode+job["model"]+source))
@@ -368,6 +385,12 @@ def group_key(batch):
 
 
 def metadata(row):
+    if ("backfill" in row and type(row["backfill"])!=bool or
+        "sections" in row and (not row["sections"] or len(set(row["sections"]))!=len(row["sections"]) or
+        set(row["sections"])-set(markets.SECTIONS)) or
+        "fine_tags" in row and (not isinstance(row["fine_tags"],list) or len(row["fine_tags"])>24
+        or any(not isinstance(t,str) or len(t)>1100 for t in row["fine_tags"]))):
+        raise ValueError("news section")
     proof=row.get("check",{})
     if (type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
         or "declined_focus" in proof and not re.fullmatch("[a-f0-9]{64}",proof["declined_focus"])
@@ -383,12 +406,15 @@ def metadata(row):
     story=row.get("story")
     if not story:
         return
-    allowed=set(TEXT+DETAIL+("entities","nature","desk","refs","at","model","prompt","source_key","level","fingerprint","group_key"))
+    info=story.get("market",{})
+    if not isinstance(info,dict) or set(info)-{k+s for k in markets.FIELDS for s in ("","_en")}:
+        raise ValueError("market fields")
+    allowed=set(TEXT+DETAIL+("market","entities","nature","desk","refs","at","model","prompt","source_key","level","fingerprint","group_key"))
     if (set(story)-allowed or story["level"] not in ("E1","E2","E3") or story["model"] not in ai.PRICES
             or not story["refs"] or any(not KEY.fullmatch(k) for k in story["refs"])
             or story["nature"] not in NATURE or story["desk"] not in DESKS):
         raise ValueError("news story")
-    for s in [story.get(k,"") for k in TEXT+DETAIL]+story["entities"]:
+    for s in [story.get(k,"") for k in TEXT+DETAIL]+story["entities"]+list(info.values()):
         if ai.BANNED.search(s) or ai.EMAIL.search(s) or len(s)>1100:
             raise ValueError("unsafe story")
 
@@ -493,9 +519,9 @@ def plan(rows, policy, stamp, history):
     index={x["id"]:x for x in rows}
     available=[r for r in rows if r.get("_excerpt") and not r.get("event_notice")]
     available.sort(key=lambda r:(not NOISE.search(r["title"]),r["published_at"][:10],
-                                 r["heat"].get("72") or 0,r["id"]),reverse=True)
+                                 r["heat"].get(str(policy.get("window_hours",24))) or 0,r["id"]),reverse=True)
     # Round robin fresh wire and older unprocessed reports; no paid retranslation of cached texts.
-    missing=[r for r in available if not r["eligible"] and not usable_story(r)]
+    missing=[r for r in available if not r["eligible"] and not usable_story(r) and r.get("check",{}).get("rejections",0)<2]
     if history:
         first=[x for x in missing if x.get("_restored")]
         second=[x for x in missing if not x.get("_restored")]
@@ -515,7 +541,7 @@ def plan(rows, policy, stamp, history):
     prepare(rows,policy)
     group(rows,stamp,policy)
     deep=[]
-    for root in sorted(rows,key=lambda r:r["heat"].get("72") or 0,reverse=True):
+    for root in sorted(rows,key=lambda r:r["heat"].get(str(policy.get("window_hours",24))) or 0,reverse=True):
         if (root["reports"][0]!=root["id"] or root.get("event_notice") or NOISE.search(root["title"])
             or not (root.get("_excerpt") or root.get("brief"))):
             continue
@@ -534,6 +560,7 @@ def plan(rows, policy, stamp, history):
     yield "synthesis",[request(b,"focus") for b in deep[:(16 if history else 1)]]
     remaining=[r for r in missing if not usable_story(r)]
     second_pass=history and len(remaining)<400
+    remaining.sort(key=lambda r:r.get("category")!="财经市场")
     size=3 if second_pass else 5
     yield "wire",[request(remaining[i:i+size],"flash",expert=second_pass) for i in range(0,len(remaining),size)]
     if history:
@@ -570,7 +597,7 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
     sources=feeds["sources"]
     sources.update(feeds.get("daily_feeds",{}))
     sources.update(feeds.get("extensions",{}))
-    policy=dict(rules["scoring"]["event_attention"],sources=sources)
+    policy=dict(rules["scoring"]["event_attention"],sources=sources,window_hours=rules["scoring"]["news"]["window_hours"])
     ledger=ai.ledger_file(root)
     store=ledger.with_name("newsroom.json")
     cache=ai.read_checked(store)

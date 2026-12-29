@@ -35,6 +35,9 @@ jobs:
       - run: python -m unittest discover -s tests
       - run: python -m paperfathom verify
       - run: node --check web/app.js
+      - run: node --check web/preferences.js
+      - run: node --check tests/navigation.cjs
+      - run: node --check tests/live.cjs
       - uses: actions/setup-node@v6
         with:
           node-version: '24'

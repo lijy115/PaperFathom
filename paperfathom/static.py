@@ -23,7 +23,7 @@ AUX = {"mail": "邮件订阅", "thanks": "致谢", "feedback": "反馈"}
 LABEL = {"events":"事件档案","venues":"顶会顶刊",**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
 BRAND = "PaperFathom"
 REPO = "https://github.com/lijy115/PaperFathom"
-ASSETS = ("app.js", "style.css", "mark.svg", "share.png")
+ASSETS = ("app.js", "preferences.js", "style.css", "mark.svg", "share.png")
 NAMESPACE = "http://www.sitemaps.org/schemas/sitemap/0.9"
 # Reviewed historical identifiers not recoverable from a current external identifier.
 REDIRECTS = {}
@@ -328,7 +328,10 @@ class Site:
         self.root, self.dest, self.data = root, dest, catalog
         self.base = public_base()
         self.template = (root/"web/index.html").read_text("utf8")
-        for asset in ("style.css","app.js"):
+        # Share the same trusted SVG paths across static and enhanced navigation.
+        library=(root/"web/app.js").read_text("utf8").split("const icons={",1)[1].split("\n}",1)[0]
+        self.nav_icons=dict(re.findall(r"(\w+):'([MLHVQACZmlhvqacz\d .-]+)'",library))
+        for asset in ("style.css","app.js","preferences.js"):
             token = sha256((root/"web"/asset).read_bytes()).hexdigest()[:12]
             self.template = self.template.replace("./"+asset, "./"+asset+"?v="+token)
         self.urls, self.files, self.targets = {}, set(), set()
@@ -372,11 +375,26 @@ class Site:
             self.urls[canonical] = modified
         root = key.split("/")[0]
         active = {"venues":"papers","events":"news","home":""}.get(root,root)
-        def nav(items):
-            return "".join(f'<a href="{prefix+route(k)}" class="{"active" if k==active else ""}">{v}</a>'
-                           for k,v in items.items())
-        logo = f'<a class="brand" href="{prefix}"><img width="38" height="38" src="{prefix}mark.svg" alt="">PaperFathom</a>'
-        sidebar = logo+'<nav>'+nav(NAV)+'</nav><nav class="bottom">'+a(REPO,"GitHub")+nav(AUX)+'</nav>'
+        names={"":"Overview","daily":"Daily Digest","news":"Top Stories","trending":"Live Feed",
+               "papers":"Papers","code":"Open Source","saved":"My Library","git":"GitHub",
+               "mail":"Subscribe","thanks":"Credits","feedback":"Feedback"}
+        def symbol(key):
+            return f'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="{self.nav_icons[key]}"/></svg>'
+        def nav(items, sidebar=False):
+            result=[]
+            for k,v in items.items():
+                target=REPO if k=="git" else prefix+route(k)
+                extra=' target="_blank" rel="noopener noreferrer"' if k=="git" else ""
+                if sidebar:
+                    extra+=f' data-section="{k or "home"}"'
+                    if k==active:
+                        extra+=' aria-current="page"'
+                    detail=symbol("up") if k=="git" else '<span data-nav-unread hidden></span>' if k=="feedback" else ""
+                    v=symbol(k or "home")+f'<span class="nav-label"><span>{v}</span><span>{names[k]}</span></span>'+detail
+                result.append(f'<a href="{target}" class="{"active" if k==active else ""}"{extra}>{v}</a>')
+            return "".join(result)
+        logo = f'<a class="brand" href="{prefix}"><img width="34" height="34" src="{prefix}mark.svg" alt="">PaperFathom</a>'
+        sidebar = logo+'<nav>'+nav(NAV,True)+'</nav><nav class="bottom">'+nav({"git":"GitHub",**AUX},True)+'</nav>'
         header = '<nav class="plain-nav">'+a(prefix,"PaperFathom")+nav(NAV)+nav(AUX)+a(REPO,"GitHub")+'</nav>'
         header += '<div class="trail">'+a(prefix,"PaperFathom")+(' / '+a(prefix+route(key.split("/")[0]),LABEL[key.split("/")[0]]) if key and key not in ("404","home") else "")+'</div>'
         if forward is not None:
@@ -798,7 +816,7 @@ class Site:
                     key=lambda x:x["event_at"],reverse=True)
         feed="".join("<article><small>"+e(x["event_at"])+" · "+e(x["nature"])+"</small><h2>"+
                      a("./events/"+x["event"]+"/",title(x))+"</h2><p>"+e(x["brief"])+"</p></article>" for x in wire[:24])
-        self.page("trending","实时快讯","按事件进展时间阅读科技快讯、公开开发项目、模型和技术讨论。",
+        self.page("trending","实时快讯","按发布时间和实质进展浏览科技、科研开源与财经市场快讯，支持检索历史报道。",
                   '<h1>实时快讯</h1>'+feed+'<h2>社区与开源</h2><p>定时采集 · 最近观测 '+e(pulse.get("stamp") or "暂无数据")+'</p><section>'+"".join(cards)+'</section>',
                   entity={"@type":"CollectionPage"})
         return "".join(cards[:4]),"".join(projects)
@@ -823,8 +841,9 @@ class Site:
         lead+='<section><h2>'+a("./code/","开源项目与模型")+'</h2>'+projects.split("</article>")[0]+("</article>" if projects else "")+'</section>'
         lead+='<p>'+a("./papers/","全部论文")+' · '+a("./venues/","重点会刊")+'</p>'
         self.page("",BRAND,"探索学术之海，洞见科研前沿。每日追踪计算机视觉、多模态、世界模型、医学影像和遥感影像论文。",lead)
+        hours=str(self.data["meta"].get("news_window",24))
         for section, rows, brief in [("papers",papers,"学术研究目录，按稳定论文标识聚合多个来源。"),
-                                      ("news",news,"追踪科技事件、原始报道与进展。")]:
+                                      ("news",news,f"最近 {hours} 小时科技与财经事件关注度 TOP 10，持续追踪原始报道和实质进展。")]:
             count = max(1,(len(rows)+11)//12)
             def index(n):
                 return section if n==1 else f"{section}/page/{n}"
@@ -832,11 +851,10 @@ class Site:
                 name = LABEL[section]+(f" · 第 {n} 页" if n>1 else "")
                 content = '<h1>'+name+'</h1><section>'+self.listing(rows[(n-1)*12:n*12])+'</section><div class="pager">'
                 if section=="news" and n==1:
-                    chart=[r for r in rows if r.get("eligible") and r["reports"][0]==r["id"] and r["heat"].get("72") is not None]
-                    chart.sort(key=lambda r:r["id"])
-                    chart.sort(key=lambda r:(r["heat"]["72"],r["event_at"]),reverse=True)
-                    top="".join("<li>"+a("./events/"+r["event"]+"/",title(r))+"<p>"+e(r["brief"])+"</p></li>" for r in chart[:10])
-                    content=content.replace("</h1>","</h1>"+a("./events/","事件档案")+"<h2>近 72 小时</h2><ol>"+top+"</ol>",1)
+                    from .news import ranking
+                    chart=ranking(rows,hours)
+                    top="".join("<li>"+a("./events/"+r["event"]+"/",title(r))+"<p>"+e(r["brief"])+"</p></li>" for r in chart)
+                    content=f'<h1>热点新闻 · TOP 10</h1>'+a("./events/","事件归档")+f"<h2>近 {hours} 小时</h2><ol>"+top+'</ol><div class="pager">'
                 if section=="papers" and n==1:
                     content=content.replace("</h1>","</h1>"+menus["papers"],1)
                 for j,caption in ((n-1,"上一页"),(n+1,"下一页")):
@@ -916,6 +934,10 @@ class Site:
                 for k,h in (("overview","事件概览"),("highlights","核心看点"),("reason","关注理由"),("impact","可能影响")):
                     if story.get(k):
                         body+="<h2>"+h+"</h2><p>"+e(story[k])+"</p>"
+                for field,label in (("data","核心数据"),("companies","涉及企业"),("industries","涉及行业"),("reaction","已报道的市场反应"),("risk","风险与不确定性")):
+                    text=story.get("market",{}).get(field)
+                    if text:
+                        body+="<h2>"+label+"</h2><p>"+e(text)+"</p>"
             body+="<h2>报道时间线</h2>"
             for item in reports:
                 body+='<p>'+e(item["published_at"])+" · "+self.item(item)+" · "+a(item["url"],"原文")+"</p>"
@@ -958,7 +980,7 @@ class Site:
         return dict(html=len(html),trending=len(self.data.get("pulse",{}).get("events",[])),papers=len(self.all_papers),indexed=len(self.papers),news=len(self.news),resources=sum(s.startswith("code/r-") for s in sizes),
                     issues=len(self.issues),urls=len(self.urls),sitemaps=sum(k.startswith("sitemap") for k in sizes),
                     bytes=total,average_html=sum(html)//len(html),max_html=max(html),
-                    home=sum(sizes[k] for k in ("index.html","style.css","app.js","mark.svg","start.json")))
+                    home=sum(sizes[k] for k in ("index.html","style.css","app.js","preferences.js","mark.svg","start.json")))
 
 
 def permitted(name):

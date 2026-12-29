@@ -376,12 +376,39 @@ def assign(reports,policy):
     return groups
 
 
+def ranking(rows,hours=24):
+    """One entry per eligible event. Limit stand-alone market stories, never pad the chart."""
+    pool=sorted((x for x in rows if x.get("eligible") and x.get("news_level")!="E0"
+                 and x["reports"][0]==x["id"] and x.get("heat",{}).get(str(hours)) is not None),
+                key=lambda x:(-x["heat"][str(hours)],-instant(x["event_at"]).timestamp(),x["id"]))
+    seen=set()
+    markets=0
+    result=[]
+    for row in pool:
+        if row["event"] in seen:
+            continue
+        if market_only(row):
+            if markets>=3:
+                continue
+            markets+=1
+        result.append(row)
+        seen.add(row["event"])
+        if len(result)==10:
+            break
+    return result
+
+
+def market_only(row):
+    tags=set(row.get("sections",[]))
+    return "财经市场" in tags and tags<={"财经市场","产业动态"}
+
+
 def measure(entries,stamp,hours,window,advances,reactions,weights):
     """A time-decayed score independent of the academic rating and of paid analysis."""
     now=instant(stamp)
     def age(x):
         return (now-instant(x["published_at"])).total_seconds()/3600
-    active=[r for r in entries if 0<=age(r)<=window and not r["attribution"]["copy"]]
+    active=[r for r in entries if 0<=age(r)<window and not r["attribution"]["copy"] and not r.get("backfill")]
     org=lambda r:r["attribution"]["org"].casefold()
     chains={org(r) for r in active}
     recent=len({org(r) for r in active if age(r)<=min(window,24)}-
@@ -394,7 +421,7 @@ def measure(entries,stamp,hours,window,advances,reactions,weights):
     factors=dict(coverage=min(1,coverage**.5*.55),velocity=min(recent/3,1),
                  authority=1 if official else .75 if "media" in roles else .55,
                  community=min(1,max(0,reactions)),
-                 progress=min(1,len([r for r in advances if 0<=age(r)<=window])/2),
+                 progress=min(1,len([r for r in advances if r in active])/2),
                  research=1 if technical else .5 if any(r.get("beats") for r in active) else 0,
                  platforms=min(1,(max(0,len(roles-{"unknown"})-1)+int(bool(reactions)))/2),
                  # Preserve historical scoring config for snapshot replay.
@@ -417,7 +444,7 @@ def measure(entries,stamp,hours,window,advances,reactions,weights):
         first=max(parts,key=parts.get)
         parts[first]=round(parts[first]-(score-cap),2)
         score=cap
-    return (score if 0<=hours<=window and coverage else None),parts,recent
+    return (score if 0<=hours<window and coverage else None),parts,recent
 
 
 def sample(entries,stamp,heat,chains,advances,discussions):
@@ -437,6 +464,10 @@ def sample(entries,stamp,heat,chains,advances,discussions):
 
 def group(reports, stamp, policy=None, community=()):
     policy = policy or {"windows":[24,72,168,720]}
+    for row in reports:
+        # A historical import is never new activity, even if its database id is new.
+        if row.get("first_seen_at") and (instant(row["first_seen_at"])-instant(row["published_at"])).total_seconds()>=86400:
+            row["backfill"]=True
     buckets = assign(reports,policy)
     active_ids={"event-"+digest(k) for k in buckets}
     # If a historical cluster is split, map its permalink to the earliest surviving report.
@@ -480,7 +511,8 @@ def group(reports, stamp, policy=None, community=()):
         joined = [x for x in community if x.get("news") in member_ids or canonical(x["url"]) in event_refs]
         discussions = sorted({x["discussion"] for ev in joined for x in ev["items"] if x.get("discussion")})
         reaction = max([(x["parts"].get("growth") or 0)/20 for x in joined if x["current"]]+[min(1,len(discussions)/5)])
-        last = (advances or entries[:1])[-1]
+        real=[x for x in advances if not x.get("backfill")]
+        last = (real or entries[:1])[-1]
         hours = (instant(stamp)-instant(last["published_at"])).total_seconds()/3600
         disputed = any(x.get("action") in ("withdrawal","correction") or x.get("disputed") or x.get("withdrawn") for x in entries)
         warning=next((x["event_notice"] for x in entries if x.get("event_notice")),None)
@@ -497,10 +529,19 @@ def group(reports, stamp, policy=None, community=()):
             record["event_aliases"]=aliases
         heat,parts = {},{}
         for w in policy.get("periods",policy["windows"]):
+            if w==policy.get("window_hours",24):
+                recent=[hit for hit in joined if hit.get("seen") and "T" in hit["seen"]
+                        and 0<=(instant(stamp)-instant(hit["seen"])).total_seconds()<w*3600]
+                activity=max([(hit["parts"].get("growth") or 0)/20 for hit in recent if hit["current"]]+
+                             [min(1,len({i["discussion"] for hit in recent for i in hit["items"] if i.get("discussion")})/5)])
+            else:
+                activity=reaction
             if policy.get("balance"):
-                score,points,added=measure(entries,stamp,hours,w,advances,reaction,policy["balance"])
-                heat[str(w)]=None if disputed else score
-                parts[str(w)]=dict(points=points,chains=len(origins),hours=round(hours,2),rule=policy["revision"],added=added)
+                score,points,added=measure(entries,stamp,hours,w,advances,activity,policy["balance"])
+                heat[str(w)]=None if disputed or last.get("backfill") else score
+                parts[str(w)]=dict(points=points,chains=len({r["attribution"]["org"].casefold() for r in entries
+                    if not r["attribution"]["copy"] and not r.get("backfill")
+                    and 0<=(instant(stamp)-instant(r["published_at"])).total_seconds()<w*3600}),hours=round(hours,2),rule=policy["revision"],added=added)
                 continue
             independent = {identify(x)[1] for x in entries if
                            0 <= (instant(stamp)-instant(x["published_at"])).total_seconds() <= w*3600}

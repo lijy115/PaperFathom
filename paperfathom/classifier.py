@@ -103,7 +103,7 @@ def validate(r):
     scales = [recent, news["window_hours"], news["half_life_hours"], *weights.values()]
     _require(set(weights) == {"independent", "official", "new_sources", "progress", "community"}
              and all(type(v) in (int, float) and math.isfinite(v) and v > 0 for v in scales)
-             and recent <= news["window_hours"], "news policy")
+             and recent <= news["window_hours"] and news["window_hours"] in score.get("event_attention",{}).get("periods",[24,72,168,720]), "news policy")
 
 
 def load_rules(root=ROOT):

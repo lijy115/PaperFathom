@@ -59,7 +59,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(score["news"]["weights"],
                          dict(independent=3, official=2, new_sources=1, progress=3, community=1))
         self.assertEqual([score["news"][k] for k in
-                          ("window_hours", "half_life_hours", "recent_source_hours")], [72, 36, 6])
+                          ("window_hours", "half_life_hours", "recent_source_hours")], [24, 36, 6])
         del score["news"]["recent_source_hours"]
         with self.assertRaises(ValueError):
             validate(rules)

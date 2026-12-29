@@ -95,8 +95,12 @@ def compose(day, rows, stats, pulse, projects, work, sources):
         columns[section].append(dict(id=uid,title=title,source=source,date=date,
                                      note=note or "",reason=reason or "",**extra))
     candidates=sorted(roots,key=lambda x:(x.get("chains",1),bool(x.get("advances")),
-                      (x.get("heat",{}).get("72") or 0),x["id"]),reverse=True)
+                      (x.get("heat",{}).get("24") or 0),x["id"]),reverse=True)
+    from .news import market_only
+    market_count=0
     for r in candidates:
+        if market_only(r) and market_count>=2:
+            continue
         x=next((item for item in groups[r["event"]] if item.get("eligible",True)),None)
         if not x:
             continue
@@ -110,11 +114,12 @@ def compose(day, rows, stats, pulse, projects, work, sources):
             section="watch"
         else:
             continue
+        market_count+=int(market_only(r))
         articles=groups[r["event"]]
         by=" / ".join(dict.fromkeys(origin(y) for y in articles))
         why="多篇报道可对照时间线" if len(articles)>1 else "单一当日报道，细节以原始来源为准"
         add(section,x["id"],headline(x),by,x["published_at"],x.get("brief"),why,
-            event=r["event"],heat=round(r.get("heat",{}).get("72") or 0,1) if r.get("heat",{}).get("72") is not None else None,
+            event=r["event"],heat=round(r.get("heat",{}).get("24") or 0,1) if r.get("heat",{}).get("24") is not None else None,
             basis="announcement" if x.get("source_type")=="official" or x.get("attribution",{}).get("role")=="official" else "report")
     for field,section,limit in (("picks","selected",8),("frontier","front",4)):
         pool=[lookup[k] for k in stats.get(field,[]) if k in lookup and k not in stats.get("backfill",[])]

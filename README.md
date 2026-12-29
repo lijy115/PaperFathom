@@ -18,7 +18,11 @@ PaperFathom distinguishes reading priorities, evidence depth and academic judgme
 
 ## News aggregation
 
-[Top Stories](https://lijy115.github.io/PaperFathom/news/) ranks events over 24 hours, three days or a week. [Live Feed](https://lijy115.github.io/PaperFathom/trending/) orders updates by their actual publication time. Select an hour to inspect the underlying stories. Follow an event to track changes in My Library. Browser preferences stay on your device.
+[Top Stories](https://lijy115.github.io/PaperFathom/news/) ranks up to ten eligible events in the trailing 24 hours. An event can return when a source documents new progress. Syndication and late imports do not reset the clock. At most three purely financial or financial-business stories occupy the chart. The history tab retains its own time ranges.
+
+[Live Feed](https://lijy115.github.io/PaperFathom/trending/) has four reading modes and seven overlapping sections. Search the full readable archive by source, organization, model, sector or symbol. Use Enter to apply terms together. Clear the query without losing the selected mode and section. Click an activity bar to focus on one hour. Back and Forward restore the view.
+
+[Markets](https://lijy115.github.io/PaperFathom/trending/?desk=财经市场) includes financial news from technology publishers and selected official releases from the [Federal Reserve Board](https://www.federalreserve.gov/feeds/feeds.htm), [SEC](https://www.sec.gov/about/rss-feeds), and the [Hong Kong SAR Government Information Services Department via DATA.GOV.HK](https://data.gov.hk/en-data/dataset/hk-isd-gnmis-gnmis). Access is subject to each publisher's terms, including [Hong Kong open data terms](https://data.gov.hk/en/terms-and-conditions). A configured endpoint may have no usable stories. This is an attributed news service, without a live price feed, trading signals or investment advice.
 
 Each article retains its own ID. The event index compares canonical references, organizations, named entities, versions, actions and timing. A constrained semantic review checks ambiguous pairs. Reposts share an evidence chain. A later report only advances the timeline when it documents a change. The ranking separates coverage, velocity, source type, progress, community attention, research relevance and platform diversity. It decays with time. Missing samples remain gaps.
 
@@ -59,7 +63,7 @@ Budget tests use a fixed Beijing clock. When the approved price window expires, 
 | [Overview](https://lijy115.github.io/PaperFathom/) | Inspect the research map and today's highlights. |
 | [Daily Digest](https://lijy115.github.io/PaperFathom/daily/) | Read today's cross-source briefing, follow citations and browse the [archive](https://lijy115.github.io/PaperFathom/daily/archive/). |
 | [Top Stories](https://lijy115.github.io/PaperFathom/news/) | Compare ranked events and their reporting timelines. |
-| [Live Feed](https://lijy115.github.io/PaperFathom/trending/) | Filter observations by time, topic and platform. |
+| [Live Feed](https://lijy115.github.io/PaperFathom/trending/) | Search all readable updates, choose a section or drill into an hour. |
 | [Papers](https://lijy115.github.io/PaperFathom/papers/) | Browse the full index, [daily admissions](https://lijy115.github.io/PaperFathom/papers/latest/), [preprints](https://lijy115.github.io/PaperFathom/papers/preprints/), [conferences](https://lijy115.github.io/PaperFathom/papers/conferences/), [journals](https://lijy115.github.io/PaperFathom/papers/journals/) and [research maps](https://lijy115.github.io/PaperFathom/papers/explore/). |
 | [Open Source](https://lijy115.github.io/PaperFathom/code/) | Find research code, model cards, datasets and tools. Check the license at the source. |
 | [My Library](https://lijy115.github.io/PaperFathom/saved/) | Keep bookmarks, reading history and queues in this browser. Export or import a local copy. |
@@ -237,4 +241,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V2.4.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.4.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

@@ -43,10 +43,10 @@ if(reading.news.length){
 run("route='trending';q={}")
 assert.ok(run('feedView()').includes('实时快讯'))
 assert.equal(run("news.filter(eligible).some(x=>!x.brief || !x.brief_en || x.news_level==='E0')"),false)
-assert.equal(run("(feedView().match(/class=\"story s/g)||[]).length"),run("Math.min(news.filter(x=>eligible(x)&&Date.parse(when(x))<=Date.parse(db.meta.stamp)&&Date.parse(db.meta.stamp)-Date.parse(when(x))<=72*36e5).length,20)"))
+assert.equal(run("(feedView().match(/class=\"story s/g)||[]).length"),run("Math.min(news.filter(x=>eligible(x)&&Date.parse(when(x))<=Date.parse(db.meta.stamp)).length,20)"))
 for(const h of [24,72,168]){
  ctx.hours=h
- assert.deepEqual(run("q={hours};(headlines().match(/class=\"story-blurb\"/g)||[]).length"),run("Math.min(10,news.filter(x=>eligible(x)&&x.heat?.[hours]!=null).length)"))
+ assert.deepEqual(run("q={hours};(headlines().match(/class=\"story-blurb\"/g)||[]).length"),run("rankedStories(news).length"))
 }
 // Pure in-memory examples have no effect on site or archive artifacts.
 assert.equal(run("resourceKey('https://github.com/Org/Pkg/releases/tag/v1')"),'https://github.com/org/pkg')
@@ -83,7 +83,7 @@ const windowCheck=run(`(()=>{
  db.meta=original.meta;news=original.news;map=original.map;last=original.last;q=original.q
  return [total,chart.includes('5 条快讯'),(chart.match(/absent/g)||[]).length,...groups]
 })()`)
-assert.deepEqual([...windowCheck],[5,true,22,'news-1,news-2','news-3',...Array(21).fill(''),'news-4,news-5'])
+assert.deepEqual([...windowCheck],[6,true,22,'news-1,news-2','news-3',...Array(21).fill(''),'news-4,news-5'])
 const updates=run(`(()=>{
  const at='2026-12-29T12:45:00Z',fresh='2026-12-29T13:15:00Z'
  const item={event:'headline',event_at:at,reports:['p'],id:'p',news_level:'E1',eligible:true,brief:'source'}

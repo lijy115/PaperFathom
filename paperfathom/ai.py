@@ -483,7 +483,7 @@ def select(rows, entries, task, day):
     else:
         pool.sort(key=lambda t:(bool(t[0].get("title_zh")),not t[1]["full"]))
     if task=="news":
-        pool.sort(key=lambda pair:(pair[1]["revision"]=="zh-6",pair[0].get("heat",{}).get("72") or 0,pair[0].get("date","")),reverse=True)
+        pool.sort(key=lambda pair:(pair[1]["revision"]=="zh-6",pair[0].get("heat",{}).get("24") or 0,pair[0].get("date","")),reverse=True)
     limit = {"pilot":15,"expand":42,"precision":12,"new":48,"news":30}.get(task,90)
     totals = balance(entries,day)
     selected = []
