@@ -1,5 +1,6 @@
 """Operator tests use synthetic data in a private in-memory database."""
 from contextlib import closing
+from io import BytesIO
 from pathlib import Path
 import argparse
 import json
@@ -25,6 +26,16 @@ def sample():
 
 
 class BoardTests(unittest.TestCase):
+    def test_operator_identifies_itself_to_worker(self):
+        origin = 'https://paperfathom-board.test.workers.dev'
+        with patch.object(board.request, 'build_opener') as opener:
+            opener.return_value.open.return_value = BytesIO(b'[]')
+            self.assertEqual(board.api({'origin': origin, 'admin': 'example'}, {'view': 'issues'}), [])
+            req = opener.return_value.open.call_args.args[0]
+            self.assertEqual(req.full_url, origin + '/admin?view=issues')
+            self.assertTrue(req.get_header('User-agent').startswith('PaperFathom Operator/'))
+            self.assertNotIn('example', req.get_header('User-agent'))
+
     def test_roundtrip(self):
         snap = sample()
         counts = board.restore_check(json.loads(json.dumps(snap)))

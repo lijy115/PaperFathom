@@ -1392,7 +1392,7 @@ function daily(){
  return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+(i.digest?nav().daily:t('PaperFathom 科研日报','PaperFathom Research Daily'))+'</h1><small>'+info+'</small>'+navs+(id||i.digest?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
 const publishedNotes={
- "V2.3.1":{"date":"2026-12-28","zh":"新增　管理端审核、官方回复及加密备份工具。|优化　加强验证超时后的重试，保留未提交的输入。|数据　使用隔离云端数据库验证编号与恢复，正式留言服务尚未接通。","en":"Added operator tools for moderation, replies and encrypted backups. |Improved retries after verification failures while retaining unsent input. |Verified numbering and recovery on a separate D1 database. Hosted posting remains offline."},
+ "V2.3.1":{"date":"2026-12-28","zh":"新增　管理端审核、官方回复及加密备份工具。|优化　加强验证超时后的重试，保留未提交的输入。|数据　使用隔离云端数据库验证编号与恢复，本版首次发布时留言服务仍在等待部署。","en":"Added operator tools for moderation, replies and encrypted backups. |Improved retries after verification failures while retaining unsent input. |Verified numbering and recovery on a separate D1 database. At the initial release, hosted posting was pending deployment."},
  "V2.3.0":{"date":"2026-12-28","zh":"新增　预印平台、出版版本关系及独立站内留言和 Issues 接口。|优化　六个论文栏目和按宽度折叠的来源筛选。|数据　补查历史 DOI，核对会议论文集与期刊分区。|修复　发现栏目按唯一研究身份核对三类数量。","en":"Added a preprint collection, version links and an independent board API. |Improved responsive filters across six papers tabs. |Checked historical DOIs, proceedings and JIF quartiles. |Fixed overlapping or unresolved publication categories."},
  "V2.2.0":{"date":"2026-12-28","zh":"新增　发现、最新、会议、期刊、探索五栏。每日流以北京时间首次正式收录为准。|优化　论文弹窗可切换导读、精读和 PDF。留言可选择在本机自动保存。|修复　排除 MDPI 出版记录，修正 IJAEOG 编号。|数据　按 JIF 学科分区复核期刊，保留证据年份和来源。","en":"New　Discover, Latest, Conferences, Journals and Explore. Daily admissions follow Beijing time.|Improved　Switch between the guide, deep reading and PDF. Drafts are opt-in.|Fixed　MDPI exclusions and IJAEOG identifiers.|Data　Category-specific JIF quartiles with year and source."},
  "V2.1.0":{"date":"2026-12-28","zh":"新增　今日日报综合选编科技报道、社区动态、学术论文与开源资源。|优化　七项导航与内容共同居中。学术论文集中提供五个入口。反馈支持长文、预览和经审核的站方回复。|修复　顶会顶刊、论文详情和历史日报的导航归属。","en":"New　Daily Digest brings together reporting, community signals, papers and open resources.|Improved　A centered navigation rail, five paper views and a feedback editor with reviewed owner replies.|Fixed　Navigation highlighting on venue, paper and historical digest pages."},
@@ -1478,18 +1478,16 @@ function board(){
  const active=q.filter??(!q.post&&issues?'issue':'')
  const lists=[['',t('全部','All')],['message',t('留言','Messages')],['issue','Issues']]
  const opts=(list,current)=>list.map(([k,v])=>'<option value="'+k+'" '+(current===k?'selected':'')+'>'+v+'</option>').join('')
- const statuses=boardStatus()
  return title+'<section class="writeup"><form id="compose"><div class="tabs">'+
   lists.slice(1).map(([k,v])=>link(url('feedback',{type:k,filter:k==='issue'?'issue':''}),v,issues===(k==='issue')?'selected':'')).join('')+
   '</div><input id="nickname" maxlength="28" autocomplete="off" placeholder="'+t('昵称（选填）','Nickname (optional)')+'" aria-label="'+t('昵称','Nickname')+'">'+
   (issues?'<input id="subject" maxlength="120" required placeholder="'+t('标题','Title')+'" aria-label="'+t('标题','Title')+'">':'')+
   '<textarea id="letter" rows="4" required aria-label="'+t('正文','Body')+'" placeholder="'+(issues?t('描述遇到的问题或提出改进建议……','Describe the issue or propose an improvement…'):t('想说点什么……','Share your thoughts…'))+'">'+esc(seed)+'</textarea>'+
-  '<div class="board-actions"><small id="letters"></small><button type="button" id="erase">'+t('清空','Clear')+'</button><button class="primary" type="submit" disabled>'+(issues?t('提交 Issue','Submit issue'):t('发表留言','Post message'))+'</button></div>'+
+  '<div class="board-actions"><small id="letters"></small><button type="button" id="erase" hidden>'+t('清空','Clear')+'</button><button class="primary" type="submit" disabled>'+(issues?t('提交Issue','Submit issue'):t('发表留言','Post message'))+'</button></div>'+
   '<small>'+t('公开内容请勿填写联系方式、密钥或日志。草稿仅在当前页面会话中暂存。','Keep personal details and secrets private. Drafts stay in this page session.')+'</small></form>'+
   '<div id="challenge"></div><p id="board-state" role="status"></p></section>'+
-  '<section class="board-feed"><div class="tabs">'+lists.map(([k,v])=>link(url('feedback',{type:issues?'issue':'message',filter:k}),v+' <span data-total="'+(k||'all')+'"></span>',active===k?'selected':'')).join('')+
+  '<section class="board-feed"><div class="tabs">'+lists.map(([k,v])=>link(url('feedback',{type:issues?'issue':'message',filter:k,...(q.sort?{sort:q.sort}:{})}),v+' <span data-total="'+(k||'all')+'"></span>',active===k?'selected':'')).join('')+
   '<select id="post-sort" aria-label="'+t('排序','Sort')+'">'+opts([['',t('最新发布','Latest')],['replies',t('最近回复','Latest reply')],['popular',t('最多互动','Popular')]],q.sort)+'</select></div>'+
-  (active==='issue'?'<div class="pills">'+Object.entries({'':t('全部','All'),...statuses}).map(([k,v])=>link(url('feedback',{type:'issue',filter:'issue',status:k,sort:q.sort||''}),v,(q.status||'')===k?'chosen':'')).join('')+'</div>':'')+
   '<div id="posts"></div></section>'
 }
 const boardStatus=()=>({pending:t('待处理','Pending'),progress:t('处理中','In progress'),resolved:t('已解决','Resolved'),closed:t('已关闭','Closed')})
@@ -1538,7 +1536,9 @@ async function bindBoard(){
   $('#letters').textContent=length+' / '+max+(unsafe?t(' · 请移除敏感信息或标记',' · Remove sensitive text or markup'):'')
   area.style.height='auto';area.style.height=Math.min(360,Math.max(104,area.scrollHeight+2))+'px'
   submit.disabled=!!(busy||!config||invalid||unsafe)
-  if(unsafe||!length)scratch.delete(key);else scratch.set(key,draft())
+  const empty=!length&&!nick.value&&!title?.value
+  $('#erase').hidden=empty
+  if(unsafe||empty)scratch.delete(key);else scratch.set(key,draft())
  }
  form.oninput=changed;changed()
  $('#erase').onclick=()=>{area.value=nick.value='';if(title)title.value='';changed();area.focus()}
@@ -1563,7 +1563,7 @@ async function bindBoard(){
   (q.post&&x.reply_count>100?Array.from({length:Math.ceil(x.reply_count/100)},(_,i)=>link(url('feedback',{post:x.id,replies:i+1}),t('回复页 ','Replies ')+(i+1))).join(' '):'')+'</article>'
  }
  async function refresh(){
-  const params=new URLSearchParams({page,type:filter,status:filter==='issue'?q.status||'':'',sort:q.sort||''})
+  const params=new URLSearchParams({page,type:filter,sort:q.sort||''})
   if(q.post){params.set('id',q.post);params.set('replies',q.replies||'1')}
   try{
    const res=await fetch(api+'?'+params,{signal:AbortSignal.timeout(12000)})
@@ -1795,6 +1795,13 @@ window.addEventListener('scroll',()=>{
  try{sessionStorage.setItem('scroll'+current,String(scrollY))}catch{}
 },{passive:true})
 function show(){
+ if(doc==='feedback'){
+  const target=new URL(location.href)
+  if(target.searchParams.has('status')){
+   target.searchParams.delete('status')
+   history.replaceState(history.state,'',target)
+  }
+ }
  current=address()
  render()
  bindGraph()

@@ -69,7 +69,8 @@ def api(auth, query=None, payload=None):
     if not re.fullmatch(r'https://paperfathom-board\.[a-z0-9-]+\.workers\.dev', origin):
         raise ValueError('unexpected endpoint')
     req = request.Request(origin + '/admin?' + parse.urlencode(query or {}),
-                          headers={'Authorization': 'Bearer ' + auth['admin'], 'Content-Type': 'application/json'},
+                          headers={'Authorization': 'Bearer ' + auth['admin'], 'Content-Type': 'application/json',
+                                   'User-Agent': 'PaperFathom Operator/2.3.1'},
                           data=json.dumps(payload).encode() if payload is not None else None)
     with request.build_opener(NoRedirect()).open(req, timeout=25) as response:
         return json.load(response)

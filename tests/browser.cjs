@@ -7,10 +7,15 @@ async function documents(browser,dir){
  const ctx=await browser.newContext({locale:'zh-CN',timezoneId:'Asia/Shanghai'})
  const page=await ctx.newPage()
  const network=[]
+ const boardReads=[]
  page.on('pageerror',e=>network.push(e.message))
  page.on('response',r=>{if(r.status()>=400&&r.request().resourceType()!=='document')network.push(r.status()+' '+r.url())})
  page.on('request',r=>{
   const url=new URL(r.url())
+  if(page.url()===base+'feedback/'&&r.method()==='GET'&&r.resourceType()==='fetch'&&url.pathname==='/posts'){
+   boardReads.push(url.origin)
+   return
+  }
   if(url.origin!==new URL(base).origin||!url.pathname.startsWith(new URL(base).pathname))network.push(url.pathname)
  })
  const data=await (await ctx.request.get(base+'catalog.json')).json()
@@ -39,6 +44,14 @@ async function documents(browser,dir){
   await page.waitForURL(base+url,{timeout:20000,waitUntil:'domcontentloaded'})
   await ready()
   assert.equal(page.url(),base+url)
+  if(old==='feedback'){
+   const origin=await page.locator('meta[name=board-api]').evaluateAll(m=>m[0]?.content)
+   if(origin){
+    assert.match(origin,/^https:\/\/paperfathom-board\.[a-z0-9-]+\.workers\.dev$/)
+    await page.waitForSelector('#posts > *')
+   }
+   assert.deepEqual(boardReads,origin?[origin]:[])
+  }
   assert.ok((await page.title()).includes('PaperFathom'))
   assert.equal(await page.locator('a[href^="#/"]').count(),0)
  }
@@ -686,14 +699,21 @@ async function go(){
   const submit=compose.locator('button[type=submit]')
   assert.equal(await page.locator('main a[href*="/issues"]').count(),0)
   assert.ok(await submit.isDisabled())
+  assert.ok(await page.locator('#erase').isHidden())
   await page.fill('#letter','视觉研究'.repeat(250))
   assert.equal(await page.locator('#letters').innerText(),'1000 / 1000')
+  assert.ok(await page.locator('#erase').isVisible())
   await page.locator('#compose .tabs a').last().click()
   await page.waitForSelector('#subject')
   await page.fill('#subject','Local UI check')
   await page.fill('#letter','视觉研究'.repeat(500))
   assert.equal(await page.locator('#letters').innerText(),'2000 / 2000')
-  assert.equal(await page.locator('.board-feed .pills a').count(),5)
+  const feed=page.locator('.board-feed')
+  assert.equal(await feed.locator('.pills, a[href*="status="]').count(),0)
+  assert.equal(await feed.locator('.tabs').count(),1)
+  assert.deepEqual(await feed.locator('.tabs a [data-total]').evaluateAll(nodes=>nodes.map(n=>n.dataset.total)),['all','message','issue'])
+  assert.equal(await feed.locator('.tabs a.selected [data-total]').getAttribute('data-total'),'issue')
+  assert.deepEqual(await feed.locator('#post-sort option').evaluateAll(nodes=>nodes.map(n=>n.value)),['','replies','popular'])
   for(const unsafe of ['private'+'@'+'example.org','<b>unsafe</b>']){
    await page.fill('#letter',unsafe)
    assert.ok(await submit.isDisabled())
@@ -706,10 +726,31 @@ async function go(){
   assert.equal(await page.locator('#letter').inputValue(),'视觉研究'.repeat(250))
   await page.click('#erase')
   assert.equal(await page.locator('#letter').inputValue(),'')
+  assert.ok(await page.locator('#erase').isHidden())
   if(!await page.locator('meta[name=board-api]').count())assert.match(await page.locator('#board-state').innerText(),(await page.evaluate(()=>document.documentElement.lang)).startsWith("en")?/board is offline/:/尚未连接/)
   await page.reload()
   await page.waitForSelector('#letter')
   assert.equal(await page.locator('#letter').inputValue(),'')
+  const oldIssue=new URL('feedback/?type=issue&filter=issue&status=resolved&sort=popular',base)
+  const start=assets.length
+  await page.goto(oldIssue.href)
+  await page.waitForSelector('#subject')
+  oldIssue.searchParams.delete('status')
+  assert.equal(page.url(),oldIssue.href)
+  assert.equal(await feed.locator('#post-sort').inputValue(),'popular')
+  assert.equal(await feed.locator('.pills').count(),0)
+  if(await page.locator('meta[name=board-api]').count()){
+   await page.waitForSelector('#posts > *')
+   const reads=assets.slice(start).map(u=>new URL(u)).filter(u=>u.pathname==='/posts')
+   assert.ok(reads.length>0)
+   assert.ok(reads.every(u=>u.searchParams.get('type')==='issue'&&!u.searchParams.has('status')))
+  }
+  await feed.locator('a:has([data-total=message])').click()
+  assert.equal(await feed.locator('#post-sort').inputValue(),'popular')
+  assert.equal(await feed.locator('a.selected [data-total]').getAttribute('data-total'),'message')
+  await feed.locator('#post-sort').selectOption('replies')
+  assert.equal(new URL(page.url()).searchParams.get('sort'),'replies')
+  assert.equal(new URL(page.url()).searchParams.has('status'),false)
   await visit('feedback?tab=updates')
   await page.locator('.logbook details').filter({hasText:'V1.10.0'}).locator('summary').click()
   await page.waitForSelector('.logbook a[href*="/releases/tag/V1.10.0"]')

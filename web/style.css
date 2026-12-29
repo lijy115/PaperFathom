@@ -643,6 +643,7 @@ section.outlets>.strip:first-child{margin-right:32px}
 .lineage a{margin-right:12px}
 .tilefoot{flex-wrap:wrap}
 .writeup form,.board-feed form{display:grid;gap:10px}
+.board-feed form[hidden],.board-actions button[hidden]{display:none}
 .writeup form input,.writeup textarea,.board-feed textarea{background:var(--shade);color:var(--ink);border-radius:8px;border:1px solid var(--line);padding:10px 12px;font:inherit;line-height:1.6;width:100%;min-width:0}
 .writeup form input#nickname{max-width:260px}
 .board-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}

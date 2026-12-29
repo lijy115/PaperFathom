@@ -91,11 +91,13 @@ The existing project limits are USD 1.50 per day, USD 50 over 32 days, USD 10 fo
 
 ## Community feedback
 
-The [message board](https://lijy115.github.io/PaperFathom/feedback/) and [community issues](https://lijy115.github.io/PaperFathom/feedback/?type=issue) are independent of GitHub Issues. **Hosted posting is offline while Worker activation is pending.** Drafts stay in the current page session. The [release timeline](https://lijy115.github.io/PaperFathom/feedback/?tab=updates) remains available.
+The [message board](https://lijy115.github.io/PaperFathom/feedback/) and [community issues](https://lijy115.github.io/PaperFathom/feedback/?type=issue) use a dedicated Cloudflare Worker and D1 database. Check the [live service status](https://paperfathom-board.paperfathom.workers.dev/health). The board is independent of GitHub Issues. See the [release timeline](https://lijy115.github.io/PaperFathom/feedback/?tab=updates) for project updates.
 
 ### Anonymous messages, community issues and reactions
 
-A connected board accepts anonymous messages, issues, replies and votes. Visitors can choose a nickname and do not need a GitHub account. Only approved public records are returned to visitors. The feedback database is independent of paper processing, AI inputs, the public data branch and Pages artifacts.
+Post a message (up to 1,000 characters) or an issue with a title and a description (up to 2,000 characters). No account or email is required. A nickname is optional. Replies, likes and unlikes use the same Turnstile check as new posts. Unsent drafts stay in the current page session. Posts with links can enter moderation.
+
+Filter by All, Messages or Issues and sort by publication, latest reply or interactions. Each issue keeps its own number, status, history and official replies. Only public entries are returned to visitors. Feedback stays out of the research database, AI inputs, public data branch and Pages artifacts.
 
 ### Deployment and privacy
 
