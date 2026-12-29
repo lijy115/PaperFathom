@@ -109,6 +109,10 @@ async function run(){
  await visit('news/')
  assert.equal(await $('aside nav:first-of-type a').nth(3).innerText(),'实时快讯')
  const expected=await page.evaluate(()=>rankedStories(news).length)
+ assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.ranking .story')].every(e=>{
+  const x=news.find(r=>r.event===e.dataset.event)
+  return x.heat[24]!=null&&Date.now()-Date.parse(x.event_at)<86400000
+ })))
  assert.equal(await $('.story').count(),expected)
  assert.equal(await $('.story .story-blurb').count(),expected)
  assert.equal(await $('main .periods').count(),0)
@@ -179,6 +183,7 @@ async function run(){
   await $('.event-reader').waitFor({state:'detached'})
  }
  await page.evaluate(()=>scrollTo(0,0))
+ await page.evaluate(()=>document.activeElement.blur())
  await shot('live-feed')
  await layout('live-feed')
  await $('.hourly a').nth(10).hover()
@@ -212,6 +217,10 @@ async function run(){
   await search.fill(word);await search.press('Enter')
   assert.equal(new URL(page.url()).searchParams.get('mode'),'timeline')
   assert.equal(new URL(page.url()).searchParams.get('q'),word)
+  const count=await $('.story').count()
+  if(['英伟达','NVIDIA','NVDA'].includes(word)){
+   assert.equal(count,await page.evaluate(()=>Math.min(20,news.filter(x=>eligible(x)&&/(英伟达|英偉達|nvidia|nvda)/i.test(wireText(x))).length)))
+  }
   console.log(word,await $('.feed-count').innerText())
  }
  await page.goBack()

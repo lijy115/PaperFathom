@@ -411,8 +411,8 @@ def measure(entries,stamp,hours,window,advances,reactions,weights):
     active=[r for r in entries if 0<=age(r)<window and not r["attribution"]["copy"] and not r.get("backfill")]
     org=lambda r:r["attribution"]["org"].casefold()
     chains={org(r) for r in active}
-    recent=len({org(r) for r in active if age(r)<=min(window,24)}-
-               {org(r) for r in entries if age(r)>24})
+    recent=len({org(r) for r in active if age(r)<24}-
+               {org(r) for r in active if age(r)>=24})
     coverage=len(chains)
     roles={r["attribution"]["role"] for r in active}
     official=bool(roles & {"official","research"})
@@ -457,8 +457,13 @@ def sample(entries,stamp,heat,chains,advances,discussions):
         if 0<=age<=720*3600:
             bucket=300 if age<86400 else 3600 if age<259200 else 21600
             points[bucket,int(instant(p[0]).timestamp())//bucket]=p
-    if heat.get("720") is not None and not any(instant(p[0])==observed for p in points.values()):
-        points[300,int(observed.timestamp())//300]=[stamp,heat["720"],chains,len(entries),len(advances),len(discussions)]
+    if heat.get("720") is not None:
+        key=300,int(observed.timestamp())//300
+        if key not in points or instant(points[key][0])!=observed:
+            points[key]=[stamp,heat["720"],chains,len(entries),len(advances),len(discussions)]
+        # Historical six-field samples describe the long series only. Never infer a daily score.
+        if heat.get("24") is not None and len(points[key])==6:
+            points[key]=points[key]+[heat["24"]]
     head["samples"]=sorted(points.values(),key=lambda p:instant(p[0]))[-448:]
 
 

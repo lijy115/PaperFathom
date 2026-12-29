@@ -216,8 +216,9 @@ def validate_rows(rows):
                 if not re.fullmatch(r"https://news\.ycombinator\.com/item\?id=\d+",discussion):
                     raise ValueError("discussion reference")
             for point in row.get("samples",[]):
-                if (len(point)!=6 or not isinstance(point[0],str) or not 0<=point[1]<=100 or
-                    any(type(n)!=int or n<0 for n in point[2:])):
+                if (len(point) not in (6,7) or not isinstance(point[0],str) or not 0<=point[1]<=100 or
+                    any(type(n)!=int or n<0 for n in point[2:6]) or
+                    len(point)==7 and (type(point[6]) not in (int,float) or not 0<=point[6]<=100)):
                     raise ValueError("event sample")
         if set(row)-allowed or row.get("kind") not in ("news","paper"):
             raise ValueError("unexpected public field")

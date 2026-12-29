@@ -432,7 +432,8 @@ function watchList(){
  }).join('')||'<p>'+t('关注事件后，新进展会出现在这里。','Follow an event to see its updates here.')+' '+link(url('news'),nav().news+' ↗')+'</p>')+'</section>'
 }
 function samples(x,h,col=1,large=false){
- const pts=(x.samples||[]).filter(p=>Date.parse(db.meta.stamp)-Date.parse(p[0])<=h*36e5)
+ if(!large&&h===24)col=6
+ const pts=(x.samples||[]).filter(p=>Number.isFinite(p[col])&&Date.parse(db.meta.stamp)-Date.parse(p[0])<=h*36e5)
  if(pts.length<2)return '<small>'+t('走势积累中','Collecting samples')+'</small>'
  const peak=Math.max(1,...pts.map(p=>p[col])),begin=Date.parse(pts[0][0]),dur=Date.parse(pts.at(-1)[0])-begin||1
  let prev=null,gap=false
@@ -446,7 +447,7 @@ function samples(x,h,col=1,large=false){
   return stroke+'<circle cx="'+u+'" cy="'+v+'" r="3"><title>'+stamp(p[0])+' · '+p[col]+'</title></circle>'
  }).join('')
  const diff=pts.at(-1)[col]-pts[0][col]
- return '<div class="tide '+(large?'full':'')+'"><svg viewBox="0 0 300 80" role="img" aria-label="'+t('观测序列','Samples')+'">'+chart+'</svg><small>'+(diff>0?'↑ +':diff<0?'↓ ':'― ')+(+diff.toFixed(2))+(large?'':t(' · 30天口径',' · 30d score'))+(large?' · '+t('峰值 ','Peak ')+Math.max(...pts.map(p=>p[col]))+' · '+stamp(pts[0][0])+' — '+stamp(pts.at(-1)[0])+(gap?t(' · 采样缺口',' · Gaps'):'')+(h>72?t(' · 历史观测按间隔保留',' · Older samples are thinned'):''):'')+'</small></div>'
+ return '<div class="tide '+(large?'full':'')+'"><svg viewBox="0 0 300 80" role="img" aria-label="'+t('观测序列','Samples')+'">'+chart+'</svg><small>'+(diff>0?'↑ +':diff<0?'↓ ':'― ')+(+diff.toFixed(2))+(large?'':col===6?t(' · 近24小时',' · Last 24h'):t(' · 30天口径',' · 30d score'))+(large?' · '+t('峰值 ','Peak ')+Math.max(...pts.map(p=>p[col]))+' · '+stamp(pts[0][0])+' — '+stamp(pts.at(-1)[0])+(gap?t(' · 采样缺口',' · Gaps'):'')+(h>72?t(' · 历史观测按间隔保留',' · Older samples are thinned'):''):'')+'</small></div>'
 }
 function overviewNote(x){
  const r=reportsOf(x),s=map[x.summary_from]?.story||x.story||{}
@@ -555,6 +556,7 @@ function wireText(x){
  if(!wireIndex.has(x)){
   const text=reportsOf(x).flatMap(y=>[y.title,y.title_zh,y.title_en,y.brief,y.brief_en,y.desk,y.category,y.nature,
    ...sectionsOf(y),...y.fine_tags||[],...y.beats||[],...y.sources||[],source(y),y.attribution?.org,y.url,
+   ...(y.sources||[]).map(key=>db.sources?.[key]),
    ...(y.directions||[]).flatMap(d=>[axes[d],db.axes?.A?.[d]]),...(y.domains||[]).flatMap(d=>[axes[d],db.axes?.B?.[d]])])
   wireIndex.set(x,normalizeWire(text.join(' ')))
  }

@@ -36,6 +36,17 @@ class Wire(unittest.TestCase):
         self.assertEqual(old["heat_parts"]["24"]["chains"],1)
         self.assertEqual(len(news.ranking([old,old])),1)
 
+    def test_separate_rolling_and_historical_samples(self):
+        row=report("a","Observation",published_at=self.stamp,news_level="E1",eligible=True)
+        news.group([row],self.stamp,self.policy)
+        first=row["samples"][0]
+        self.assertEqual(first[1],row["heat"]["720"])
+        self.assertEqual(first[6],row["heat"]["24"])
+        row["samples"]=[first[:6]]
+        news.group([row],"2026-12-29T10:00:00Z",self.policy)
+        self.assertEqual(len(row["samples"][0]),6)
+        self.assertEqual(row["samples"][1][6],row["heat"]["24"])
+
     def test_facets(self):
         a=report("a","NVIDIA releases AI chip and reports earnings",desk="芯片与算力",nature="产品发布",reports=["a","b"])
         b=report("b","临床医学影像与遥感卫星",desk="医学科技",reports=["a","b"])
@@ -58,6 +69,14 @@ class Wire(unittest.TestCase):
         r=report("m","Federal Reserve statement",category="财经市场")
         job=bulletin.request([r],"flash")
         self.assertIn("market",json.loads(job["raw"])["text"]["format"]["schema"]["properties"]["items"]["items"]["properties"])
+
+    def test_market_identifiers_and_periods(self):
+        source="Q4 revenue 8亿元. NASDAQ: NVDA and NYSE: IBM. Shares rose 1% YoY."
+        markets.check_market(["Q4 营收 8亿元","NASDAQ: NVDA","股价上涨 1%"],source)
+        for claim in ("NYSE: NVDA","NASDAQ: IBM","Q1 营收 8亿元","净利润 8亿元","8亿港元",
+                      "收盘价为 8亿元","$TSLA","股价下跌 1%","环比 1%","盘中 1%","建议持有"):
+            with self.subTest(claim=claim),self.assertRaises(ValueError):
+                markets.check_market([claim],source)
 
     def test_balance(self):
         rows=[dict(eligible=True,event=str(i),id=str(i),reports=[str(i)],sections=["财经市场"] if i<6 else ["医学科技"],

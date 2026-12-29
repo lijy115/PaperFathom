@@ -5,7 +5,7 @@
 - Unified Top Stories around a rolling 24-hour window. Kept historical chart controls and event aliases.
 - Reclassified the full news archive across seven sections. Added official financial releases, structured market briefs, and source-aware browser search with history and pagination.
 - Rendered icons and bilingual navigation before hydration, restored preferences before paint, and preserved links and keyboard focus.
-- Verified a restored V2.4.0 archive, 332 local regression tests, twelve responsive widths, and frame samples in Chrome and Edge. Live coverage depends on source availability and evidence quality. No commercial price feed is included.
+- Verified a restored V2.4.0 archive, 334 local regression tests, twelve responsive widths, and frame samples in Chrome and Edge. Live coverage depends on source availability and evidence quality. No commercial price feed is included.
 
 ## V2.4.0 · 2026-12-29
 
