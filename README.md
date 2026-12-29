@@ -26,6 +26,10 @@ Each article retains its own ID. The event index compares canonical references, 
 
 Title-only material (E0) stays in the archive. A verified feed excerpt or publisher description can support a bilingual flash (E1). Substantial first-party evidence or corroboration supports context (E2). Deeper analysis (E3) requires extensive material and multiple independent sources. Every result identifies the source records. The editor checks structured outputs, rejects unsupported numbers and stores only derived text and evidence receipts. Content fingerprints, pre-reserved costs, checked batches and a date-limited price table protect repeat runs.
 
+## Evaluation and limitations
+
+The event benchmark in [tests/event_pairs.tsv](tests/event_pairs.tsv) contains 159 labelled pairs of actual reports, including syndication, different versions and cross-language coverage. The labels are never input to the collector. Some source relationships were reviewed after the first evaluation, so the regression score includes editorial corrections. Themes with little overlap across languages may remain separate. A feed with no article text can still contribute an original link to the archive.
+
 ## Evidence and updates
 
 Separates reading depth from ranking, expands licensed full-text checks to versioned Europe PMC articles with detached tables, and prioritizes eligible studies for independent reviews. Prior verified readings remain available. No score is inferred from text availability.
@@ -62,9 +66,10 @@ Click the logo to return to the [overview](https://lijy115.github.io/PaperFathom
 
 ## Screenshots
 
-| Overview | Community observations |
+| Overview | Live Feed |
 | --- | --- |
-| ![Desktop dashboard](web/previews/home.png) | ![Trending by platform](web/previews/trending.png) |
+| ![Desktop dashboard](web/previews/home.png) | ![Bilingual technology news](web/previews/trending.png) |
+| ![Top Stories](web/previews/news.png) | ![Mobile overview](web/previews/mobile-home.png) |
 | ![Paper discovery](web/previews/papers.png) | ![Daily Digest](web/previews/daily.png) |
 | ![Preprint filters](web/previews/preprints.png) | ![Community board and availability](web/previews/board.png) |
 | ![Conference papers](web/previews/conferences.png) | ![Journal papers](web/previews/journals.png) |
@@ -172,9 +177,9 @@ Run `node tests/board.mjs` with Node 24 to exercise the Worker against SQLite wi
 
 ## Architecture
 
-Python 3.10+ and SQLite handle collection, screening, version tracking and publication. There are no third-party Python runtime dependencies. The static generator builds HTML, JSON shards, structured metadata, RSS and a sitemap. Native JavaScript adds search and local reading controls. Generated pages live in the ignored `site/` directory.
+Python 3.10+ and SQLite handle collection, screening, version tracking and publication. There are no third-party Python runtime dependencies. The static generator builds HTML, JSON shards, structured metadata, RSS and a sitemap. Native JavaScript adds search and local reading controls. The initial page uses a small selection. Recent news pages load a content-addressed 30-day index, and open individual event records on demand. Full archive searches load a separate index. Generated pages live in the ignored `site/` directory.
 
-## Getting started
+## Installation and local preview
 
 From a fresh source checkout with Python and Git available, restore the public catalog in an empty workspace.
 
@@ -223,6 +228,10 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 ## Acknowledgements
 
 [AIHOT](https://github.com/KKKKhazix/AIHOT), [AI4Health-Hub](https://github.com/ChunXiaostudy/AI4Health-Hub) and [AISafetyHot-Hub](https://github.com/wuyoscar/AISafetyHot-Hub) inspired the discovery workflow. PaperFathom independently implements its interface and pipeline. Thanks to the authors, publishers and data providers.
+
+## Release notes
+
+[V2.4.0](https://github.com/lijy115/PaperFathom/releases/tag/V2.4.0) adds a bilingual news feed, ranked event cards, hourly filters and local event tracking. Old URLs and per-report source links remain available. A new feed snapshot offers a refresh without interrupting reading.
 
 ## License
 
