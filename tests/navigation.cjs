@@ -19,7 +19,7 @@ async function run(){
  })
  await page.addInitScript(()=>{
   window.framesSeen=[]
-  let initial
+  let initial,firstTab
   const tick=()=>{
    const side=document.querySelector('aside')
    const links=side?.querySelectorAll('nav a')
@@ -32,13 +32,16 @@ async function run(){
      const r=document.createRange();r.selectNodeContents(label)
      values.push(...pos(a),a.offsetWidth,a.offsetHeight,...(icon?pos(icon):[-1,-1]),...pos(r))
     }
-    framesSeen.push({values,replaced:initial!==links[0],dark:document.documentElement.dataset.theme==='moon',active:side.querySelectorAll('.active').length})
+    const tabs=document.querySelectorAll('[data-paper-tab]')
+    if(tabs.length)firstTab??=tabs[0]
+    const positions=Array.from(tabs).flatMap(a=>[...pos(a),a.offsetWidth,a.offsetHeight])
+    framesSeen.push({positions,tabReplaced:!!firstTab&&firstTab!==tabs[0],values,replaced:initial!==links[0],dark:document.documentElement.dataset.theme==='moon',active:side.querySelectorAll('.active').length})
    }
    if(framesSeen.length<1000)requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
  })
- let frames=0,visits=0,worst=0,replaced=0,iconsMissing=0,flash=0,shift=0,ref
+ let tabRef,tabShift=0,tabFrames=0,frames=0,visits=0,worst=0,replaced=0,iconsMissing=0,flash=0,shift=0,ref
  const sample=async()=>{
   await page.waitForSelector('body[data-ready]')
   await page.evaluate(()=>new Promise(f=>requestAnimationFrame(()=>requestAnimationFrame(()=>f()))))
@@ -47,6 +50,13 @@ async function run(){
   assert.ok(snaps.length)
   ref??=snaps.at(-1).values
   for(const s of snaps){
+   if(mode!=='baseline'&&s.positions.length){
+    tabRef??=s.positions
+    assert.equal(s.positions.length,24)
+    assert.ok(!s.tabReplaced)
+    tabFrames++
+    s.positions.forEach((n,i)=>{tabShift=Math.max(tabShift,Math.abs(n-tabRef[i]))})
+   }
    if(s.replaced)replaced++
    if(s.values.includes(-1))iconsMissing++
    if(slow&&!s.dark)flash++
@@ -60,13 +70,22 @@ async function run(){
  for(const second of [false,true]){
   if(second){
    await page.evaluate(()=>{const pf=JSON.parse(localStorage.pf1||'{}');localStorage.pf1=JSON.stringify({...pf,lang:'en',theme:'moon'})})
-   slow=true;ref=null
+   slow=true;ref=null;tabRef=null
    await page.reload();await sample()
   }
   for(const i of [1,2,3,4,5,6,8,9,10,0]){
    const a=page.locator('aside nav a').nth(i)
    await a.click()
    await sample()
+   if(i===4&&mode!=='baseline'){
+    assert.equal(page.url(),base+'papers/latest/')
+    for(const slug of ['','preprints','conferences','journals','explore','latest']){
+     await page.locator('[data-paper-tab="'+slug+'"]').click()
+     await page.waitForURL(base+'papers/'+(slug?slug+'/':''))
+     await sample()
+     assert.equal(await page.locator('[data-paper-tab].selected[aria-current=page]').getAttribute('data-paper-tab'),slug)
+    }
+   }
   }
   const git=page.locator('aside nav a').nth(7)
   assert.equal(await git.getAttribute('href'),'https://github.com/lijy115/PaperFathom')
@@ -78,9 +97,10 @@ async function run(){
   await page.locator('body[data-route=saved][data-ready]').waitFor();await sample()
   await page.reload();await sample()
  }
- console.log(JSON.stringify({channel,visits,frames,worst,shift,iconsMissing,replaced,flash,errors}))
+ console.log(JSON.stringify({channel,visits,frames,worst,shift,tabFrames,tabShift,iconsMissing,replaced,flash,errors}))
  if(mode!=='baseline'){
   assert.ok(worst<=1)
+  assert.ok(tabFrames>0&&tabShift<=1)
   assert.deepEqual([iconsMissing,replaced,flash,errors.length],[0,0,0,0])
  }
  }finally{await browser.close()}

@@ -145,7 +145,7 @@ progress{width:100%;height:6px;accent-color:var(--blue);position:sticky;top:0}
 
 /* Reading layout */
 :focus-visible{outline:3px solid var(--sea);outline-offset:3px}
-main[aria-busy=true]{opacity:.6;pointer-events:none}
+main[aria-busy=true]:not(:has(>[data-paper-nav])),main[aria-busy=true]>[data-paper-nav]~*{opacity:.6;pointer-events:none}
 .hero{min-height:106px;padding:18px 27px;border-radius:10px 10px 0 0;background:linear-gradient(112deg,#102d50,#104876 58%,#0d737d)}
 .hero h1{font-size:26px;margin:3px 0;letter-spacing:.04em}
 .stats{padding:15px 0;border-radius:0 0 10px 10px}
@@ -586,6 +586,7 @@ dialog.event-reader{height:88dvh;scrollbar-gutter:stable;padding-top:0}
 /* Publication views share the site frame and reading controls. */
 main>.discovery{gap:4px;border-bottom:1px solid var(--line);padding-bottom:7px}
 main>.discovery a{font-weight:600;min-width:64px;justify-content:center}
+main>[data-paper-nav] a{display:flex;align-items:center;text-align:center}
 main:has(.gallery) .title{margin:15px 0 6px}
 main:has(.gallery) .title p{display:none}
 .stream-day,section.outlets{padding:14px 18px;margin:10px 0 12px}
@@ -674,8 +675,8 @@ dialog.reader:has(.eventpage) form{position:sticky;top:0;text-align:right;z-inde
 .logbook h3 small{margin-left:12px;color:var(--muted);font-size:12px;font-weight:400}
 .logbook article{padding-left:22px;border-left:3px solid var(--sea);margin:16px 0}
 @media(max-width:680px){
- body[data-route=papers] .tabs.discovery{display:flex;flex-wrap:wrap;gap:3px;max-width:100%;margin:6px 0}
- body[data-route=papers] .tabs.discovery a{flex:1 0 auto;min-width:0;padding:4px;font-size:13px;min-height:32px}
+ main>.tabs.discovery[data-paper-nav]{display:flex;flex-wrap:wrap;gap:3px;max-width:100%;margin:6px 0}
+ main>.tabs.discovery[data-paper-nav] a{flex:1 0 auto;min-width:0;padding:4px;font-size:13px;min-height:32px}
  body[data-route=papers] .title{margin:10px 0 4px}
  body[data-route=papers] .library-options{margin:5px 0}
  body[data-route=papers] .results{gap:9px;margin:9px 0;font-size:12px}
@@ -684,6 +685,9 @@ dialog.reader:has(.eventpage) form{position:sticky;top:0;text-align:right;z-inde
  body[data-route=papers] section:has(.gallery){padding:10px;margin-top:6px}
  body[data-route=papers] #filters{gap:6px}
  .gallery{margin-top:5px}
+}
+@media(max-width:470px){
+ html:lang(en) main>.tabs.discovery[data-paper-nav]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 /* Edition and feedback use the same reading measure as the paper reader. */
 body[data-route=feedback] main,body[data-route^=daily] main{max-width:916px}

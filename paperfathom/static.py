@@ -19,6 +19,8 @@ from .pipeline import inspect_file
 
 NAV = {"":"总览","daily":"今日日报","news":"热点新闻","trending":"实时快讯","papers":"学术论文",
        "code":"开源资源","saved":"我的收藏"}
+PAPER_TABS = {"latest":("最新","Latest"), "":("发现","Discover"), "preprints":("预印","Preprints"),
+              "conferences":("会议","Conferences"), "journals":("期刊","Journals"), "explore":("探索","Explore")}
 AUX = {"mail": "邮件订阅", "thanks": "致谢", "feedback": "反馈"}
 LABEL = {"events":"事件档案","venues":"顶会顶刊",**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
 BRAND = "PaperFathom"
@@ -383,7 +385,7 @@ class Site:
         def nav(items, sidebar=False):
             result=[]
             for k,v in items.items():
-                target=REPO if k=="git" else prefix+route(k)
+                target=REPO if k=="git" else prefix+route("papers/latest" if k=="papers" else k)
                 extra=' target="_blank" rel="noopener noreferrer"' if k=="git" else ""
                 if sidebar:
                     extra+=f' data-section="{k or "home"}"'
@@ -400,15 +402,20 @@ class Site:
         if forward is not None:
             header += f'<a id="forward" href="{prefix+route(forward)}">打开规范页面</a>'
         if root in ("papers","venues"):
-            tabs=[("papers/","发现"),("papers/latest/","最新"),("papers/preprints/","预印"),("papers/conferences/","会议"),
-                  ("papers/journals/","期刊"),("papers/explore/","探索")]
-            selected=key if key in ("papers/latest","papers/preprints","papers/conferences","papers/journals","papers/explore") else "papers"
+            section=key.removeprefix("papers/")
+            selected=section if section in PAPER_TABS else ""
             if root=="venues":
                 code=self.venue_index.get(key)
-                selected="papers/journals" if code in self.data.get("directory",{}).get("journals",{}) else "papers/conferences"
+                selected="journals" if code in self.data.get("directory",{}).get("journals",{}) else "conferences"
             if key.startswith("papers/topics/"):
-                selected="papers/explore"
-            body='<div class="tabs discovery">'+''.join('<a href="./'+u+'"'+(' class="selected" aria-current="page"' if u==selected+'/' else '')+'>'+t+'</a>' for u,t in tabs)+'</div>'+body
+                selected="explore"
+            tabs=[]
+            for slug,(zh,en) in PAPER_TABS.items():
+                tab_path=route("papers/"+slug if slug else "papers")
+                state=' class="selected" aria-current="page"' if slug==selected else ""
+                tabs.append(f'<a href="./{tab_path}" data-paper-tab="{slug}"{state}>'
+                            f'<span class="nav-label"><span>{zh}</span><span>{en}</span></span></a>')
+            body='<div class="tabs discovery" data-paper-nav>'+"".join(tabs)+'</div>'+body
         meta = metadata(key,name,description,canonical,entity or {},index,tags)
         payload = f'<script type="application/json" id="reader">{jsdata(context)}</script>' if context else ""
         # Expand template tokens once. Untrusted text cannot introduce another template substitution.
@@ -893,7 +900,7 @@ class Site:
         self.page("404","页面未找到","此网址没有对应的公开内容。",
                   '<section class="detail lost"><img src="'+self.base+'mark.svg" width="56" alt="PaperFathom"><small>404　/　PaperFathom</small>'
                   '<h1>没有找到这一页</h1><p>请核对论文、新闻、资源标识或日报日期。你也可以通过题名或 DOI 查找。</p>'
-                  '<div class="actions">'+a("./","返回首页")+a("./search/","站内搜索")+a("./papers/","学术论文")+a("./daily/","最新日报")+"</div></section>")
+                  '<div class="actions">'+a("./","返回首页")+a("./search/","站内搜索")+a("./papers/latest/","学术论文")+a("./daily/","最新日报")+"</div></section>")
 
     def build(self):
         for file in ASSETS:

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urljoin
 from xml.etree import ElementTree as ET
 
 from paperfathom.classifier import ROOT
@@ -32,6 +33,27 @@ class Static(unittest.TestCase):
         run(root=self.root,fetch=fixture)
         publish(self.root,True)
         return read_archive(self.root/"data/public")
+
+    def test_papers_entry_and_permanent_tabs(self):
+        self.prepare()
+        tabs=["latest","","preprints","conferences","journals","explore"]
+        paths=["papers/"+(key+"/" if key else "") for key in tabs]
+        for path in ["","daily/","news/","venues/",*paths]:
+            html=(self.site/path/"index.html").read_text("utf8")
+            sidebar=html.split("<aside>")[1].split("</aside>")[0]
+            link=re.search(r'<a href="([^"]+)"[^>]*data-section="papers"[^>]*>',sidebar)
+            self.assertEqual(urljoin(BASE+path,link[1]),BASE+"papers/latest/")
+            self.assertEqual('aria-current="page"' in link[0],path in paths or path=="venues/")
+            self.assertIn(f'rel="canonical" href="{BASE}{path}"',html)
+            if path not in paths:
+                continue
+            block=html.split(" data-paper-nav>")[1].split("</div>")[0]
+            items=re.findall(r'<a href="([^"]+)" data-paper-tab="([^"]*)"([^>]*)>',block)
+            self.assertEqual([slug for _,slug,_ in items],tabs)
+            self.assertEqual([urljoin(BASE+path,href) for href,_,_ in items],[BASE+p for p in paths])
+            self.assertEqual([slug for _,slug,attrs in items if 'aria-current="page"' in attrs],
+                             [tabs[paths.index(path)]])
+            self.assertNotIn('id="forward"',html)
 
     def test_documents_and_csp(self):
         rows,issues,_ = self.prepare()

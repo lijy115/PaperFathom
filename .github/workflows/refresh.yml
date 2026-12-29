@@ -368,7 +368,9 @@ jobs:
                   rss = ET.fromstring(fetch('rss.xml'))
                   assert rss.tag == 'rss' and rss.findtext('channel/link') == base+'daily/'
                   paper = next(x for x in data['rows'] if x['kind']=='paper')
-                  paths = ['papers/preprints/', 'papers/conferences/', 'papers/journals/', 'papers/'+paper['id']+'/', 'daily/archive/', 'trending/', 'daily/', 'news/', 'code/']
+                  tabs = ['latest', '', 'preprints', 'conferences', 'journals', 'explore']
+                  paper_paths = ['papers/'+(key+'/' if key else '') for key in tabs]
+                  paths = paper_paths + ['papers/'+paper['id']+'/', 'daily/archive/', 'trending/', 'daily/', 'news/', 'code/']
                   if data['pulse']['events']:
                       paths.append('trending/'+data['pulse']['events'][0]['id']+'/')
                   if data['issues']:
@@ -382,6 +384,12 @@ jobs:
                   for path in paths:
                       doc = fetch(path)
                       assert b'<h1>' in doc and ('rel="canonical" href="'+base+path+'"').encode() in doc
+                      if path in paper_paths:
+                          import re
+                          assert re.findall(rb'data-paper-tab="([^"]*)"',doc)==[k.encode() for k in tabs]
+                          active=tabs[paper_paths.index(path)]
+                          assert ('data-paper-tab="'+active+'" class="selected" aria-current="page"').encode() in doc
+                          assert re.search(rb'href="(?:\.\./)+papers/latest/"[^>]+data-section="papers"',doc)
                   print('Verified pre-rendered paths',len(paths))
                   print('Live metadata records',len(data['rows']),'issues',len(data['issues']))
                   break

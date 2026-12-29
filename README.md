@@ -4,13 +4,13 @@
 
 ## Overview
 
-Search six collections in [Papers](https://lijy115.github.io/PaperFathom/papers/). Discover is the union of Preprints, Conferences and Journals, counted once per eligible study. Latest groups admissions by Beijing date and distinguishes backfills, promotions, revisions and newly observed resources. Explore connects studies by topic. Open the reader for version history, evidence-based analysis, citations and on-demand PDF access.
+The Papers menu opens [Latest](https://lijy115.github.io/PaperFathom/papers/latest/) on desktop and mobile. Pick a Beijing date to see that day's admissions, backfills, promotions, revisions and newly observed resources. [Discover](https://lijy115.github.io/PaperFathom/papers/) keeps the full index at its original address, counting each eligible study once across Preprints, Conferences and Journals. Explore connects studies through the research matrix, trends and topic maps. Open the reader for version history, evidence-based analysis, citations and on-demand PDF access.
 
 Journal filters use subject-specific [JIF quartiles for 2025 from the 2026 JCR release](https://uefiscdi.gov.ro/scientometrie-reviste). We preserve mixed classifications. Quartiles do not contribute to paper scores. The active journal directory requires a verified Q1 or Q2 category. MDPI records remain accessible through historical links and personal libraries but are excluded from discovery and new recommendations. A DOI prefix alone triggers review. The [previous venue directory](https://lijy115.github.io/PaperFathom/venues/) remains available.
 
 PaperFathom brings together technology reporting, academic discovery and open projects in a single daily edition. Explore the source trail behind each event, open a paper without leaving the digest and return to the same reading position.
 
-[Papers](https://lijy115.github.io/PaperFathom/papers/) · [News feed](https://lijy115.github.io/PaperFathom/trending/) · [Event archive](https://lijy115.github.io/PaperFathom/events/) · [Feedback](https://lijy115.github.io/PaperFathom/feedback/)
+[Latest papers](https://lijy115.github.io/PaperFathom/papers/latest/) · [Discover](https://lijy115.github.io/PaperFathom/papers/) · [News feed](https://lijy115.github.io/PaperFathom/trending/) · [Event archive](https://lijy115.github.io/PaperFathom/events/) · [Feedback](https://lijy115.github.io/PaperFathom/feedback/)
 
 PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
 
@@ -64,7 +64,7 @@ Budget tests use a fixed Beijing clock. When the approved price window expires, 
 | [Daily Digest](https://lijy115.github.io/PaperFathom/daily/) | Read today's cross-source briefing, follow citations and browse the [archive](https://lijy115.github.io/PaperFathom/daily/archive/). |
 | [Top Stories](https://lijy115.github.io/PaperFathom/news/) | Compare ranked events and their reporting timelines. |
 | [Live Feed](https://lijy115.github.io/PaperFathom/trending/) | Search all readable updates, choose a section or drill into an hour. |
-| [Papers](https://lijy115.github.io/PaperFathom/papers/) | Browse the full index, [daily admissions](https://lijy115.github.io/PaperFathom/papers/latest/), [preprints](https://lijy115.github.io/PaperFathom/papers/preprints/), [conferences](https://lijy115.github.io/PaperFathom/papers/conferences/), [journals](https://lijy115.github.io/PaperFathom/papers/journals/) and [research maps](https://lijy115.github.io/PaperFathom/papers/explore/). |
+| [Papers](https://lijy115.github.io/PaperFathom/papers/latest/) | Start with Latest or open [Discover](https://lijy115.github.io/PaperFathom/papers/), [Preprints](https://lijy115.github.io/PaperFathom/papers/preprints/), [Conferences](https://lijy115.github.io/PaperFathom/papers/conferences/), [Journals](https://lijy115.github.io/PaperFathom/papers/journals/) or [Explore](https://lijy115.github.io/PaperFathom/papers/explore/). |
 | [Open Source](https://lijy115.github.io/PaperFathom/code/) | Find research code, model cards, datasets and tools. Check the license at the source. |
 | [My Library](https://lijy115.github.io/PaperFathom/saved/) | Keep bookmarks, reading history and queues in this browser. Export or import a local copy. |
 
@@ -76,7 +76,7 @@ Click the logo to return to the [overview](https://lijy115.github.io/PaperFathom
 | --- | --- |
 | ![Desktop dashboard](web/previews/home.png) | ![Bilingual technology news](web/previews/trending.png) |
 | ![Top Stories](web/previews/news.png) | ![Mobile overview](web/previews/mobile-home.png) |
-| ![Paper discovery](web/previews/papers.png) | ![Daily Digest](web/previews/daily.png) |
+| ![Latest papers by date](web/previews/papers.png) | ![Daily Digest](web/previews/daily.png) |
 | ![Preprint filters](web/previews/preprints.png) | ![Community board and availability](web/previews/board.png) |
 | ![Conference papers](web/previews/conferences.png) | ![Journal papers](web/previews/journals.png) |
 | ![Paper reader](web/previews/reader.png) | ![Community issues form](web/previews/issues.png) |
@@ -241,4 +241,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V2.4.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.4.2** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

@@ -769,13 +769,20 @@ function dailyLinks(){
  const archive=id==='archive'
  return '<div class="tabs discovery">'+link(url('daily'),t('今日精选','Highlights'),archive?'':'selected')+link(url('daily/archive'),t('历史日报','Archive'),archive?'selected':'')+'</div>'
 }
-const paperSections=[['','发现','Discover'],['latest','最新','Latest'],['preprints','预印','Preprints'],['conferences','会议','Conferences'],['journals','期刊','Journals'],['explore','探索','Explore']]
+// Keep the static tab links and their focus intact while the results change.
+const paperNav=document.querySelector('main > [data-paper-nav]')
+const paperTabs=new Map(Array.from(paperNav?.children||[],a=>[a.dataset.paperTab,a]))
 const explorerModes=['matrix','graph','topics','trends']
-function paperLinks(){
+function selectPaperTab(){
  const c=db.collections?.[doc]?.venue
  const journal=route==='venues'&&(q.venueKind==='journal'||db.collections?.[doc]?.publication==='journal'||db.directory?.journals?.[q.venue||c])
  const active=route==='venues'?(journal?'journals':'conferences'):doc.startsWith('papers/topics/')||explorerModes.includes(q.mode)?'explore':q.mode
- return '<div class="tabs discovery">'+paperSections.map(([k,zh,en])=>link(url(k?'papers/'+k:'papers'),t(zh,en),k===(paperSections.some(([v])=>v===active)?active:'')?'selected':'')).join('')+'</div>'
+ const selected=paperTabs.get(active)||paperTabs.get('')
+ for(const a of paperTabs.values()){
+  a.classList.toggle('selected',a===selected)
+  if(a===selected)a.setAttribute('aria-current','page')
+  else a.removeAttribute('aria-current')
+ }
 }
 function paperURL(params){
  const p={...params},v=p.mode
@@ -1747,6 +1754,7 @@ function daily(){
  return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+(i.digest?nav().daily:t('PaperFathom 科研日报','PaperFathom Research Daily'))+'</h1><small>'+info+'</small>'+navs+(id||i.digest?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
 const publishedNotes={
+ "V2.4.2":{"date":"2026-12-29","zh":"改进　学术论文默认打开最新，可按日期查看每日收录。发现保留完整论文库和原有链接。|修复　桌面与移动端复用首屏论文导航，切换时保持布局稳定。","en":"Papers opens Latest for daily admissions. Discover keeps the full index at its original address. The static tabs stay in place while the results load."},
  "V2.4.1":{"date":"2026-12-29","zh":"改进　热点按近 24 小时有效进展排名，转载与存档补录不刷新事件。|新增　实时快讯支持七个分类、财经市场及历史组合搜索。|修复　侧栏首屏提前应用主题并固定图标与菜单位置。","en":"Top Stories tracks a rolling 24-hour window. Live Feed searches the full archive across seven sections, including Markets. Navigation uses the same layout before and after loading."},
  "V2.4.0":{"date":"2026-12-29","zh":"新增　实时快讯支持按小时、类别和来源筛选，关注事件后可在收藏页查看未读进展。|优化　十条热点均显示摘要，速读窗口按需载入报道、来源与关注度走势。|数据　扩充科技新闻来源，区分消息性质与证据等级。","en":"Track developing events in My Library and filter Live Feed by hour, topic and source.|Read every ranked story with its summary. Previews load sources, updates and attention history on demand.|Expanded technology coverage distinguishes source claims and evidence levels."},
  "V2.3.1":{"date":"2026-12-28","zh":"新增　管理端审核、官方回复及加密备份工具。|优化　加强验证超时后的重试，保留未提交的输入。|数据　使用隔离云端数据库验证编号与恢复，本版首次发布时留言服务仍在等待部署。","en":"Added operator tools for moderation, replies and encrypted backups. |Improved retries after verification failures while retaining unsent input. |Verified numbering and recovery on a separate D1 database. At the initial release, hosted posting was pending deployment."},
@@ -2426,25 +2434,28 @@ function render(){
  boardEvents?.abort()
  let [page,entry,num]=doc.split('/')
  route=page||'home';id=entry==='page'?undefined:entry;q=Object.fromEntries(new URLSearchParams(location.search));if(num&&!q.page)q.page=num
- if(route==='papers'&&entry&&paperSections.some(([k])=>k===entry)){
+ if(route==='papers'&&entry&&paperTabs.has(entry)){
   q.mode=entry==='explore'?'matrix':entry
   id=undefined
  }
  document.body.classList.remove('open')
  document.body.classList.toggle('compact',!!prefs.compact)
  chrome()
+ if(paperNav)selectPaperTab()
  if(db.collections?.[doc]){
   id=undefined
-  if(['venues','papers'].includes(route))$('.discovery')?.remove()
-  if(['venues','papers'].includes(route))$('main').insertAdjacentHTML('afterbegin',paperLinks())
   const g=db.collections[doc]
   $('main h1').textContent=t(g.zh,g.en)
   $('main h1').insertAdjacentHTML('beforeend',save({id:'shelf-'+doc.replaceAll('/','~')}))
   document.body.classList.remove('prebuilt');document.body.dataset.ready='true'
   return
  }
- $('main').innerHTML=route==='home'?home():route==='events'?id?eventView(news.find(x=>hasEvent(x,id))):headlines():route==='news'&&!id&&!q.q&&!q.category&&!q.metric&&(!q.mode||q.mode==='hot')?headlines():route==='daily'?dailyLinks()+daily():id&&map[id]?.items?pulseDetail(map[id]):route==='trending'?trending():id?(route==='news'&&map[id]?.event?link(eventUrl(map[id]),t('事件详情与时间线','Event timeline'),'primary'):'')+detail(map[id]):Object.hasOwn(sub(),route)?aux():list()
- if(route==='venues'||route==='papers')$('main').insertAdjacentHTML('afterbegin',paperLinks())
+ const content=route==='home'?home():route==='events'?id?eventView(news.find(x=>hasEvent(x,id))):headlines():route==='news'&&!id&&!q.q&&!q.category&&!q.metric&&(!q.mode||q.mode==='hot')?headlines():route==='daily'?dailyLinks()+daily():id&&map[id]?.items?pulseDetail(map[id]):route==='trending'?trending():id?(route==='news'&&map[id]?.event?link(eventUrl(map[id]),t('事件详情与时间线','Event timeline'),'primary'):'')+detail(map[id]):Object.hasOwn(sub(),route)?aux():list()
+ if(paperNav){
+  $('#failure')?.remove()
+  while(paperNav.nextSibling)paperNav.nextSibling.remove()
+  paperNav.insertAdjacentHTML('afterend',content)
+ }else $('main').innerHTML=content
  document.body.classList.remove('prebuilt');document.body.dataset.ready='true'
  let key=route==='daily'?id||db.issues[0]?.day:id
  if(key&&Object.hasOwn(map,key)){

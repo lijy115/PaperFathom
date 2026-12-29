@@ -1,5 +1,11 @@
 # 版本记录
 
+## V2.4.2 · 2026-12-29
+
+- Open Latest from the Papers menu on desktop and mobile. Discover keeps its original address and full historical index.
+- Keep all six bilingual tabs in place as the application loads. The selected tab follows the current page and browser history.
+- Add static link checks and browser coverage for the two entry points, history navigation and layout stability.
+
 ## V2.4.1 · 2026-12-29
 
 - Unified Top Stories around a rolling 24-hour window. Kept historical chart controls and event aliases.
