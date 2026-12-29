@@ -115,7 +115,7 @@ def compose(day, rows, stats, pulse, projects, work, sources):
         why="多篇报道可对照时间线" if len(articles)>1 else "单一当日报道，细节以原始来源为准"
         add(section,x["id"],headline(x),by,x["published_at"],x.get("brief"),why,
             event=r["event"],heat=round(r.get("heat",{}).get("72") or 0,1) if r.get("heat",{}).get("72") is not None else None,
-            basis="announcement" if x.get("attribution",{}).get("by")=="official" else "report")
+            basis="announcement" if x.get("source_type")=="official" or x.get("attribution",{}).get("role")=="official" else "report")
     for field,section,limit in (("picks","selected",8),("frontier","front",4)):
         pool=[lookup[k] for k in stats.get(field,[]) if k in lookup and k not in stats.get("backfill",[])]
         for r in sorted(pool,key=lambda r:(r.get("level",0),r.get("date",""),r["id"]),reverse=True):

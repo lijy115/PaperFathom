@@ -6,7 +6,7 @@ const {createInterface}=require('node:readline')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
-const channel=process.env.PF_BROWSER||'chrome',folder='data/live/v231/compact/'
+const channel=process.env.PF_BROWSER||'chrome',folder='data/live/v240/regression/'
 const site='http://127.0.0.1:8794',worker='http://127.0.0.1:8795',board=site+'/PaperFathom/feedback/'
 let stage='setup'
 

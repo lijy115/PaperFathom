@@ -30,3 +30,17 @@ class Views(unittest.TestCase):
             views(root,snapshot)
             self.assertEqual(len(list((root/"records").iterdir())),3)
             self.assertFalse((root/start["search"][0]).exists())
+
+    def test_wire_uses_news_instead_of_community(self):
+        now="2026-12-28T01:30:00+00:00"
+        root=dict(id="a",kind="news",title="Notice",brief="Brief",date=now[:10],sources=["lab"],
+                  reports=["a","b"],event="one",eligible=True,attribution={"org":"Lab"},event_at=now)
+        rows=[root,dict(root,id="b",eligible=False),dict(root,id="c",reports=["c"],event="two",eligible=False),
+              dict(root,id="d",reports=["d"],event="three",event_at="2026-11-21T01:30:00+00:00")]
+        with tempfile.TemporaryDirectory() as tmp:
+            site=Path(tmp)
+            views(site,dict(rows=rows,meta={"stamp":now,"health":{}},issues=[],pulse={"events":[]}))
+            start=json.loads((site/"start.json").read_bytes())
+            load=lambda name:json.loads((site/start[name]).read_bytes())
+            self.assertEqual([r["id"] for r in load("wire")["news"]],["a","b"])
+            self.assertEqual(len(load("reading")["news"]),4)

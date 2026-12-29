@@ -51,6 +51,9 @@ def public_row(raw, rules):
         for key in ("story","check","verdicts","event_aliases","source_updated_at","signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
             if key in raw:
                 row[key] = raw[key]
+        if raw.get("kind")=="news" and raw.get("references"):
+            row["attribution"]=dict(row.get("attribution",{}),cited=list(dict.fromkeys(
+                row.get("attribution",{}).get("cited",[])+raw["references"]))[:12])
         if raw.get("connections"):
             row["connections"]=raw["connections"]
         return row
@@ -94,6 +97,8 @@ def public_row(raw, rules):
                 if key in raw:
                     row[key] = raw[key]
     else:
+        if raw.get("references") or raw.get("attribution",{}).get("cited"):
+            row["attribution"]=dict(cited=list(dict.fromkeys(raw.get("attribution",{}).get("cited",[])+raw.get("references",[])))[:12])
         for name in ("samples","heat_history"):
             if raw.get(name):
                 row[name]=raw[name]
@@ -552,11 +557,26 @@ def views(site,catalog):
         lean["samples"]=item.get("samples",[])[-2:]
         lean["heat_parts"]={k:v for k,v in item.get("heat_parts",{}).items() if k in ("24","72")}
         headlines.append(lean)
+    from .news import instant
+    current={x["event"] for x in available if
+             0<=(instant(meta["stamp"])-instant(x["event_at"])).total_seconds()<=30*86400}
+    keep=set("""id kind date title title_zh title_en brief brief_en url desk nature sources source_type
+                event event_at latest_report published_at reports advances heat chains evidence_chains
+                discussions publishers progress samples beats eligible news_level summary_from event_aliases
+                category links action signal event_notice""".split())
+    wire=[]
+    for row in headlines:
+        if row["event"] in current:
+            story={k:v for k,v in row.items() if k in keep}
+            story["attribution"]={k:v for k,v in row["attribution"].items() if k in ("org","copy","role")}
+            wire.append(story)
+    if news:
+        shell["wire"]=write("wire",dict(news=wire,pulse=pulse))
     shell.update(reading=write("reading",dict(issues=catalog["issues"],news=headlines,pulse=pulse,directory=shell.pop("directory",{}))),
                  search=[write("search-"+str(i//1000),index[i:i+1000]) for i in range(0,len(index),1000)])
     for file in chunks.iterdir():
         if file.name not in allowed:
-            if file.is_symlink() or not re.fullmatch(r"(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json",file.name):
+            if file.is_symlink() or not re.fullmatch(r"(?:reading|wire|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json",file.name):
                 raise ValueError("unexpected deployment payload")
             # Only generated, content-addressed public projections. Never touch the archive.
             file.unlink()

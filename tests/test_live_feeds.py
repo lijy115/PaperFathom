@@ -69,6 +69,22 @@ class LiveFeeds(unittest.TestCase):
         self.assertEqual([r["title"] for r in rows], ["Robotics platform", "机器人开源计划"])
         self.assertEqual(rows[1]["abstract"], "")
 
+    def test_feed_citations_are_explicit_public_links(self):
+        refs = ["https://arxiv.org/abs/2612.01234v2", "https://github.com/lab/model",
+                "https://huggingface.co/datasets/lab/samples", "https://huggingface.co/lab/weights"]
+        links = " ".join(f'<a href="{u}">Evidence</a>' for u in refs + [refs[0]])
+        for item in (f"<rss><channel><item><description><![CDATA[{links}]]></description></item></channel></rss>",
+                     f'<feed xmlns="urn:atom"><entry><content><![CDATA[{links}]]></content></entry></feed>'):
+            self.assertEqual(next(collector.parse_rss(item.encode()))["references"], refs)
+        for link in ("http://github.com/lab/a", "https://github.com/lab/a/issues/1",
+                     "https://example.org/?url=https://github.com/lab/a",
+                     "https://huggingface.co/lab/m?download=1", "https://github.com.example.org/lab/a",
+                     "https://arxiv.org/abs/not-a-paper"):
+            self.assertEqual(collector.cited_resources(link), [])
+        many = " ".join(f"https://github.com/lab/sample{i}" for i in range(20))
+        self.assertEqual(len(collector.cited_resources(many)), 12)
+        self.assertFalse(collector.cited_resources(" " * 8192 + many))
+
     def test_contact_details_not_forwarded_for_reading(self):
         contact = b"reader" + b"@" + b"example.org"
         rows, _ = scan(RSS.replace(b"Data", contact))
@@ -106,6 +122,9 @@ class LiveFeeds(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["published_at"][:10], str(DAY))
         self.assertEqual(rows[0]["abstract"], "Release notes")
+        refs = "https://github.com/lab/model"
+        sample["body"] = f"See [implementation]({refs})"
+        self.assertEqual(next(collector.parse_releases(json.dumps([sample]), spec["url"]))["references"], [refs])
 
     def test_empty_window_distinct_from_invalid_feed(self):
         stale = RSS.replace(b"01 Jan 2026", b"01 Jan 2015")
@@ -167,6 +186,44 @@ class LiveFeeds(unittest.TestCase):
     def test_invalid_validators_not_forwarded(self):
         self.assertEqual(collector.feed_validators({"ETag": '"a"\r\nOther: 1', "Last-Modified": "future"}), {})
         self.assertEqual(collector.feed_validators({"ETag": '"' + "a"*97 + '"'}), {})
+
+    def test_material_replay_survives_light_304_failure_and_archive_restore(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(tracker.DDL)
+            def tick(minutes, light):
+                data = policy("ars", "verge")
+                collector.prepare_feeds(data, db, NOW + timedelta(minutes=minutes), light=light)
+                return data
+
+            def store(data, minute, status):
+                stamp = (NOW + timedelta(minutes=minute)).isoformat()
+                health = {}
+                for name in ("ars", "verge"):
+                    state = dict(last_success=stamp, last_parsed=stamp)
+                    sample = dict(start="2025-12-30", status=status, calls=[dict(validators=VALIDATORS)],
+                                  kept=int(name == "ars" and status == "ok"))
+                    collector.feed_health(data, name, [sample], stamp, state)
+                    health[name] = state
+                # Each cloud job receives only the latest sanitized source receipts.
+                db.execute("DELETE FROM runs")
+                db.execute("INSERT INTO runs VALUES (?,?,?)", ("restored", stamp, json.dumps(health)))
+                self.assertNotIn("abstract", json.dumps(health))
+                return health
+
+            first = store(tick(0, True), 0, "ok")
+            self.assertEqual(first["ars"]["replay_from"], "2025-12-30")
+            self.assertNotIn("replay_from", first["verge"])
+            second = tick(30, True)
+            self.assertEqual(second["sources"]["ars"]["validators"], VALIDATORS)
+            store(second, 30, "unchanged")
+            full = tick(60, False)
+            self.assertNotIn("validators", full["sources"]["ars"])
+            self.assertEqual(full["sources"]["verge"]["validators"], VALIDATORS)
+            self.assertEqual(store(full, 60, "failed")["ars"]["replay_from"], "2025-12-30")
+            full = tick(90, False)
+            self.assertNotIn("validators", full["sources"]["ars"])
+            self.assertNotIn("replay_from", store(full, 90, "ok")["ars"])
+            self.assertEqual(tick(120, False)["sources"]["ars"]["validators"], VALIDATORS)
 
     def test_throttle_defers_instead_of_repeated_requests(self):
         client = collector.Client(policy("ars"))

@@ -481,6 +481,7 @@ body:has(dialog[open]){overflow:hidden}
 dialog.event-reader{height:88dvh;scrollbar-gutter:stable;padding-top:0}
 .flash-filter,.rhythm,.newsfeed{border:1px solid var(--line);border-radius:12px;padding:14px 20px;background:var(--card)}
 .flash-filter{font-size:14px}
+.wire-toggle{display:none}
 .flash-filter>div:not([hidden]),.channels span,#flash-filters,.rhythm>div:first-child{display:flex;gap:4px 9px;flex-wrap:wrap;align-items:center}
 .flash-filter .modes{font-weight:600;font-size:15px;margin-bottom:7px;border-bottom:1px solid var(--line);padding-bottom:9px}
 .flash-filter :is(a,button){padding:5px 9px;color:var(--muted);border-radius:6px}
@@ -540,7 +541,15 @@ dialog.event-reader{height:88dvh;scrollbar-gutter:stable;padding-top:0}
 @media(max-width:680px){
  .flash-filter,.rhythm,.newsfeed{padding:11px}
  .flash-filter>div:not([hidden]),.channels span,.desk-filter span{gap:2px 3px;font-size:13px}
+ .flash-filter .wire-toggle{display:flex;margin-left:auto}
+ .flash-filter:not(.expanded) :is(.feed-range,.channels):not([hidden]){display:none}
  .desk-filter span{display:grid;grid-template-columns:repeat(4,1fr);flex:1;text-align:center}
+ .flash-filter .desk-filter span a{padding:6px 3px}
+ body[data-route=trending] main:has(.flash-filter)>.title{display:grid;grid-template-columns:1fr auto;gap:6px}
+ body[data-route=trending] main:has(.flash-filter)>.title>div{display:contents}
+ body[data-route=trending] main:has(.flash-filter)>.title>a{grid-column:2;grid-row:1}
+ body[data-route=trending] main:has(.flash-filter)>.title p{grid-column:1/-1;margin:0}
+ .newsfeed .feed-count+h2{margin-top:4px}
  .flash-filter .channels,.channels span{justify-content:space-between}
  .flash-filter .channels span{width:100%}
  .flash-filter .desk-filter{align-items:start}

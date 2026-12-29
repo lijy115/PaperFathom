@@ -254,7 +254,7 @@ def tasks(health, old, rows, pulse, issues, specs):
         if key!="deployment" and start and record["workflow_run_id"] and stamp >= start:
             record["started_at"] = start
             slot = os.getenv("PF_SLOT","")
-            if slot in ("17 22 * * *","17 2,7,13 * * *","41 */2 * * *","41 1-23/2 * * *"):
+            if slot in ("17 22 * * *","17 2,7,13 * * *","41 */2 * * *","41 1-23/2 * * *","11 * * * *","41 * * * *"):
                 dt = datetime.fromisoformat(start)
                 minute=int(slot.split()[0])
                 hours={"17 22 * * *":[22],"17 2,7,13 * * *":[2,7,13]}.get(slot,range(24))

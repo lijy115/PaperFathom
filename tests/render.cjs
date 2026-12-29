@@ -39,6 +39,76 @@ if(reading.news.length){
   assert.ok(run("headlines()").includes('TOP 10'))
  }
 }
+// The published order, cutoffs and archive links are tested against real records.
+run("route='trending';q={}")
+assert.ok(run('feedView()').includes('实时快讯'))
+assert.equal(run("news.filter(eligible).some(x=>!x.brief || !x.brief_en || x.news_level==='E0')"),false)
+assert.equal(run("(feedView().match(/class=\"story s/g)||[]).length"),run("Math.min(news.filter(x=>eligible(x)&&Date.parse(when(x))<=Date.parse(db.meta.stamp)&&Date.parse(db.meta.stamp)-Date.parse(when(x))<=72*36e5).length,20)"))
+for(const h of [24,72,168]){
+ ctx.hours=h
+ assert.deepEqual(run("q={hours};(headlines().match(/class=\"story-blurb\"/g)||[]).length"),run("Math.min(10,news.filter(x=>eligible(x)&&x.heat?.[hours]!=null).length)"))
+}
+// Pure in-memory examples have no effect on site or archive artifacts.
+assert.equal(run("resourceKey('https://github.com/Org/Pkg/releases/tag/v1')"),'https://github.com/org/pkg')
+assert.notEqual(run("resourceKey('https://github.com/org/pkg-other/releases/tag/v1')"),'https://github.com/org/pkg')
+assert.notEqual(run("resourceKey('https://github.com/org/pkg/issues/2')"),'https://github.com/org/pkg')
+assert.notEqual(run("resourceKey('https://huggingface.co/org/Weights')"),run("resourceKey('https://huggingface.co/org/weights')"))
+assert.equal(run("resourceKey('https://huggingface.co/org/Weights/?view=main')"),'https://huggingface.co/org/Weights')
+const connected=run(`(()=>{
+ const before=db.rows,ids=db.resources,asset='https://github.com/Org/Pkg'
+ const item={event:'event-project',title:'Example',kind:'news',id:'report',sources:[],url:asset+'/releases/tag/v1'}
+ db.rows=[item,{...item,id:'followup',url:'https://example.org/',attribution:{cited:[asset]}}]
+ db.resources={[asset]:'r-demo'}
+ const evidence=resourceCoverage({url:asset})
+ const results=[evidence.split('/events/event-project/').length-1,localResources(db.rows).includes('/code/r-demo/'),!resourceCoverage({url:asset+'2'})]
+ db.rows=before;db.resources=ids
+ return results
+})()`)
+assert.deepEqual([...connected],[1,true,true])
+// Exercise a non-aligned cutoff, every boundary, and the matching feed drill-down.
+const windowCheck=run(`(()=>{
+ const original={meta:db.meta,news,map,last,q}
+ const end=Date.parse('2026-12-29T13:15:12.345Z'),hour=36e5,start=end-24*hour
+ const values=[start-1,start,start+hour-1,start+hour,end-1,end,end+1].map(ms=>new Date(ms).toISOString())
+ db.meta={...db.meta,stamp:values[5],news_hours:[values[0],values[1],values[5],values[6]]}
+ news=values.map((event_at,i)=>({event_at,id:'news-'+i,event:'event-'+i,reports:['news-'+i],kind:'news',sources:[],title:'Test',url:'https://example.org/',eligible:true,news_level:'E1',brief:'Source'}))
+ map=Object.fromEntries(news.map(x=>[x.id,x]))
+ q={hours:'24'}
+ const chart=feedView(),total=last.length
+ const groups=Array.from({length:24},(_,i)=>{
+  q={bucket:String(start+i*hour)}
+  const output=feedView()
+  return output.includes('class="chosen ')?last.map(x=>x.id).sort().join(','):'unselected'
+ })
+ db.meta=original.meta;news=original.news;map=original.map;last=original.last;q=original.q
+ return [total,chart.includes('5 条快讯'),(chart.match(/absent/g)||[]).length,...groups]
+})()`)
+assert.deepEqual([...windowCheck],[5,true,22,'news-1,news-2','news-3',...Array(21).fill(''),'news-4,news-5'])
+const updates=run(`(()=>{
+ const at='2026-12-29T12:45:00Z',fresh='2026-12-29T13:15:00Z'
+ const item={event:'headline',event_at:at,reports:['p'],id:'p',news_level:'E1',eligible:true,brief:'source'}
+ const feed={stamp:fresh,events:{headline:at,available:at,old:'2026-12-20T00:00:00Z',future:'2026-12-31T00:00:00Z'}}
+ const before=freshEvents(feed,[item],24)
+ feed.events.headline=fresh
+ const after=freshEvents(feed,[item],24)
+ const hours=db.meta.news_hours
+ db.meta.news_hours=[at]
+ const out=pulseHours([item],Date.parse(fresh))
+ db.meta.news_hours=hours
+ const a={id:'news-'+'a'.repeat(24),published_at:at,attribution:{org:'A'}},b={id:'news-'+'b'.repeat(24),published_at:fresh,attribution:{org:'A',copy:a.id}}
+ const c={id:'news-'+'c'.repeat(24),published_at:fresh,attribution:{org:'B'}}
+ const event={event:'updated',event_aliases:['old'],advances:[]}
+ const initial=prefs.watch
+ prefs.watch=validWatch({old:[a.id],invalid:['<script>']})
+ const changes=[watchKey(event),unreadEvent(event,[a,b,c]),Object.hasOwn(prefs.watch,'invalid')]
+ event.advances=[b.id]
+ b.attribution.copy=null
+ changes.push(unreadEvent(event,[a,b,c]))
+ prefs.watch=initial
+ return [before,after,(out.match(/aria-label=/g)||[]).length,(out.match(/absent/g)||[]).length,...changes]
+})()`)
+assert.deepEqual([...updates],[1,2,24,23,'old',1,false,2])
+run("route='daily';q={}")
 if(shell.summary.atlas?.[7]){
  const mapHTML=run("discovery([],[])")
  for(const [axis,name] of [['B02','医学影像'],['B03','遥感'],['A04','基础模型'],['A05','生成模型']]){

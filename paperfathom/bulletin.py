@@ -32,6 +32,10 @@ MATCH = {
 }
 NOISE = re.compile(r"procurement|sales figures|rtx 50|财务管理|限时|customer story|financial (?:services|management)|shopping|best deals|discount|giveaway|gaming|smartphone|手机|预约|促销|轻薄|小方块|员工偷|获刑|争议言论|购买链接|优惠|补贴|预热|招聘|震惊",re.I)
 TITLE_ONLY = re.compile(r"标题(?:显示|称|透露|指出|提到)|题名(?:称|显示|涉及|关注)|根据标题|该消息可能涉及|具体情况有待|according to the title",re.I)
+INSUFFICIENT = re.compile(
+    r"材料(?:缺|仅|只有)|信息不足|无(?:法|从)(?:核实|提取|形成|判断具体|撰写)|不作新闻|"
+    r"未提供可核实|条目仅称|没有可核实|无有效信息|缺少可用|配图说明|未提供.{0,6}事实|"
+    r"no verifiable|insufficient (?:material|information|detail)|no usable (?:material|news)",re.I)
 VERSION = "desk-24.1"
 _ZH = re.compile("[\u3400-\u9fff]")
 
@@ -100,6 +104,18 @@ def permitted(host,spec):
                           for a in allowed))
 
 
+def usable_story(r):
+    story=r.get("story",{})
+    return (story.get("prompt")==VERSION and story.get("source_key")==ai.source_key(r)
+            and ("reports" not in r or set(story.get("refs",[]))<=set(r["reports"]))
+            and not any(INSUFFICIENT.search(story.get(k,"")) for k in TEXT))
+
+
+def depth_candidate(r):
+    return (r.get("story",{}).get("level")=="E1" and
+            (r.get("chains",0)>1 or r.get("source_type") in ("official","research","opensource")))
+
+
 def acquire(rows, sources, limit=100, seconds=180, read=read_public):
     """Review every candidate, rotate bounded, per-origin retries and retain only evidence receipts."""
     stamp=ai.now()
@@ -110,9 +126,15 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
         classify(r,spec)
         r.pop("_excerpt",None)
         r.pop("_via",None)
-        if r.get("story",{}).get("prompt")==VERSION and r["story"].get("source_key")==ai.source_key(r):
-            continue
         value=clean(r.get("abstract"),r["title"])
+        if usable_story(r):
+            if not value or not depth_candidate(r) or (r.get("chains",0)<2 and len(value)<240):
+                continue
+        # Do not pay to summarize the same unusable artwork or promotional text.
+        if (value and r.get("story") and not usable_story(r) and
+            any(INSUFFICIENT.search(r["story"].get(k,"")) for k in TEXT) and
+            ai.sha(value)==r.get("check",{}).get("digest")):
+            value=""
         if value:
             r.update(_excerpt=value,_via="feed")
             continue
@@ -191,7 +213,7 @@ def structure(properties):
     return dict(type="object",properties=properties,required=list(properties),additionalProperties=False)
 
 
-def request(batch, mode):
+def request(batch, mode, expert=False):
     string={"type":"string"}
     facts=[]
     for item in batch:
@@ -199,9 +221,14 @@ def request(batch, mode):
                           published=item["published_at"],extract=item.get("_excerpt") or item.get("brief","")))
     model=ai.MODEL
     if mode=="match":
-        prompt="""Judge each CONSECUTIVE PAIR separately. same only if identical specific event,
+        if expert:
+            model="gpt-6.1-terra"
+        facts=[dict(i=i//2,left=facts[i],right=facts[i+1]) for i in range(0,len(facts),2)]
+        prompt="""Judge each labelled pair separately and return its exact i. same only if identical specific event,
 update for demonstrable subsequent step of it, otherwise different. Different versions, benchmarks
-or unrelated corporate actions are different. confidence is integer percent. i is zero-based pair index."""
+or unrelated corporate actions are different. A shared organization does not establish the
+same event. Compare versions, partners, launch dates, actors and actions across languages.
+Require evidence of a change for update. Use different when unsure. confidence is integer percent."""
         fields=dict(i={"type":"integer"},outcome=dict(type="string",enum=["same","update","different"]),
                     confidence={"type":"integer"})
         cap=800
@@ -209,11 +236,18 @@ or unrelated corporate actions are different. confidence is integer percent. i i
         prompt="""Write original mainland Chinese and English. title_zh about 15–45 characters, title_en concise.
 brief is a factual Chinese news flash (40–100 characters where possible), brief_en an English counterpart.
 desk must be one of """+" / ".join(DESKS)+". nature one of "+" / ".join(NATURE)+""".
-entities is a short list of named subjects. Only paraphrase what is actually documented."""
+entities is a short list of named subjects. Only paraphrase what is actually documented.
+Return an empty items array for an unusable batch. Omit image descriptions, promotions,
+generic channel taglines and items lacking any concrete fact beyond the title. Never write
+summaries about missing materials. Preserve input indices even if an item was omitted."""
+        for i,fact in enumerate(facts):
+            fact["i"]=i
         fields={k:string for k in TEXT+("desk","nature")}
         fields.update(i={"type":"integer"},entities=dict(type="array",items=string))
         if mode=="flash":
             prompt+=" Each item independent, i is zero-based input index. Omit items with no usable extract."
+            if len(batch)==1:
+                prompt+=" Use a short informative paraphrase. Omit nonessential numbers rather than reformatting them."
             cap=350*len(batch)+150
         else:
             prompt+=""" Synthesize this one event (one result, i=0). Concise overview with context and
@@ -274,11 +308,12 @@ def accept(job, result):
                 refs=[i]
             else:
                 refs=item["refs"]
-                if i or not refs or any(type(j)!=int or not 0<=j<len(batch) for j in refs):
+                if i or not refs or 0 not in refs or any(type(j)!=int or not 0<=j<len(batch) for j in refs):
                     continue
             cited=[batch[j] for j in sorted(set(refs))]
             source="\n".join(s["title"]+" "+(s.get("_excerpt") or s.get("brief","")) for s in cited)
             if (item["desk"] not in DESKS or item["nature"] not in NATURE
+                    or any(INSUFFICIENT.search(item[k]) for k in TEXT)
                     or not _ZH.search(item["title_zh"]) or not _ZH.search(item["brief"])
                     or not re.search("[a-zA-Z]",item["brief_en"]) or len(item["brief"])<15
                     or item["brief"].strip()==item["title_zh"].strip()
@@ -288,6 +323,8 @@ def accept(job, result):
             safe_strings([item[k] for k in TEXT]+item["entities"],source)
             level="E1"
             if mode!="flash":
+                if not all(item[k].strip() for k in ("overview","highlights","overview_en","highlights_en")):
+                    continue
                 fields.update({k:item[k] for k in DETAIL})
                 safe_strings([item[k] for k in DETAIL],source)
                 independent=len({x["attribution"]["org"] for x in cited if not x["attribution"].get("copy")})
@@ -307,6 +344,9 @@ def accept(job, result):
             taken.add(i)
         except (KeyError,ValueError,TypeError,IndexError):
             continue
+    expected=len(batch)//2 if mode=="match" else len(batch) if mode=="flash" else 1
+    if len(taken)<expected:
+        print("News checks",mode,"not accepted",expected-len(taken))
     if not taken:
         raise ValueError("schema")
     return len(taken)
@@ -352,7 +392,7 @@ def prepare(rows,policy):
         for key in ("brief","brief_en","title_en","summary_from"):
             row.pop(key,None)
         story=row.get("story",{})
-        if story and story["source_key"]==ai.source_key(row):
+        if usable_story(row):
             row.update({k:story[k] for k in TEXT+("desk","nature")})
             if row["nature"]=="官方发布" and row["source_type"]!="official":
                 row["nature"]="媒体报道" if row["source_type"]=="media" else "科研成果"
@@ -367,6 +407,12 @@ def prepare(rows,policy):
 def promote(rows):
     """An E0 lead may link a sourced sibling. Its original report stays ungraded."""
     index={x["id"]:x for x in rows}
+    for r in rows:
+        if r.get("story") and not usable_story(r):
+            # A split invalidates the joint summary. Do not attribute it to a lone source.
+            for key in ("story","brief","brief_en","title_en","title_zh"):
+                r.pop(key,None)
+            r.update(eligible=False,news_level="E0")
     for r in rows:
         if r.get("event_notice") or r.get("action") in ("withdrawal","correction"):
             r["eligible"]=False
@@ -393,7 +439,7 @@ def backread(rows, feeds):
     from .collector import Client,parse_rss
     groups=defaultdict(dict)
     for r in rows:
-        if not r.get("story") and not clean(r.get("abstract"),r["title"]):
+        if not clean(r.get("abstract"),r["title"]):
             for name in r["sources"]:
                 if name in feeds["sources"] and not feeds["sources"][name].get("release"):
                     groups[name][r["url"].rstrip("/")]=r
@@ -401,8 +447,11 @@ def backread(rows, feeds):
         try:
             for entry in parse_rss(Client(feeds).get(source)):
                 match=groups[source].get((entry.get("url") or "").split("?")[0].rstrip("/"))
-                if match and clean(entry.get("abstract"),match["title"]):
-                    match["abstract"]=entry["abstract"][:1000]
+                if match:
+                    if entry.get("references"):
+                        match["references"]=entry["references"]
+                    if clean(entry.get("abstract"),match["title"]):
+                        match["abstract"]=entry["abstract"][:1000]
         except Exception as exc:
             print("History feed",source,type(exc).__name__)
     with ThreadPoolExecutor(max_workers=5) as pool:
@@ -418,7 +467,7 @@ def plan(rows, policy, stamp, history):
     available.sort(key=lambda r:(not NOISE.search(r["title"]),r["published_at"][:10],
                                  r["heat"].get("72") or 0,r["id"]),reverse=True)
     # Round robin fresh wire and older unprocessed reports; no paid retranslation of cached texts.
-    missing=[r for r in available if not r["eligible"] and not r.get("story")]
+    missing=[r for r in available if not r["eligible"] and not usable_story(r)]
     if history:
         first=[x for x in missing if x.get("_restored")]
         second=[x for x in missing if not x.get("_restored")]
@@ -432,9 +481,9 @@ def plan(rows, policy, stamp, history):
             or not any(r.get("_excerpt") or r.get("brief") for r in (left,right))):
             continue
         pairs.extend((left,right))
-        if len(pairs)>=(192 if history else 16):
+        if len(pairs)>=(768 if history else 16):
             break
-    yield "matching",[request(pairs[i:i+12],"match") for i in range(0,len(pairs),12)]
+    yield "matching",[request(pairs[i:i+12],"match",expert=history) for i in range(0,len(pairs),12)]
     prepare(rows,policy)
     group(rows,stamp,policy)
     deep=[]
@@ -443,18 +492,21 @@ def plan(rows, policy, stamp, history):
             or not (root.get("_excerpt") or root.get("brief"))):
             continue
         batch=[index[k] for k in root["reports"] if index[k].get("_excerpt") or index[k].get("brief")][:5]
-        if root.get("story",{}).get("group_key")==group_key(batch):
+        if usable_story(root) and root["story"].get("group_key")==group_key(batch):
+            continue
+        if not any(r.get("_excerpt") for r in batch):
             continue
         if (any(r.get("_via")=="feed" and r["source_type"] in ("official","research","opensource")
                 and len(r.get("_excerpt",""))>=240 for r in batch)
             or (root["chains"]>=2 and len(batch)>1 and sum(len(r.get("_excerpt") or r.get("brief","")) for r in batch)>=460)):
             deep.append(batch)
-    yield "synthesis",[request(b,"focus") for b in deep[:(5 if history else 1)]]
-    remaining=[r for r in missing if not r.get("story")]
-    yield "wire",[request(remaining[i:i+5],"flash") for i in range(0,len(remaining),5)]
+    yield "synthesis",[request(b,"focus") for b in deep[:(16 if history else 1)]]
+    remaining=[r for r in missing if not usable_story(r)]
+    size=3 if history and len(remaining)<400 else 5
+    yield "wire",[request(remaining[i:i+size],"flash") for i in range(0,len(remaining),size)]
     if history:
         # Retry only rejected items, individually. Empty results stay out of the public feed.
-        yield "wire",[request([r],"flash") for r in remaining if r.get("_attempted") and not r.get("story")][:28]
+        yield "wire",[request([r],"flash") for r in remaining if r.get("_attempted") and not usable_story(r)][:28]
 
 
 def budget(jobs, entries, day, limit):
@@ -521,7 +573,7 @@ def run(stage,history,root=ai.ROOT):
     day=ai.now()[:10]
     start=time.monotonic()
     max_seconds=1440 if history else 300
-    print("News cache",sum(bool(r.get("story")) for r in rows),"of",len(rows))
+    print("News cache",sum(usable_story(r) for r in rows),"of",len(rows))
     for task,jobs in plan(rows,policy,stamp,history):
         for start_at in range(0,len(jobs),30):
             if (ai.now()[:10]!=day or ai.now()[11:16]>="23:40" or time.monotonic()-start>max_seconds):
@@ -546,11 +598,13 @@ def run(stage,history,root=ai.ROOT):
             ai.save(ledger,entries)
             ai.write_checked(store,cache)
             persist("结算新闻编辑费用并保存已验证结果")
-            if bucket["held"] or bucket["calls"]<len(wave) or bucket["failed"]>=max(5,bucket["calls"]//3):
+            if bucket["held"] or bucket["calls"]<len(wave):
                 return
+            if bucket["failed"]>=max(5,bucket["calls"]//3):
+                break
             if not history:
                 break
-    print("Edited reports",sum(bool(r.get("story")) for r in rows))
+    print("Edited reports",sum(usable_story(r) for r in rows))
 
 
 if __name__=="__main__":

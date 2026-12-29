@@ -531,6 +531,8 @@ def call(raw,key):
 
 def reserve(jobs, task, day):
     which="gpt-6.1-terra" if task in ("precision","challenge","synthesis") else MODEL
+    if task=="matching" and jobs and jobs[0][1]["model"]=="gpt-6.1-terra":
+        which="gpt-6.1-terra"
     if task not in ("study","study_tables","qreview","deep") and any(job["model"]!=which for _,job in jobs):
         raise ValueError("mixed models")
     return dict(day=day,model=which,price=PRICE,task=task,**({"notes":0} if task in ("insights","digest") else {}),open=sum(j["upper"] for r,j in jobs),

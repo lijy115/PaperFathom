@@ -170,6 +170,13 @@ def feed_link(value):
         return None
 
 
+def cited_resources(markup):
+    """Extract only links the public feed actually cites, without querying user-supplied URLs."""
+    allowed=r"https://(?:arxiv\.org/abs/\d{4}\.\d{4,5}(?:v\d+)?|github\.com/[\w-][\w.-]*/[\w-][\w.-]*|huggingface\.co/(?:(?:datasets|collections|spaces)/)?[\w-][\w.-]*/[\w-][\w.-]*)"
+    text = html.unescape((markup or "")[:8192])
+    return list(dict.fromkeys(re.findall(r"(?<![\w/=?&])"+allowed+r"""(?=["'\s<>)]|$)""", text)))[:12]
+
+
 def parse_rss(data):
     """Bound transient evidence. Public archives must never contain these source excerpts."""
     root = ET.fromstring(data)
@@ -192,10 +199,18 @@ def parse_rss(data):
             raw = item.findtext("{*}pubDate") or item.findtext("{*}date")
             updated = None
             summary = item.findtext("{*}description")
+        # Prefer a syndicated text body over a teaser for publisher feeds. Do
+        # not export it. Each editor inspects only the bounded extract below.
+        content=item.findtext("{http://purl.org/rss/1.0/modules/content/}encoded") if not atom else item.findtext("{*}content")
+        if content and len(plaintext(content[:8192]) or "")>len(plaintext((summary or "")[:8192]) or ""):
+            summary=content
         stamp = feed_time(raw)
         row = dict(title=plaintext(item.findtext("{*}title")), url=feed_link(url),
                    abstract=(plaintext((summary or "")[:8192]) or "")[:800],
                    published_at=stamp, kind="news")
+        cited=cited_resources(summary)
+        if cited:
+            row["references"]=cited
         if updated and updated != stamp:
             row["source_updated_at"] = updated
         yield row
@@ -212,9 +227,14 @@ def parse_releases(data, url):
         link = feed_link(item.get("html_url"))
         if item.get("draft") or item.get("prerelease") or not link or not link.lower().startswith(prefix.lower()):
             continue
-        yield dict(title=clean(item.get("name") or item.get("tag_name")), url=link,
-                   abstract=(plaintext((item.get("body") or "")[:8192]) or "")[:800],
+        body = (item.get("body") or "")[:8192]
+        row = dict(title=clean(item.get("name") or item.get("tag_name")), url=link,
+                   abstract=(plaintext(body) or "")[:800],
                    published_at=feed_time(item.get("published_at")), kind="news")
+        cited = cited_resources(body)
+        if cited:
+            row["references"] = cited
+        yield row
 
 
 def feed_validators(headers):
@@ -257,11 +277,20 @@ def prepare_feeds(policy, db, now, light=False):
         spec = sources[name] = dict(spec)
         spec.pop("window", None)
         spec.pop("validators", None)
+        spec["light"] = light
+        spec["replay_from"] = old.get("replay_from")
         if old.get("last_success") and not old.get("failures"):
             last = datetime.fromisoformat(old["last_success"])
             spec["window"] = min(policy["feed_days"], max(3, (now.date() - last.date()).days + 2))
         elif light and not old.get("failures"):
             spec["window"] = min(policy["feed_days"], 3)
+        # The public archive intentionally omits raw excerpts. A metadata-only
+        # poll must not cause a 304 on the next evidence pass for this outlet.
+        if not light and spec["replay_from"]:
+            previous = date.fromisoformat(spec["replay_from"])
+            spec["window"] = min(policy["feed_days"], max(spec.get("window", policy["feed_days"]),
+                                                          (now.date() - previous).days + 2))
+            continue
         # Force a full refresh daily, on window expansion or after any failure.
         parsed = old.get("last_parsed")
         if (parsed and not old.get("failures") and old.get("feed_url") and
@@ -285,11 +314,20 @@ def feed_health(policy, name, scans, stamp, state):
                  parsed_count=sum(s.get("total") or 0 for s in scans),
                  relevant_count=sum(s.get("kept", 0) for s in scans),
                  feed_days=spec.get("window", policy["feed_days"]))
+    replay = spec.get("replay_from")
     for scan in scans:
+        if spec.get("light") and scan.get("kept"):
+            replay = min(replay or scan["start"], scan["start"])
+        elif not spec.get("light") and scan["status"] == "ok":
+            replay = None
         if scan["status"] == "unchanged":
             state.update(state="unchanged", validators=spec.get("validators", {}))
         elif scan["status"] == "ok" and scan.get("calls"):
             state["validators"] = scan["calls"][-1].get("validators", {})
+    if replay:
+        state["replay_from"] = replay
+    else:
+        state.pop("replay_from", None)
 
 
 class BudgetError(Exception):

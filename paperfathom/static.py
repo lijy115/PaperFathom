@@ -31,7 +31,7 @@ PAPER = r"paper-[a-f0-9]{24}"
 ROUTE = re.compile(r"(?:events/event-[a-f0-9]{24}|trending/event-[a-f0-9]{24}|news/news-[a-f0-9]{24}|papers/"+PAPER+
                    r"|papers/(?:latest|preprints|conferences|journals|explore)|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
                    r"|code/r-[a-f0-9]{24}|daily/\d{4}-\d\d-\d\d|(?:papers|news|code)/page/[1-9]\d*)")
-CHUNK = re.compile(r"records/(?:reading|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
+CHUNK = re.compile(r"records/(?:reading|wire|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
 
 
 def e(value):
@@ -435,7 +435,7 @@ class Site:
 
     def document(self, x, position=None):
         p, uid = x["kind"]=="paper", x["id"]
-        refs = [z["id"] for z in x.get("links",[]) if z["id"] in self.rows]
+        refs = [z["id"] for z in x.get("links",[]) if z["id"] in self.rows and z.get("by")!="mention"]
         refs.extend(x.get("reports",[]))
         name, original = title(x), text(x.get("display_title") or x["title"])
         desc = x.get("brief") or original
@@ -548,10 +548,9 @@ class Site:
             issues.append(dict(day=i["day"],number=i["number"],groups={"mentions":[uid]}))
         # Auxiliary cards carry only their small display projection.
         keys = ("id","kind","title","title_zh","url","date","directions","domains","topics","sources",
-                "level","authors","status","focus","brief","ai_state","repository","venue_code","version")
+                "level","authors","status","focus","brief","brief_en","ai_state","repository","venue_code","version",
+                "title_en","event","attribution","published_at","news_level","eligible","action")
         others = [{k:y[k] for k in keys if k in y} for y in siblings]
-        if not p:
-            others.extend(self.rows[u] for u in x.get("reports",[]) if u!=uid and u in self.rows)
         if not p and x.get("event"):
             body += "<p>"+a("./events/"+x["event"]+"/","查看事件时间线")+"</p>"
         context = dict(rows=[x,*others],issues=issues)
@@ -573,12 +572,18 @@ class Site:
         body += fields([("许可",info.get("license") or "待核实"),("最近推送",info.get("pushed") or info.get("updated")),
                         ("核验时间",info.get("checked") or x.get("cards_checked")),
                         ("访问条件","需要申请" if info.get("gated") else "以来源页面为准")])
-        body += '<p>关联链接不代表官方身份或复现结果。</p><h2>关联论文</h2>'+self.listing(item["papers"])+"</article>"
+        body += '<p>关联链接不代表官方身份或复现结果。</p><h2>关联论文</h2>'+self.listing(item["papers"])
+        coverage=[r for r in self.news if r["url"].rstrip("/")==url.rstrip("/") or
+                  url in r.get("attribution",{}).get("cited",[]) or
+                  r["url"].startswith(url.rstrip("/")+"/releases/tag/")]
+        if coverage:
+            body+="<h2>相关报道</h2>"+self.listing(coverage)
+        body+="</article>"
         entity = {"@type":("Dataset" if card["kind"]=="datasets" else "CreativeWork") if card else "SoftwareSourceCode",
                   "name":name,"url":url}
         if not card:
             entity["codeRepository"] = url
-        self.page("code/"+item["id"],name+" · "+category,desc,body,entity=entity,context=dict(rows=item["papers"],issues=[]))
+        self.page("code/"+item["id"],name+" · "+category,desc,body,entity=entity,context=dict(rows=item["papers"]+coverage,issues=[]))
 
     def digest_html(self,bundle):
         from .digest import COLUMNS, destination
@@ -877,7 +882,7 @@ class Site:
             raw = (self.root/"web"/file).read_bytes()
             self.write(file,raw)
         records = json.loads((self.dest/"start.json").read_bytes())
-        self.files.update({"catalog.json","start.json",records["reading"][2:],*(s[2:] for s in records["search"])})
+        self.files.update({"catalog.json","start.json",records["reading"][2:],records["wire"][2:],*(s[2:] for s in records["search"])})
         for url in records["search"]:
             self.files.update(r["part"][2:] for r in json.loads((self.dest/url).read_bytes()))
         self.sections()
@@ -917,7 +922,7 @@ class Site:
             cited=list(dict.fromkeys(u for item in reports for u in item.get("attribution",{}).get("cited",[])))
             if cited:
                 body+="<h2>报道引用的论文与资源</h2>"+"".join("<p>"+linkout(u,u.split("//",1)[1])+"</p>" for u in cited)
-            connected={l["id"] for item in reports for l in item.get("links",[]) if l["id"] in self.rows}
+            connected={l["id"] for item in reports for l in item.get("links",[]) if l["id"] in self.rows and l.get("by")!="mention"}
             mini=[{k:self.rows[uid][k] for k in ("title","id","date","kind","level","sources","title_zh") if k in self.rows[uid]}
                   for uid in sorted(connected)]
             self.write("chunks/"+x["event"]+".json",json.dumps(reports+mini,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode())

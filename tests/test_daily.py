@@ -96,6 +96,13 @@ class HealthTests(unittest.TestCase):
         for task in ("trending","news","reading","deployment"):
             self.assertEqual(new[task]["last_success_at"],LATER)
 
+    def test_news_schedule_receipts(self):
+        h={"feed":dict(statuses={"ok":1},checked_at=LATER,last_success=LATER)}
+        for minute,slot in [(11,"07:11"),(41,"06:41")]:
+            with patch.dict(os.environ,dict(PF_START=LATER,PF_SLOT=f"{minute} * * * *",GITHUB_RUN_ID="123")):
+                task=health.tasks(h,{},[],{},[],{"feed":{"kind":"news"}})["news"]
+                self.assertEqual(task["scheduled_at"][11:16],slot)
+
     def test_workflow_write_guards(self):
         text=(ROOT/".github/workflows/refresh.yml").read_text("utf8")
         self.assertIn("17 2,7,13 * * *",text)

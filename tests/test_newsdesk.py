@@ -220,3 +220,35 @@ class EventDesk(unittest.TestCase):
         b["event"]=c["event"]="existing"
         b["reports"]=c["reports"]=["b","c"]
         self.assertEqual(len(candidates([a,b,c],self.policy,history=True)),1)
+
+    def test_generic_pair_is_not_progress_even_with_model_confidence(self):
+        a=report("a","Making safe computing a key advantage")
+        b=report("b","Making digital logistics a global advantage")
+        policy=dict(self.policy,semantic=[dict(left="a",right="b",outcome="update",confidence=.99)])
+        group([a,b],NOW,policy)
+        self.assertNotEqual(a["event"],b["event"])
+        self.assertEqual(b["advances"],[])
+
+    def test_tutorials_sharing_products_stay_separate(self):
+        a=report("a","Run distributed training on a Nebula platform with Oriole 3.1")
+        b=report("b","Build a distributed analytics workflow on a Nebula platform with Oriole 3.1")
+        policy=dict(self.policy,semantic=[dict(left="a",right="b",outcome="same",confidence=.99)])
+        group([a,b],NOW,policy)
+        self.assertNotEqual(a["event"],b["event"])
+
+    def test_a_followup_article_needs_a_verifiable_milestone(self):
+        a=report("a","Riverside joins local transit pilot in North Park")
+        b=report("b","North Park transit observations from Riverside")
+        policy=dict(self.policy,semantic=[dict(left="a",right="b",outcome="update",confidence=.99)])
+        group([a,b],NOW,policy)
+        self.assertEqual(a["event"],b["event"])
+        self.assertEqual(b["advances"],[])
+
+    def test_bilingual_recall_requires_separate_decision(self):
+        a=report("a","研究团队在盐湖中发现新型古菌",title_en="Researchers discover novel archaea in salt lake",news_level="E1")
+        b=report("b","Novel archaea found in pristine salt lake by researchers")
+        group([a,b],NOW,self.policy)
+        self.assertNotEqual(a["event"],b["event"])
+        self.assertEqual(candidates([a,b],self.policy),[("a","b")])
+        group([a,b],NOW,dict(self.policy,semantic=[dict(left="a",right="b",outcome="same",confidence=.98)]))
+        self.assertEqual(a["event"],b["event"])

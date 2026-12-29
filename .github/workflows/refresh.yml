@@ -325,12 +325,17 @@ jobs:
                   shell = json.loads(fetch('start.json'))
                   assert shell['version']==data['version'] and shell['meta']['stamp']==data['meta']['stamp']
                   assert shell['summary']['papers']==sum(x['kind']=='paper' and x['level']>=2 for x in data['rows'])
-                  for url in (shell['reading'],shell['search'][0]):
+                  from datetime import datetime
+                  for url in (shell['reading'],shell['search'][0],shell.get('wire',shell['reading'])):
                       assert url.startswith('./records/') and '..' not in url
                       assert hashlib.sha256(fetch(url[2:])).hexdigest().startswith(url[-21:-5])
                   manifest=json.loads(fetch('flashes.json'))
                   leads=[x for x in data['rows'] if x.get('eligible') and x['id']==x['reports'][0]]
                   assert manifest['events']=={x['event']:x['event_at'] for x in leads}
+                  wire=json.loads(fetch(shell['wire'][2:])) if 'wire' in shell else {'news':[]}
+                  at=lambda t: datetime.fromisoformat(t.replace("Z","+00:00"))
+                  window={x['event'] for x in leads if 0<=(at(shell['meta']['stamp'])-at(x['event_at'])).total_seconds()<=30*86400}
+                  assert {x['id'] for x in wire['news']}=={x['id'] for x in data['rows'] if x.get('event') in window}
                   if leads:
                       sample=leads[0]
                       assert json.loads(fetch('chunks/'+sample['event']+'.json'))[0]['id']==sample['id']

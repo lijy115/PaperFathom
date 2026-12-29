@@ -105,6 +105,7 @@ def references(report, policy):
     uid = report["id"]
     rule = policy.get("bindings",{}).get(uid,{})
     cited = list(dict.fromkeys(policy.get("outbound",{}).get(uid,report.get("attribution",{}).get("cited",[]))))
+    cited=list(dict.fromkeys(cited+report.get("references",[])))[:12]
     return rule, cited, rule.get("reference")
 
 
@@ -132,13 +133,18 @@ def _features(row, policy):
         hints.add("topic:oversight")
     if terms & {"safety","misbehavior","safeguards"}:
         hints.add("topic:safety")
+    # Verified bilingual titles provide retrieval cues. A translation alone never
+    # merges two events. Original version, action and citation checks still apply.
+    translated=set(signature(row.get("title_en",""))) if row.get("news_level") in ("E1","E2","E3") else set()
+    anchors={w for w in terms|translated if len(w)>2 and w not in
+             {"company","news","chip","agent","platform","tool","release","year","2026","2027"}}
     resources = {canonical(url) for url in cited}
     resources.update(identifiers(title))
     u = canonical(row["url"])
     if u.startswith(("arxiv.org/abs/","github.com/","huggingface.co/")):
         resources.add(u)
     return dict(key=rule.get("key",key), fixed=bool(rule or row.get("event_key")), title=normalize(title),
-                terms=terms, hints=hints, words=words, models=models, products=products[:1], url=u,
+                terms=terms, anchors=anchors, hints=hints, words=words, models=models, products=products[:1], url=u,
                 reference=canonical(source) if source else "", resources=resources, action=row["action"],
                 date=instant(row["published_at"]).timestamp(), row=row)
 
@@ -148,7 +154,7 @@ def _pairs(rows, policy):
     index=defaultdict(list)
     for r in sorted(rows,key=lambda r:(instant(r["published_at"]),r["id"])):
         item=_features(r,policy)
-        keys=item["terms"] | item["models"] | item["resources"] | item["hints"] | {item["url"]}
+        keys=item["terms"] | item["anchors"] | item["models"] | item["resources"] | item["hints"] | {item["url"]}
         if item["reference"]:
             keys.add(item["reference"])
         seen=set()
@@ -167,7 +173,7 @@ def _pairs(rows, policy):
                 if days>7 and not ((shared or ref) and days<=60):
                     continue
                 context=item["hints"] & peer["hints"]
-                if shared or ref or (item["models"] & peer["models"]) or len(common)>=2 or common and len(context)>=2:
+                if shared or ref or len(item["anchors"] & peer["anchors"])>=3 or (item["models"] & peer["models"]) or len(common)>=2 or common and len(context)>=2:
                     yield peer,item,common,shared,bool(ref),days
             bucket.append(item)
             if len(bucket)>64:
@@ -210,10 +216,22 @@ def _evidence(a,b,common,shared,ref,days,decision=None):
             urlsplit(a["row"]["url"]).hostname==urlsplit(b["row"]["url"]).hostname and
             all(x["row"].get("news_level") in ("E2","E3") for x in (a,b))):
         return ("official version + milestone",.98,step)
-    if decision and decision.get("outcome") in ("same","update") and .92<=decision.get("confidence",0)<=1:
-        if len(common)>=2 or same_version or shared or common and len(a["hints"] & b["hints"])>=2:
-            return ("semantic + anchors",round(decision["confidence"],3),
-                    (step or "revision") if decision["outcome"]=="update" else None)
+    # A high confidence number never turns two tutorials, a shared vendor or a
+    # pair of generic topic words into an event. Require independently matching facts.
+    same_feed=a["row"].get("sources") and a["row"].get("sources")==b["row"].get("sources")
+    if same_feed and a["title"]!=b["title"] and any(
+            re.search(r"^(?:run|build|centralize|reduce|fine[- ]tune|learn|use|how to|around the)\b",x["title"])
+            for x in (a,b)):
+        return None
+    if decision and decision.get("outcome") in ("same","update"):
+        confidence=decision.get("confidence",0)
+        names=lambda x:set(w.casefold() for w in re.findall(r"\b[A-Z][A-Za-z0-9]{2,}\b",x["row"]["title"]))
+        named_pair=len(names(a) & names(b))>=2 and decision["outcome"]=="same"
+        grounded=shared or named_pair or len(a["anchors"] & b["anchors"])>=4 or (len(common)>=3 and len(common-{"release","agent","platform","tool"})>=3)
+        strong_version=same_version and len(common)>=4
+        if grounded and (.92<=confidence<=1 or strong_version and .90<=confidence<=1):
+            verified=step or (b["action"] if b["action"]=="release" and a["action"]=="preview" else None)
+            return ("semantic + anchors",round(confidence,3),verified if decision["outcome"]=="update" else None)
     if a["fixed"] or b["fixed"]:
         return None
     if a["action"]!=b["action"] and (a["action"] in STEPS or b["action"] in STEPS):
@@ -236,7 +254,7 @@ def _evidence(a,b,common,shared,ref,days,decision=None):
         return None
     if len(literal)>=6 and similar>=.55:
         return ("shared claim",.93,None)
-    if days<=2 and len(common)>=3:
+    if days<=2 and len(common)>=4:
         # A generic vendor, a family or a single numeric version is not enough.
         distinct=common-{"release","openai","google","anthropic","microsoft","apple","amazon",
                          "china","nvidia","claude","gemini","gpt","agent","platform","chip","2026","2027"}
@@ -263,13 +281,14 @@ def candidates(reports, policy, history=False):
         if _conflict(a,b) or a["fixed"] and b["fixed"] or _evidence(a,b,common,shared,ref,days):
             continue
         context=len(a["hints"] & b["hints"])
+        anchors=a["anchors"] & b["anchors"]
         overlap=(len(common)+context)/max(1,min(len(a["terms"]),len(b["terms"])))
-        if not (ref or shared or a["models"] & b["models"] or len(common)+context>=2 and overlap>=.12):
+        if not (ref or shared or len(anchors)>=3 or a["models"] & b["models"] or len(common)+context>=2 and overlap>=.12):
             continue
         rare=sum(1/max(2,frequency[t]) for t in common if frequency[t] and len(t)>2)
         bilingual=bool(re.search("[一-龥]",a["title"]))!=bool(re.search("[一-龥]",b["title"]))
         local=sum(t[0]>="一" and len(t)==2 for t in common)>=2
-        weight=(overlap+bool(shared)+bool(ref)+.2*bool(a["models"] & b["models"])+min(1,rare)
+        weight=(overlap+min(.7,len(anchors)*.12)+bool(shared)+bool(ref)+.2*bool(a["models"] & b["models"])+min(1,rare)
                 +.1*(a["fixed"] or b["fixed"])+.16*bilingual+.3*local+.15*context-.035*days)
         archived=history and all(r["row"].get("_restored") for r in (a,b))
         proposed.append((weight,*ids,events,archived))
@@ -281,7 +300,7 @@ def candidates(reports, policy, history=False):
         if events not in chosen:
             chosen.add(events)
             (old if archived else new).append((l,r))
-    return (old[:64]+new+old[64:])[:200]
+    return (old[:64]+new+old[64:])[:(400 if history else 40)]
 
 
 def _anchor(row):
