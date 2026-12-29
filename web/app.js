@@ -1519,7 +1519,8 @@ async function verifyGuest(config){
   try{
    widget=window.turnstile.render(node,{sitekey:config.dataset.sitekey,action:'feedback',callback:done,
     'error-callback':()=>{done();return true},'expired-callback':()=>done(),'timeout-callback':()=>done(),
-    'before-interactive-callback':()=>node.scrollIntoView({block:'center'}),appearance:'interaction-only',size:'flexible'})
+    'before-interactive-callback':()=>node.scrollIntoView({block:'center'}),appearance:'interaction-only',
+    size:node.clientWidth<300?'compact':'flexible'})
   }catch{done()}
  })
 }
@@ -1581,8 +1582,14 @@ async function bindBoard(){
   busy=true;control.disabled=true;submit.disabled=true
   state.textContent=t('正在验证…','Verifying…')
   try{
-   const challenge=await verifyGuest(config)
+   let challenge
+   try{challenge=await verifyGuest(config)}
+   catch{
+    if(form.isConnected)state.textContent=t('未完成人机验证，内容未发送。请重试验证。','Verification incomplete. Nothing was sent. Please try again.')
+    return
+   }
    if(!form.isConnected)return
+   state.textContent=t('正在提交…','Submitting…')
    const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,challenge}),signal:AbortSignal.timeout(15000)})
    if(!res.ok)throw res.status
    const saved=await res.json()
