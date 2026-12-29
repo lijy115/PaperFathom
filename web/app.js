@@ -8,10 +8,20 @@ if(!prefs.progress||typeof prefs.progress!=='object')prefs.progress={}
 if(!['system','sun','moon'].includes(prefs.theme))prefs.theme='system'
 const en=()=>prefs.lang==='en', t=(cn,eng)=>en()?eng:cn
 const esc=s=>String(s??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]))
-function toast(s){$('#toast').textContent=s; clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2400)}
+let fadeTimer
+function toast(s,duration=2400){
+ const box=$('#toast')
+ clearTimeout(timer);clearTimeout(fadeTimer)
+ box.classList.remove('fading')
+ box.textContent=s
+ if(!s)return
+ fadeTimer=setTimeout(()=>box.classList.add('fading'),duration-160)
+ timer=setTimeout(()=>{box.textContent='';box.classList.remove('fading')},duration)
+}
 function persist(){try{localStorage.setItem('pf1',JSON.stringify(prefs))}catch{toast(t('无法写入浏览器存储','Browser storage unavailable'))}}
 const paused=()=>prefs.pause||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches||globalThis.navigator?.hardwareConcurrency<=2
 const icons={
+info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M11 11h1v6h1 M12 7v.5',
 bell:'M4 17h16l-2-4V9A6 6 0 0 0 6 9v4z M10 20q2 3 4 0 M12 3V2',
 options:'M5 12h.2m6.7 0h.2m6.7 0h.2',
 edit:'M4 20l1-5L17 3l4 4L9 19z M14 6l4 4',
@@ -157,8 +167,9 @@ function healthySources(sources,health={}){
 }
 function chrome(){
  const active=route==='venues'?'papers':route==='events'?(q.via==='live'?'trending':'news'):route
- const tabs=entries=>Object.entries(entries).map(([k,v])=>link(k==='git'?repo:url(k),icon(k)+v+(k==='git'?icon('up'):''),k===active?'active':'')).join('')
+ const tabs=entries=>Object.entries(entries).map(([k,v])=>link(k==='git'?repo:url(k),icon(k)+v+(k==='git'?icon('up'):k==='feedback'?'<span data-nav-unread hidden></span>':''),k===active?'active':'')).join('')
  $('aside').innerHTML=link(url('home'),'<img src="'+root+'mark.svg" width="38" height="38" alt="">PaperFathom','brand')+'<nav>'+tabs(nav())+'</nav><nav class="bottom">'+tabs(sub())+'</nav>'
+ showUnread(cachedUnread())
  const healthy=healthySources(db.sources,db.meta.health)
  const theme={system:t('跟随系统','System'),sun:t('浅色','Light'),moon:t('深色','Dark')}
  $('header').innerHTML=button('menu',icon('menu'),'','mobile',t('导航','Navigation')) +link(url('home'),'<img src="'+root+'mark.svg" alt="PaperFathom" width="29" height="29">','mobile-logo')+'<form id="find">'+icon('search')+'<input aria-label="'+t('全站搜索','Search')+'" placeholder="'+t('搜索论文、新闻、作者、DOI…','Search titles, news, authors, DOI…')+'" value="'+esc(q.q)+'"><kbd>/</kbd></form>'+
@@ -1485,14 +1496,19 @@ function board(){
  const opts=(list,current)=>list.map(([k,v])=>'<option value="'+k+'" '+(current===k?'selected':'')+'>'+v+'</option>').join('')
  return title+'<section class="writeup"><form id="compose" data-kind="'+(issues?'issue':'message')+'"><div class="tabs">'+
   lists.slice(1).map(([k,v])=>link(url('feedback',{type:k,filter:k==='issue'?'issue':''}),v,issues===(k==='issue')?'selected':'')).join('')+
-  '</div><div class="board-id"><span id="visitor"></span><input id="nickname" maxlength="28" autocomplete="off" placeholder="'+t('昵称（选填）','Nickname (optional)')+'" aria-label="'+t('昵称','Nickname')+'"></div>'+
+  '</div><input id="nickname" maxlength="28" autocomplete="off" placeholder="'+t('昵称（选填）','Nickname (optional)')+'" aria-label="'+t('昵称（选填）','Nickname (optional)')+'">'+
   '<textarea id="letter" rows="4" required aria-label="'+t('正文','Body')+'" placeholder="'+(issues?t('描述遇到的问题或提出改进建议……','Describe the issue or propose an improvement…'):t('想说点什么……','Share your thoughts…'))+'">'+esc(seed)+'</textarea>'+
-  '<div class="board-actions"><small id="letters"></small><button type="button" id="erase" hidden>'+t('清空','Clear')+'</button><button class="primary" type="submit" disabled>'+(issues?t('提交Issue','Submit issue'):t('发表留言','Post message'))+'</button></div>'+
-  '<small>'+t('请勿填写联系方式、密钥或日志。匿名身份仅保存在本浏览器，清除网站数据或更换设备后无法管理旧内容。','Avoid contact details, secrets and logs. Your identity is local to this browser. Clearing site data or changing devices removes access to earlier posts.')+'</small></form>'+
+  '<div class="board-actions"><button id="board-info" type="button" aria-expanded="false" aria-controls="board-help" aria-label="'+t('留言须知','Posting guidelines')+'">'+icon('info')+'</button>'+
+  '<small id="letters"></small><button type="button" id="erase" hidden>'+t('清空','Clear')+'</button><button class="primary" type="submit" disabled>'+(issues?t('提交Issue','Submit issue'):t('发表留言','Post message'))+'</button></div></form>'+
+  '<div id="board-help" role="note" popover="manual" hidden><strong>'+t('留言须知','Posting guidelines')+'</strong><ul>'+
+  '<li>'+t('留言会公开展示。请勿填写联系方式、密码、密钥、私人日志等敏感信息。','Posts are public. Leave out contact details, passwords, keys and private logs.')+'</li>'+
+  '<li>'+t('无需注册或登录，昵称可选填。','No account is needed. A nickname is optional.')+'</li>'+
+  '<li>'+t('身份凭证保存在当前浏览器。清除网站数据或更换设备后，将无法管理原来的内容。','Your browser holds your credential. Clearing site data or changing devices removes access to earlier posts.')+'</li>'+
+  '<li>'+t('每条内容仅可成功编辑一次。你可以删除自己的内容，已有回复将保留。','Each post can be edited once. You can delete your own posts. Existing replies stay in the discussion.')+'</li></ul></div>'+
   '<div id="challenge"></div><p id="board-state" role="status"></p></section>'+
   '<section class="board-feed"><div class="tabs">'+lists.map(([k,v])=>link(url('feedback',{type:issues?'issue':'message',filter:k,...(q.sort?{sort:q.sort}:{})}),v+' <span data-total="'+(k||'all')+'"></span>',active===k?'selected':'')).join('')+
   '<a data-mine class="'+(active==='mine'?'selected':'')+'" href="'+esc(url('feedback',{filter:'mine',...(q.sort?{sort:q.sort}:{})}))+'">'+t('我的','Mine')+' <span></span></a>'+
-  '<button type="button" data-inbox aria-controls="alerts" aria-expanded="false">'+icon('bell')+t('消息','Inbox')+' <span data-unread></span></button>'+
+  '<button type="button" data-inbox aria-controls="alerts" aria-expanded="false">'+icon('bell')+t('消息','Inbox')+'<span data-unread hidden></span></button>'+
   '<select id="post-sort" aria-label="'+t('排序','Sort')+'">'+opts([['',t('最新发布','Latest')],['replies',t('最近回复','Latest reply')],['popular',t('最多互动','Popular')]],q.sort)+'</select></div>'+
   '<div id="alerts" hidden></div><div id="past-threads"></div><div id="posts"></div>'+
   '<div id="owner-menu" role="menu" aria-label="'+t('内容操作','Post actions')+'" hidden></div>'+
@@ -1534,12 +1550,84 @@ async function verifyGuest(config){
  })
 }
 // Only the dedicated board endpoint receives the random proof. It never enters preferences or URLs.
-const visitorKey='pf-visitor-v1',seenKey='pf-alerts-v1'
+const visitorKey='pf-visitor-v1',seenKey='pf-alerts-v1',unreadKey='pf-board-unread-v1'
 let boardEvents
+// Other routes reuse just the last confirmed count. Only the board contacts the Worker.
+function cachedUnread(){
+ try{
+  const n=Number(localStorage.getItem(unreadKey))
+  if(localStorage.getItem(visitorKey)&&Number.isSafeInteger(n)&&n>0)return n
+ }catch{}
+ return 0
+}
+function showUnread(n){
+ for(const badge of document.querySelectorAll('[data-nav-unread],[data-unread]')){
+  badge.hidden=!n
+  badge.textContent=n>99?'99+':n?String(n):''
+  const target=badge.parentElement
+  const label=badge.hasAttribute('data-nav-unread')?t('反馈','Feedback'):t('消息','Inbox')
+  target.setAttribute('aria-label',label+(n?t('，未读 '+n,', '+n+' unread'):''))
+ }
+}
+window.addEventListener('storage',e=>{
+ if(e.key===unreadKey||e.key===visitorKey||!e.key)showUnread(cachedUnread())
+})
+window.addEventListener('pageshow',e=>{if(e.persisted)showUnread(cachedUnread())})
+function boardHelp(signal){
+ const info=$('#board-info'),help=$('#board-help')
+ let pinned=false,delay
+ function place(){
+  if(help.hidden)return
+  const r=info.getBoundingClientRect()
+  const limit=innerHeight-12
+  if(r.bottom<0||r.top>=innerHeight){close();return}
+  const above=r.top-18,below=limit-r.bottom-6
+  help.style.maxHeight=Math.max(80,above,below)+'px'
+  const y=below>=help.offsetHeight?r.bottom+6:r.top-help.offsetHeight-6
+  const edge=document.documentElement.getBoundingClientRect().left
+  help.style.left=Math.max(12,Math.min(r.left-edge,document.documentElement.clientWidth-help.offsetWidth-12))+'px'
+  help.style.top=Math.max(12,Math.min(y,limit-help.offsetHeight))+'px'
+ }
+ function open(){
+  clearTimeout(delay)
+  if(!help.hidden)return
+  help.hidden=false
+  help.showPopover?.()
+  place()
+  info.setAttribute('aria-expanded','true')
+  info.setAttribute('aria-describedby',help.id)
+ }
+ function close(){
+  clearTimeout(delay)
+  pinned=false
+  if(help.hidden)return
+  help.hidePopover?.()
+  help.hidden=true
+  info.setAttribute('aria-expanded','false')
+  info.removeAttribute('aria-describedby')
+ }
+ info.onfocus=open
+ info.onblur=e=>{if(!help.contains(e.relatedTarget))close()}
+ info.onpointerenter=e=>{if(e.pointerType==='mouse')open()}
+ help.onpointerenter=()=>clearTimeout(delay)
+ info.onpointerleave=help.onpointerleave=()=>{
+  if(!pinned&&document.activeElement!==info)delay=setTimeout(close,140)
+ }
+ info.onclick=()=>{if(pinned)close();else{open();pinned=true}}
+ document.addEventListener('pointerdown',e=>{
+  if(!info.contains(e.target)&&!help.contains(e.target))close()
+ },{signal})
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')close()},{signal})
+ window.addEventListener('resize',place,{signal})
+ window.addEventListener('scroll',place,{signal,passive:true})
+ signal.addEventListener('abort',close)
+}
 function visitorProof(){
  try{
   let value=localStorage.getItem(visitorKey)
   if(value===null){
+   localStorage.removeItem(unreadKey)
+   localStorage.removeItem(seenKey)
    const bytes=crypto.getRandomValues(new Uint8Array(32))
    localStorage.setItem(visitorKey,Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''))
    value=localStorage.getItem(visitorKey)
@@ -1548,29 +1636,33 @@ function visitorProof(){
  }catch{}
  return ''
 }
-function guest(tag,nickname=''){
+function boardAvatar(tag,official=false){
+ if(official)return '<img class="anon-avatar" src="'+root+'mark.svg" alt="">'
  const valid=/^[A-F0-9]{8}$/i.test(tag||'')
  const seed=valid?parseInt(tag,16):0
  const x=7+seed%18,y=7+(seed>>5&3),crest=12+(seed>>8&7)
- const art='<svg class="anon-avatar tone-'+(valid?seed%6:'plain')+'" viewBox="0 0 32 32" aria-hidden="true">'+
+ return '<svg class="anon-avatar tone-'+(valid?seed%6:'plain')+'" viewBox="0 0 32 32" aria-hidden="true">'+
   '<circle cx="16" cy="16" r="16"/><circle cx="'+x+'" cy="'+y+'" r="3" fill="white"/>'+
   '<path fill="white" d="M4 20Q10 '+(crest-6)+' 16 19T28 17V20Q22 26 16 22T4 23Z"/></svg>'
- return art+'<strong>'+esc(nickname||t('匿名访客','Guest'))+'</strong>'+(valid?'<span class="guest-tag">#'+tag+'</span>':'')
 }
-function boardAlerts(signal){
- const button=$('[data-inbox]'),panel=$('#alerts'),badge=$('[data-unread]')
- let alerts=[],seen=new Set()
+function boardAlerts(signal,records){
+ const button=$('[data-inbox]'),panel=$('#alerts')
+ let alerts=null,seen=new Set()
+ showUnread(cachedUnread())
+ button.disabled=true
  function readFlags(){
   try{
    const values=JSON.parse(localStorage.getItem(seenKey))
    seen=new Set(Array.isArray(values)?values:[])
   }catch{seen.clear()}
  }
- function render(){
+ function render(publish=false){
+  if(!alerts)return
   const count=alerts.filter(a=>!seen.has(a.key)).length
-  badge.textContent=count
-  button.classList.toggle('unread',count>0)
-  button.setAttribute('aria-label',t('消息，未读 '+count,'Inbox, '+count+' unread'))
+  if(publish){
+   showUnread(count)
+   try{localStorage.setItem(unreadKey,String(count))}catch{}
+  }
   if(panel.hidden)return
   panel.innerHTML='<div class="alert-head"><strong>'+t('回复与处理进展','Replies and updates')+'</strong>'+
    '<button type="button" data-read-all '+(count?'':'disabled')+'>'+t('全部已读','Mark all read')+'</button></div>'+
@@ -1579,7 +1671,8 @@ function boardAlerts(signal){
     const type=a.issue_number?'Issue #'+a.issue_number:t('讨论','Discussion')
     const detail=a.value==='official'?t('收到官方回复','Official reply'):a.value==='reply'?t('有新回复','New reply'):t('状态变为','Changed to ')+boardStatus()[a.value]
     const dest=url('feedback',{post:a.post,...(a.reply?{replies:a.page||1,focus:a.reply}:{})})
-    return '<div class="notice '+(read?'':'fresh')+'"><a data-alert="'+i+'" href="'+esc(dest)+'">'+esc(type+' · '+detail)+'<small>'+stamp(a.created_at)+'</small></a>'+
+    const art=boardAvatar(records.get(a.reply)?.tag,a.value!=='reply')
+    return '<div class="notice '+(read?'':'fresh')+'">'+art+'<a data-alert="'+i+'" href="'+esc(dest)+'">'+esc(type+' · '+detail)+'<small>'+stamp(a.created_at)+'</small></a>'+
      '<button type="button" data-mark="'+i+'">'+(read?t('标为未读','Mark unread'):t('标为已读','Mark read'))+'</button></div>'
    }).join('')||'<p>'+t('暂无消息','No notifications')+'</p>')
  }
@@ -1597,23 +1690,32 @@ function boardAlerts(signal){
    if(flag&&seen.has(key))seen.delete(key)
    else seen.add(key)
   }else for(const a of alerts)seen.add(a.key)
-  try{localStorage.setItem(seenKey,JSON.stringify([...seen]))}catch{toast(t('无法保存已读状态','Could not save read status'))}
-  render()
+  try{localStorage.setItem(seenKey,JSON.stringify([...seen]))}catch{
+   readFlags()
+   toast(t('无法保存已读状态','Could not save read status'),6000)
+   return
+  }
+  render(true)
   if(flag)panel.querySelector('[data-mark="'+flag.dataset.mark+'"]')?.focus({preventScroll:true})
  }
  window.addEventListener('storage',e=>{
   if(e.key===seenKey){readFlags();render()}
  },{signal})
  return items=>{
+  if(!Array.isArray(items))return
   alerts=items
+  button.disabled=false
   readFlags()
   const live=new Set(items.map(a=>a.key)),before=seen.size
   for(const key of seen)if(!live.has(key))seen.delete(key)
   if(seen.size!==before)try{localStorage.setItem(seenKey,JSON.stringify([...seen]))}catch{}
-  render()
+  render(true)
  }
 }
 async function bindBoard(){
+ boardEvents=new AbortController()
+ const signal=boardEvents.signal
+ boardHelp(signal)
  const area=$('#letter'),form=$('#compose'),nick=$('#nickname'),kind=form.dataset.kind,issue=kind==='issue',output=$('#posts'),state=$('#board-state')
  const key=kind+':'+(q.item||''),max=issue?2000:1000,submit=form.querySelector('[type=submit]'),config=boardConfig()
  const last=scratch.get(key)
@@ -1643,23 +1745,22 @@ async function bindBoard(){
   $('[data-inbox]').disabled=true
   return
  }
- boardEvents=new AbortController()
- const signal=boardEvents.signal,alerts=boardAlerts(signal)
  const api=origin+'/posts',filter=q.filter??(!q.post&&issue?'issue':''),page=Math.max(1,Number(q.page)||1)
  const thread=id=>url('feedback',{post:id}),likes=id=>'pf-like-'+id
  const headers=proof?{'X-PF-Visitor':proof}:{}
  const options={headers,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'}
  const records=new Map(),menu=$('#owner-menu'),dialog=$('#own-delete')
+ const alerts=boardAlerts(signal,records)
  let opener,listRequest=0,loaded=false,unconfirmed=null
  if(!proof)state.textContent=t('浏览器存储不可用，只能浏览公开内容。','Storage unavailable. You can browse public messages only.')
  function feedback(msg){
   state.textContent=msg
-  if(state.getBoundingClientRect().bottom<0||state.getBoundingClientRect().top>innerHeight)toast(msg)
+  if(state.getBoundingClientRect().bottom<0||state.getBoundingClientRect().top>innerHeight)toast(msg,6500)
  }
  const action=(kind,id,text,attrs='')=>'<button type="button" data-board="'+kind+'" data-post="'+id+'" '+attrs+'>'+text+'</button>'
  function byline(x){
   const mine=x.mine&&!x.official
-  const name=x.official?'<strong class="team">'+icon('check')+t('PaperFathom 官方回复','PaperFathom · Official')+'</strong>':guest(x.tag,x.nickname)
+  const name=boardAvatar(x.tag,x.official)+(x.official?'<strong class="team">PaperFathom</strong><small class="team">'+t('官方','Official')+'</small>':'<strong>'+esc(x.nickname||t('访客','Guest'))+'</strong>')
   const when=x.edited_at&&new Date(x.edited_at).toLocaleString(t('zh-CN','en-GB'),{timeZone:'Asia/Shanghai',hour12:false})+' UTC+8'
   return '<div class="post-by">'+name+(mine?'<small data-me>'+t('我','Me')+'</small>':'')+
    (x.status?'<b class="tag '+esc(x.status)+'">'+link(thread(x.id),'#'+x.issue_number+' · '+esc(boardStatus()[x.status]))+'</b>':'')+
@@ -1694,7 +1795,7 @@ async function bindBoard(){
   if(!res.ok)throw Error()
   return res.json()
  }
- function display({counts,rows,more,visitor,notifications=[]},anchor){
+ function display({counts,rows,more,notifications},anchor){
   const top=anchor?.getBoundingClientRect().top,ref=anchor?.dataset.id
   closeMenu()
   records.clear()
@@ -1704,7 +1805,6 @@ async function bindBoard(){
   }
   for(const k of ['message','issue','all'])$('[data-total="'+k+'"]').textContent=k==='all'?(counts.message||0)+(counts.issue||0):counts[k]||0
   $('[data-mine] span').textContent=counts.mine||0
-  if(visitor)$('#visitor').innerHTML=guest(visitor)
   alerts(notifications)
   $('#past-threads').innerHTML=filter==='deleted'?t('这里保留了主帖移除后的讨论，不计入公开总数。','These threads preserve replies after deletion and are excluded from public totals.'):
    counts.deleted?link(url('feedback',{filter:'deleted'}),t('查看保留回复的讨论','Threads with preserved replies')+' ('+counts.deleted+')'):''
@@ -1724,20 +1824,27 @@ async function bindBoard(){
    const pending=unconfirmed
    const data=await retrieve(pending?.id)
    if(run!==listRequest||signal.aborted)return
+   if(state.querySelector('button'))state.textContent=''
    if(pending){
     unconfirmed=null
     if(!data.owned||pending.op==='edit'&&(data.owned.edited_at||data.owned.pending_edit)){
      display(data,pending.anchor)
-     feedback(!data.owned?t('此内容已删除或不可用。','Content deleted or unavailable.'):
-      data.owned.pending_edit?t('修改待审核。','Edit in review.'):t('已有修改生效，请核对正文。','An edit has been saved. Check the current text.'))
+     reconcile(data.owned)
      return
     }
     feedback(t('已重新联网，修改尚未生效。','Back online. No change has taken effect.'))
    }
-   if(background&&(busy||output.querySelector('form')||opener||dialog.open))alerts(data.notifications||[])
+   if(background&&(busy||output.querySelector('form')||opener||dialog.open))alerts(data.notifications)
    else display(data,anchor)
   }catch{
-   if(!signal.aborted&&!background)feedback(t('暂时无法载入留言，请稍后重试。','Board unavailable. Please retry later.'))
+   if(!signal.aborted&&!background){
+    feedback(t('暂时无法载入留言。','Board unavailable.'))
+    const retry=document.createElement('button')
+    retry.type='button'
+    retry.textContent=t('重新加载','Retry')
+    retry.onclick=()=>{state.textContent='';refresh(anchor)}
+    state.append(retry)
+   }
   }
  }
  function closeMenu(restore=false){
@@ -1847,6 +1954,11 @@ async function bindBoard(){
   else if(button.dataset.board==='edit')editor(x,anchor,true)
   else confirmDelete(x,anchor)
  }
+ function reconcile(x){
+  state.textContent=''
+  if(!x)feedback(t('此内容已删除或不可用。','Content deleted or unavailable.'))
+  else toast(x.pending_edit?t('修改待审核。','Edit in review.'):t('已有修改生效，请核对正文。','An edit has been saved. Check the current text.'),4200)
+ }
  function failure(code){
   if(code===403)return t('验证失效或无权操作，请刷新核实。','Verification expired or permission denied. Please refresh.')
   if(code===409)return t('内容重复、已更改或已不可用。','Duplicate, changed or unavailable.')
@@ -1859,6 +1971,7 @@ async function bindBoard(){
   const {action:op,id}=payload,anchor=control.closest('[data-id]'),pane=control.closest('form')
   const inline=pane?.querySelector('.write-result')
   const report=msg=>{
+   toast('')
    feedback(msg)
    if(inline)inline.textContent=msg
   }
@@ -1869,7 +1982,9 @@ async function bindBoard(){
   if(entry)entry.readOnly=true
   listRequest++
   unconfirmed=null
-  report(t('正在验证…','Verifying…'))
+  state.textContent=''
+  if(inline)inline.textContent=''
+  toast(t('正在验证…','Verifying…'))
   try{
    let challenge
    try{challenge=await verifyGuest(config)}
@@ -1879,7 +1994,7 @@ async function bindBoard(){
    }
    if(signal.aborted||!form.isConnected)return
    if(localStorage.getItem(visitorKey)!==proof){report(t('匿名身份已更改，请重新载入。','Visitor identity changed. Reload this page.'));return}
-   report(t('正在提交…','Submitting…'))
+   toast(t('正在提交…','Submitting…'))
    const res=await fetch(api,{...options,method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({...payload,challenge}),signal:AbortSignal.timeout(15000)})
    if(!res.ok)throw res.status
    const saved=await res.json()
@@ -1889,8 +2004,13 @@ async function bindBoard(){
     else localStorage.removeItem(likes(id))
    }else if(op==='delete_own')localStorage.removeItem(likes(id))
    else if(!id&&payload.content===area.value){area.value='';scratch.delete(key)}
-   report(saved.pending_edit?t('修改待审核，原文仍然公开。','Edit in review. The original stays public.'):
-    saved.visibility==='review'?t('已转入审核。','Awaiting moderation.'):op==='delete_own'?t('已删除。','Deleted.'):t('已保存。','Saved.'))
+   const review=saved.pending_edit||saved.visibility==='review'
+   const success={
+    message:t('留言已发表','Message posted'),issue:t('Issue 已提交','Issue submitted'),
+    reply:t('回复已发表','Reply posted'),edit:t('修改已保存','Changes saved'),
+    delete_own:t('已删除','Deleted'),like:t('已点赞','Liked'),unlike:t('已取消点赞','Like removed')
+   }
+   toast(review?t('已提交，等待审核','Submitted for review'):success[op],review?3600:2000)
    try{localStorage.setItem('pf-board-sync',String(Date.now()))}catch{}
    await refresh(anchor)
   }catch(code){
@@ -1901,7 +2021,7 @@ async function bindBoard(){
      if(signal.aborted)return
      if(!x||op==='edit'&&(x.edited_at||x.pending_edit)){
       display(current,anchor)
-      report(!x?t('此内容已删除或不可用。','Content deleted or unavailable.'):x.pending_edit?t('修改待审核。','Edit in review.'):t('已有修改生效，请核对正文。','An edit has been saved. Check the current text.'))
+      reconcile(x)
       return
      }
     }catch{unconfirmed={op,id,anchor}}

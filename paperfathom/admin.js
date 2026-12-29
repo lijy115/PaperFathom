@@ -38,7 +38,7 @@ const clock=v=>v?dayTime(v).slice(0,19).replace('T',' '):'—'
 const opt=(items,current='')=>Object.entries(items).map(([k,v])=>`<option value="${k}"${current===k?' selected':''}>${v}</option>`).join('')
 const pill=(name,label)=>`<span class="pill ${esc(name)}">${esc(label)}</span>`
 const titleOf=p=>p.type==='issue'?'Issue #'+p.issue_number:kinds[p.type]
-const nameOf=p=>p.deleted_at?'作者已删除':p.official?'PaperFathom':p.nickname||'匿名访客'
+const nameOf=p=>p.deleted_at?'作者已删除':p.official?'PaperFathom':p.nickname||'访客'
 const opOf=a=>a.action!=='visibility'?a.action:a.value==='hidden'?'hide':a.before==='review'?'approve':a.before==='hidden'?'restore':'publish'
 const searchMatch=(r,s,text)=>{
  if(!s)return true
@@ -316,9 +316,9 @@ function card(p){
  return `<article data-id="${p.id}" data-type="${esc(p.type)}">
   <div class="byline">
    <input type="checkbox" aria-label="选择记录 ${p.id}" data-select ${selected.has(p.id)?'checked':''}>
-   ${p.deleted_at?'':`<span class="avatar">${esc(Array.from(nameOf(p))[0])}</span>`}
+   ${p.deleted_at?'':`<span class="avatar" aria-hidden="true">${esc(Array.from(nameOf(p))[0])}</span>`}
    <strong>${esc(nameOf(p))}</strong>
-   ${p.official?pill('official','官方回复'):''}
+   ${p.official?pill('official','官方'):''}
    <b>${esc(titleOf(p))}</b>
    <small>ID ${p.id}</small>
    ${state}${pill(p.visibility,visibility[p.visibility])}

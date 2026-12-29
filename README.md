@@ -95,13 +95,15 @@ The [message board](https://lijy115.github.io/PaperFathom/feedback/) and [commun
 
 ### Anonymous messages, community issues and reactions
 
-Write a message (up to 1,000 characters) or describe an issue (up to 2,000 characters). Only the body is required. A nickname is optional. No account or email is needed. The list shows the body directly, and earlier titles remain available in issue details. Replies, likes and unlikes use the same Turnstile check as new posts. Unsent drafts stay in the current page session. Posts with links can enter moderation.
+Write a message (up to 1,000 characters) or describe an issue (up to 2,000 characters). Only the body is required. Leave the nickname blank to post as **Guest**. No account or email is needed. Open the information icon below the editor for privacy and editing rules. Replies, likes and unlikes use the same Turnstile check as new posts. Drafts stay in the current page session. A brief confirmation indicates the result of each action. Content with links can enter moderation.
 
 Filter by All, Messages, Issues or [Mine](https://lijy115.github.io/PaperFathom/feedback/?filter=mine) and sort by publication, latest reply or interactions. Each issue keeps its own number, status, history and official replies. Feedback stays out of the research database, AI inputs, public data branch and Pages artifacts.
 
 ### Anonymous content ownership
 
-The browser creates a random credential for this site and stores it separately from library preferences. The board shows a stable avatar and a short public identifier. **Me** marks your contributions. **Mine** shows discussions you started or replied to, including your own posts awaiting review. The inbox shows replies and issue status changes, with local read and unread controls. It refreshes when you return to the board. There are no email or push alerts.
+The browser creates a random credential for this site and stores it separately from library preferences. Posts and replies keep their stable avatars without displaying visitor numbers. Issue numbers remain visible. **Me** marks your contributions. **Mine** shows discussions you started or replied to, including your own posts awaiting review.
+
+The inbox shows replies and issue status changes. You can mark an item read or unread, or mark all items read. The board refreshes notifications when you return. The sidebar shares the last confirmed unread count across tabs without polling the service on other pages. Both badges disappear at zero and show **99+** above 99. There are no email or push alerts.
 
 Keep your browser profile private. Anyone using that profile can manage its contributions. Clearing site data, switching browsers or losing the credential removes access to those controls. The credential is excluded from library exports. Older entries without verified ownership remain readable under the original moderation rules.
 
@@ -115,7 +117,7 @@ Choose **Delete** and confirm the target. Removing a reply affects just that rep
 
 ### Privacy and moderation
 
-The Worker verifies a private, high-entropy browser credential against a server-side digest. Nicknames, public tags and IP addresses grant no ownership. Writes require server-side Turnstile checks and rate limits. Edits can enter a separate review queue while the public text stays unchanged. A moderator may approve or reject the submitted wording. Only official replies can be edited through the operator interface, once per reply. The audit log contains action metadata and excludes message bodies.
+The Worker verifies a private, high-entropy browser credential against a server-side digest. Nicknames, avatar patterns and IP addresses grant no ownership. Writes require server-side Turnstile checks and rate limits. Edits can enter a separate review queue while the public text stays unchanged. A moderator may approve or reject the submitted wording. Only official replies can be edited through the operator interface, once per reply. The audit log contains action metadata and excludes message bodies.
 
 ### Deployment and privacy
 

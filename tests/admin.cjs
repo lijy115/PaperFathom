@@ -3,7 +3,7 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const channel=process.env.PF_BROWSER||'chrome',port=Number(process.env.PF_TEST_PORT)
-const base='http://127.0.0.1:'+port+'/',dir='data/live/v231/ownership/'
+const base='http://127.0.0.1:'+port+'/',dir='data/live/v231/compact/'
 const widths=[320,375,390,430,768,1024,1280,1366,1440,1536,1920,2048,2560,3440]
 let stage='initialization'
 
@@ -35,6 +35,13 @@ async function exercise(page){
  const $=s=>page.locator(s),card=id=>$('#list article[data-id="'+id+'"]')
  const act=(id,key)=>card(id).locator('[data-action="'+key+'"]').click()
  const row=id=>data.posts.find(r=>r.id===id)
+ const checkByline=async(id,expected,size)=>{
+  const line=card(id).locator(':scope > .byline')
+  assert.equal(await line.locator('strong').innerText(),expected)
+  assert.equal(await line.locator('small').innerText(),'ID '+id)
+  assert.doesNotMatch(await line.innerText(),/#[0-9a-f]{8}\b/i)
+  assert.deepEqual(await line.locator('.avatar').evaluate(e=>[e.offsetWidth,e.offsetHeight]),[size,size])
+ }
  const shot=name=>page.screenshot({path:dir+channel+'-'+name+'.png',animations:'disabled'})
  const overflow=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1))
  const go=async view=>{
@@ -73,6 +80,7 @@ async function exercise(page){
  const original=row(104).content, proposal=row(103).pending_edit
  assert.ok(proposal&&proposal!==row(103).content)
  assert.equal(await card(103).locator('.proposal .text').innerText(),proposal)
+ await checkByline(103,'访客',26)
  assert.equal(await card(103).locator('[data-action=edit_official]').count(),0)
  await shot('edit-review')
  await page.setViewportSize({width:320,height:720})
@@ -106,6 +114,7 @@ async function exercise(page){
  await $('#search').fill('海风')
  await card(1).waitFor()
  assert.match(await card(1).innerText(),/深度阅读建议/)
+ await checkByline(1,'海风',26)
  await $('#search').fill('深度阅读建议')
  await card(1).waitFor()
  await $('#search').fill('')
@@ -123,6 +132,8 @@ async function exercise(page){
  await $('#status').selectOption('pending')
  await $('#search').fill('#1')
  await card(2).waitFor()
+ await checkByline(2,'访客',26)
+ assert.equal(await card(2).locator('.byline b').innerText(),'Issue #1')
  assert.equal(await card(7).count(),0)
  await $('#search').fill('')
  await $('#status').selectOption({index:0})
@@ -138,6 +149,9 @@ async function exercise(page){
  await act(2,'details')
  await card(3).waitFor()
  const answer=data.posts.find(r=>r.official&&r.parent===2)
+ await checkByline(3,'访客',22)
+ await checkByline(answer.id,'PaperFathom',22)
+ assert.equal(await card(answer.id).locator('.byline .official').innerText(),'官方')
  await act(answer.id,'edit_official')
  const editor=card(answer.id).locator('textarea')
  assert.equal(await editor.inputValue(),answer.content)
