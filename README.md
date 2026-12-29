@@ -26,6 +26,8 @@ Each article retains its own ID. The event index compares canonical references, 
 
 Title-only material (E0) stays in the archive. A verified feed excerpt or publisher description can support a bilingual flash (E1). Substantial first-party evidence or corroboration supports context (E2). Deeper analysis (E3) requires extensive material and multiple independent sources. Every result identifies the source records. The editor checks structured outputs, rejects unsupported numbers and stores only derived text and evidence receipts. Content fingerprints, pre-reserved costs, checked batches and a date-limited price table protect repeat runs.
 
+For a bounded repair of missing bilingual briefs, dispatch Refresh and publish on main with `collect=false`, `analysis=news` and `briefs_only=true`. Leave the other options off. The repair uses the existing evidence checks, cache, pricing window, failure cutoff and budget ledger. It skips pair matching and long-form synthesis.
+
 ## Evaluation and limitations
 
 The event benchmark in [tests/event_pairs.tsv](tests/event_pairs.tsv) contains 159 labelled pairs of actual reports, including syndication, different versions and cross-language coverage. The labels are never input to the collector. Some source relationships were reviewed after the first evaluation, so the regression score includes editorial corrections. Themes with little overlap across languages may remain separate. A feed with no article text can still contribute an original link to the archive.

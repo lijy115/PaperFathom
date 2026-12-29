@@ -199,6 +199,8 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
             proof=r.get("check",{})
             key=ai.sha(r["_excerpt"])
             r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key)
+            if proof.get("digest")==key and proof.get("declined_focus"):
+                r["check"]["declined_focus"]=proof["declined_focus"]
             if proof.get("digest")==key and proof.get("rejections"):
                 r["check"]["rejections"]=proof["rejections"]
                 if proof["rejections"]>=2 and not usable_story(r):
@@ -368,7 +370,8 @@ def group_key(batch):
 def metadata(row):
     proof=row.get("check",{})
     if (type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
-        or set(proof)-{"at","retry","digest","result","via","rejections"} or proof and
+        or "declined_focus" in proof and not re.fullmatch("[a-f0-9]{64}",proof["declined_focus"])
+        or set(proof)-{"at","retry","digest","result","via","rejections","declined_focus"} or proof and
         (not re.fullmatch(r"(?:material|robots|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
          or "digest" in proof and not re.fullmatch("[a-f0-9]{64}",proof["digest"]))):
         raise ValueError("news evidence")
@@ -468,6 +471,21 @@ def backread(rows, feeds):
         list(pool.map(fill,groups))
 
 
+def repair_briefs(rows):
+    """One bounded pass over missing briefs, independent of matching and synthesis."""
+    todo=sorted((r for r in rows if r.get("_excerpt") and not r.get("event_notice")
+                 and not usable_story(r) and r["check"].get("rejections",0)<2),
+                key=lambda r:(r.get("first_seen_at",""),r["id"]))[:90]
+    # Keep the evidence and checks intact. Mix independent articles within a request.
+    yield "wire",[request(todo[i:i+3],"flash",expert=True) for i in range(0,len(todo),3)]
+
+
+def focus_done(root,batch):
+    key=group_key(batch)
+    return (root.get("check",{}).get("declined_focus")==key
+            or usable_story(root) and root["story"].get("group_key")==key)
+
+
 def plan(rows, policy, stamp, history):
     from .news import group,candidates
     prepare(rows,policy)
@@ -505,7 +523,7 @@ def plan(rows, policy, stamp, history):
         ranked=dict.fromkeys([root["id"],*reversed(root["advances"]),*reversed(root["reports"])])
         batch=[index[k] for k in ranked if index[k].get("_excerpt") or index[k].get("brief")][:5]
         batch.sort(key=lambda r:r["published_at"])
-        if usable_story(root) and root["story"].get("group_key")==group_key(batch):
+        if focus_done(root,batch):
             continue
         if not any(r.get("_excerpt") for r in batch):
             continue
@@ -540,7 +558,7 @@ def budget(jobs, entries, day, limit):
     return accepted
 
 
-def run(stage,history,root=ai.ROOT):
+def run(stage,history,root=ai.ROOT,*,briefs_only=False):
     import os
     import subprocess
     from contextlib import closing
@@ -589,7 +607,8 @@ def run(stage,history,root=ai.ROOT):
     start=time.monotonic()
     max_seconds=1440 if history else 300
     print("News cache",sum(usable_story(r) for r in rows),"of",len(rows))
-    for task,jobs in plan(rows,policy,stamp,history):
+    tasks=repair_briefs(rows) if history and briefs_only else plan(rows,policy,stamp,history)
+    for task,jobs in tasks:
         for start_at in range(0,len(jobs),30):
             if (ai.now()[:10]!=day or ai.now()[11:16]>="23:40" or time.monotonic()-start>max_seconds):
                 return
@@ -603,6 +622,14 @@ def run(stage,history,root=ai.ROOT):
             persist("预留新闻编辑批次额度")
             ai.controlled(wave,bucket,key)
             for _,j in wave:
+                if task=="synthesis" and j.get("inspected"):
+                    lead=j["batch"][0]
+                    receipt=lead.get("check")
+                    if receipt:
+                        if lead.get("story",{}).get("group_key")==group_key(j["batch"]):
+                            receipt.pop("declined_focus",None)
+                        else:
+                            receipt["declined_focus"]=group_key(j["batch"])
                 for r in j["batch"]:
                     if task=="wire" and j.get("inspected"):
                         r["_attempted"]=True
@@ -629,7 +656,7 @@ def run(stage,history,root=ai.ROOT):
 if __name__=="__main__":
     import sys
     try:
-        run(sys.argv[1],sys.argv[2]=="history")
+        run(sys.argv[1],sys.argv[2] in ("history","briefs"),briefs_only=sys.argv[2]=="briefs")
     except Exception as exc:
         import traceback
         point=traceback.extract_tb(exc.__traceback__)[-1]

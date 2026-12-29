@@ -30,6 +30,10 @@ on:
         description: Retry just the research feeds, keeping paper timestamps
         type: boolean
         default: false
+      briefs_only:
+        description: For news analysis only, repair missing briefs without new matching or synthesis
+        type: boolean
+        default: false
       compose:
         description: Edit only today's digest from current evidence within the metered quota
         type: boolean
@@ -198,7 +202,7 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EVIDENCE: ${{ steps.evidence.outcome }}
-          RANGE: ${{ inputs.analysis == 'news' && 'history' || 'delta' }}
+          RANGE: ${{ inputs.analysis == 'news' && (inputs.briefs_only && 'briefs' || 'history') || 'delta' }}
           MODE: ${{ (inputs.compose || github.event.schedule == '17 2,7,13 * * *') && 'briefing' || ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
           if [ "$EVIDENCE" = "success" ]; then

@@ -149,3 +149,37 @@ class Editorial(unittest.TestCase):
         self.assertEqual(ai.reserve([({},job)],"wire","2026-12-29")["model"],job["model"])
         with self.assertRaises(ValueError):
             wire.metadata(dict(check=dict(r["check"],rejections=3)))
+
+    def test_repair_limits_use_existing_evidence_and_oldest_first(self):
+        sample=[dict(self.row,id=f"news-{i:024x}",abstract=self.text,
+                     first_seen_at="2026-12-27" if i==95 else "2026-12-28") for i in range(96)]
+        wire.acquire(sample,self.policy["sources"])
+        sample[0]["check"]["rejections"]=2
+        sample[1].pop("_excerpt")
+        sample[2]["event_notice"]="review"
+        wire.accept(wire.request([sample[3]],"flash"),{"items":[self.item]})
+        sample[4]["check"]["rejections"]=1
+        [(task,jobs)]=wire.repair_briefs(sample)
+        self.assertEqual(task,"wire")
+        self.assertEqual(len(jobs),30)
+        self.assertTrue(all(x["mode"]=="flash" and len(x["batch"])==3 for x in jobs))
+        selected=[r["id"] for x in jobs for r in x["batch"]]
+        self.assertEqual(selected,[sample[95]["id"]]+[r["id"] for r in sample[4:93]])
+        self.assertEqual(wire.budget(jobs,[],"2027-03-28",30),[])
+        self.assertFalse(list(wire.repair_briefs(sample[:4]))[0][1])
+
+    def test_declined_synthesis_requires_new_evidence(self):
+        r=dict(self.row,abstract=self.text)
+        wire.acquire([r],self.policy["sources"])
+        self.assertFalse(wire.focus_done(r,[r]))
+        r["check"]["declined_focus"]=wire.group_key([r])
+        wire.metadata(r)
+        wire.acquire([r],self.policy["sources"])
+        self.assertTrue(wire.focus_done(r,[r]))
+        sibling=dict(r,id="news-"+"a"*24,title="Second report")
+        self.assertFalse(wire.focus_done(r,[r,sibling]))
+        with self.assertRaises(ValueError):
+            wire.metadata(dict(check=dict(r["check"],declined_focus="invalid")))
+        r["abstract"]+=" Public evaluation results were added."
+        wire.acquire([r],self.policy["sources"])
+        self.assertFalse(wire.focus_done(r,[r]))
