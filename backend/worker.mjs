@@ -126,7 +126,8 @@ async function endpoint(req,env){
  const issue=action==='issue',parent=action==='reply'?integer(b.id):null
  const nickname=admin?'PaperFathom':clean(b.nickname??'',0,28)
  if(!admin)guard(!/paperfathom|官方|管理员|admin|moderator|https?:|www\./i.test(nickname.replace(/\s/g,'')))
- const title=issue?clean(b.title,1,120):'',content=clean(b.content,1,issue?2000:1000)
+ // Older clients may still supply a title. Keep the existing NOT NULL column.
+ const title=issue?clean(b.title??'',0,120):'',content=clean(b.content,1,issue?2000:1000)
  const review=!admin&&/https?:|www\.|[a-z0-9-]+\.(?:com|org|net|cn|io|xyz)\b/i.test(content+' '+title+' '+nickname)
  const key=await digest(JSON.stringify([action,parent,title,content,admin]))
  const insert=stmt("INSERT INTO posts(type,parent,issue_number,nickname,title,content,status,visibility,official,fingerprint,created_at,updated_at) "+

@@ -1478,10 +1478,9 @@ function board(){
  const active=q.filter??(!q.post&&issues?'issue':'')
  const lists=[['',t('全部','All')],['message',t('留言','Messages')],['issue','Issues']]
  const opts=(list,current)=>list.map(([k,v])=>'<option value="'+k+'" '+(current===k?'selected':'')+'>'+v+'</option>').join('')
- return title+'<section class="writeup"><form id="compose"><div class="tabs">'+
+ return title+'<section class="writeup"><form id="compose" data-kind="'+(issues?'issue':'message')+'"><div class="tabs">'+
   lists.slice(1).map(([k,v])=>link(url('feedback',{type:k,filter:k==='issue'?'issue':''}),v,issues===(k==='issue')?'selected':'')).join('')+
   '</div><input id="nickname" maxlength="28" autocomplete="off" placeholder="'+t('昵称（选填）','Nickname (optional)')+'" aria-label="'+t('昵称','Nickname')+'">'+
-  (issues?'<input id="subject" maxlength="120" required placeholder="'+t('标题','Title')+'" aria-label="'+t('标题','Title')+'">':'')+
   '<textarea id="letter" rows="4" required aria-label="'+t('正文','Body')+'" placeholder="'+(issues?t('描述遇到的问题或提出改进建议……','Describe the issue or propose an improvement…'):t('想说点什么……','Share your thoughts…'))+'">'+esc(seed)+'</textarea>'+
   '<div class="board-actions"><small id="letters"></small><button type="button" id="erase" hidden>'+t('清空','Clear')+'</button><button class="primary" type="submit" disabled>'+(issues?t('提交Issue','Submit issue'):t('发表留言','Post message'))+'</button></div>'+
   '<small>'+t('公开内容请勿填写联系方式、密钥或日志。草稿仅在当前页面会话中暂存。','Keep personal details and secrets private. Drafts stay in this page session.')+'</small></form>'+
@@ -1525,24 +1524,24 @@ async function verifyGuest(config){
  })
 }
 async function bindBoard(){
- const area=$('#letter'),form=$('#compose'),title=$('#subject'),nick=$('#nickname'),issue=!!title,output=$('#posts'),state=$('#board-state')
- const key=(issue?'issue':'message')+':'+(q.item||''),max=issue?2000:1000,submit=form.querySelector('[type=submit]'),config=boardConfig()
+ const area=$('#letter'),form=$('#compose'),nick=$('#nickname'),kind=form.dataset.kind,issue=kind==='issue',output=$('#posts'),state=$('#board-state')
+ const key=kind+':'+(q.item||''),max=issue?2000:1000,submit=form.querySelector('[type=submit]'),config=boardConfig()
  const last=scratch.get(key)
- if(last){area.value=last.content;nick.value=last.nickname;if(title)title.value=last.title}
- const draft=()=>({nickname:nick.value,title:title?.value||'',content:area.value})
+ if(last){area.value=last.content;nick.value=last.nickname}
+ const draft=()=>({nickname:nick.value,content:area.value})
  let busy=false
  function changed(){
-  const length=Array.from(area.value).length,invalid=length>max||!area.value.trim()||title&&!title.value.trim()
+  const length=Array.from(area.value).length,invalid=length>max||!area.value.trim()
   const unsafe=sensitiveLetter(Object.values(draft()).join('\n'))
   $('#letters').textContent=length+' / '+max+(unsafe?t(' · 请移除敏感信息或标记',' · Remove sensitive text or markup'):'')
   area.style.height='auto';area.style.height=Math.min(360,Math.max(104,area.scrollHeight+2))+'px'
   submit.disabled=!!(busy||!config||invalid||unsafe)
-  const empty=!length&&!nick.value&&!title?.value
+  const empty=!length&&!nick.value
   $('#erase').hidden=empty
   if(unsafe||empty)scratch.delete(key);else scratch.set(key,draft())
  }
  form.oninput=changed;changed()
- $('#erase').onclick=()=>{area.value=nick.value='';if(title)title.value='';changed();area.focus()}
+ $('#erase').onclick=()=>{area.value=nick.value='';changed();area.focus()}
  $('#post-sort').onchange=e=>navigate(url('feedback',{...q,sort:e.target.value,page:1}))
  form.onsubmit=e=>e.preventDefault()
  if(!config){
@@ -1557,7 +1556,8 @@ async function bindBoard(){
  const postHTML=x=>{
   const status=boardStatus()[x.status],linkTo=thread(x.id)
   return '<article class="post"><b class="letter-avatar">'+esc(Array.from(x.nickname||'P')[0])+'</b><strong>'+esc(x.nickname||t('匿名访客','Guest'))+'</strong> <small>'+stamp(x.created_at)+'</small> '+
-  (status?'<b class="tag '+x.status+'">#'+x.issue_number+' · '+status+'</b><h3>'+link(linkTo,esc(x.title))+'</h3>':'')+'<p>'+esc(x.content)+'</p>'+
+  (status?'<b class="tag '+x.status+'">'+link(linkTo,'#'+x.issue_number+' · '+status)+'</b>':'')+
+  (status&&q.post&&x.title&&x.title!==x.content?'<h3>'+esc(x.title)+'</h3>':'')+'<p>'+esc(x.content)+'</p>'+
   '<div class="actions">'+action('like',x.id,(localStorage.getItem(likes(x.id))?'♥ ':'♡ ')+x.like_count)+action('reply',x.id,t('回复 ','Reply ')+x.reply_count)+action('share',x.id,t('复制链接','Copy link'))+link(linkTo,t('查看详情','Details'))+'</div>'+
   (q.post?'<small>'+t('更新 ','Updated ')+stamp(x.updated_at)+'</small>'+x.history.map(h=>'<p>'+stamp(h.created_at)+' · '+esc(boardStatus()[h.value])+'</p>').join(''):'')+
   x.replies.map(r=>'<blockquote><b>'+esc(r.official?t('PaperFathom 官方回复','PaperFathom · Official'):r.nickname||t('匿名访客','Guest'))+'</b> <small>'+stamp(r.created_at)+'</small><p>'+esc(r.content)+'</p></blockquote>').join('')+
@@ -1578,7 +1578,7 @@ async function bindBoard(){
  }
  async function send(payload,control){
   if(busy)return
-  if(sensitiveLetter([payload.content,payload.title,payload.nickname].join('\n'))){state.textContent=t('请移除敏感信息','Remove sensitive data');return}
+  if(sensitiveLetter([payload.content,payload.nickname].join('\n'))){state.textContent=t('请移除敏感信息','Remove sensitive data');return}
   busy=true;control.disabled=true;submit.disabled=true
   state.textContent=t('正在验证…','Verifying…')
   try{
@@ -1597,14 +1597,14 @@ async function bindBoard(){
    if(payload.action==='like'||payload.action==='unlike'){
     if(payload.action==='like')localStorage.setItem(likes(payload.id),payload.proof)
     else localStorage.removeItem(likes(payload.id))
-   }else if(!payload.id&&payload.content===area.value&&payload.title===(title?.value||'')){area.value='';if(title)title.value='';scratch.delete(key)}
+   }else if(!payload.id&&payload.content===area.value){area.value='';scratch.delete(key)}
    state.textContent=saved.visibility==='review'?t('已转入审核。','Awaiting moderation.'):t('已保存。','Saved.')
    await refresh()
   }catch(code){
    state.textContent=code===403?t('验证失效，请重新提交以获取验证。','Verification expired. Please submit again.'):code===409?t('内容重复或目标已不可用。','Duplicate or unavailable.'):code===429?t('操作频繁，请稍后再试。','Rate limited. Try again later.'):code===400?t('请检查输入内容和长度。','Check content and length.'):t('未能确认提交，请稍后重试。','Submission unconfirmed. Please retry.')
   }finally{busy=false;control.disabled=false;if(form.isConnected)changed()}
  }
- form.onsubmit=e=>{e.preventDefault();if(!submit.disabled)send({...draft(),action:issue?'issue':'message'},submit)}
+ form.onsubmit=e=>{e.preventDefault();if(!submit.disabled)send({...draft(),action:kind},submit)}
  output.onclick=async e=>{
   const b=e.target.closest('[data-board]')
   if(!b)return

@@ -95,7 +95,7 @@ The [message board](https://lijy115.github.io/PaperFathom/feedback/) and [commun
 
 ### Anonymous messages, community issues and reactions
 
-Post a message (up to 1,000 characters) or an issue with a title and a description (up to 2,000 characters). No account or email is required. A nickname is optional. Replies, likes and unlikes use the same Turnstile check as new posts. Unsent drafts stay in the current page session. Posts with links can enter moderation.
+Write a message (up to 1,000 characters) or describe an issue (up to 2,000 characters). Only the body is required. A nickname is optional. No account or email is needed. The list shows the body directly, and earlier titles remain available in issue details. Replies, likes and unlikes use the same Turnstile check as new posts. Unsent drafts stay in the current page session. Posts with links can enter moderation.
 
 Filter by All, Messages or Issues and sort by publication, latest reply or interactions. Each issue keeps its own number, status, history and official replies. Only public entries are returned to visitors. Feedback stays out of the research database, AI inputs, public data branch and Pages artifacts.
 
