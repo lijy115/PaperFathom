@@ -101,6 +101,14 @@ async function run(){
   assert.equal(await page.locator('link[rel=canonical]').count(),1)
   assert.ok((await page.locator('link[rel=canonical]').getAttribute('href')).endsWith('/papers/latest/'))
   fault=''
+  // Programmatic clicks also catch shifts normally excluded during the input grace period.
+  await page.evaluate(()=>{
+   window.shifts=[]
+   new PerformanceObserver(list=>{
+    for(const e of list.getEntries())if(!e.hadRecentInput)
+     shifts.push([e.value,e.sources.map(s=>s.node?.nodeName)])
+   }).observe({type:'layout-shift'})
+  })
   const samples=[]
   for(let round=0;round<3;round++){
    for(const section of ['code','saved','home','daily','news','trending','papers']){
@@ -124,6 +132,8 @@ async function run(){
    }
   }
   assert.ok(await page.evaluate(()=>shellNodes.every(n=>n.isConnected)))
+  const shifts=await page.evaluate(()=>window.shifts)
+  assert.ok(shifts.reduce((total,[delta])=>total+delta,0)<=0.05,JSON.stringify(shifts))
   await page.evaluate(()=>scrollTo(0,420))
   const pos=await page.evaluate(()=>scrollY)
   await page.locator('[data-section=daily]').click()

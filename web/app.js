@@ -2813,8 +2813,8 @@ function mount(page){
   paperNav=tabs
   paperTabs=new Map([...tabs.children].map(a=>[a.dataset.paperTab,a]))
  }else{paperNav=null;paperTabs.clear()}
- main.replaceChildren(...next.childNodes)
- main.dataset.language=next.dataset.language||'zh'
+ // Daily articles are narrower. Mount the destination at its final width in one step.
+ main.replaceWith(next)
  if(paperNav)for(const t of paperTabs.values())t.href=t.href
  activePage=page
 }
