@@ -109,6 +109,7 @@ jobs:
           python -m unittest discover -s tests
           node --check web/app.js
           node --check web/preferences.js
+          node --check web/prerender.cjs
           python -m paperfathom restore
           python -m paperfathom verify
       - name: Pin original paper identities before ingestion
@@ -170,7 +171,7 @@ jobs:
           python -m paperfathom.ai reserve "$TASK"
           git -C data/public add -- usage.json
           if ! git -C data/public diff --cached --quiet; then
-            git -C data/public commit -m '预留 PaperFathom 本轮处理总配额'
+            git -C data/public commit -m 'chore: reserve metered processing capacity'
             git -C data/public push origin HEAD:public-data
           fi
       - name: Generate verified Chinese reading
@@ -186,7 +187,7 @@ jobs:
           python -c "from paperfathom.ai import ROOT,load_ledger,ledger_file;load_ledger(ledger_file(ROOT))"
           test "$(git -C data/public rev-parse HEAD)" = "$(git -C data/public ls-remote origin refs/heads/public-data | cut -f1)"
           git -C data/public add -- usage.json
-          git -C data/public commit -m '结算 PaperFathom 日常译读费用'
+          git -C data/public commit -m 'chore: settle daily reading usage'
           git -C data/public push origin HEAD:public-data
       - name: Observe public community signals without model credentials
         if: inputs.restore_revision == '' && (inputs.trending_only == true || inputs.compensate || github.event.schedule == '41 * * * *')
@@ -300,7 +301,7 @@ jobs:
           if [ -f editions.json ]; then git add -- editions.json; fi
           git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
           if ! git diff --cached --quiet; then
-            git commit -m '更新 PaperFathom 公开题录、检查点与日报修订'
+            git commit -m 'chore: refresh public metadata, checkpoints and digest revisions'
             git push origin HEAD:public-data
           fi
       - uses: actions/upload-pages-artifact@v5
@@ -345,11 +346,12 @@ jobs:
                   assert shell['version']==data['version'] and shell['meta']['stamp']==data['meta']['stamp']
                   assert shell['summary']['papers']==sum(x['kind']=='paper' and x['level']>=2 for x in data['rows'])
                   from datetime import datetime
-                  for url in (shell['reading'],shell['search'][0],shell.get('wire',shell['reading'])):
+                  for url in (shell['reading'],shell['library'],shell['search'][0],shell.get('wire',shell['reading'])):
                       assert url.startswith('./records/') and '..' not in url
                       assert hashlib.sha256(fetch(url[2:])).hexdigest().startswith(url[-21:-5])
                   manifest=json.loads(fetch('flashes.json'))
                   leads=[x for x in data['rows'] if x.get('eligible') and x['id']==x['reports'][0]]
+                  assert manifest['revision']==shell['revision']
                   assert manifest['events']=={x['event']:x['event_at'] for x in leads}
                   wire=json.loads(fetch(shell['wire'][2:])) if 'wire' in shell else {'news':[]}
                   at=lambda t: datetime.fromisoformat(t.replace("Z","+00:00"))
@@ -361,6 +363,7 @@ jobs:
                       assert b'<h1>' in fetch('events/'+sample['event']+'/')
                   print('Verified sourced live events',len(leads))
                   home = fetch('')
+                  assert b'id="snapshot"' in home and shell['revision'].encode() in home
                   assert b'PaperFathom' in home and b'rel="canonical"' in home
                   assert b'application/ld+json' in home and b'<h1>' in home
                   tree = ET.fromstring(fetch('sitemap.xml'))
@@ -383,7 +386,9 @@ jobs:
                       assert 'name="board-api"' not in board
                   for path in paths:
                       doc = fetch(path)
-                      assert b'<h1>' in doc and ('rel="canonical" href="'+base+path+'"').encode() in doc
+                      assert (b'<h1>' in doc or b'<h1 class="sr-only">' in doc) and ('rel="canonical" href="'+base+path+'"').encode() in doc
+                      if path in paper_paths+['daily/archive/','trending/','daily/','news/','code/']:
+                          assert b'id="snapshot"' in doc and shell['revision'].encode() in doc
                       if path in paper_paths:
                           import re
                           assert re.findall(rb'data-paper-tab="([^"]*)"',doc)==[k.encode() for k in tabs]

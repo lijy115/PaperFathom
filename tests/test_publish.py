@@ -120,6 +120,6 @@ class Publish(unittest.TestCase):
         import re
         text=(ROOT/"paper_fathom_plan.md").read_text("utf8")
         self.assertEqual(len(re.findall(r"(?m)^## \d{2}　", text)),15)
-        self.assertEqual(len(re.findall(r"(?m)^## 附录 [A-D]　",text)),4)
+        self.assertEqual(len(re.findall(r"(?m)^## Appendix [A-D]　",text)),4)
         self.assertEqual(re.findall(r"(?m)^\| (D\d\d) ",text),[f"D{i:02}" for i in range(1,41)])
         self.assertLessEqual(set(re.findall(r"\]\(#([^)]+)\)",text)),set(re.findall(r'<a id="([^"]+)"',text)))

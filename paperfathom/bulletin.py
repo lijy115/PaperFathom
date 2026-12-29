@@ -646,7 +646,7 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
             entries.append(bucket)
             ai.save(ledger,entries)
             ai.write_checked(store,cache)
-            persist("预留新闻编辑批次额度")
+            persist("chore: reserve news editing capacity")
             ai.controlled(wave,bucket,key)
             for _,j in wave:
                 if task=="synthesis" and j.get("inspected"):
@@ -670,7 +670,7 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
                     cache[r["id"]]=item
             ai.save(ledger,entries)
             ai.write_checked(store,cache)
-            persist("结算新闻编辑费用并保存已验证结果")
+            persist("chore: settle news editing and save verified results")
             if bucket["held"] or bucket["calls"]<len(wave):
                 return
             if bucket["failed"]>=max(5,bucket["calls"]//3):

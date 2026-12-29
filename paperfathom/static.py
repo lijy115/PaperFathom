@@ -33,7 +33,7 @@ PAPER = r"paper-[a-f0-9]{24}"
 ROUTE = re.compile(r"(?:events/event-[a-f0-9]{24}|trending/event-[a-f0-9]{24}|news/news-[a-f0-9]{24}|papers/"+PAPER+
                    r"|papers/(?:latest|preprints|conferences|journals|explore)|venues/[a-z0-9][a-z0-9-]{0,63}(?:/(?:19|20)\d\d)?|papers/topics/[a-z][a-z0-9-]{1,63}"
                    r"|code/r-[a-f0-9]{24}|daily/\d{4}-\d\d-\d\d|(?:papers|news|code)/page/[1-9]\d*)")
-CHUNK = re.compile(r"records/(?:reading|wire|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
+CHUNK = re.compile(r"records/(?:reading|library|wire|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json")
 
 
 def e(value):
@@ -336,6 +336,7 @@ class Site:
         for asset in ("style.css","app.js","preferences.js"):
             token = sha256((root/"web"/asset).read_bytes()).hexdigest()[:12]
             self.template = self.template.replace("./"+asset, "./"+asset+"?v="+token)
+        self.pending, self.rendered = {}, {}
         self.urls, self.files, self.targets = {}, set(), set()
         self.rows = {r["id"]:r for r in catalog["rows"]}
         self.issues = catalog["issues"]
@@ -367,6 +368,11 @@ class Site:
 
     def page(self, key, name, description, body, *, entity=None, tags="", modified=None,
              forward=None, context=None, index=True):
+        if key in {"","news","trending","papers","code","saved","feedback","mail","thanks","daily","daily/archive",
+                   *("papers/"+k for k in PAPER_TABS if k)} and key not in self.rendered:
+            self.pending[key] = dict(name=name, description=description, body=body, entity=entity, tags=tags,
+                                     modified=modified, forward=forward, context=context, index=index)
+            return
         path = route(key)
         prefix = self.base if key=="404" else "../"*path.count("/") or "./"
         index = index and key not in ("saved","search","mail","feedback","404") and forward is None
@@ -401,6 +407,10 @@ class Site:
         header += '<div class="trail">'+a(prefix,"PaperFathom")+(' / '+a(prefix+route(key.split("/")[0]),LABEL[key.split("/")[0]]) if key and key not in ("404","home") else "")+'</div>'
         if forward is not None:
             header += f'<a id="forward" href="{prefix+route(forward)}">打开规范页面</a>'
+        rendered = self.rendered.get(key)
+        if rendered:
+            body = rendered["html"].replace("/__pf__/", "./")
+            header = rendered["header"].replace("/__pf__/", prefix)
         if root in ("papers","venues"):
             section=key.removeprefix("papers/")
             selected=section if section in PAPER_TABS else ""
@@ -418,10 +428,17 @@ class Site:
             body='<div class="tabs discovery" data-paper-nav>'+"".join(tabs)+'</div>'+body
         meta = metadata(key,name,description,canonical,entity or {},index,tags)
         payload = f'<script type="application/json" id="reader">{jsdata(context)}</script>' if context else ""
+        if rendered:
+            packet=rendered["packet"]
+            for k in ("top","english"):
+                packet[k]=packet[k].replace("/__pf__/", prefix)
+            payload = f'<script type="application/json" id="snapshot">{jsdata(packet)}</script>'
         # Expand template tokens once. Untrusted text cannot introduce another template substitution.
         values = {"metadata":meta,"navigation":sidebar,"header":header,"route":key,
                   "article":body.replace('href="./','href="'+prefix),"context":payload}
         html = re.sub(r"<!--(\w+)-->",lambda m:values[m[1]], self.template.replace('="./','="'+prefix))
+        if rendered:
+            html=html.replace('class="prebuilt" data-route=',f'data-page="{root or "home"}" data-route=',1)
         if key=="feedback" and os.getenv("PF_BOARD_API"):
             origin=os.environ["PF_BOARD_API"]
             sitekey=os.getenv("PF_BOARD_SITEKEY","")
@@ -432,7 +449,7 @@ class Site:
                 "script-src 'self'", "script-src 'self' https://challenges.cloudflare.com").replace(
                 "frame-src ", "frame-src https://challenges.cloudflare.com ").replace(
                 "</head>",f'<meta name="board-api" content="{origin}" data-sitekey="{sitekey}"></head>')
-        if html.count("<h1>")!=1 or 'href="#/' in html or not description:
+        if len(re.findall(r"<h1(?: |>)",html))!=1 or 'href="#/' in html or not description:
             raise ValueError("incomplete document")
         for href in re.findall(r' (?:href|src)="([^"]*)"',html):
             address = urlsplit(urljoin(self.base+path,unescape(href)))
@@ -902,16 +919,33 @@ class Site:
                   '<h1>没有找到这一页</h1><p>请核对论文、新闻、资源标识或日报日期。你也可以通过题名或 DOI 查找。</p>'
                   '<div class="actions">'+a("./","返回首页")+a("./search/","站内搜索")+a("./papers/latest/","学术论文")+a("./daily/","最新日报")+"</div></section>")
 
+    def first_views(self):
+        """Use the browser's own view functions once, without a DOM or a Node server."""
+        import subprocess
+        request = {k:v["context"] for k,v in self.pending.items()}
+        proc = subprocess.run(["node",str(self.root/"web/prerender.cjs"),str(self.dest)],
+                              input=json.dumps(request,ensure_ascii=False).encode(),capture_output=True,timeout=90)
+        if proc.returncode:
+            reason=re.search(rb"(?:Type|Reference|Syntax|Range)?Error: [^\r\n]+",proc.stderr)
+            message=reason[0].decode("utf8","replace")[:120] if reason else "renderer failed"
+            raise ValueError("Static views: "+re.sub(r"(?:[A-Za-z]:)?[\\/].*","[path]",message))
+        self.rendered=json.loads(proc.stdout)
+        if self.rendered.keys()!=request.keys():
+            raise ValueError("missing first view")
+        for key,kwargs in self.pending.items():
+            self.page(key,**kwargs)
+
     def build(self):
         for file in ASSETS:
             raw = (self.root/"web"/file).read_bytes()
             self.write(file,raw)
         records = json.loads((self.dest/"start.json").read_bytes())
-        self.files.update({"catalog.json","start.json",records["reading"][2:],records["wire"][2:],*(s[2:] for s in records["search"])})
+        self.files.update({"catalog.json","start.json",records["reading"][2:],records["wire"][2:],records["library"][2:],*(s[2:] for s in records["search"])})
         for url in records["search"]:
             self.files.update(r["part"][2:] for r in json.loads((self.dest/url).read_bytes()))
         self.sections()
         self.journal()
+        self.first_views()
         for n,x in enumerate(self.papers):
             self.document(x,n)
         for x in self.all_papers:
@@ -920,7 +954,7 @@ class Site:
         leads=[]
         known={x["event"] for x in self.news if x.get("event")}
         flashes={x["event"]:x["event_at"] for x in self.news if x.get("eligible") and x["reports"][0]==x["id"]}
-        self.write("flashes.json",json.dumps(dict(stamp=self.data["meta"]["stamp"],events=flashes),
+        self.write("flashes.json",json.dumps(dict(stamp=self.data["meta"]["stamp"],events=flashes,revision=records["revision"]),
                    sort_keys=True,separators=(",",":")).encode())
         for x in self.news:
             self.document(x)
@@ -1052,6 +1086,6 @@ def stage(root, catalog, views, encode):
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary and os.environ.get("GITHUB_ACTIONS")=="true":
         with open(summary,"a",encoding="utf8") as report:
-            report.write("### PaperFathom 静态构建\n\n|指标|结果|\n|---|---:|\n")
+            report.write("### PaperFathom static build\n\n|Metric|Value|\n|---|---:|\n")
             for key,value in stats.items():
                 report.write(f"|{key}|{value}|\n")

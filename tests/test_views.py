@@ -22,13 +22,14 @@ class Views(unittest.TestCase):
             start=json.loads((root/"start.json").read_bytes())
             self.assertEqual(len(start["rows"]),6)
             self.assertEqual(start["summary"]["matrix"]["A01B02"],1021)
-            self.assertEqual(len(start["search"]),2)
+            self.assertEqual(len(start["search"]),7)
             index=[r for url in start["search"] for r in load(url)]
             self.assertFalse(any("assessment" in r for r in index))
             self.assertEqual(len({x["id"] for r in {i["part"] for i in index} for x in load(r)}),1021)
             snapshot["rows"]=rows[:1]
             views(root,snapshot)
-            self.assertEqual(len(list((root/"records").iterdir())),3)
+            self.assertEqual(len(list((root/"records").iterdir())),4)
+            self.assertNotIn("news",load(json.loads((root/"start.json").read_bytes())["library"]))
             self.assertFalse((root/start["search"][0]).exists())
 
     def test_wire_uses_news_instead_of_community(self):

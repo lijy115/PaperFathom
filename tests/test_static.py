@@ -60,9 +60,12 @@ class Static(unittest.TestCase):
         for prefix in ("","papers/","news/","venues/","code/","daily/","daily/archive/",
                        "saved/","search/","mail/","thanks/","feedback/","home/"):
             html=(self.site/prefix/"index.html").read_text("utf8")
+            if prefix not in {"search/","venues/","home/"}:
+                self.assertIn('id="snapshot"',html)
+                self.assertNotIn('class="prebuilt"',html)
             self.assertIn("script-src 'self'",html)
             self.assertIn("base-uri 'none'",html)
-            self.assertEqual(html.count("<h1>"),1)
+            self.assertEqual(len(re.findall(r"<h1(?: |>)",html)),1)
             self.assertNotIn('href="#/',html)
             self.assertIn(f'href="{BASE}{prefix if prefix!="home/" else ""}"',html)
             self.assertIn('name="description"',html)

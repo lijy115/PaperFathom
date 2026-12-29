@@ -1,4 +1,12 @@
-# 版本记录
+# Version History
+
+## V2.5.0 · 2026-12-29
+
+- Generate the complete main views with the same card and control renderers used in the browser. Keep public documents readable without JavaScript.
+- Reuse navigation, title and search state across sections. Cancel superseded requests, preserve history and keep the discussion service on an isolated document.
+- Cache content-addressed records, limit speculative requests and keep paper filters independent of the historical news index.
+- Publish English engineering documentation, use English Conventional Commits for automation and rename the Windows entry point to start-admin.cmd.
+- Test navigation, layout stability, old links and loading failures against the same data snapshot. Existing tags and the original release history remain available.
 
 ## V2.4.2 · 2026-12-29
 
@@ -15,126 +23,126 @@
 
 ## V2.4.0 · 2026-12-29
 
-- 重建新闻采集与来源健康检查，按发布机构去重，保存实际采集时间、条件请求与补查状态。
-- 新闻按 E0 至 E3 分级，题名线索仅供归档。引入双语快讯、语义候选核验和可追溯的分批计费。
-- 热点采用头条和双列卡片。实时快讯支持按小时回看、更新提示和事件追踪。保留旧快讯和事件链接。
+- Rebuild news collection and source health checks, deduplicating by publishing organization and saving actual collection times, conditional requests, and follow-up check status.
+- Grade news from E0 to E3; title leads are for archiving only. Introduce bilingual briefs, semantic candidate verification, and traceable batch billing.
+- Present trending stories as headlines and two-column cards. Real-time briefs support hourly lookbacks, update alerts, and event tracking. Retain old briefs and event links.
 
 ## V2.3.1 · 2026-12-28
 
-- 提供独立管理命令、加密备份、恢复演练和审核历史。D1 触发器使修改与操作记录同步写入。
-- 收紧验证时间、敏感内容、请求体、来源与管理员权限检查，修复验证脚本加载失败后的重试。
-- 专用 D1、免费子域名及 Managed Turnstile 已配置。隔离 D1 通过并发编号和恢复检查。正式 Worker 发布仍需账户邮箱验证，未开放线上提交。
+- Provide standalone admin commands, encrypted backups, restore drills, and audit history. D1 triggers ensure changes and operation records are written together.
+- Tighten checks for verification time, sensitive content, request bodies, sources, and admin permissions; fix retries after verification script loading failures.
+- Dedicated D1, free subdomain, and Managed Turnstile are configured. Isolated D1 passes concurrency-numbering and recovery checks. Production Worker deployment still requires account email verification; online submissions are not enabled.
 
 ## V2.3.0 · 2026-12-28
 
-- 学术论文增加预印。发现按稳定身份核对预印、会议与期刊并集。来源选择按容器宽度折叠，增加版本关系和每日类型筛选。
-- 核验 145 篇历史记录和 13 篇其他预印。补充论文集、期刊名称、ISSN 与学科 JIF 证据。新增 bioRxiv、medRxiv 有界查询和 DOI 复核。未确认归属或分区保留原记录待查。
-- 反馈取消 GitHub Issues 同步，提供独立 Worker、D1 迁移、管理及浏览器接入。离线可查看更新日志。生产匿名写入等待 Cloudflare 授权。
-- 验收区分本地 SQLite、模拟人机校验与实际公开服务。保留既有价格保护、个人阅读记录与永久链接。
+- Add preprints to academic papers. Discovery checks preprints, conferences, and journals against stable identities. Source selection collapses to fit container width; add version relationships and daily type filters.
+- Verify 145 historical records and 13 other preprints. Add evidence for proceedings, journal names, ISSNs, and subject JIFs. Add bounded bioRxiv and medRxiv queries and DOI verification. Retain records with unconfirmed attribution or quartile as pending review.
+- Feedback no longer syncs with GitHub Issues; provide a standalone Worker, D1 migration, administration, and browser integration. The changelog remains viewable offline. Production anonymous writes await Cloudflare authorization.
+- Acceptance testing distinguishes local SQLite, simulated human verification, and actual public service. Preserve existing price protections, personal reading records, and permanent links.
 
 ## V2.2.0 · 2026-12-28
 
-新增　发现、最新、会议、期刊、探索五个学术入口。收录日期与论文发表、补录和版本变化分开统计。
+Added　Five academic entries: Discover, Latest, Conferences, Journals, and Explore. Track inclusion dates separately from paper publication, backfill, and version changes.
 
-优化　统一论文卡片、精读与 PDF 切换，支持本地草稿和会刊反馈。
+Improved　Unify paper cards, intensive reading, and PDF switching; support local drafts and proceedings feedback.
 
-修复　纠正 IJAEOG 历史刊号，排除 MDPI 记录的主动推荐和新增解读，保留旧地址和收藏。
+Fixed　Correct the historical issue number for IJAEOG; exclude MDPI records from proactive recommendations and new interpretations while retaining old URLs and bookmarks.
 
-采集　依据 ACM 的 DOI 10.1145/3799682.3841123 为 CIKM 2026 主会补查限定论文集全名，其他年份保留独立查询。
+Collection　Use ACM DOI 10.1145/3799682.3841123 to supplement the CIKM 2026 main conference search for the restricted full proceedings title; retain independent searches for other years.
 
-数据　按 JIF 学科分区筛选期刊。会议与期刊定向检索按日轮换，目录规模与检索覆盖分别统计。
+Data　Filter journals by JIF subject quartile. Rotate conference- and journal-specific searches daily; report directory size and search coverage separately.
 
 ## V2.1.0 · 2026-12-28
 
-新增　今日日报综合选编科技报道、社区动态、学术论文与开源资源。
+Added　The daily briefing curates technology reporting, community updates, academic papers, and open-source resources.
 
-优化　七项导航与内容共同居中。学术论文集中提供五个入口。反馈支持长文、预览和经审核的站方回复。
+Improved　Center the seven navigation items and content together. Provide five entries for academic papers. Feedback supports long-form text, previews, and reviewed site responses.
 
-修复　顶会顶刊、论文详情和历史日报的导航归属。
+Fixed　Correct navigation assignments for top conferences and journals, paper details, and historical daily briefings.
 
-当日报道数、独立事件数、七日新作和首次发现的资源分别链接至对应清单。日报保留历史编号、修订、RSS 标识与旧链接。仅在受控阶段按素材指纹编辑，未审核的留言及草稿不进入模型或公开数据分支。最终发表和回复需在 GitHub 确认。
+Daily article counts, independent event counts, seven-day new works, and first-discovered resources each link to their corresponding lists. Daily briefings retain historical IDs, revisions, RSS identifiers, and old links. Edit by material fingerprint only during controlled stages; unreviewed comments and drafts are not sent to models or public data branches. Final publication and replies must be confirmed on GitHub.
 
 ## V2.0.0 · 2026-12-28
 
-为六篇技术公告补上逐项核对的论文、模型和代码链接。引用与正式收录分别计数。
+Add individually verified paper, model, and code links to six technical announcements. Count citations separately from formal inclusions.
 
-事件速读支持在窗口内按来源及报道类型筛选，分开标出最新报道、实质性进展与 30 天口径采样曲线。修复收藏按钮同步。
+Event Brief supports filtering by source and report type within the selected window, distinguishing the latest reports, substantive developments, and a 30-day sampling trend. Fix bookmark button synchronization.
 
-修复论文弹窗中刷新后再后退时，浏览器仍保留独立详情文档的问题。恢复原筛选和滚动位置。
+Fix the issue where the browser retained a separate detail document when refreshing a paper popup and then going back. Restore the original filters and scroll position.
 
-统一事件索引与时间窗口，拆分详情与列表数据，修正研究图标签排序及弹窗资源解析，加入最小化留言快照。
+Unify the event index and time windows; separate detail and list data; fix research graph label ordering and popup resource parsing; add minimized comment snapshots.
 
 ## V1.16.0 · 2026-12-28
 
-新增站内反馈分类、隐私提示、预览、公开留言读取与双语版本记录，最终提交由用户在 GitHub 确认。
+Add on-site feedback categories, privacy notices, previews, public comment reading, and bilingual version history; users confirm final submissions on GitHub.
 
 ## V1.15.0 · 2026-12-28
 
-推出三列论文展厅与独立滚动阅读弹窗，保留原文、永久链接及前进后退。
+Launch a three-column paper gallery and an independently scrolling reading popup, retaining the original text, permanent links, and back/forward navigation.
 
 ## V1.14.0 · 2026-12-28
 
-上线分时新闻榜、北京时间动态流、独立事件档案及带出处的题名级 AI 归纳。
+Launch time-based news rankings, a Beijing-time live feed, independent event archives, and title-level AI summaries with sources.
 
 ## V1.13.0 · 2026-12-28
 
-逐条复核新闻历史，增加跨语言事件、报道归属、来源链、真实变化节点与分窗关注度。
+Review news history item by item; add cross-language events, report attribution, source chains, actual change milestones, and attention by time window.
 
 ## V1.12.0 · 2026-12-28
 
-扩展 29 个订阅入口，增加中英文技术筛选、小时轻采集及双小时复核。
+Expand to 29 subscription feeds; add Chinese and English technology filters, lightweight hourly collection, and two-hour rechecks.
 
 ## V1.11.0 · 2026-12-28
 
-按首次公开日生成研究共现图、重点速览与领域趋势。
+Generate research co-occurrence graphs, key highlights, and field trends by first public date.
 
 ## V1.10.0 · 2026-12-28
 
-隔离部署回执测试的环境变量，保留真实运行中较新成功时间优先的保护。
-收窄正文和导航，增加总览、数据时间与持久化动效控制。
+Isolate environment variables for deployment acknowledgment tests while retaining the safeguard that prioritizes the latest successful time in real operation.
+Narrow the body and navigation; add overview, data timestamp, and persistent animation controls.
 
 ## V1.9.1 · 2026-12-28
 
-来源健康计数仅对登记来源逐项核对，引用补查作为独立作业展示，缺失或限流不计入成功。
-为长章节编号提供可逆短索引，保留全部文字及原始证据位置。超过正文、请求或费用上限仍暂停处理。
-单篇评阅未通过证据检查时保留费用并继续下一篇，服务或计费异常仍中止。新增 Crossref 引用与同名线索，按 DOI 维护双向引用，仅将姓名和机构用于发现。
-复核七维评价及范围外场景。RQ-2.1 保留原权重和等级边界，逐篇区分待评、证据不足、分歧及边界复核。增加独立题名保留集、NLM 开放数据补查与精简筛选导航。
+Source health counts are verified item by item only for registered sources. Citation follow-up is shown as a separate job; missing data or rate limits do not count as success.
+Provide reversible short indexes for long section numbers while preserving all text and original evidence locations. Processing still pauses if body, request, or cost limits are exceeded.
+If a single-paper review fails evidence checks, retain the charge and continue to the next paper; service or billing errors still halt processing. Add Crossref citations and same-name leads; maintain bidirectional citations by DOI, using names and affiliations for discovery only.
+Recheck the seven-dimensional evaluation and out-of-scope scenarios. RQ-2.1 retains the original weights and grade boundaries, distinguishing pending evaluation, insufficient evidence, disagreement, and boundary review for each paper. Add an independent title-retention set, supplementary searches of NLM open data, and streamlined screening navigation.
 
 ## V1.9.0 · 2026-12-28
 
-增加独立阅读深度、按论文类型选用评阅标准，扩展有明确许可的 Europe PMC 正文解析，核查题名、作者、版本和独立表格。精读批次按精选、推荐、正文与会刊排序，复用已结算结果。
+Add independent reading depth and select review criteria by paper type; expand parsing of Europe PMC full text with explicit licenses; verify titles, authors, versions, and independent tables. Sort intensive-reading batches by Featured, Recommended, full text, and proceedings, reusing settled results.
 
 ## V1.8.1 · 2026-12-28
 
-增加类别检索余量控制、方向词组与模型跟踪，区分验证场景。扩展规范标识匹配，同题记录保留原身份并提示复核。
+Add category search headroom controls, topic phrases, and model tracking; distinguish validation scenarios. Expand canonical identifier matching; retain the original identity of same-title records and flag them for review.
 
 ## V1.8.0 · 2026-12-28
 
-增补 ICML、MIDL、CoRL、ACL、EMNLP、NAACL 与 NeurIPS 指定年度目录，记录实际解析量和续查位置，校对电子刊号。目录统计与站内收录分别展示。
+Add specified-year directory listings for ICML, MIDL, CoRL, ACL, EMNLP, NAACL, and NeurIPS; record actual parsing volume and continuation points; verify electronic issue numbers. Show directory statistics separately from site coverage.
 
 ## V1.7.2 · 2026-12-28
 
-科研日报分离近七日新作、首次收录、历史补录与修订。只用摘要级导读选编速览，题录线索独立跟踪。按整年或整月的结束边界保守判断补录。
+Separate new works from the past seven days, first-time inclusions, historical backfills, and revisions in the research daily briefing. Curate quick reads using abstract-level introductions only; track bibliographic leads separately. Conservatively identify backfills using full-year or full-month end boundaries.
 
 ## V1.7.1 · 2026-12-28
 
-统一 arXiv 串行节流、请求合并和退避。分开记录源端发布时间、入选时间与观察结果，补齐新闻轮转中的 MIT，新增 PyTorch 官方 RSS。
+Unify arXiv serial throttling, request consolidation, and backoff. Record source publication time, selection time, and observation results separately; include MIT in news rotation and add the official PyTorch RSS feed.
 
 ## V1.7.0 · 2026-12-28
 
-科研日报按北京时间编发，公开分项证据、方向筛选、可追溯的 AI 选句和历史回顾。仅在核心来源完整时确认零新增。模型缺席或账本有未结预留时保留基础采集，禁止新增付费调用。按资源首次公开出现时间回放新增链接，跨来源按稳定 ID 核对重复观察。发布前使用实际公开分片运行首页、日报、四项明细与跨日状态检查。Crossref 的 IGARSS 2026 专项按已查证的论文集全名过滤，各页沿用同一条件，不改变一般领域查询和本地收录门槛。
+Publish the research daily briefing on Beijing time, with public itemized evidence, topic filtering, traceable AI-selected excerpts, and historical retrospectives. Confirm zero new items only when core sources are complete. When the model is unavailable or the ledger has an unsettled reservation, retain basic collection and prohibit new paid calls. Replay new links by the time resources first appeared publicly; verify duplicate observations across sources using stable IDs. Before publication, run homepage, daily briefing, four detailed breakdowns, and cross-day status checks against actual public shards. Filter the Crossref IGARSS 2026 special search by the verified full proceedings title; use the same condition on every page without changing general subject queries or local inclusion thresholds.
 
 ## V1.6.4 · 2026-12-28
 
-从可核验的公开快照差异记录首次正式收录、摘要译读与全文证据时间。日报分项保存稳定 ID，未知历史日期留空，部分采集时不显示无依据的零值。
+Record first formal inclusion, abstract translation and reading, and full-text evidence times from verifiable public snapshot differences. Save stable IDs for each daily briefing item; leave unknown historical dates blank, and do not show unsupported zero values during partial collection.
 
 ## V1.6.3 · 2026-12-28
 
-主检索保持北京时间 06:17。10:17 按检查点补查，15:17 与 21:17 处理缺口及当日变化。分开记录八类任务的观测凭据，前端在主检索两小时后独立提示延迟。只记录已获证明的上次部署。
+Keep the main search at 06:17 Beijing time. Check for additions at 10:17, and handle gaps and changes for the day at 15:17 and 21:17. Record observation evidence separately for eight task types; the frontend independently flags delays two hours after the main search. Record only the last deployment that has been verified.
 
 ## V1.6.2 · 2026-12-28
 
-统一预算测试的北京时间时钟，覆盖跨年、闰月边界及价格过期。手动日更与定时日更共用结算和全文处理，价格过期时阻止付费请求并提示，保留基础采集。
+Unify the Beijing-time clock for budget tests, covering year transitions, leap-month boundaries, and price expiration. Manual and scheduled daily updates share settlement and full-text processing. When prices expire, block paid requests and show a notice while retaining basic collection.
 
 ## V1.6.1 · 2026-12-27
 
@@ -145,226 +153,226 @@
 
 ## V1.6.0 · 2026-12-27
 
-- 统一公开品牌和英文项目说明。六个一级入口，科研日报下保留完整论文库、八个二级入口、历史地址和本地阅读记录。
-- 增加五个科技与工业新闻订阅源。公开社区观测接入 GitHub、Hugging Face 和 Hacker News，提供七个时间窗口、平台筛选、独立详情、来源计数及跨期比较。无历史不显示增量，X 和 Reddit 待授权。
-- 每小时轮询社区，另每两小时检查新闻。北京时间 06:17 的论文、预算任务和日报流程保留。使用共享并发锁与独立校验文件，支持手动单独采样。
-- 关系图增加可访问的模型、数据集、任务、方向、会刊和资源节点，支持从节点进入对应的真实记录。默认选取最多 20 篇相邻论文。
-- 扩展品牌、增长、事件归并、来源异常、收藏及移动端回归。独立验证工作流从两个已公开的固定修订恢复历史测试凭据。
+- Unify the public brand and English project description. Six top-level entries; under the research daily briefing, retain the full paper library, eight second-level entries, historical URLs, and local reading records.
+- Add five technology and industry news feeds. Public community monitoring integrates GitHub, Hugging Face, and Hacker News, with seven time windows, platform filtering, independent details, source counts, and cross-period comparisons. Show no increase when no history exists; X and Reddit await authorization.
+- Poll the community hourly and check news every two hours. Retain the paper, budget-task, and daily-report workflows scheduled for 06:17 Beijing time. Use a shared concurrency lock and independent verification files; support manual sampling on its own.
+- Add accessible model, dataset, task, field, venue, and resource nodes to the relationship graph, with links from nodes to the corresponding real records. Select up to 20 adjacent papers by default.
+- Expand regression coverage for branding, growth, event deduplication, source anomalies, favorites, and mobile. The independent verification workflow restores historical test credentials from two published, fixed revisions.
 
 ## V1.5.0 · 2026-12-27
 
-修正 MICCAI 会议年度与卷期年份冲突，兼容旧年度入口。关系图使用独立高度并核验可视区域。Crossref 的 ISSN 游标按记录创建时间翻页，仍按出版时间过滤，避免不兼容的排序条件。
+Fix the conflict between MICCAI conference years and volume years while maintaining compatibility with legacy year pages. Give the relationship graph an independent height and verify its visible area. Paginate Crossref ISSN cursors by record creation time while continuing to filter by publication time, avoiding incompatible sort conditions.
 
-论文库提供趋势、矩阵和局部关系图。趋势按首次公开、正式发表或本站收录对照，不足量时只显示计数。关系图按模型、数据集、任务、作者同名和方向等规则生成，连线不代表引用。迁移方案需独立验证。浏览器验收包含 430 像素宽度、专题、图谱和结果数量对照。
+The paper library provides trends, matrices, and local relationship graphs. Trends compare first-publication, formal-publication, or site-ingestion dates; show only counts when there is insufficient data. Relationship graphs are generated using rules such as model, dataset, task, author-name collision, and field; edges do not represent citations. Migration plans require independent verification. Browser acceptance testing covers a width of 430 pixels, topics, graphs, and comparisons of result counts.
 
 ## V1.4.0 · 2026-12-27
 
-按稳定 ID 建立会刊、年份与研究专题页面。仅有正式收录记录时才生成目录，区分卷期、在线与收录时间，研海站内数不代表会议总录用量。可跳转至论文库继续筛选，并沿用原有收藏与阅读状态。
+Create venue, year, and research-topic pages using stable IDs. Generate a contents page only when formally indexed records exist; distinguish volumes and issues, online dates, and indexing dates. PaperFathom site counts do not represent the total number of conference acceptances. Users can continue filtering in the paper library, retaining existing favorites and reading status.
 
 ## V1.3.0 · 2026-12-27
 
-优先筛查原 61 篇 L4。deep 在既有账本内对明确 CC BY 4.0 的版本化 arXiv HTML 试点最多十二组，定时流程最多一组。保留七维评阅、章节块偏移与指纹，不发布受限正文。缺表、截断、难以验证的测量或评阅分歧均保守处理。图像和附录未做视觉核验。
+Prioritize screening the original 61 L4 papers. Within the existing ledger, pilot deep on at most twelve groups of versioned arXiv HTML explicitly marked CC BY 4.0; scheduled workflows process at most one group. Preserve seven-dimensional reviews, section-block offsets, and fingerprints; do not publish restricted full text. Handle missing tables, truncation, hard-to-verify measurements, and review disagreements conservatively. Images and appendices have not been visually verified.
 
 ## V1.2.5 · 2026-12-27
 
-RQ-2 使用固定权重分母，首次公开时间参与时效判断。P 按阅读顺序展示，C 反映材料与意见一致性。L4 不代表正式学术评级。五个入口分开呈现预印本与学术精选等集合。保留原 173 条参考标注，新增 132 条按题名独立进行的 AI 辅助范围判断，cal 用于校准，blind 留作评测。未获专家复核，不能外推全库。
+RQ-2 uses a fixed weight denominator, and first-publication time is included in timeliness assessment. P is displayed in reading order; C reflects consistency between materials and opinions. L4 is not a formal academic rating. Present the five entry points separately for collections such as preprints and academic picks. Retain the original 173 reference annotations; add 132 title-level, AI-assisted scope assessments, conducted independently. cal is for calibration; blind is reserved for evaluation. No expert review has been conducted, so results cannot be extrapolated to the entire library.
 
 ## V1.2.4 · 2026-12-27
 
-按正式身份与材料等级补查，Europe PMC 逐项核对 DOI 与 JATS 许可。维护十七项科研术语和量纲检查，复用有效旧译。手动 daily 与每日流程均执行范围复核。未能确认授权时只保留题名线索，摘要空缺继续排队。
+Conduct additional checks by formal status and material level; verify DOI and JATS licenses item by item through Europe PMC. Maintain checks for seventeen scientific terms and units, reusing valid legacy translations. Both manual daily runs and the daily workflow review scope. When authorization cannot be confirmed, retain only the title lead; abstracts that are missing remain queued.
 
 ## V1.2.3 · 2026-12-27
 
-由 Crossref 逐项匹配 60 种期刊、95 个 ISSN。journal_registry 每行依次记录出版机构、印刷与电子 ISSN。区分在线日期和卷期，分离近月、历史与 PubMed 期刊窗口。短期游标不跨运行器复用，持久检查点使用日期和偏移。
+Match 60 journals and 95 ISSNs individually through Crossref. Each row in journal_registry records, in order, the publisher, print ISSN, and electronic ISSN. Distinguish online dates from volume and issue dates, and separate recent-month, historical, and PubMed journal windows. Do not reuse short-term cursors across runners; persistent checkpoints use dates and offsets.
 
 ## V1.2.2 · 2026-12-27
 
-手动模式 directories 按原始题名、稳定标识和研究词表检查 PMLR、ECVA、ACL 与 IJCAI，单源每批最多新增三条，日常轮转一个目录。只保留元数据和来源链接。目录可用性、摘要状态和发表轨道分别核验，不能推算整届录用率。
+In manual mode, directories checks PMLR, ECVA, ACL, and IJCAI using original titles, stable identifiers, and research vocabularies. Add at most three records per source per batch, and rotate one directory in routine runs. Retain metadata and source links only. Verify directory availability, abstract status, and publication track separately; do not infer an entire conference's acceptance rate.
 
 ## V1.2.1 · 2026-12-27
 
-按题名、第一作者、DOI 和 LNCS 卷号复核 MICCAI 主会记录。区分摘要定位、权利待核、可分析材料和已解读。定向补查同时限量续查四个旧窗口。访问验证页不代替摘要，许可不明时不生成译文。
+Recheck MICCAI main-conference records by title, first author, DOI, and LNCS volume number. Distinguish abstract locating, rights pending verification, analyzable materials, and interpreted materials. Limit targeted follow-up checks while continuing checks of four older windows. An access-verification page does not replace an abstract; do not generate a translation when licensing is unclear.
 
 ## V1.2.0 · 2026-12-27
 
-将研究范围、学术评价与阅读推荐分开。取消默认通用分类，区分领域、会刊身份和轨道。增加定向补查、语义筛选账本与逐篇复核记录。保留旧链接、旧评阅和日报修订，默认列表、统计与站点地图按准入状态生成。历史基线固定为 617 篇，新入库论文单独核对。
+Separate research scope, academic evaluation, and reading recommendations. Remove the default generic classification; distinguish field, venue status, and track. Add targeted follow-up checks, a semantic-filtering ledger, and per-paper review records. Preserve legacy links, reviews, and daily-report revisions; generate default lists, statistics, and sitemaps according to admission status. Fix the historical baseline at 617 papers and verify newly ingested papers separately.
 
-历史候选全部保留，其中 452 篇进入正式库，52 篇待复核，111 篇暂不推荐，2 条通知。定向补查新增 21 篇另计。旧版五维评分和七维评阅分开显示。按最终分类生成评价清单，避免重建改变旧字段。整源失败和部分请求失败分开记录。
+Retain all historical candidates: 452 entered the formal library, 52 await review, 111 are not currently recommended, and 2 are notices. Count the 21 papers added by targeted follow-up checks separately. Display the legacy five-dimensional scores separately from seven-dimensional reviews. Generate evaluation lists by final classification to avoid altering legacy fields during rebuilds. Record total-source failures separately from partial-request failures.
 
 ## V1.1.0 · 2026-12-27
 
-实现静态页面预生成、标准目录网址、旧链接转换、永久论文和日报入口、SEO 元数据、站点地图与 RSS 身份兼容。保留原有数据、收藏和费用控制。
+Implement static-page pre-generation, standard directory URLs, legacy-link conversion, permanent paper and daily-report entry points, SEO metadata, sitemaps, and RSS identity compatibility. Preserve existing data, favorites, and cost controls.
 
-617 篇论文、30 条新闻、16 个资源、2 期日报在本地真实副本生成 850 个 HTML，726 个可索引地址。126 项本地回归及 Chrome、Edge 的九种视口通过。未触发专项模型处理。自然更新和搜索引擎实际收录需后续观察。
+Generate 850 HTML files and 726 indexable URLs from real local copies of 617 papers, 30 news items, 16 resources, and 2 daily reports. All 126 local regressions and nine viewport sizes in Chrome and Edge pass. No specialized model processing was triggered. Natural updates and actual search-engine indexing require further observation.
 
 ## V1.0.0 · 2026-12-27
 
-固定核对 612 篇历史论文及 65 条原始参考译名。206 篇获准摘要中，205 篇由 API 完成译读，1 篇为独立标注的 Codex 辅助校订稿。启用按证据分层的阅读推荐、题名级新闻导读、引用缓存的日报、RSS 和本地阅读偏好。完成手动云端增量采集、配额核验、公开归档恢复及双浏览器回归。定时触发可能延迟，新增 AI 流程仍需自然调度观察。 本次验证快照含 617 篇论文、30 条新闻和 16 个开源线索。全文试点核对了 11 张表、10 幅图注和两份独立评阅的 10 个引文位置。遗漏独立图表区的早期评阅已撤销。当前评阅覆盖文字，未核实原图、补充材料和复现效果。来源仍有 54 个待补查窗口，检索结果不代表完整收录。 本地回归 117 项通过。
+Fix the audit set at 612 historical papers and 65 original reference translations. Of 206 abstracts approved for translation, 205 were translated and read via API, and 1 was an independently labeled Codex-assisted revision. Enable evidence-tiered reading recommendations, title-level news briefs, daily reports with citation caching, RSS, and local reading preferences. Complete manual cloud incremental collection, quota verification, public archive restoration, and two-browser regression testing. Scheduled triggers may be delayed; the new AI workflow still requires observation under natural scheduling. The validation snapshot contains 617 papers, 30 news items, and 16 open-source leads. The full-text pilot checked 11 tables, 10 figure captions, and 10 citation locations across two independent reviews. An early review that omitted a separate figure-and-table section has been withdrawn. Current reviews cover text; original images, supplementary materials, and reproducibility have not been verified. 54 source windows still need follow-up; search results do not represent complete indexing. 117 local regressions pass.
 
 ## V0.9.9 · 2026-12-27
 
-全文评阅采用可追溯的原文分块定位，未匹配的引用不计入评阅。对一条获准翻译的文献计量摘要单列 Codex 辅助校订稿，按材料和署名检查，避免与自动结果混记。
+Full-text reviews use traceable locations in the original text, divided into blocks; unmatched citations are not counted toward the review. A Codex-assisted revision of one approved bibliometrics abstract translation is listed separately, with checks on materials and attribution to prevent it from being conflated with automated results.
 
-明确核验开放正文、可用性说明、独立图表分区中的 11 张表、1093 个数据单元格和 10 幅图注。评阅输入保留表格行列边界，缺项停止。未把原始图像或补充材料算入评阅范围。
+Explicitly verify open full text, availability information, 11 tables in a separate figure-and-table section, 1,093 data cells, and 10 figure captions. Preserve table row and column boundaries in review inputs; stop when anything is missing. Original images and supplementary materials are not included in the review scope.
 
-更正全文试点 PMC13568120。首份提取虽覆盖正文，漏读独立图表区。撤销旧材料上的 59.5 分及其评阅展示，旧版本留在数据历史。完整提取与独立复评通过后才重新判断。
+Correct the full-text pilot for PMC13568120. The first extraction covered the body text but missed the separate figure-and-table section. Withdraw the 59.5 score and review display based on the old materials; retain the old version in data history. Reassess only after complete extraction and independent re-review have passed.
 
-上线后加入同源同版更正提示、标题导读材料状态与论文卡片资源入口，校准说话人验证、认知科学和手势任务边界。未通过校验的开放摘要支持独立复核，已完成的结果不重发。
+After launch, add same-source, same-version correction notices, material-status indicators for title briefs, and resource entry points on paper cards. Calibrate boundaries for speaker verification, cognitive science, and gesture tasks. Open abstracts that fail validation support independent review; do not republish completed results.
 
-上线后修正摘要数字校对和许可源暂时失联的处理。只补缺失的独立评阅，保持原有证据和价格上限。
+After launch, fix abstract number checking and handling of temporarily unavailable licensing sources. Add only missing independent reviews, preserving existing evidence and price caps.
 
-按题名与获准摘要区分阅读推荐依据，专题偏好只留浏览器。新闻按题名译读，聚合时区分直接标识与共同模型线索。日报按来源保存导读、研究问题、方法和证据缺口，跨领域设想单独标注。扩展试验 42 篇中 40 篇通过，30 条新闻通过题名级验证，55 篇样本复核含 27 篇重新核对摘要指纹。新增一次性数字复核与开放正文分项试评通道，评阅不足、分歧和边界结果保持 U。106 项本地回归。
+Distinguish the basis for reading recommendations by title and approved abstract; keep topic preferences in the browser only. Translate news by title, distinguishing direct identifiers from shared-model leads during aggregation. Save daily-report briefs by source, including research questions, methods, and evidence gaps; label cross-disciplinary proposals separately. Of 42 papers in the expanded trial, 40 passed; all 30 news items passed title-level verification; sample rechecks of 55 papers included 27 renewed abstract-fingerprint checks. Add one-time numeric verification and a separate open-full-text trial-review channel; keep insufficient, disputed, and boundary results as U. 106 local regressions.
 
 ## V0.9.8 · 2026-12-27
 
-固定历史 612 个身份。可信工作流按批预留共享配额，核验题名、版次、许可与数字，按材料级别分别输出中文题名、导读和结构化解读。首次试验因分类编号异常拦截 5 条，改用枚举后复测 15 条全部通过，累计获得 16 条摘要解读和 2 条题名导读。保留原有参考译名，历史补全与日常增量分别跟踪。同期加入分级阅读、浏览器偏好与日报缓存引用，持续验证中。
+Fix the historical set at 612 identities. The trusted workflow reserves shared quota in batches, verifies titles, versions, licenses, and numbers, and outputs Chinese titles, briefs, and structured interpretations separately by material level. The first trial blocked 5 records due to an anomalous classification code; after switching to an enum, all 15 retests passed, yielding 16 abstract interpretations and 2 title briefs in total. Preserve original reference translations, tracking historical completion and daily increments separately. Tiered reading, browser preferences, and citation caching for daily reports were also added during the same period; validation is ongoing.
 
 ## V0.9.7 · 2026-12-27
 
-改进七个页面、紧凑列表、引用复制、专题与资源筛选、趋势明细、日报和收藏合并。首页摘要、内容寻址索引和月度详情分开，发布校验新增首屏与分片摘要。参考译名扩至 65 条，补充出版方更正通知的精确 DOI 警示。77 项本地回归和双浏览器七种尺寸检查。
+Improved seven pages, compact lists, citation copying, topic and resource filters, trend details, daily brief, and merged bookmarks. Separated the homepage summary, content-addressed index, and monthly details; release validation now includes first-screen and sharded summaries. Expanded reference translations to 65 entries and added precise DOI warnings for publisher correction notices. Ran 77 local regressions and checked seven viewport sizes in two browsers.
 
 ## V0.9.6 · 2026-12-27
 
-呈现五项相关度证据与未知范围。补充领域核验清单、版次与双评门槛。新闻按动作、版本和来源链聚合，保留四窗依据。日报保存入选标题、去重、区分旧文与更新，提供 digest 命令和 RSS。
+Present five relevance signals and unknown scope. Added a domain-verification checklist and thresholds for editions and dual review. Aggregate news by action, version, and source chain, retaining the four-window rationale. The daily brief saves selected headlines, deduplicates, distinguishes old articles from updates, and provides a digest command and RSS.
 
 ## V0.9.5 · 2026-12-27
 
-35 条带原题指纹的参考译名。依据题名和可用摘要中的研究目标提取受控线索，保留未知项。本机接口增加每日限额、提示版本与版次缓存，线上默认零推理。
+35 reference translations with original-title fingerprints. Extract controlled signals from research objectives in titles and available abstracts, retaining unknowns. The local interface adds a daily limit, prompt version, and edition cache; inference is disabled by default online.
 
 ## V0.9.4 · 2026-12-27
 
-接入 Europe PMC 医学查询、MIT News 人工智能 RSS 和 Hugging Face 标签引用追踪。核验九种期刊 ISSN，区分会议轨道与资源身份。保留资源变化和异常状态，不宣称复现。
+Added Europe PMC medical queries, MIT News AI RSS, and Hugging Face tag citation tracking. Verified ISSNs for nine journals and distinguished conference tracks from resource identities. Retain resource changes and anomalous statuses; do not claim reproducibility.
 
 ## V0.9.3 · 2026-12-27
 
-日常重叠增量、分题七日回查、分源轮转补查。按日期并集去重、保留单日偏移，记录队列进出和失败原因。术语增补与论文角色判定在初筛后运行，保留原始十组检索回放。
+Daily overlapping incremental fetches, seven-day per-topic lookbacks, and rotating per-source backfills. Deduplicate by the union of dates while retaining single-day offsets; record queue entries and exits and failure reasons. Run terminology additions and paper-role classification after initial screening, retaining replays of the original ten search groups.
 
 ## V0.9.2 · 2026-12-27
 
-Daily Papers 按日期隔离并保留失败日，arXiv 限速、抖动退避与分源预算。展示分源成功、失败、分页、去重后的新增和实质变化。旧运行仅存汇总，无法反推 arXiv 旧故障的 HTTP 原因。
+Daily Papers are isolated by date, with failed days retained; arXiv rate limiting, jittered backoff, and per-source budgets are in place. Show per-source successes, failures, pagination, deduplicated additions, and substantive changes. Older runs retain summaries only, so the HTTP causes of old arXiv failures cannot be recovered.
 
 ## V0.9.1 · 2026-12-26
 
-修复官方 RSS 间歇返回 gzip 的解析故障，限制原始和解压后体积，拒绝损坏响应。支持单独重试新闻并保留论文来源检查时间。
+Fixed parsing failures when official RSS intermittently returns gzip; limit raw and decompressed sizes and reject malformed responses. Support news-only retries and retain paper-source check timestamps.
 
 ## V0.9.0 · 2026-12-26
 
-完成两轮成功的独立云端检索、正式域名与浏览器验收、公开数据逐版校验。扩展每日分页预算，减少重复补查。发布后校验线上目录字节，支持指定历史数据提交只读恢复。尚待自然定时触发和多日观察。
+Completed two successful independent cloud searches, formal-domain and browser acceptance checks, and version-by-version public-data validation. Expanded the daily pagination budget and reduced duplicate backfills. After release, validate online directory bytes and support read-only restoration from a specified historical data commit. Natural scheduled triggering and multi-day observation remain pending.
 
 ## V0.7.0 · 2026-12-26
 
-增加公开字段与历史期次引用校验、同卷临时重建、独立快照恢复命令及拒绝覆盖测试，补充浏览器下载和数据加载异常检查。
+Added validation of public fields and historical-issue citations, temporary same-volume rebuilds, an independent snapshot restoration command, and overwrite-rejection tests. Added browser checks for download and data-loading failures.
 
 ## V0.6.0 · 2026-12-26
 
-实现日报按日期选择、正文目录、精读问题、浏览器阅读进度与待读清单。数据分支固定 LF 换行。单条不安全元数据在入库前隔离，运行错误仅打印逻辑位置。
+Implemented date-based daily-brief selection, a table of contents, close-reading questions, browser reading progress, and a reading list. Data branches use fixed LF line endings. Isolate individual unsafe metadata before ingestion; runtime errors print only logical locations.
 
 ## V0.5.0 · 2026-12-26
 
-补充 7、30、90 日范围内的方向、领域、专题、模型、数据集和机构分布。可按 ID 追溯交叉统计与榜单明细，数据不足时保留提示。
+Added distributions of directions, fields, topics, models, datasets, and institutions over 7-, 30-, and 90-day ranges. Trace cross-tabulations and leaderboard details by ID; retain notices when data is insufficient.
 
 ## V0.4.0 · 2026-12-26
 
-分离论文五轴评价与事件关注度，采用规划 8.9 的窗口衰减、独立来源链和进展门槛。D27 回放 70 分，公开日报仅引用事实。
+Separate five-axis paper ratings from event attention, using the window decay, independent source chains, and progress threshold from plan 8.9. D27 replay scored 70; the public daily brief cites facts only.
 
 ## V0.3.0 · 2026-12-26
 
-按题名证据生成中文阅读线索与分领域核验问题。可选本地模型只允许从候选词中选择，设有预算、缓存和异常降级，未生成未经核验的摘要翻译或实验结论。
+Generate Chinese reading cues and field-specific verification questions from title evidence. The optional local model may select only from candidate terms and has budget limits, caching, and error fallback; it does not generate unverified abstract translations or experimental conclusions.
 
 ## V0.2.3 · 2026-12-26
 
-完成首次真实云端检索和跨运行器恢复，新增三路日报候选 RSS 及匿名仓库检查。新闻按证据链与四个时间窗口计算关注度，题录与摘要保持 U。
+Completed the first real cloud search and cross-runner recovery; added three RSS feeds for daily-brief candidates and anonymous repository checks. Calculate news attention from evidence chains and four time windows; keep bibliographic records and abstracts as U.
 
 ## V0.2.2 · 2026-12-26
 
-公开经审查的独立源码历史与规范题录分支，配置 GitHub Pages 工作流、分离部署权限与线上校验。部署结果以对应运行记录为准。
+Published the reviewed, independent source-code history and canonical bibliographic-record branch, configured the GitHub Pages workflow, separated deployment permissions, and added online validation. Deployment results are determined by the corresponding run record.
 
 ## V0.2.1 · 2026-12-26
 
-生成原创研海网页、题录筛选、收藏、矩阵、基础日报及 RSS。七种视口通过本地 Chrome 检查，修正 Windows SVG 类型和窄屏排版。
+Generated the original YanHai webpage, bibliographic filters, bookmarks, matrix, basic daily brief, and RSS. Passed local Chrome checks at seven viewport sizes; fixed the Windows SVG type and narrow-screen layout.
 
 ## V0.2.0 · 2026-12-26
 
-增加 SQLite 事务迁移、来源位置审计、版次与资源发现时间、按主题拆窗和分页续查、PubMed 零结果降级。七日增量每组每轮最多另补一个窗口，历史漏项保留未知。
+Added SQLite transactional migrations, source-location auditing, edition and resource discovery timestamps, topic-split windows and paginated continuation, and PubMed zero-result fallback. For seven-day increments, each group gets at most one additional window per round; historical omissions remain unknown.
 
-## V0.1.1 工程校准 · 2026-12-26
+## V0.1.1 Engineering Calibration · 2026-12-26
 
-原始规划修订 01 已通过长度、行数、哈希与结构核验。保留 15 章、4 附录与 40 个验收场景，合并工程记录，补入独立检索种子和候选清单。核对结果、待处理冲突和下一阶段建议见[工程增补规划](paper_fathom_plan.md)。本次将已有的 6 小时新来源观察期明确写入评分规则 1.1，兼容 1.0。补充标签重名、缩写引用、空词、双评、权重键、时间窗口及数值边界检查。未改变检索和分类策略。旧标签下的论文数是阶段性统计，不表示推荐或已核发表。
+Revised original plan 01; verified its length, line count, hash, and structure. Retained 15 chapters, 4 appendices, and 40 acceptance scenarios; consolidated engineering records and added independent search seeds and a candidate checklist. See [Engineering Supplementary Plan](paper_fathom_plan.md) for verification results, unresolved conflicts, and next-phase recommendations. This revision explicitly adds the existing six-hour new-source observation period to scoring rule 1.1, with compatibility for 1.0. Added checks for duplicate tag names, abbreviated citations, empty terms, dual reviews, weight keys, time windows, and numeric boundaries. Search and classification strategies are unchanged. Paper counts under old tags are interim statistics and do not indicate recommendations or verified publications.
 
-### 历史批次复核
+### Historical Batch Review
 
-只读检查 `data/runs/20261226T132902372154Z/`。对照原 SHA-256 清单，以 papers.json 的 matched_topics 统计检索归属，对题名和摘要重新运行规则。下表“需摘要”是去掉摘要后该主题不再命中的数量，不能据此认定误收。最后一列为按题录及可得摘要抽查的边界例，引用 arXiv、DOI 或条目名。未评阅全文，未进行独立人工标注。
+Read-only inspection of `data/runs/20261226T132902372154Z/`. Compared against the original SHA-256 manifest; used matched_topics in papers.json to count search attribution and reran the rules on titles and abstracts. “Needs abstract” in the table is the number no longer matching that topic when abstracts are removed; this does not establish false inclusion. The final column gives boundary examples spot-checked against bibliographic records and available abstracts, citing arXiv, DOI, or item name. No full texts were reviewed, and no independent human annotation was performed.
 
-| 检索主题 | 篇数 | E1 | E0 | 需摘要 | 截断组 | 例证与判断 |
+| Search topic | Papers | E1 | E0 | Needs abstract | Truncated groups | Examples and assessment |
 |---|---:|---:|---:|---:|---:|---|
-| 计算机视觉 | 30 | 30 | 0 | 20 | 3 | 2612.38976 主任务为选择预测，视觉基准是过往验证背景，疑似偏题 |
-| 视觉基础模型 | 46 | 34 | 12 | 21 | 3 | 10.5753/se4as.2026.32449 讨论敏捷管理，vision 表示展望，与 foundation model 共现造成误收 |
-| 多模态大语言模型 | 48 | 37 | 11 | 24 | 3 | 10.1016/j.biortech.2026.135678 涉及厌氧消化预测，确实使用多模态方法，视觉相关性待核 |
-| 世界模型 | 45 | 37 | 8 | 10 | 3 | 10.7554/elife.109757 讨论前额叶规划，应复核其角色。T09 唯一命中为综合手册，医学和世界建模在不同段落提及 |
-| 三维医学视觉语言 | 20 | 15 | 5 | 4 | 1 | 2612.03972 有纯文本对照也有 CT 分析，不宜按标题中的 text-only 直接排除 |
-| 医学分割 | 38 | 32 | 6 | 5 | 3 | 10.1016/j.neunet.2026.109877 用分割作下游验证，主体是噪声标签损失 |
-| 遥感基础模型 | 29 | 18 | 11 | 8 | 2 | 2607.29192 研究少样本遥感分类，依赖基础模型，不能直接标为提出新基座 |
-| 高光谱分类 | 39 | 34 | 5 | 4 | 3 | 2611.13612 是地球嵌入研究，高光谱分类为多个实验之一 |
-| 视觉令牌压缩 | 25 | 16 | 9 | 6 | 2 | 2612.27335 是综合压缩综述，令牌压缩只是子话题 |
-| 自监督视觉学习 | 36 | 26 | 10 | 17 | 2 | 2611.32672 研究小样本适配，使用自监督表征，不等于提出自监督训练方法 |
+| Computer vision | 30 | 30 | 0 | 20 | 3 | 2612.38976: The main task is choice prediction; the vision benchmark is background from prior validation, so it may be off-topic |
+| Vision foundation models | 46 | 34 | 12 | 21 | 3 | 10.5753/se4as.2026.32449 discusses agile management; “vision” means outlook, and its co-occurrence with “foundation model” caused a false inclusion |
+| Multimodal large language models | 48 | 37 | 11 | 24 | 3 | 10.1016/j.biortech.2026.135678 concerns anaerobic digestion prediction and genuinely uses multimodal methods; its relevance to vision needs verification |
+| World models | 45 | 37 | 8 | 10 | 3 | 10.7554/elife.109757 discusses prefrontal planning; its role should be reviewed. T09’s sole match is a general handbook, mentioning medicine and world modeling in separate sections |
+| 3D medical vision-language | 20 | 15 | 5 | 4 | 1 | 2612.03972 includes both a text-only baseline and CT analysis; it should not be excluded solely because the title says “text-only” |
+| Medical segmentation | 38 | 32 | 6 | 5 | 3 | 10.1016/j.neunet.2026.109877 uses segmentation for downstream validation; the main subject is noisy-label loss |
+| Remote sensing foundation models | 29 | 18 | 11 | 8 | 2 | 2607.29192 studies few-shot remote-sensing classification and relies on a foundation model; it should not automatically be labeled as proposing a new base model |
+| Hyperspectral classification | 39 | 34 | 5 | 4 | 3 | 2611.13612 is an Earth embedding study; hyperspectral classification is one of several experiments |
+| Visual token compression | 25 | 16 | 9 | 6 | 2 | 2612.27335 is a comprehensive compression survey; token compression is only a subtopic |
+| Self-supervised visual learning | 36 | 26 | 10 | 17 | 2 | 2611.32672 studies few-shot adaptation and uses self-supervised representations; that does not mean it proposes a self-supervised training method |
 
-350 篇归入一个检索主题、3 篇各归入两个，合计 356 次归属。全库按最终合并文本重放时还有 147 个额外的词组匹配关系，不能加到来源检索数里。T01～T12 依次命中 44、44、60、50、15、34、12、21、1、32、41、1 篇。A03 共 50 篇，查询 World Models 共 45 篇。CollaSpace 以医学分割为主，遥感仅作迁移测试。LADS 的 clip 指视频片段，触发 CLIP 名称误识别。建议保留候选，增加主体、下游实验与背景提及的标记后再推荐。
+350 papers belong to one search topic, and 3 papers each belong to two, for a total of 356 assignments. Replaying the final merged text across the full corpus yields 147 additional phrase-match relationships, which must not be added to source search counts. T01–T12 return 44, 44, 60, 50, 15, 34, 12, 21, 1, 32, 41, and 1 papers, respectively. A03 has 50 papers; the World Models query has 45. CollaSpace focuses on medical segmentation, with remote sensing used only for transfer testing. In LADS, “clip” means a video segment and triggers a false identification of the CLIP name. We recommend retaining the candidates, adding labels for primary focus, downstream experiments, and background mentions, and then making recommendations.
 
-**证据分级。** 有非空摘要的 276 篇均为 E1。无摘要的 77 篇均为 E0，其中 76 篇仅来自 Crossref，1 篇仅来自 PubMed。353 篇均为 U，发表状态均为空。163 个 arXiv 标识不能证明正式发表，其中 3 篇同时有 DOI，仍须逐版核实。历史数据和本轮分类回放一致，不能由此推断正确率。
+**Evidence grading.** All 276 papers with non-empty abstracts are E1. All 77 papers without abstracts are E0: 76 are from Crossref only, and 1 is from PubMed only. All 353 papers are U, and all have a blank publication status. The 163 arXiv identifiers do not prove formal publication; 3 also have DOIs and still require verification version by version. The historical data and this round’s classification replay agree, but this does not allow us to infer accuracy.
 
-### 合并与覆盖审计
+### Merge and Coverage Audit
 
-362 条保留项减 353 篇为 9。逐项复核发现只有 361 条留存观察，8 组有成对证据。历史统计应区分以下四类。
+There are 9 more retained items than papers: 362 minus 353. Item-by-item review found only 361 retained observations, with paired evidence for 8 groups. Historical statistics should distinguish the following four categories.
 
-| 关系 | 次数 | 核验依据 |
+| Relationship | Count | Verification basis |
 |---|---:|---|
-| arXiv 同源跨查询 | 2 | 2612.31022v1、2612.40796v1 各在两条查询重复 |
-| arXiv 与 HF | 4 | 去版次后相同的 2612.41332、2612.41084、2612.41052、2612.39464 |
-| Crossref 与 PubMed | 2 | 相同 DOI 10.1038/s41594-026-01943-z、10.1109/tnnls.2026.3655587 |
-| 仅能定位到查询 | 1 | 零基 audits[17]，Crossref 高光谱分类两页共返回 16，类型排除 7，保留 9，留存观察 8。相同观察会折叠，无页内行号、重复次数或原响应，无法确定第九项具体 DOI 或是否页间重叠 |
+| Same arXiv record across queries | 2 | 2612.31022v1 and 2612.40796v1 each appear in two queries |
+| arXiv and HF | 4 | Same after removing version suffixes: 2612.41332, 2612.41084, 2612.41052, 2612.39464 |
+| Crossref and PubMed | 2 | Same DOIs: 10.1038/s41594-026-01943-z, 10.1109/tnnls.2026.3655587 |
+| Query localization only | 1 | Zero-based audits[17]; the two Crossref hyperspectral-classification pages returned 16 items in total, excluded 7 by type, and retained 9, with 8 retained observations. Identical observations are collapsed; without page row numbers, duplicate counts, or original responses, it is impossible to determine the ninth item’s DOI or whether the pages overlapped |
 
-25 组截断全部来自有明确总量的 30 组学术检索。arXiv 有 9 组取 144 条，源端计数合计 8,926。Crossref 有 10 组取 160 条，合计 1,977,413。PubMed 有 6 组取 96 条，合计 3,354。每组上限 16 条，不同源排序与主题交集会影响样本。源端总量含不相关项和重复项，不用于计算召回率。HF 共享候选池 84 条不按主题重复统计，RSS 也不保证完整历史。
+All 25 truncated groups are academic searches with explicit total counts. arXiv has 9 groups fetching 144 items, with a combined source count of 8,926. Crossref has 10 groups fetching 160 items, with a combined count of 1,977,413. PubMed has 6 groups fetching 96 items, with a combined count of 3,354. The per-group limit is 16 items; source-specific ranking and topic overlap affect the sample. Source totals include irrelevant and duplicate items and are not used to calculate recall. The shared HF candidate pool of 84 items is not counted repeatedly by topic, and RSS does not guarantee a complete history.
 
-**PubMed 零结果。** 三组历史检索均为 HTTP 200，源端总数为 0。为核对原因，2026-12-26 另做 6 次 ESearch 计数请求，retmax 为 0，出版日期同为 2025-12-27 至 2026-12-26，不获取论文、不入库。原短语加 Title/Abstract 均返回 quotedphrasesnotfound。以下各分组仍分别限定 Title/Abstract，带引号，组间 AND。
+**PubMed zero results.** All three historical searches returned HTTP 200, with a source total of 0. To investigate why, 6 additional ESearch count requests were made on 2026-12-26, with retmax set to 0 and the same publication date range, 2025-12-27 to 2026-12-26. No papers were fetched or added to the database. The original phrases combined with Title/Abstract all returned quotedphrasesnotfound. The following comparisons still restrict each group to Title/Abstract, use quotation marks, and join groups with AND.
 
-| 原短语 | 原计数 | 拆分对照 | 对照计数 |
+| Original phrase | Original count | Split comparison | Comparison count |
 |---|---:|---|---:|
 | 3D medical vision language | 0 | 3D + medical + vision language | 28 |
 | remote sensing foundation model | 0 | remote sensing + foundation model | 14 |
 | visual token compression | 0 | visual + token + compression | 9 |
 
-对照支持原检索对短语表达过于敏感，不能推断放宽条件后都相关，历史响应也未保存当时的短语警告。建议经人工抽样后再决定是否增加带标记的降级查询。
+The comparison supports the conclusion that the original search is overly sensitive to phrase wording; it does not imply that all results would be relevant under relaxed conditions. The historical responses also did not preserve the phrase warnings from that time. We recommend deciding whether to add a labeled fallback query only after manual sampling.
 
-### 科研新闻复核
+### Research News Review
 
-22 个不同 URL、22 个不同归一标题。HF Blog 19 条（86.4%），全部只有标题可用。Microsoft Research 3 条均有简介。此为两个分发渠道，不能当作 22 家独立信源。4 条带方向标签，均涉及视觉，包括 Molmo 3、Diffusers.js、Granite Docling V2 和 LTX-2.5。其余 18 条没有方向标签，包括可进一步审查的机器人控制、会议动态，也有语音、表格模型等外围内容，不能整体认定为误收。Phonon 的多语种支持与小模型发布需区分同系列进展和转载。Granite Switch 与 Docling 同品牌但产品不同。无事件级真值，未统计独立事件数。
+22 distinct URLs and 22 distinct normalized titles. HF Blog accounts for 19 items (86.4%), all with titles only. The 3 Microsoft Research items all have summaries. These are two distribution channels, not 22 independent sources. Four items have topic labels, all involving vision, including Molmo 3, Diffusers.js, Granite Docling V2, and LTX-2.5. The remaining 18 have no topic labels and include robotics control and conference news warranting further review, as well as peripheral content such as speech and table models; they should not all be deemed false positives. Phonon’s multilingual support and small-model release should be distinguished from developments in the same series and reposts. Granite Switch and Docling share a brand but are different products. There is no event-level ground truth, so the number of independent events was not calculated.
 
-本轮新增四项规则测试和六项历史批次回归。原目录和新建独立环境中的迁移副本均通过 34 项测试。基线文件缺席时历史测试会显式跳过，不代表已通过。数据库与既有快照均只读，分别含 356 篇论文与 22 条新闻。最终批次的 375 个存储对象与两库对应记录逐条一致。主库、快照及两个批次清单的 SHA-256 在复核前后保持一致。
+This round added four rule tests and six historical-batch regression tests. The original directory and a migrated copy in a newly created isolated environment both passed 34 tests. When baseline files are absent, historical tests are explicitly skipped; this does not mean they passed. The database and existing snapshots were read-only and contain 356 papers and 22 news items, respectively. Each of the final batch’s 375 stored objects matches the corresponding record in the two databases. The SHA-256 hashes of the main database, snapshots, and two batch manifests remained unchanged before and after review.
 
-工程增补稿原有 8,670 字节保留在文件开头。已核对 22 项工程状态、13 个路线里程碑、7 个主导航和 4 个底部入口，14 个本地文档链接有效。原规划的章节、附录和验收场景待原件核验。
+The engineering supplement draft’s original 8,670 bytes are preserved at the beginning of the file. Verified 22 engineering statuses, 13 roadmap milestones, 7 main navigation items, and 4 footer entries; 14 local document links are valid. The planned chapters, appendices, and acceptance scenarios await verification against the originals.
 
 ## V0.1.0 · 2026-12-26
 
-完成独立 Python 命令行和两类结果输出。新增四个真实论文源、两路官方 RSS、分页与限频、初筛、多标签、稳定 ID、SQLite 首次收录、来源审计、校验清单和快照恢复演练。修正 arXiv 全字段可能只命中学科分类的情况，限定题名或摘要后重新采集。无第三方运行依赖。
+Completed an independent Python CLI and two types of output. Added four real paper sources, two official RSS feeds, pagination and rate limiting, initial filtering, multiple labels, stable IDs, first-seen recording in SQLite, source auditing, a checksum manifest, and a snapshot-restore drill. Fixed the issue where arXiv full-field searches could match only subject classifications, then recollected with searches limited to titles or abstracts. No third-party runtime dependencies.
 
-### 本地验收结果
+### Local Acceptance Results
 
-阶段性证据只描述本次环境和采样日期。原规划文件中的质量阈值与人工标注未提供，不能推断全库召回率或模型判断正确率。
+Interim evidence describes only this environment and sampling date. Quality thresholds and human annotations from the original plan were not provided, so full-corpus recall or model judgment accuracy cannot be inferred.
 
-| 层次 | 检查 | 结果 |
+| Layer | Check | Result |
 |---|---|---|
-| 静态 | 读取五个规则文件，校验交叉引用、时间窗口、来源类型、限频、评价阈值与证据门槛 | 通过 |
-| 离线 | 解析、分页、退避、字段缺失、同名异文、跨来源标识、时区、冲突、世界模型排歧、重复执行、输出失败、清单破损 | 24 项通过 |
-| 联网 | 截至 2026-12-26，三路检索 365 天，HF 上榜 3 天，两个博客 RSS 30 天。各检索主题有分页上限 | 详见下表 |
-| 端到端 | 六源采集 → 本地候选筛选 → 保守标识合并 → SQLite → 批次 JSON、Markdown 与 SHA-256 | 通过 |
-| 可迁移性 | 在含中文与空格的新路径重新创建无第三方依赖的环境，复核数据库与文件，再跑离线套件 | 通过 |
-| 未运行 | 网页、定时任务、模型、云服务、正式论文评分、用户订阅 | 后续版本或另行授权 |
+| Static | Read five rule files; validate cross-references, time windows, source types, rate limits, evaluation thresholds, and evidence thresholds | Passed |
+| Offline | Parsing, pagination, backoff, missing fields, same-name different works, cross-source identifiers, time zones, conflicts, World Models disambiguation, repeated execution, output failure, corrupted manifests | 24 passed |
+| Online | As of 2026-12-26: three search sources over 365 days, HF trending over 3 days, and two blog RSS feeds over 30 days. Each search topic has a pagination limit | See table below |
+| End-to-end | Six-source collection → local candidate filtering → conservative identifier merging → SQLite → batch JSON, Markdown, and SHA-256 | Passed |
+| Portability | Recreated an environment with no third-party dependencies at a new path containing Chinese characters and spaces, checked the database and files, and reran the offline suite | Passed |
+| Not run | Website, scheduled tasks, models, cloud services, formal paper scoring, user subscriptions | Future version or separate authorization required |
 
-### 真实采样记录
+### Live Sampling Record
 
-最终批次 `data/runs/20261226T132902372154Z/`。查询窗口 2025-12-27 至 2026-12-26，HF 取最后三日、RSS 取最近三十日。33 组检索和订阅读取共发出 74 次 HTTP 请求，全部返回 200。25 组达到分页预算而截断，PubMed 在三维医学视觉语言、遥感基础模型及视觉令牌压缩三个精确短语上为零。结果只说明本轮检索情况。
+Final batch: `data/runs/20261226T132902372154Z/`. Query window: 2025-12-27 to 2026-12-26; HF covers the last three days, and RSS the last thirty days. The 33 search groups and subscription reads made 74 HTTP requests in total, all returning 200. 25 groups reached the pagination budget and were truncated. PubMed returned zero for the three exact phrases on 3D medical vision-language, remote-sensing foundation models, and visual token compression. The results describe only this round of searches.
 
-| 来源 | 实际返回或窗口内记录 | 规则保留 |
+| Source | Records actually returned or within the window | Rules retained |
 |---|---:|---:|
 | arXiv | 156 | 156 |
 | Crossref | 160 | 104 |
@@ -373,33 +381,33 @@ Daily Papers 按日期隔离并保留失败日，arXiv 限速、抖动退避与�
 | Microsoft Research | 3 | 3 |
 | HF Blog | 31 | 19 |
 
-502 条题录初筛 362 条，按标识合并 9 条，隔离 0 条，共 353 篇。6 篇有多个来源，其中 arXiv 与 HF 重合 4 篇，Crossref 与 PubMed 重合 2 篇。193 个 DOI、163 个 arXiv ID、89 个 PMID 各自无重复。E0 共 77 篇，E1 共 276 篇，全部为 U。通用候选 206、医学 75、遥感 73，领域标签可以重叠。34 条窗口内新闻保留 22 条，按链接合并 0 条。内容分类为研究进展 16、会议动态 1、专题动态 2、开源与发布 3。尚未做事件聚合。
+Of 502 bibliographic records, 362 passed initial screening; 9 were merged by identifier and 0 were quarantined, for a total of 353 papers. Six papers had multiple sources: 4 overlapped between arXiv and HF, and 2 between Crossref and PubMed. The 193 DOIs, 163 arXiv IDs, and 89 PMIDs were each unique. There were 77 E0 papers and 276 E1 papers; all were U. There were 206 general candidates, 75 medical, and 73 remote sensing; field tags may overlap. Of 34 news items within the window, 22 were retained, with 0 merged by link. Content categories were research advances 16, conference news 1, special-topic updates 2, and open source and releases 3. Event aggregation has not yet been performed.
 
-| 主题 | 返回（含共享池） | 初筛 | 主题内唯一 |
+| Topic | Returned (including shared pool) | Initial screening | Unique within topic |
 |---|---:|---:|---:|
-| 计算机视觉 | 132 | 30 | 30 |
-| 视觉基础模型 | 132 | 46 | 46 |
-| 多模态大语言模型 | 132 | 50 | 48 |
-| 世界模型 | 132 | 47 | 45 |
-| 三维医学视觉语言模型 | 112 | 20 | 20 |
-| 医学图像分割 | 132 | 39 | 38 |
-| 遥感基础模型 | 116 | 29 | 29 |
-| 高光谱图像分类 | 132 | 41 | 39 |
-| 视觉令牌压缩 | 116 | 25 | 25 |
-| 自监督视觉学习 | 122 | 36 | 36 |
+| Computer Vision | 132 | 30 | 30 |
+| Vision Foundation Models | 132 | 46 | 46 |
+| Multimodal Large Language Models | 132 | 50 | 48 |
+| World Models | 132 | 47 | 45 |
+| 3D Medical Vision-Language Models | 112 | 20 | 20 |
+| Medical Image Segmentation | 132 | 39 | 38 |
+| Remote Sensing Foundation Models | 116 | 29 | 29 |
+| Hyperspectral Image Classification | 132 | 41 | 39 |
+| Visual Token Compression | 116 | 25 | 25 |
+| Self-Supervised Visual Learning | 122 | 36 | 36 |
 
-HF 候选池在每个主题独立筛选，主题结果有交集。原始请求条件、代表项和各主题空结果均在本地批次中保留。首批全字段查询得到 338 篇，复跑与首批共用 335 篇、22 条新闻，357 项的 ID 和首次收录时间一致。两次合计 356 篇、22 条新闻。使用 SQLite 备份接口演练 378 项恢复，通过 SHA-256、完整性、外键和计数核对。批次、数据库、快照和环境均未提交。未做异盘灾备。
+The HF candidate pool was screened independently for each topic, and topic results overlap. Original request conditions, representative items, and empty results for each topic were retained in the local batch. The first full-field query returned 338 papers; the rerun and first batch shared 335 papers and 22 news items, with IDs and first-added times matching across all 357 items. The two runs totaled 356 papers and 22 news items. Practiced recovery of 378 items using the SQLite backup interface, verifying SHA-256, integrity, foreign keys, and counts. The batch, database, snapshot, and environment were not committed. No off-disk disaster recovery was performed.
 
-**边界与后续**　交付仅为元数据采集和基础分类。未核对缺失的原规划附录，术语只能用于初筛，不能证明实际相关性、同行评审状态或研究质量。下一步 V0.2.0 扩展版次关系、持久化来源索引、回补、状态跟踪、新闻事件模型和跨中断恢复。
+**Boundaries and next steps**　Delivery covers metadata collection and basic classification only. The missing appendix from the original plan has not been checked; terminology can be used for initial screening but cannot establish actual relevance, peer-review status, or research quality. Next, V0.2.0 will extend version relationships, persistent source indexing, backfilling, status tracking, a news event model, and recovery across interruptions.
 
 ## V0.0.2 · 2026-12-26
 
-建立五份规则、字段与版次契约、十主题匹配及独立评分与事件设计。修复 real-world modeling 误入世界模型。5 项离线测试通过，包含交叉领域、关键词、缩写、失效引用与证据门槛。首轮词表来自启动指令及独立补充，尚未做人工质量评测。下一步验证公开采集。
+Established five rules, field and versioning contracts, ten-topic matching, independent scoring, and event design. Fixed real-world modeling being incorrectly included under World Models. All 5 offline tests passed, covering cross-domain cases, keywords, abbreviations, invalid references, and evidence thresholds. The initial vocabulary came from the startup instructions and independent additions; it has not yet undergone human quality evaluation. Next, validate public data collection.
 
 ## V0.0.1 · 2026-12-26
 
-核对三个站点和公开仓库，记录源码、测试、工作流、线上功能边界。登记七个主入口、四个辅助入口、新闻、日报、研究矩阵、轻量架构和授权边界。检查引用、规划与基线差异、路径及敏感特征。没有执行第三方代码或提交站外内容。原规划待补，下一步建立可校验规则。
+Checked three sites and public repositories, recording source code, tests, workflows, and online feature boundaries. Catalogued seven main entry points, four auxiliary entry points, news, daily reports, the research matrix, lightweight architecture, and licensing boundaries. Checked citations, differences from the plan and baseline, paths, and sensitive-feature patterns. Did not run third-party code or submit content outside the site. The original plan remains to be supplemented; next, establish verifiable rules.
 
 ## V0.0.0 · 2026-12-26
 
-建立独立 main、本地治理约定、忽略规则和回退点。核对目录、空文件、暂存清单、路径和凭据特征。初始两文件均为零字节，保留规划空文件。原规划及附录待补，尚无程序。下一步核查三站并登记本轮增补。
+Set up an independent main, local governance conventions, ignore rules, and a rollback point. Checked directories, empty files, the staging list, paths, and credential patterns. The initial two files were both zero bytes; retained the empty planning file. The original plan and Appendix remain to be added; there is no program yet. Next, inspect the three sites and log this round of additions.

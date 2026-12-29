@@ -748,6 +748,9 @@ section.outlets .pills{margin:0;padding:0;flex-wrap:wrap;overflow:hidden}
 section.outlets>.pills{margin:0 34px 8px 0;padding-bottom:8px;border-bottom:1px solid var(--line)}
 .strip{display:flex;gap:5px;align-items:flex-start;position:relative}
 .strip .pills{flex:1;min-width:0;transition:max-height .18s}
+.strip .pills:not([style]){max-height:33px}
+@media(max-width:760px){.strip .pills:not([style]){max-height:39px}}
+body[aria-busy=true] aside a:active{background:var(--line)}
 .strip a{flex:none;max-width:100%}
 .strip button,.outlets summary{height:33px;width:33px;display:grid;place-items:center;padding:0;cursor:pointer;color:var(--blue)}
 .strip button[hidden],.strip a[inert]{visibility:hidden}

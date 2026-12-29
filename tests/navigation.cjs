@@ -14,7 +14,7 @@ async function run(){
  await page.route('**/*',async r=>{
   const u=new URL(r.request().url()),asset=u.pathname.slice(new URL(base).pathname.length)
   if(!u.href.startsWith(base)||!/^[\w./-]*$/.test(asset)||asset.includes('..'))return r.abort()
-  if(slow&&asset==='start.json')await new Promise(f=>setTimeout(f,350))
+  if(slow&&(asset==='start.json'||r.request().resourceType()==='fetch'))await new Promise(f=>setTimeout(f,350))
   return r.fulfill({path:dir+'/'+asset+(u.pathname.endsWith('/')?'index.html':'')})
  })
  await page.addInitScript(()=>{
@@ -76,6 +76,7 @@ async function run(){
   for(const i of [1,2,3,4,5,6,8,9,10,0]){
    const a=page.locator('aside nav a').nth(i)
    await a.click()
+   await page.waitForURL(await a.evaluate(e=>e.href))
    await sample()
    if(i===4&&mode!=='baseline'){
     assert.equal(page.url(),base+'papers/latest/')

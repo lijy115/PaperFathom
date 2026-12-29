@@ -6,7 +6,7 @@ const {createInterface}=require('node:readline')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const path=require('node:path')
-const channel=process.env.PF_BROWSER||'chrome',folder='data/live/v240/regression/'
+const channel=process.env.PF_BROWSER||'chrome',folder='data/live/v250/regression/'
 const site='http://127.0.0.1:8794',worker='http://127.0.0.1:8795',board=site+'/PaperFathom/feedback/'
 let stage='setup'
 
@@ -44,6 +44,7 @@ function assets(){
  html=html.replaceAll(api,worker).replace(/data-sitekey="[^"]+"/,'data-sitekey="isolated"')
  return new Map([
   ['/PaperFathom/feedback/',['text/html',html]],
+  ['/PaperFathom/preferences.js',['text/javascript',read('web/preferences.js')]],
   ['/PaperFathom/app.js',['text/javascript',read('web/app.js')]],
   ['/PaperFathom/style.css',['text/css',read('web/style.css')]],
   ['/PaperFathom/mark.svg',['image/svg+xml',read('web/mark.svg')]],

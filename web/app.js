@@ -55,9 +55,9 @@ filter:'M3 6h18m-15 6h12m-9 6h6',back:'M20 12H4m6-6-6 6 6 6',rss:'M4 4a16 16 0 0
 function icon(k){return '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>'}
 const link=(url,label,cl='')=>'<a href="'+esc(url)+'" class="'+cl+'" '+(url.startsWith('https:')?'target="_blank" rel="noopener noreferrer"':'')+'>'+label+'</a>'
 const button=(act,label,key='',cl='',hint='')=>'<button type="button" data-act="'+act+'" data-key="'+esc(key)+'" class="'+cl+'" '+(hint?'aria-label="'+esc(hint)+'" title="'+esc(hint)+'"':'')+'>'+label+'</button>'
-// Native documents own all path transitions. Only queries within one view reuse its data.
+// Public links stay native until the complete static document has been verified.
 const root=new URL('.',document.currentScript.src).pathname
-const doc=document.body.dataset.route
+let doc=document.body.dataset.route
 const address=()=>location.pathname+location.search
 const views=new Set(['home','events','trending','papers','news','code','venues','saved','daily','search','thanks','feedback','mail'])
 const names=new Map([['paper','papers'],['resource','code'],['favorites','saved']])
@@ -98,10 +98,19 @@ async function readIndex(start){
 function navigate(target){
  const dest=new URL(target,location.href)
  if(dest.origin!==location.origin||!dest.pathname.startsWith(root))return
- if(dest.pathname!==location.pathname||db?.wireOnly&&!recentIndex(dest)){location.assign(dest);return}
- if(dest.href===location.href)return
+ if(dest.href===location.href){if(flight)cancelVisit();return}
+ if(dest.pathname!==location.pathname){
+  if(canSwap(dest))return visit(dest)
+  location.assign(dest);return
+ }
+ cancelVisit()
+ remember()
  history.pushState({from:address()},'',dest)
- show()
+ if(db===activePage?.packet.lite&&acceptsSnapshot()&&doc.startsWith('papers')&&activePage.packet.lite.order?.length){
+  if(!dest.search||dest.search==='?page=1')mount(activePage)
+  loadRoute()
+ }else if(db===activePage?.packet.lite||db?.wireOnly&&!recentIndex(dest))loadRoute(true)
+ else show()
 }
 async function legacy(){
  const raw=location.hash.slice(2)
@@ -136,14 +145,20 @@ function remember(){
 document.addEventListener('click',event=>{
  const a=event.target.closest('a[href]')
  const tile=event.target.closest('.tile')
- if(tile&&!event.target.closest('button')&&(!a||a.matches('.read-paper'))&&!event.button&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey){
+ if(db&&tile&&!event.target.closest('button')&&(!a||a.matches('.read-paper'))&&!event.button&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&!event.shiftKey){
   event.preventDefault();tile.querySelector('h3 a').focus({preventScroll:true});openPaper(map[tile.dataset.paper]);return
  }
  if(!a||event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||
     a.target||a.hasAttribute('download')||a.origin!==location.origin||!a.pathname.startsWith(root)||a.hash)return
  if(document.body.classList.contains('open')){
   document.body.classList.remove('open')
-  if(history.state?.drawer){event.preventDefault();location.replace(a.href);return}
+  if(history.state?.drawer){
+   event.preventDefault()
+   const dest=new URL(a.href)
+   if(canSwap(dest))visit(dest,false,true)
+   else location.replace(a.href)
+   return
+  }
  }
  if(!preview&&['home','daily'].includes(route)&&a.pathname.startsWith(root+'papers/paper-')){
   const find=node=>map[node.pathname.split('/').at(-2)]
@@ -153,7 +168,7 @@ document.addEventListener('click',event=>{
   }
  }
  remember()
- if(db&&a.pathname===location.pathname){
+ if(db&&(a.pathname===location.pathname||canSwap(new URL(a.href)))){
   event.preventDefault()
   navigate(a.href)
  }else{
@@ -182,6 +197,14 @@ function healthySources(sources,health={}){
    (!x.state||['normal','unchanged','empty'].includes(x.state))
  }).length
 }
+function headerMarkup(){
+ const healthy=db.healthy??healthySources(db.sources,db.meta.health)
+ const theme={system:t('跟随系统','System'),sun:t('浅色','Light'),moon:t('深色','Dark')}
+ return button('menu',icon('menu'),'','mobile',t('导航','Navigation')) +link(url('home'),'<img src="'+root+'mark.svg" alt="PaperFathom" width="29" height="29">','mobile-logo')+'<form id="find">'+icon('search')+'<input aria-label="'+t('全站搜索','Search')+'" placeholder="'+t('搜索论文、新闻、作者、DOI…','Search titles, news, authors, DOI…')+'" value="'+esc(q.q)+'"><kbd>/</kbd></form>'+
+ link(url('thanks'),'<i class="'+(healthy===Object.keys(db.sources).length?'ok':'warn')+'"></i>'+t('数据源 ','Sources ')+healthy+'/'+Object.keys(db.sources).length,'health')+
+ '<time class="synced">'+t('更新 ','Updated ')+stamp(db.meta.stamp)+' UTC+8</time>'+
+ button('pause',icon(paused()?'play':'pause'),'','motion-btn',t(paused()?'恢复动效':'暂停动效',paused()?'Resume motion':'Pause motion'))+button('lang',t('EN','中文'),'','lang')+button('theme',icon(prefs.theme),'','',theme[prefs.theme])
+}
 function chrome(){
  const active=route==='venues'?'papers':route==='events'?(q.via==='live'?'trending':'news'):route
  for(const a of document.querySelectorAll('aside [data-section]')){
@@ -193,12 +216,11 @@ function chrome(){
   }
  }
  showUnread(cachedUnread())
- const healthy=healthySources(db.sources,db.meta.health)
- const theme={system:t('跟随系统','System'),sun:t('浅色','Light'),moon:t('深色','Dark')}
- $('header').innerHTML=button('menu',icon('menu'),'','mobile',t('导航','Navigation')) +link(url('home'),'<img src="'+root+'mark.svg" alt="PaperFathom" width="29" height="29">','mobile-logo')+'<form id="find">'+icon('search')+'<input aria-label="'+t('全站搜索','Search')+'" placeholder="'+t('搜索论文、新闻、作者、DOI…','Search titles, news, authors, DOI…')+'" value="'+esc(q.q)+'"><kbd>/</kbd></form>'+
- link(url('thanks'),'<i class="'+(healthy===Object.keys(db.sources).length?'ok':'warn')+'"></i>'+t('数据源 ','Sources ')+healthy+'/'+Object.keys(db.sources).length,'health')+
- '<time class="synced">'+t('更新 ','Updated ')+stamp(db.meta.stamp)+' UTC+8</time>'+
- button('pause',icon(paused()?'play':'pause'),'','motion-btn',t(paused()?'恢复动效':'暂停动效',paused()?'Resume motion':'Pause motion'))+button('lang',t('EN','中文'),'','lang')+button('theme',icon(prefs.theme),'','',theme[prefs.theme])
+ const header=$('header'),markup=headerMarkup()
+ if(headerKey!==markup){
+  if(headerKey||!hydrating||paused()||en()||prefs.theme!=='system')header.innerHTML=markup
+  headerKey=markup
+ }
  document.documentElement.lang=t('zh-CN','en')
  document.documentElement.dataset.theme=prefs.theme
  document.documentElement.dataset.paused=paused()?'yes':'no'
@@ -503,7 +525,7 @@ function headlines(){
  const archive=link(url('news',{mode:'archive'}),t('事件归档','Event archive')+icon('arr'),'more')
  const end=picks.length%2===0&&picks.length?'<div class="archive-cell">'+archive+more.map(x=>link(eventUrl(x),'<small>'+stamp(when(x))+'</small> '+titleOf(x))).join('')+'</div>':''
  const age=Math.max(0,Math.floor((Date.now()-Date.parse(db.meta.stamp))/60000))
- const updated=age<60?t(age+' 分钟前更新','Updated '+age+' min ago'):stamp(db.meta.stamp)+' UTC+8'
+ const updated=!globalThis.building&&age<60?t(age+' 分钟前更新','Updated '+age+' min ago'):stamp(db.meta.stamp)+' UTC+8'
  return head(nav().news+' · TOP 10',t('近 '+h+' 小时','Last '+h+' hours')+' · '+outletsOf(reports).size+t(' 家来源',' sources')+' · '+reports.length+t(' 篇报道',' reports')+' · '+updated,archive)+
  '<div class="ranking">'+(picks.map((x,i)=>boardCard(x,i,h)).join('')||'<p>'+t('本窗口暂无合格事件','No eligible events')+'</p>')+end+'</div>'
 }
@@ -562,6 +584,35 @@ function wireText(x){
  }
  return wireIndex.get(x)
 }
+function feedHeading(r,mode){
+  const ms=Date.parse(when(r)),recent=!globalThis.building&&Date.now()>=ms&&Date.now()-ms<600000
+  const d=beijingDay(when(r)),period=mode==='timeline'?' · '+stamp(when(r)).slice(-5,-2)+':00':''
+  return (recent?t('刚刚','Just in'):d===day()?t('今天','Today'):d===offsetDay(day(),-1)?t('昨天','Yesterday'):t('更早','Earlier'))+' · '+d+period
+}
+function syncDates(){
+ if(doc==='trending'&&$('.newsfeed')&&q.mode!=='attention'){
+  let previous=''
+  for(const article of document.querySelectorAll('.newsfeed .story')){
+   const item=last.find(x=>x.event===article.dataset.event)
+   if(!item)continue
+   const label=feedHeading(item,q.mode)
+   const h=article.previousElementSibling?.matches('h2')?article.previousElementSibling:null
+   if(previous===label)h?.remove()
+   else if(!h||h.textContent!==label){
+    const title=h||document.createElement('h2')
+    title.textContent=label
+    if(!h)article.before(title)
+   }
+   previous=label
+  }
+ }
+ if(doc==='news'&&$('.ranking')){
+  const summary=$('main .title p')
+  const age=Math.max(0,Math.floor((Date.now()-Date.parse(db.meta.stamp))/60000))
+  const status=age<60?t(age+' 分钟前更新','Updated '+age+' min ago'):stamp(db.meta.stamp)+' UTC+8'
+  if(summary&&!summary.textContent.endsWith(status))summary.textContent=summary.textContent.slice(0,summary.textContent.lastIndexOf(' · ')+3)+status
+ }
+}
 function feedView(){
  const mode=q.mode||'live',asOf=Date.parse(db.meta.stamp),h=newsWindow()
  const published=news.filter(x=>eligible(x)&&Date.parse(when(x))<=asOf)
@@ -585,9 +636,7 @@ function feedView(){
  last=rows.slice((page-1)*20,page*20)
  let heading='',cards=''
  for(const r of last){
-  const ms=Date.parse(when(r)),recent=Date.now()>=ms&&Date.now()-ms<600000
-  const d=beijingDay(when(r)),period=mode==='timeline'?' · '+stamp(when(r)).slice(-5,-2)+':00':''
-  const label=(recent?t('刚刚','Just in'):d===day()?t('今天','Today'):d===offsetDay(day(),-1)?t('昨天','Yesterday'):t('更早','Earlier'))+' · '+d+period
+  const label=feedHeading(r,mode)
   if(label!==heading&&!scoreFirst){heading=label;cards+='<h2>'+esc(label)+'</h2>'}
   cards+=boardCard(r,4,h,true)
  }
@@ -662,6 +711,7 @@ function closeEvent(){
 }
 async function previewNews(x,analysis=false,fromHistory=false){
  if(!x||activeEvent)return
+ cancelVisit()
  const d=document.createElement('dialog')
  const y=scrollY
  activeEvent={d,focus:document.activeElement,y}
@@ -713,7 +763,9 @@ async function checkFlashes(){
   const manifest=await readJSON('./flashes.json')
   if(!$('.flash-alert')||Date.parse(db.meta.stamp)!==currentStamp||Date.parse(manifest.stamp)<=currentStamp)return
   // The alert counts the whole feed, not just the currently selected topic.
-  const n=freshEvents(manifest,news,Infinity)
+  const n=db.known?Object.entries(manifest.events).filter(([key,at])=>
+   Date.parse(at)<=Date.parse(manifest.stamp)&&(!db.known[key]||Date.parse(at)>Date.parse(db.known[key]))).length:
+   freshEvents(manifest,news,Infinity)
   $('.flash-alert').innerHTML=n?button('load-flashes',t('↑ 全站有 '+n+' 条新快讯，点击查看','↑ View '+n+' new updates across all topics'),'','primary'):''
  }catch{/* Keep the current issue visible on a transient network failure. */}
 }
@@ -725,7 +777,7 @@ async function refreshFlashes(btn){
   if(Date.parse(fresh.meta.stamp)<=Date.parse(db.meta.stamp))throw Error('stale index')
   const data={...fresh,wireOnly:reading.wireOnly,rows:reading.news,issues:reading.issues,pulse:reading.pulse,directory:reading.directory}
   install(data)
-  full=data;shell=fresh;opened=Promise.resolve(full)
+  shell=fresh;revision=shell.revision;indexRequest=Promise.resolve(fresh);pages.clear();activePage=null
   const target=new URL(location.href);target.searchParams.delete('page')
   history.replaceState(history.state,'',target)
   current=address()
@@ -734,10 +786,11 @@ async function refreshFlashes(btn){
  }catch{toast(t('新数据暂不可用，请稍后重试。','Unable to load the update. Try again later.'))}
  finally{btn.disabled=false}
 }
-if(doc==='news')setInterval(()=>{
- if(!activeEvent&&$('.ranking')&&[...document.querySelectorAll('.ranking .story')].map(n=>n.dataset.event).join()!==rankedStories(news).map(x=>x.event).join())render()
+if(typeof setInterval==='function')setInterval(()=>{
+ if(db&&!document.hidden&&!activeEvent)syncDates()
+ if(doc==='news'&&!document.hidden&&!activeEvent&&$('.ranking')&&[...document.querySelectorAll('.ranking .story')].map(n=>n.dataset.event).join()!==rankedStories(news).map(x=>x.event).join())loadRoute(true)
 },60000)
-if(doc==='trending'){
+if(typeof setInterval==='function'){
  setInterval(checkFlashes,180000)
  document.addEventListener('visibilitychange',checkFlashes)
 }
@@ -770,8 +823,8 @@ function dailyLinks(){
  return '<div class="tabs discovery">'+link(url('daily'),t('今日精选','Highlights'),archive?'':'selected')+link(url('daily/archive'),t('历史日报','Archive'),archive?'selected':'')+'</div>'
 }
 // Keep the static tab links and their focus intact while the results change.
-const paperNav=document.querySelector('main > [data-paper-nav]')
-const paperTabs=new Map(Array.from(paperNav?.children||[],a=>[a.dataset.paperTab,a]))
+let paperNav=document.querySelector('main > [data-paper-nav]')
+let paperTabs=new Map(Array.from(paperNav?.children||[],a=>[a.dataset.paperTab,a]))
 const explorerModes=['matrix','graph','topics','trends']
 function selectPaperTab(){
  const c=db.collections?.[doc]?.venue
@@ -1298,9 +1351,11 @@ function dismiss(){
 }
 async function openPaper(x,how='push'){
  if(!x)return
+ cancelVisit()
  const seq=++requestNo
  if(how==='push'){
   anchorBefore=document.activeElement
+  for(const a of document.querySelectorAll('main a[href]'))if(typeof a.href==='string'&&!a.getAttribute('href').startsWith('#'))a.href=a.href
   // Keep relative assets bound to this document across history entries.
   for(const tag of document.querySelectorAll('head link[href]'))tag.href=tag.href
  }
@@ -1754,6 +1809,7 @@ function daily(){
  return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+(i.digest?nav().daily:t('PaperFathom 科研日报','PaperFathom Research Daily'))+'</h1><small>'+info+'</small>'+navs+(id||i.digest?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
 const publishedNotes={
+ "V2.5.0":{"date":"2026-12-29","zh":"改进　主要栏目预生成完整卡片，保留侧栏和导航状态。|优化　按需载入检索数据，重复访问复用分片。","en":"Primary sections ship complete cards and retain navigation state. Search indexes load on demand and subsequent visits reuse cached shards."},
  "V2.4.2":{"date":"2026-12-29","zh":"改进　学术论文默认打开最新，可按日期查看每日收录。发现保留完整论文库和原有链接。|修复　桌面与移动端复用首屏论文导航，切换时保持布局稳定。","en":"Papers opens Latest for daily admissions. Discover keeps the full index at its original address. The static tabs stay in place while the results load."},
  "V2.4.1":{"date":"2026-12-29","zh":"改进　热点按近 24 小时有效进展排名，转载与存档补录不刷新事件。|新增　实时快讯支持七个分类、财经市场及历史组合搜索。|修复　侧栏首屏提前应用主题并固定图标与菜单位置。","en":"Top Stories tracks a rolling 24-hour window. Live Feed searches the full archive across seven sections, including Markets. Navigation uses the same layout before and after loading."},
  "V2.4.0":{"date":"2026-12-29","zh":"新增　实时快讯支持按小时、类别和来源筛选，关注事件后可在收藏页查看未读进展。|优化　十条热点均显示摘要，速读窗口按需载入报道、来源与关注度走势。|数据　扩充科技新闻来源，区分消息性质与证据等级。","en":"Track developing events in My Library and filter Live Feed by hour, topic and source.|Read every ranked story with its summary. Previews load sources, updates and attention history on demand.|Expanded technology coverage distinguishes source claims and evidence levels."},
@@ -2430,14 +2486,21 @@ function aux(){
  (v.state?'<br>'+t('上次成功 ','Last success ')+(v.last_success?stamp(v.last_success):'—')+t(' · 新增 / 更新 ',' · Added / updated ')+v.added+' / '+v.changed+t(' · 请求 ',' · Requests ')+v.requests+t(' · 连续失败 ',' · Failure streak ')+v.failures+t(' · 待补查 ',' · Pending ')+v.gaps+' '+esc(Object.keys(v.errors).join(', '))+(v.next_retry?t(' · 建议重试 ',' · Retry after ')+stamp(v.next_retry):''):'')+(v.quarantined?t(' · 隔离 ',' · Quarantined ')+v.quarantined:'')+'</p>'
  }).join('')+expansion+'<p>'+t('按来源列出最近检查时间（UTC+8）、去重前保留数 / 返回数。检索有分页预算，未覆盖全部研究。','Last check (UTC+8) and kept / returned before deduplication. Coverage is sampled.')+'</p><h2>'+t('证据边界','Evidence')+'</h2><p>'+t('题录 E0、摘要 E1 均不打学术分，U 表示未评价。规则提示与 AI 内容分开标注。模型只处理公开题名、逐篇核准的摘要和获准评阅的正文。浏览和收藏不会调用模型。新闻关注度独立计算。','E0 metadata and E1 abstract records are ungraded (U). AI briefs name their evidence. Browsing never triggers inference. News attention is independent.')+'</p><h2>'+t('致谢','Credits')+'</h2><p>'+['KKKKhazix/AIHOT','ChunXiaostudy/AI4Health-Hub','wuyoscar/AISafetyHot'].map(k=>link('https://github.com/'+k,k)).join(' · ')+'</p><p>'+t('PaperFathom 独立设计与实现。原创代码采用 MIT 许可，论文、报道及资源权利归原权利人。','Independent MIT-licensed code. Sources retain their respective rights.')+'</p></section>'
 }
-function render(){
- boardEvents?.abort()
+function mainMarkup(){
+ return route==='home'?home():route==='events'?id?eventView(news.find(x=>hasEvent(x,id))):headlines():route==='news'&&!id&&!q.q&&!q.category&&!q.metric&&(!q.mode||q.mode==='hot')?headlines():route==='daily'?dailyLinks()+daily():id&&map[id]?.items?pulseDetail(map[id]):route==='trending'?trending():id?(route==='news'&&map[id]?.event?link(eventUrl(map[id]),t('事件详情与时间线','Event timeline'),'primary'):'')+detail(map[id]):Object.hasOwn(sub(),route)?aux():list()
+}
+function configureRoute(){
  let [page,entry,num]=doc.split('/')
  route=page||'home';id=entry==='page'?undefined:entry;q=Object.fromEntries(new URLSearchParams(location.search));if(num&&!q.page)q.page=num
- if(route==='papers'&&entry&&paperTabs.has(entry)){
+ if(route==='papers'&&entry&&['latest','preprints','conferences','journals','explore'].includes(entry)){
   q.mode=entry==='explore'?'matrix':entry
   id=undefined
  }
+}
+let hydrating=false
+function render(){
+ boardEvents?.abort()
+ configureRoute()
  document.body.classList.remove('open')
  document.body.classList.toggle('compact',!!prefs.compact)
  chrome()
@@ -2450,12 +2513,15 @@ function render(){
   document.body.classList.remove('prebuilt');document.body.dataset.ready='true'
   return
  }
- const content=route==='home'?home():route==='events'?id?eventView(news.find(x=>hasEvent(x,id))):headlines():route==='news'&&!id&&!q.q&&!q.category&&!q.metric&&(!q.mode||q.mode==='hot')?headlines():route==='daily'?dailyLinks()+daily():id&&map[id]?.items?pulseDetail(map[id]):route==='trending'?trending():id?(route==='news'&&map[id]?.event?link(eventUrl(map[id]),t('事件详情与时间线','Event timeline'),'primary'):'')+detail(map[id]):Object.hasOwn(sub(),route)?aux():list()
+ if(!hydrating){
+ $('main').dataset.language=en()?'en':'zh'
+ const content=mainMarkup()
  if(paperNav){
   $('#failure')?.remove()
   while(paperNav.nextSibling)paperNav.nextSibling.remove()
   paperNav.insertAdjacentHTML('afterend',content)
  }else $('main').innerHTML=content
+ }
  document.body.classList.remove('prebuilt');document.body.dataset.ready='true'
  let key=route==='daily'?id||db.issues[0]?.day:id
  if(key&&Object.hasOwn(map,key)){
@@ -2507,9 +2573,21 @@ document.addEventListener('click',async e=>{
  let b=e.target.closest('[data-act]');if(!b)return
  let {act,key}=b.dataset,x=map?.[key]
  if(act==='anchor'){document.getElementById(key)?.scrollIntoView();return}
- if(act==='retry'){loadRoute();return}
+ if(act==='retry'){loadRoute(true);return}
+ if(!db)return
+ if(activePage&&db===activePage.packet.lite&&['display','interest','import','batch'].includes(act)){
+  await loadRoute(true)
+  if($('#failure')||!db||db===activePage?.packet.lite)return
+  b=document.querySelector('[data-act="'+act+'"]')||b
+ }
  if(act==='interest'){prefs.interests=prefs.interests.includes(key)?prefs.interests.filter(k=>k!==key):[...prefs.interests,key];persist();render();$('.interests').open=true;return}
- if(act==='density'){prefs.compact=!prefs.compact;persist();render();return}
+ if(act==='density'){
+  prefs.compact=!prefs.compact;persist()
+  document.body.classList.toggle('compact',!!prefs.compact)
+  if(db===activePage?.packet.lite)await loadRoute(true)
+  else render()
+  return
+ }
  if(act==='copy'){
   try{await navigator.clipboard.writeText([x.authors?.join(', '),x.title,x.venue,x.date,x.doi?'https://doi.org/'+x.doi:x.url].filter(Boolean).join('. '));toast(t('引用已复制','Citation copied'))}catch{toast(t('请使用引用导出','Use citation export'))}
   return
@@ -2572,7 +2650,13 @@ document.addEventListener('click',async e=>{
   prefs[k]=prefs[k].includes(key)?prefs[k].filter(x=>x!==key):[key,...prefs[k]]
  }
  persist()
- if(preview||b.closest('.event-reader')){
+ if(act==='pause'||act==='theme'){chrome();return}
+ if(act==='lang'&&db===activePage?.packet.lite){
+  if(acceptsSnapshot()){mount(activePage);await loadRoute()}
+  else await loadRoute(true)
+  return
+ }
+ if(preview||b.closest('.event-reader')||activePage&&db===activePage.packet.lite&&['save','read','queue'].includes(act)){
   if(act==='queue'||act==='read'||act==='save'){
    for(const btn of document.querySelectorAll('[data-act="'+act+'"][data-key="'+CSS.escape(key)+'"]')){
     if(act==='save')btn.outerHTML=save(x)
@@ -2636,12 +2720,173 @@ function show(){
    scrollTo(0,Number(pos)||(route==='daily'&&ratio?ratio*Math.max(0,document.documentElement.scrollHeight-innerHeight):0))
  }catch{scrollTo(0,0)}
 }
-async function readJSON(url){
- const r=await fetch(new URL(url,location.origin+root),{cache:url.startsWith('./records/')?'default':'no-cache'})
- if(!r.ok)throw Error('catalog')
- return r.json()
+// The document is the navigation payload. It remains a standalone page on any failure.
+const fastSections=new Set(['','daily','daily/archive','news','trending','papers','papers/latest','papers/preprints',
+ 'papers/conferences','papers/journals','papers/explore','code','saved','thanks','mail'])
+const pages=new Map(),pending=new Map(),records=new Map(),readingNow=new Map()
+const lifetime=180000
+let transition=0,flight,hover,hoverTimer,activePage,revision,headerKey
+const keyFor=u=>u.pathname.slice(root.length).replace(/\/$/,'')
+const canSwap=u=>fastSections.has(doc)&&fastSections.has(keyFor(u))&&u.pathname.endsWith('/')&&!!activePage&&!preview&&!activeEvent
+const seo='title,link[rel="canonical"],meta[name="description"],meta[name="robots"],meta[property^="og:"],meta[name^="twitter:"],script[type="application/ld+json"]'
+function retain(cache,key,value,limit){
+ cache.delete(key)
+ cache.set(key,value)
+ while(cache.size>limit)cache.delete(cache.keys().next().value)
+ return value
 }
-let opened, shell, full, generation=0
+function readJSON(url){
+ const hashed=/^\.\/records\/[\w-]+-[0-9a-f]{16}\.json$/.test(url)
+ const mutable=!hashed&&!url.startsWith('./chunks/')
+ const key=hashed?url:revision+':'+url
+ if(!mutable&&records.has(key))return Promise.resolve(retain(records,key,records.get(key),24))
+ if(readingNow.has(key))return readingNow.get(key)
+ const result=fetch(new URL(url,location.origin+root),{cache:hashed?'force-cache':'no-cache'}).then(async r=>{
+  if(!r.ok)throw Error('catalog')
+  const data=await r.json()
+  if(!mutable)retain(records,key,data,24)
+  return data
+ }).finally(()=>readingNow.delete(key))
+ readingNow.set(key,result)
+ return result
+}
+function capture(source,key){
+ const packet=source===document&&window.initialView?.packet||JSON.parse(source.querySelector('#snapshot').textContent)
+ const style=source.querySelector('link[rel=stylesheet]')?.getAttribute('href')?.split('?')[1]
+ if(style!==$('link[rel=stylesheet]')?.getAttribute('href')?.split('?')[1]||packet.lite.schema!==1||source.body.dataset.route!==key||!packet.lite?.revision||source.querySelector('script[defer]')?.getAttribute('src')?.split('?')[1]!==appHash)throw Error('document mismatch')
+ const main=source.querySelector('main')
+ if(source===document&&window.initialView?.original){
+  const saved=window.initialView.original
+  delete window.initialView
+  return {packet,time:Date.now(),key,main:saved,nodes:[...source.head.querySelectorAll(seo)].map(n=>n.cloneNode(true))}
+ }
+ const nodes=[...source.head.querySelectorAll(seo)]
+ return {packet,time:Date.now(),key,main:document.importNode(main,true),nodes:nodes.map(n=>document.importNode(n,true))}
+}
+const appHash=document.currentScript.src.split('?')[1]
+// Revalidate visible, unfiltered entry pages without interrupting readers or forms.
+async function checkEdition(){
+ if(!activePage||document.hidden||flight||preview||activeEvent||location.search||
+    ['feedback','saved','mail','trending'].includes(doc)||Date.now()-activePage.time<lifetime)return
+ const before=activePage
+ try{
+  const page=await fetchView(doc,'low')
+  if(activePage!==before||flight||preview||activeEvent||location.search)return
+  if(page.packet.lite.revision!==revision){
+   if(Date.parse(page.packet.lite.meta.stamp)<Date.parse(db.meta.stamp))return
+   remember()
+   await visit(new URL(location.href),true)
+  }else activePage.time=page.time
+ }catch{/* Stay readable offline. */}
+}
+if(typeof setInterval==='function'){
+ setInterval(checkEdition,lifetime)
+ document.addEventListener('visibilitychange',checkEdition)
+}
+function fetchView(key,priority='auto'){
+ const hit=pages.get(key)
+ if(hit&&Date.now()-hit.time<lifetime)return Promise.resolve(retain(pages,key,hit,16))
+ const current=pending.get(key)
+ if(current&&!current.controller.signal.aborted)return current.promise
+ const controller=new AbortController()
+ const path=root+(key?key+'/':'')
+ const promise=fetch(path,{signal:controller.signal,priority,cache:'no-cache'}).then(async response=>{
+  if(!response.ok||response.redirected)throw Error('document unavailable')
+  const page=capture(new DOMParser().parseFromString(await response.text(),'text/html'),key)
+  if(controller.signal.aborted)throw Error('cancelled')
+  return retain(pages,key,page,16)
+ }).finally(()=>{if(pending.get(key)?.controller===controller)pending.delete(key)})
+ pending.set(key,{controller,promise})
+ return promise
+}
+function pinChrome(){
+ for(const node of document.querySelectorAll('aside a[href],header a[href],head link[href],[data-paper-tab]'))node.href=node.href
+ for(const img of document.querySelectorAll('aside img,header img'))img.src=img.src
+}
+function mount(page){
+ doc=document.body.dataset.route=page.key
+ document.head.querySelectorAll(seo).forEach(n=>n.remove())
+ for(const node of page.nodes)document.head.append(node.cloneNode(true))
+ const main=$('main'),next=page.main.cloneNode(true),tabs=next.querySelector('[data-paper-nav]')
+ if(tabs&&paperNav)tabs.replaceWith(paperNav)
+ else if(tabs){
+  paperNav=tabs
+  paperTabs=new Map([...tabs.children].map(a=>[a.dataset.paperTab,a]))
+ }else{paperNav=null;paperTabs.clear()}
+ main.replaceChildren(...next.childNodes)
+ main.dataset.language=next.dataset.language||'zh'
+ if(paperNav)for(const t of paperTabs.values())t.href=t.href
+ activePage=page
+}
+function cancelVisit(){
+ transition++;generation++
+ if(flight)pending.get(flight.key)?.controller.abort()
+ if(flight&&db)document.body.dataset.ready='true'
+ flight=null
+ document.body.removeAttribute('aria-busy')
+}
+async function visit(dest,pop=false,replace=false){
+ const key=keyFor(dest)
+ if(flight?.href===dest.href&&!pop)return
+ if(flight&&flight.key!==key)pending.get(flight.key)?.controller.abort()
+ const serial=++transition
+ generation++
+ flight={key,href:dest.href}
+ delete document.body.dataset.ready
+ document.body.setAttribute('aria-busy','true')
+ try{
+  const page=await fetchView(key)
+  if(serial!==transition)return
+  if(page.packet.lite.revision!==revision||page.packet.lite.version!==db.version){
+   if(Date.parse(page.packet.lite.meta.stamp)<Date.parse(db.meta.stamp))throw Error('stale route')
+   pages.clear()
+   retain(pages,key,page,16)
+   shell=null;indexRequest=null
+  }
+  if(preview)dismiss()
+  if(activeEvent)closeEvent()
+  if(!pop){
+   remember()
+   history[replace?'replaceState':'pushState']({from:current},'',dest)
+  }
+  stripObserver?.disconnect()
+  mount(page)
+  await loadRoute()
+  if(serial===transition)$('main').focus({preventScroll:true})
+ }catch{
+  if(serial===transition){if(pop)location.reload();else location.assign(dest)}
+ }finally{
+  if(serial===transition){flight=null;document.body.removeAttribute('aria-busy')}
+ }
+}
+function stopHint(){
+ clearTimeout(hoverTimer)
+ if(hover&&flight?.key!==hover.key)pending.get(hover.key)?.controller.abort()
+ hover=null
+}
+document.addEventListener('pointerover',event=>{
+ if(event.pointerType!=='mouse'||!db||document.hidden)return
+ const link=event.target.closest('aside a,[data-paper-tab],.story [data-act=quick],.story [data-act=analysis]')
+ if(link===hover?.link)return
+ stopHint()
+ const c=navigator.connection
+ if(!link||c?.saveData||c?.downlink<1.5||/2g|3g/.test(c?.effectiveType))return
+ if(!link.href){
+  const x=map[link.dataset.key]
+  if(x?.event){
+   hover={link}
+   hoverTimer=setTimeout(()=>readJSON('./chunks/'+x.event+'.json').catch(()=>{}),220)
+  }
+  return
+ }
+ const u=new URL(link.href),key=keyFor(u)
+ if(u.origin!==location.origin||!u.pathname.startsWith(root)||key===doc||!canSwap(u)||flight||pending.size)return
+ hover={key,link}
+ hoverTimer=setTimeout(()=>fetchView(key,'low').catch(()=>{}),140)
+})
+document.addEventListener('pointerout',e=>{if(hover&&!hover.link.contains(e.relatedTarget))stopHint()})
+
+let shell,generation=0
 const cleanTitle=s=>s.replaceAll('&lt;','<').replaceAll('&gt;','>').replace(/<\/?(?:scp|sub|sup|i|b)>/gi,'')
 function install(data){
  db=data
@@ -2684,46 +2929,146 @@ function install(data){
  // Preserve importable stale IDs until the public catalog can resolve them.
  for(const i of db.issues)map[i.day]={kind:'daily',id:i.day,title:issueTitle(i),sources:[],topics:[],directions:[],domains:[],date:i.day}
 }
-async function loadRoute(){
- const generationAtStart=++generation
- const [name,key]=doc.split('/')
- try{
-  if(!shell)shell=await readJSON('./start.json')
-  if($('#reader'))full={...shell,...JSON.parse($('#reader').textContent)}
-  else
-  if(!shell.collections?.[doc]&&!['','home','thanks','feedback','mail'].includes(name)){
-   $('main').setAttribute('aria-busy','true')
-   if(!opened)opened=(async()=>{
-    const reading=await readIndex(shell)
-    const rows=[...reading.news]
-    const localNews=['news','trending','events'].includes(name)&&!key
-    for(let i=0;!localNews&&i<shell.search.length;i+=5){
-     const pages=await Promise.all(shell.search.slice(i,i+5).map(readJSON))
-     for(const page of pages)rows.push(...page)
-    }
-    return {...shell,wireOnly:reading.wireOnly,rows,issues:reading.issues,pulse:reading.pulse,directory:reading.directory}
-   })()
-   full=await opened
+let indexRequest
+async function loadIndex(start,name,key){
+ const onlyPapers=['papers','venues'].includes(name)&&start.library&&!key?.startsWith('paper-')
+ const onlyNews=['news','trending','events'].includes(name)&&!key
+ const params=new URLSearchParams(location.search)
+ const savedOnly=name==='saved'&&!['watch','follow'].includes(params.get('mode'))
+ const ids=savedOnly?[...prefs.saved,...prefs.recent,...prefs.queue].map(k=>start.paperAliases[k]||k):[]
+ const papersOnly=savedOnly&&ids.every(k=>k.startsWith('paper-')||isoDate(k))
+ const library=papersOnly&&start.library?await readJSON(start.library):null
+ const pages=onlyNews?[]:library?[...new Set(ids.map(k=>start.search[library.positions[k]]).filter(Boolean))]:start.search
+ const getPapers=async()=>{
+  const rows=[]
+  for(let i=0;i<pages.length;i+=4){
+   for(const part of await Promise.all(pages.slice(i,i+4).map(readJSON)))rows.push(...part)
   }
-  if(generationAtStart!==generation)return
-  if(db!==(full||shell))install(full||shell)
+  return rows
+ }
+ const [data,rows]=await Promise.all([library||(onlyPapers&&params.get('sort')!=='popularity'?readJSON(start.library):readIndex(start)),getPapers()])
+ return {...start,wireOnly:data.wireOnly,rows:[...(data.news||[]),...rows],issues:data.issues,
+  pulse:data.pulse||{events:[]},directory:data.directory}
+}
+async function numberedPage(lite){
+ const p=Number(new URLSearchParams(location.search).get('page'))
+ if(!Number.isInteger(p)||p<2||p>Math.ceil(lite.order.length/12))return
+ const rows=lite.order.slice((p-1)*12,p*12)
+ const pages=new Set(rows.map(x=>lite.search[x[4]]))
+ const byId=new Map()
+ const parts=[...pages]
+ for(let i=0;i<parts.length;i+=4){
+  for(const batch of await Promise.all(parts.slice(i,i+4).map(readJSON)))for(const x of batch)byId.set(x.id,x)
+ }
+ return {p,rows:rows.map(([id])=>byId.get(id))}
+}
+function useSnapshot(slice){
+ $('main').removeAttribute('aria-busy')
+ $('#failure')?.remove()
+ const {lite,hits,english,md,markdown}=activePage.packet
+ revision=lite.revision
+ shell=lite
+ if(en()&&$('main').dataset.language!=='en'){
+  const el=$('main')
+  if(paperNav)el.replaceChildren(paperNav)
+  else el.replaceChildren()
+  el.insertAdjacentHTML('beforeend',english)
+  el.dataset.language='en'
+ }
+ window.md=en()?md:markdown
+ install(lite)
+ if(slice){
+  for(const row of slice.rows)map[row.id]={...row,title:row.display_title||cleanTitle(row.title)}
+  configureRoute()
+  const jump=k=>link(paperURL({...q,page:k}),k,'btn')
+  const n=Math.ceil(lite.order.length/12),p=slice.p
+  $('.gallery').innerHTML=slice.rows.map(x=>tile(map[x.id])).join('')
+  $('.pager').innerHTML=jump(p-1)+'<b>'+p+' / '+n+'</b>'+(p<n?jump(p+1):'')
+ }
+ last=slice?slice.rows:hits.map(k=>map[k]).filter(Boolean)
+ results=(lite.order||[]).map(([key,n,publication,indexedDay])=>
+  map[key]??(map[key]={id:key,kind:'paper',part:lite.parts[n],title:'',topics:[],publication,indexedDay}))
+ if(results.length)papers=results.slice()
+ hydrating=true
+ try{show();syncDates()}finally{hydrating=false}
+ for(const b of document.querySelectorAll('main [data-act=save]')){
+  if(prefs.saved.includes(b.dataset.key))b.outerHTML=save({id:b.dataset.key})
+ }
+ for(const b of document.querySelectorAll('main [data-act=watch]')){
+  const x=map[b.dataset.key]
+  if(x&&watchKey(x))b.outerHTML=watchButton(x)
+ }
+}
+function acceptsSnapshot(){
+ if(!activePage||activePage.key!==doc)return false
+ if(location.search&&!(doc.startsWith('papers')&&activePage.packet.lite.order?.length&&/^\?page=\d+$/.test(location.search)))return false
+ if(doc==='saved'&&prefs.saved.length)return false
+ if(doc.startsWith('papers')&&(prefs.list||prefs.interests.length))return false
+ if(!doc&&(prefs.interests.length||Object.keys(prefs.watch||{}).length))return false
+ if(['','trending','papers/latest'].includes(doc)&&beijingDay(activePage.packet.lite.meta.stamp)!==day())return false
+ return true
+}
+async function loadRoute(expand=false){
+ const gen=++generation
+ const [name,key]=doc.split('/')
+ const page=activePage
+ try{
+  delete document.body.dataset.ready
+  if(!expand&&acceptsSnapshot()){
+   const slice=location.search?await numberedPage(page.packet.lite):null
+   if(gen!==generation)return
+   useSnapshot(slice)
+   if(doc!=='news'||[...document.querySelectorAll('.ranking .story')].map(n=>n.dataset.event).join()===rankedStories(news).map(x=>x.event).join())return
+  }
+   $('main').setAttribute('aria-busy','true')
+  const initial=page?.packet.lite
+  if(initial&&revision&&revision!==initial.revision)indexRequest=null
+  let start=initial
+  if(!start||['thanks',''].includes(name)||!initial.library){
+   if(!indexRequest)indexRequest=readJSON('./start.json').catch(err=>{indexRequest=null;throw err})
+   start=await indexRequest
+  }
+  if(gen!==generation)return
+  let data=start
+  if($('#reader'))data={...start,...JSON.parse($('#reader').textContent)}
+  else if(page&&name==='daily')data=initial
+  else if(!start.collections?.[doc]&&!['','home','thanks','feedback','mail'].includes(name)){
+   const completeIndex=!start.collections&&['papers','venues','search','saved','code'].includes(name)
+   const preparing=completeIndex?loadIndex(start,name,key):null
+   if(completeIndex){
+    // Compact packets omit the full coverage report and collection directories.
+    if(!indexRequest)indexRequest=readJSON('./start.json').catch(err=>{indexRequest=null;throw err})
+    const [complete,loaded]=await Promise.all([indexRequest,preparing])
+    if(gen!==generation)return
+    if(complete.revision&&complete.revision!==start.revision)throw Error('mixed index')
+    start=complete
+    data={...complete,rows:loaded.rows,issues:loaded.issues,directory:loaded.directory,pulse:loaded.pulse}
+   }else data=await loadIndex(start,name,key)
+  }
+  if(gen!==generation)return
+  shell=start
+  revision=start.revision
+  install(data)
   if(name==='papers'&&map[key]?.part){
    const part=await readJSON(map[key].part)
-   if(generationAtStart!==generation)return
+   if(gen!==generation)return
    for(const row of part)if(Object.hasOwn(map,row.id)){Object.assign(map[row.id],row,{title:cleanTitle(row.title)});delete map[row.id].part}
   }
   $('main').removeAttribute('aria-busy')
+  $('#failure')?.remove()
   show()
  }catch{
-  if(generationAtStart!==generation)return
-  opened=full=shell=null
+  if(gen!==generation)return
+  indexRequest=null
   $('main').removeAttribute('aria-busy')
-  $('#failure')?.remove();const message=document.createElement('div');message.id='failure';$('main').prepend(message);message.innerHTML='<h1>目录加载失败</h1><p>请检查网络连接，再重试。 Unable to load this view.</p>'+button('retry','重试 / Retry')
+  $('#failure')?.remove();const message=document.createElement('div');message.id='failure';$('main').prepend(message)
+  message.innerHTML='<p>目录加载失败</p><p>请检查网络连接，再重试。 Unable to load this view.</p>'+button('retry','重试 / Retry')
  }
 }
 function oldAddress(){return location.hash.startsWith('#/')}
 addEventListener('hashchange',()=>{if(oldAddress())legacy().catch(()=>toast('链接转换失败'))})
 addEventListener('popstate',e=>{
+ cancelVisit()
  if(activeEvent)closeEvent()
  if(db&&e.state?.eventReader&&map[e.state.eventReader]){previewNews(map[e.state.eventReader],e.state.analysis,true);return}
  document.body.classList.toggle('open',!!e.state?.drawer)
@@ -2731,10 +3076,15 @@ addEventListener('popstate',e=>{
  if(preview)dismiss()
  // After a hard refresh inside a dialog, the loaded document is a standalone paper.
  if(doc.startsWith('papers/paper-')&&location.pathname!==root+doc+'/'){location.reload();return}
- if(db&&current!==address())show()
+ if(db&&current!==address()){
+  const dest=new URL(location.href)
+  if(canSwap(dest))visit(dest,true)
+  else if(keyFor(dest)!==doc)location.reload()
+  else loadRoute(true)
+ }
 })
 addEventListener('pageshow',evt=>{
- if(evt.persisted&&db){Object.assign(prefs,read());show()}
+ if(evt.persisted&&db){Object.assign(prefs,read());loadRoute(true)}
 })
 async function start(){
  const forward=$('#forward')
@@ -2748,6 +3098,13 @@ async function start(){
   if(sessionStorage.getItem('pf-transition')===address())history.replaceState({from:true},'')
   sessionStorage.removeItem('pf-transition')
  }catch{}
+ if($('#snapshot')){
+  try{
+   activePage=capture(document,doc)
+   retain(pages,doc,activePage,16)
+   pinChrome()
+  }catch{/* Older documents can load the compatibility index. */}
+ }
  await loadRoute()
 }
-start().catch(()=>toast('未能载入交互功能'))
+if(doc!=='404')start().catch(()=>toast('未能载入交互功能'))

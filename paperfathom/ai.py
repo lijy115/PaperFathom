@@ -1179,14 +1179,14 @@ def backfill(root=ROOT):
             break
         if not run("reserve",task,root):
             break
-        push(["usage.json"],"预留历史阅读小批配额")
+        push(["usage.json"],"chore: reserve a bounded history reading batch")
         run("process",task,root,key)
         publish(root,True)
         verify(root)
         rows,_,_=read_archive(path.parent)
         files = ["coverage.json","issues.json","manifest.json","usage.json"]+sorted({r["added"][:7]+".jsonl" for r in rows})
         entry=load_ledger(path)[-1]
-        push(files,"保存历史阅读结果并结算本批配额")
+        push(files,"chore: archive history reading and settle usage")
         if entry["held"] or not entry["accepted"] or (task!="insights" and entry["calls"]<90) or entry["failed"]>=max(5,entry["calls"]//3):
             break
 
@@ -1421,7 +1421,7 @@ def plan_bulletin(rows,entries,cache,path,key,persist,bundle=None):
     b=reserve(jobs,"digest",day)
     entries.append(b)
     save(path,entries)
-    persist("预留日报速览编辑额度")
+    persist("chore: reserve daily digest editing capacity")
     execute(jobs,b,key)
     save(path,entries)
     load_ledger(path)
@@ -1429,7 +1429,7 @@ def plan_bulletin(rows,entries,cache,path,key,persist,bundle=None):
     cache[job["key"]]=(dict(day=day,model=MODEL,kind="combined",at=now(),paragraphs=parts)
                        if bundle else dict(day=day,model=MODEL,kind="digest",at=now(),order=parts))
     write_checked(path.parent/"reviews.json",cache)
-    persist("保存科研速览证据顺序与费用")
+    persist("chore: persist digest evidence order and usage")
     print("Digest selections",len(parts))
 
 
@@ -1512,7 +1512,7 @@ def scope_waves(root=ROOT, daily=False,second=False,briefing=False):
         entries.append(bucket)
         save(path,entries)
         write_checked(folder/"reviews.json",cache)
-        persist("预留语义筛选批次配额")
+        persist("chore: reserve semantic screening capacity")
         controlled(jobs,bucket,key)
         for temp,j in jobs:
             if "ai_state" not in temp:
@@ -1526,7 +1526,7 @@ def scope_waves(root=ROOT, daily=False,second=False,briefing=False):
         save(path,entries)
         load_ledger(path)
         write_checked(folder/"reviews.json",cache)
-        persist("保存逐篇语义复评并结算同批账本")
+        persist("chore: save verified screening results and settle usage")
         print("Scope receipts",len(cache),"batch",wave+1,flush=True)
         if bucket["failed"] or bucket["held"] or bucket["calls"]!=len(jobs):
             break

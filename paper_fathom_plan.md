@@ -1,1245 +1,1249 @@
-# PaperFathom｜项目规划文档
+# PaperFathom development plan
 
-> **V2.4.2 · 2026-12-29**　学术论文入口直达 /papers/latest/，按北京时间查看每日收录。/papers/ 继续展示完整正式收录库，保留原筛选、分享和收藏链接。桌面与移动端共用最新、发现、预印、会议、期刊、探索六个预生成标签，脚本只更新选中状态和列表。回归覆盖双语、历史记录、首屏与逐帧位置。
+> **V2.5.0 · 2026-12-29**  The current engineering policy in [AGENTS.md](AGENTS.md) supersedes historical release conventions below. Keep standalone HTML as the permanent address. Render the first view with the same functions used by the interactive site. Scope indexes to the active section, test stale responses and measure painted navigation in real browsers. Retain every legacy identity, release and issue revision. All new public engineering content and commit messages use English.
 
-> **V2.4.1 · 2026-12-29**　日报按北京时间自然日编排，热点按最近 24 小时有效活动重排，实时快讯保留完整可读历史。首页排序与历史走势图分开。以稳定事件身份合并七个分类，保留报道原标签与来源。财经优先使用有明确使用条件的公开公告，标明缺口，不提供行情交易信号。侧栏静态输出与交互共用图标，双浏览器逐帧回归。后续评估更多经许可的内地上市公司公告和可追溯的证券别名。
+The [V2.4.2 planning record](https://github.com/lijy115/PaperFathom/blob/210b5b6aa742e3302e7db52d6e2369ce48efc3fc/paper_fathom_plan.md) preserves the original language and historical decisions.
 
-> **V2.4.0 · 新闻与快讯**　优先保留旧报道身份和来源，按小时记录有依据的采集观测。题名线索进入补查队列。热点按独立事件评估，快讯按实际进展排序，日报复用可验证结论。跟踪同一事件的来源增量与进展，持续复核跨语言漏并和来源健康，后续扩大至 150 家时继续按机构去重。
+> **V2.4.2 · 2026-12-29**　The Academic Papers entry links directly to /papers/latest/ for daily inclusions by Beijing time. /papers/ continues to show the complete official collection and retains existing filter, sharing, and bookmark links. Desktop and mobile share six pre-rendered tabs: Latest, Discover, Preprints, Conferences, Journals, and Explore; scripts only update the selected state and list. Regression tests cover bilingual content, historical records, the initial viewport, and frame-by-frame positioning.
 
-> **留言展示与消息同步**　昵称留空时显示访客，保留固定头像和「我」，不展示访客编号。Issue 编号及管理记录 ID 保持独立。留言须知由输入区信息按钮展开。消息和侧栏反馈共享最近核实的未读数，读取失败保留原值。其他页面不轮询留言服务。
+> **V2.4.1 · 2026-12-29**　The daily briefing is organized by Beijing-time calendar day. Top Stories are reordered by qualifying activity in the last 24 hours, and Live Feed retains a complete, readable history. Homepage ordering is separate from historical trend charts. Seven categories are merged using stable event identities, while original reporting tags and sources are retained. Finance prioritizes public announcements with explicit terms of use, notes gaps, and does not provide market or trading signals. Static sidebar output and interactions share icons; frame-by-frame regression testing was performed in two browsers. Further evaluation will cover more licensed announcements from mainland-listed companies and traceable securities aliases.
 
-> **V2.3.1 匿名作者管理**　同一浏览器沿用随机身份、独立头像和个人消息状态。每条内容只有一次正式生效的编辑机会。审核期间保留原文。作者删除时清除正文和身份关联，有回复则保留讨论占位并另行计数。旧记录不推断作者。独立验收库验证写入，生产只读验收。继续兼容原有加密备份和本机管理命令。
+> **V2.4.0 · News and Live Updates**　Prioritize retaining the identities and sources of older reports, and record evidence-based collection observations hourly. Title leads enter a back-check queue. Top Stories are evaluated by independent event; Live Feed is ordered by actual developments; the daily briefing reuses verifiable conclusions. Track source additions and developments for the same event, continuously review missed cross-language merges and source health, and continue deduplicating by organization when expanding to 150 sources.
 
-> **V2.3.1 同版完善 · 2026-12-29**　站内留言、Issues 和回复使用独立的 Cloudflare 服务。本地管理中心复用现有管理员凭据，按一致修订读取跨页数据，支持审核、回复、状态管理、操作记录与加密备份。生产恢复留作独立操作。管理资源不进入公开站点。公开侧栏保留七个主入口，四个辅助入口顺接我的收藏。版本和历史发布不变。
+> **Comment Display and Message Sync**　When the nickname is blank, display Visitor, retain the fixed avatar and “Me,” and do not show a visitor ID. Issue numbers and admin record IDs remain separate. Comment guidelines are expanded using the information button in the input area. Messages and sidebar feedback share the most recently verified unread count; if reading fails, retain the previous value. Other pages do not poll the comment service.
 
-> **V2.2.0 · 2026-12-28**　学术论文提供发现、最新、会议、期刊、探索五个入口。发现覆盖累计正式记录，最新按北京时间首次正式收录，缺失日期保留未知。期刊按 JCR 2026 发布的 2025 年 JIF 学科分区核对。分区与学术评分分开。MDPI 历史题录保留，禁止新增推荐及付费解读。每次轮换检查署名、刊号和数据源状态。阅读弹窗支持精读，留言草稿由读者选择保存在本机。检索实测、未完成的历史补查与各类证据见本轮验收记录。
+> **V2.3.1 Anonymous Author Management**　The same browser reuses a random identity, independent avatar, and personal message status. Each item has one opportunity for an edit to take effect officially. The original text is retained during review. When an author deletes a post, its body and identity link are removed; if it has replies, a discussion placeholder is retained and counted separately. Authors are not inferred for older records. A separate acceptance database verifies writes; production is read-only for acceptance testing. Remains compatible with existing encrypted backups and local administration commands.
 
-> **V2.1.0 · 2026-12-28**　七项导航与正文共用居中框架。总览、今日日报、热点新闻、实时动态、学术论文、开源资源和我的收藏为一级入口。顶会顶刊原址保留，归属学术论文，与论文发现、最新发表、深度精读、研究探索并列。综合日报保留发布时各指标的 ID 清单和证据，按内容修订。反馈以公开 Issue 为准，站内仅预览与展示经所有者审核的摘要。既有章节中的旧称与旧结构保留为历史设计。实际回归、上线记录与限制见本版交付验收。
+> **V2.3.1 Refinements in the Same Release · 2026-12-29**　In-site messages, Issues, and replies use a separate Cloudflare service. The local admin center reuses existing administrator credentials, reads cross-page data at a consistent revision, and supports moderation, replies, status management, audit logs, and encrypted backups. Production restoration remains a separate operation. Admin resources are not included in the public site. The public sidebar retains seven primary entries, with four auxiliary entries following My Bookmarks. Version and release history unchanged.
 
-> **V2.0.0 · 2026-12-28**　统一事件索引与时间窗口，拆分详情与列表数据，修正研究图标签排序及弹窗资源解析，加入最小化留言快照。
+> **V2.2.0 · 2026-12-28**　Academic papers offer five entry points: Discover, Latest, Conferences, Journals, and Explore. Discover covers the cumulative official record; Latest is based on first official inclusion by Beijing time, and missing dates remain unknown. Journal categories are checked against the 2025 JIF subject categories published in JCR 2026. Categories are separate from academic scores. Historical MDPI records are retained, but new recommendations and paid reviews are prohibited. Each rotation checks attribution, ISSNs, and data-source status. The reading dialog supports in-depth reading; readers choose whether to save comment drafts locally. Search testing, unfinished historical back-checks, and all types of evidence are documented in this round's acceptance record.
 
-> **V1.16.0 · 2026-12-28**　新增站内反馈分类、隐私提示、预览、公开留言读取与双语版本记录，最终提交由用户在 GitHub 确认。
+> **V2.1.0 · 2026-12-28**　The seven navigation items and body share a centered layout. Overview, Daily Briefing, Top Stories, Live Feed, Academic Papers, Open-Source Resources, and My Bookmarks are primary entries. Original links to top conferences and journals are retained under Academic Papers, alongside paper discovery, latest publications, in-depth reading, and research exploration. The comprehensive daily briefing retains the ID list and evidence for each metric at publication time, with revisions tracked by content. Feedback is based on public Issues; the site only previews and displays summaries reviewed by the owner. Earlier names and structures in existing chapters are retained as historical design. Actual regression tests, deployment records, and limitations are covered in this release's delivery acceptance.
 
-> **V1.15.0 · 2026-12-28**　推出三列论文展厅与独立滚动阅读弹窗，保留原文、永久链接及前进后退。
+> **V2.0.0 · 2026-12-28**　Unified event indexing and time windows, separated detail and list data, fixed research chart label ordering and dialog resource parsing, and added minimal comment snapshots.
 
-> **V1.14.0 · 2026-12-28**　上线分时新闻榜、北京时间动态流、独立事件档案及带出处的题名级 AI 归纳。
+> **V1.16.0 · 2026-12-28**　Added in-site feedback categories, privacy notices, previews, public comment retrieval, and bilingual version history. The user confirms the final submission on GitHub.
 
-> **V1.13.0 · 2026-12-28**　逐条复核新闻历史，增加跨语言事件、报道归属、来源链、真实变化节点与分窗关注度。
+> **V1.15.0 · 2026-12-28**　Launched a three-column paper showcase and an independently scrollable reading dialog, retaining the original text, permanent links, and back/forward navigation.
 
-> **V1.12.0 · 2026-12-28**　扩展 29 个订阅入口，增加中英文技术筛选、小时轻采集及双小时复核。
+> **V1.14.0 · 2026-12-28**　Launched time-bucketed news rankings, a Beijing-time live feed, independent event archives, and title-level AI summaries with citations.
 
-> **V1.11.0 · 2026-12-28**　按首次公开日生成研究共现图、重点速览与领域趋势。
+> **V1.13.0 · 2026-12-28**　Reviewed news history item by item and added cross-language events, reporting attribution, source chains, actual change points, and time-windowed attention.
 
-> **V1.10.0 · 2026-12-28**　收窄正文和导航，增加总览、数据时间与持久化动效控制。
+> **V1.12.0 · 2026-12-28**　Expanded to 29 subscription sources and added Chinese and English technical filters, lightweight hourly collection, and two-hourly verification.
 
-> **V1.9.1 · 2026-12-28**　复核七维评价及范围外场景。RQ-2.1 保留原权重和等级边界，逐篇区分待评、证据不足、分歧及边界复核。来源计数按登记名逐一核验，派生任务单列。双评长章节键可按顺序无损缩写，校验时还原每个证据的原始节名、位移及摘要值，正文和费用上限不变。引用补查每轮至多四次公开元数据请求，作者同名和机构同名不作为引用、合并或加分依据。增加独立题名保留集、NLM 开放数据补查与精简筛选导航。
+> **V1.11.0 · 2026-12-28**　Generated research co-occurrence graphs, highlights, and field trends by first public date.
 
-> **V1.9.0 · 2026-12-28**　增加独立阅读深度、按论文类型选用评阅标准，扩展有明确许可的 Europe PMC 正文解析，核查题名、作者、版本和独立表格。精读批次按精选、推荐、正文与会刊排序，复用已结算结果。
+> **V1.10.0 · 2026-12-28**　Narrowed the body and navigation, and added Overview, data timestamps, and persistent animation controls.
 
-> **V1.8.1 · 2026-12-28**　增加类别检索余量控制、方向词组与模型跟踪，区分验证场景。扩展规范标识匹配，同题记录保留原身份并提示复核。
+> **V1.9.1 · 2026-12-28**　Reviewed the seven-dimensional evaluation and out-of-scope scenarios. RQ-2.1 retains its original weights and grade boundaries, distinguishing pending evaluation, insufficient evidence, disagreement, and boundary review for each paper. Source counts are verified individually by registered name, with derived tasks listed separately. Long section keys in dual reviews can be shortened in order without loss; validation restores each evidence item's original section name, offset, and digest. The body and cost ceiling remain unchanged. Each citation back-check round makes at most four public metadata requests; author-name and institution-name matches are not grounds for citation, merging, or extra credit. Added an independent title-retention set, NLM open-data back-checks, and streamlined filter navigation.
 
-> **V1.8.0 · 2026-12-28**　增补 ICML、MIDL、CoRL、ACL、EMNLP、NAACL 与 NeurIPS 指定年度目录，记录实际解析量和续查位置，校对电子刊号。目录统计与站内收录分别展示。
+> **V1.9.0 · 2026-12-28**　Added independent reading-depth assessment and standards selected by paper type, expanded parsing of Europe PMC full text with explicit licenses, and checked titles, authors, versions, and independent tables. In-depth reading batches are ordered by featured, recommended, full text, and conference/journal, reusing results already settled.
 
-> **V1.7.2 · 2026-12-28**　科研日报分离近七日新作、首次收录、历史补录与修订。只用摘要级导读选编速览，题录线索独立跟踪。按整年或整月的结束边界保守判断补录。
+> **V1.8.1 · 2026-12-28**　Added controls for category search oversampling, direction phrases, and model tracking, and distinguished validation scenarios. Expanded canonical identifier matching; records with matching titles retain their original identities and are flagged for review.
 
-> **V1.7.1 · 2026-12-28**　统一 arXiv 串行节流、请求合并和退避。分开记录源端发布时间、入选时间与观察结果，补齐新闻轮转中的 MIT，新增 PyTorch 官方 RSS。
+> **V1.8.0 · 2026-12-28**　Added specified annual directories for ICML, MIDL, CoRL, ACL, EMNLP, NAACL, and NeurIPS, recorded actual parsing volumes and continuation points, and checked electronic ISSNs. Directory statistics and site collections are shown separately.
 
-> **V1.7.0 · 2026-12-28**　科研日报按北京时间编发，公开分项证据、方向筛选、可追溯的 AI 选句和历史回顾。仅在核心来源完整时确认零新增。模型缺席或账本有未结预留时保留基础采集，禁止新增付费调用。按资源首次公开出现时间回放新增链接，跨来源按稳定 ID 核对重复观察。发布前使用实际公开分片运行首页、日报、四项明细与跨日状态检查。Crossref 的 IGARSS 2026 专项按已查证的论文集全名过滤，各页沿用同一条件，不改变一般领域查询和本地收录门槛。
+> **V1.7.2 · 2026-12-28**　Separated new works from the past seven days, first-time inclusions, historical backfills, and revisions in the research daily briefing. Highlights are selected using abstracts only, while bibliographic leads are tracked separately. Backfills are conservatively identified using full-year or full-month end boundaries.
 
-> **V1.6.4 · 2026-12-28**　从可核验的公开快照差异记录首次正式收录、摘要译读与全文证据时间。日报分项保存稳定 ID，未知历史日期留空，部分采集时不显示无依据的零值。
+> **V1.7.1 · 2026-12-28**　Unified arXiv serial throttling, request coalescing, and backoff. Recorded source publication time, selection time, and observation results separately; added MIT to news rotations and added the official PyTorch RSS feed.
 
-> **V1.6.3 · 2026-12-28**　主检索保持北京时间 06:17。10:17 按检查点补查，15:17 与 21:17 处理缺口及当日变化。分开记录八类任务的观测凭据，前端在主检索两小时后独立提示延迟。只记录已获证明的上次部署。
+> **V1.7.0 · 2026-12-28**　The research daily briefing is published by Beijing time, with public itemized evidence, topic filters, traceable AI-selected quotes, and historical reviews. Zero new items are confirmed only when core sources are complete. If the model is unavailable or the ledger has unsettled reservations, basic collection continues and no new paid calls are allowed. New links are replayed by the time a resource first appeared publicly; duplicate observations across sources are checked by stable ID. Before publication, the homepage, daily briefing, four detail pages, and cross-day status are checked using actual public shards. The Crossref IGARSS 2026-specific search filters by the verified full name of the proceedings; the same condition is used across pages without changing general field queries or local inclusion thresholds.
 
-> **V1.6.2 · 2026-12-28**　统一预算测试的北京时间时钟，覆盖跨年、闰月边界及价格过期。手动日更与定时日更共用结算和全文处理，价格过期时阻止付费请求并提示，保留基础采集。
+> **V1.6.4 · 2026-12-28** Record first formal inclusion, abstract translation and interpretation, and full-text evidence times from verifiable public snapshot differences. Save stable IDs for each daily-report item, leave unknown historical dates blank, and do not display unsupported zero values during partial collection.
 
-> **V1.6.1 · 2026-12-27**　固定 68 个分页窗口，逐页核对来源、查询、日期、偏移量与总量，原 323 篇逐篇按稳定标识核验。摘要正文术语、索引词、完整译文、全文可读性及正式学术评价分别记录。仅对具备许可且内容匹配的论文执行摘要翻译。未获翻译授权时，按题名和核验术语生成阅读问题，独立记账，不提高评级。医学全文入口绑定 PubMed Central 编号与 DOI，独立核验题名、正文和章节。旧链接、日报和预算保护保持有效。
+> **V1.6.3 · 2026-12-28** Keep the main search at 06:17 Beijing time. At 10:17, perform checkpoint-based follow-up checks; at 15:17 and 21:17, address gaps and changes from that day. Record observation evidence separately for eight task types; the front end independently flags delays two hours after the main search. Record only the last deployment that has been verified.
 
-> **现行产品约定 · V1.6.0 · 2026-12-27**　以 PaperFathom 为公开品牌。早期规划及版本中的历史名称与七栏布局保留为决策记录。现行六栏依次为热点新闻、实时热点、科研日报、顶会顶刊、开源资源、我的收藏。首页由品牌进入，学术论文库保留原网址并归入科研日报。保留 GitHub、邮件订阅、致谢与反馈。
+> **V1.6.2 · 2026-12-28** Standardize the Beijing-time clock in budget tests, covering year rollover, leap-month boundaries, and price expiration. Manual and scheduled daily updates share settlement and full-text processing. When pricing expires, block paid requests and show a notice while retaining basic collection.
+
+> **V1.6.1 · 2026-12-27** Fix 68 pagination windows; verify source, query, date, offset, and total for each page, and verify each of the original 323 papers by stable identifier. Record abstract-body terminology, index terms, complete translations, full-text readability, and formal academic evaluations separately. Translate abstracts only for papers with permission whose content matches. If translation authorization is unavailable, generate reading questions from the title and verified terms, track them separately, and do not raise the rating. Bind medical full-text links to PubMed Central IDs and DOIs; independently verify titles, text, and sections. Existing links, daily reports, and budget protections remain valid.
+
+> **Current product conventions · V1.6.0 · 2026-12-27** Use PaperFathom as the public brand. Historical names and the seven-tab layout in early plans and versions are retained as decision records. The current six tabs, in order, are Top Stories, Live Feed, Research Daily, Conferences & Journals, Open-Source Resources, and My Favorites. The homepage opens from the brand; the academic paper library retains its original URL and is grouped under Research Daily. Retain GitHub, email subscriptions, acknowledgments, and feedback.
 >
-> 公开新闻与社区观测分开保存。新闻以原始来源为准，社区按仓库、模型、原始链接和讨论身份去重。H01 至 H16 为跨平台话题，映射到已有论文方向，平台分数不进入学术评价。项目和事件使用各自的稳定网址。同一对象的 1、7、30 天差值要求存在相距目标不超过三小时的观测。没有历史不推断增长。
+> Save public news and community observations separately. Use original sources for news; deduplicate community items by repository, model, original link, and discussion identity. H01 through H16 are cross-platform topics mapped to existing paper directions; platform scores are excluded from academic evaluation. Projects and events use their own stable URLs. For the same item, 1-, 7-, and 30-day differences require observations within three hours of the target interval. Do not infer growth without historical data.
 >
-> 云端使用同一发布锁。北京时间每天 06:17 继续检索论文及处理有预算的任务，每小时第 41 分钟采样社区，偶数小时附加新闻。仓库及模型分三至六小时轮换。所有频率为调度目标，以实际快照时间为准。限制性来源、未核实的会议轨道、无授权全文和未达到独立样本目标的指标保留待核状态。
+> Cloud operations use a single release lock. Continue searching for papers and processing budgeted tasks daily at 06:17 Beijing time; sample the community at minute 41 of each hour, adding news on even-numbered hours. Rotate repositories and models every three to six hours. All frequencies are scheduling targets; actual snapshot times take precedence. Restricted sources, unverified conference tracks, unauthorized full text, and metrics that have not met the independent-sample target remain unverified.
 
-**V0.0.0 · 规划基线 · 修订 01 · 2026-12-26**
+**V0.0.0 · Planning Baseline · Revision 01 · 2026-12-26**
 
-面向计算机视觉、多模态、世界模型及其医学影像与遥感影像应用的全自动学术论文发现、分析与前沿科研动态追踪平台。
+A fully automated platform for discovering and analyzing academic papers and tracking cutting-edge research trends in computer vision, multimodality, world models, and their applications in medical and remote-sensing imaging.
 
 *An Automated Platform for Scholarly Discovery, Analysis and Tracking*
 
 > **Explore the depths of research.**
-> 探索学术之海，洞见科研前沿。
+> Explore the sea of scholarship and discover the frontiers of research.
 
-| 项目 | 约定 |
+| Item | Convention |
 |---|---|
-| 文档文件名 | `paper_fathom_plan.md` |
-| 文档性质 | 产品范围、数据规范、评价方法、系统方案与分阶段验收依据 |
-| 原始规划版本 | **V0.0.0**，修订 01。本文记录产品与工程决策，后续按实际交付更新软件版本 |
-| 原始阶段 | 项目启动前的规划与交接。真实工程进度见下方工程记录、VERSION 和版本记录 |
-| 项目边界 | 独立于 ResearchHelix，独立品牌、代码、数据、配置、发布与版本记录 |
-| 阅读语言 | 中文优先，保留英文原题、技术名、作者署名和原文入口 |
-| 版本格式 | `V主版本.次版本.补丁版本`，例如 `V0.0.0`、`V0.1.0`、`V1.0.0` |
-| 路径约定 | 所有本地文件定位均使用相对项目根目录的路径，统一使用正斜杠。公开网页保留规范 URL |
-| 数字的含义 | 检索频率、规模、权重、阈值和性能指标均为待验证的规划值。界面数字、评分算例均为示意 |
+| Document filename | `paper_fathom_plan.md` |
+| Document nature | Product scope, data standards, evaluation methods, system design, and phased acceptance criteria |
+| Original planning version | **V0.0.0**, Revision 01. This document records product and engineering decisions; software versions are updated based on actual delivery |
+| Original phase | Planning and handover before project launch. Actual engineering progress is recorded in the engineering notes below, VERSION, and the version history |
+| Project boundaries | Independent of ResearchHelix, with a separate brand, code, data, configuration, releases, and version history |
+| Reading language | Chinese first; retain original English titles, technical names, author attributions, and links to the original text |
+| Version format | `Vmajor.minor.patch`, for example `V0.0.0`, `V0.1.0`, `V1.0.0` |
+| Path convention | All local file paths are relative to the project root and use forward slashes. Public webpages retain canonical URLs |
+| Meaning of numbers | Search frequency, scale, weights, thresholds, and performance metrics are planning values to be validated. Interface numbers and scoring examples are illustrative |
 
-> **工程记录 · 2026-12-26**　V0.1.1 已核实原件 1752 行、166137 字节及 SHA-256，并合入有效增补与 22 项历史核对。修订 01 的阶段描述仅代表规划时点。当前交付见 [版本记录](CHANGELOG.md)。
+> **Engineering notes · 2026-12-26** V0.1.1 verified the original at 1752 lines, 166137 bytes, and SHA-256, and incorporated valid additions and 22 historical checks. The phase description in Revision 01 reflects the planning point in time only. See the [version history](CHANGELOG.md) for the current delivery.
 
-- V0.2.0　增加 SQLite 事务迁移、来源位置审计、版次与资源发现时间、按主题拆窗和分页续查、PubMed 零结果降级。七日增量每组每轮最多另补一个窗口，历史漏项保留未知。
+- V0.2.0 Added SQLite transactional migrations, source-location auditing, version and resource discovery times, topic-based query splitting and pagination continuation, and PubMed zero-result fallback. Each group in the seven-day incremental search may add at most one extra window per round; historical omissions remain unknown.
 
-- V0.2.1　生成原创研海网页、题录筛选、收藏、矩阵、基础日报及 RSS。七种视口通过本地 Chrome 检查，修正 Windows SVG 类型和窄屏排版。
+- V0.2.1 Generated an original Research Ocean webpage, bibliographic filtering, favorites, a matrix, a basic daily report, and RSS. Checked seven viewport sizes in local Chrome; fixed the Windows SVG type and narrow-screen layout.
 
-- V0.2.2　公开经审查的独立源码历史与规范题录分支，配置 GitHub Pages 工作流、分离部署权限与线上校验。部署结果以对应运行记录为准。
+- V0.2.2 Published the reviewed, independent source-code history and canonical bibliographic branch; configured the GitHub Pages workflow, separated deployment permissions, and added online verification. Deployment results are based on the corresponding run record.
 
-- V0.2.3　完成首次真实云端检索和跨运行器恢复，新增三路日报候选 RSS 及匿名仓库检查。新闻按证据链与四个时间窗口计算关注度，题录与摘要保持 U。
+- V0.2.3 Completed the first real cloud search and cross-runner recovery; added three daily-report candidate RSS feeds and anonymous repository checks. News attention is calculated from evidence chains and four time windows; bibliographic records and abstracts remain U.
 
-- V0.3.0　按题名证据生成中文阅读线索与分领域核验问题。可选本地模型只允许从候选词中选择，设有预算、缓存和异常降级，未生成未经核验的摘要翻译或实验结论。
+- V0.3.0 Generated Chinese reading cues and field-specific verification questions from title evidence. The optional local model may select only from candidate terms and has budget limits, caching, and error fallback; it does not generate unverified abstract translations or experimental conclusions.
 
-- V0.4.0　分离论文五轴评价与事件关注度，采用规划 8.9 的窗口衰减、独立来源链和进展门槛。D27 回放 70 分，公开日报仅引用事实。
+- V0.4.0 Separated the five-axis paper evaluation from event attention, using planning version 8.9’s window decay, independent source chains, and progress thresholds. D27 replay scored 70; the public daily report cites facts only.
 
-- V0.5.0　补充 7、30、90 日范围内的方向、领域、专题、模型、数据集和机构分布。可按 ID 追溯交叉统计与榜单明细，数据不足时保留提示。
+- V0.5.0 Added distributions of directions, fields, topics, models, datasets, and institutions over 7-, 30-, and 90-day periods. Cross-statistics and leaderboard details can be traced by ID; show a notice when data is insufficient.
 
-- V0.6.0　实现日报按日期选择、正文目录、精读问题、浏览器阅读进度与待读清单。数据分支固定 LF 换行。单条不安全元数据在入库前隔离，运行错误仅打印逻辑位置。
+- V0.6.0 Implemented date selection for daily reports, a table of contents, in-depth reading questions, browser reading progress, and a to-read list. The data branch uses fixed LF line endings. Unsafe metadata in individual records is isolated before ingestion; runtime errors print only the logical location.
 
-- V0.7.0　增加公开字段与历史期次引用校验、同卷临时重建、独立快照恢复命令及拒绝覆盖测试，补充浏览器下载和数据加载异常检查。
+- V0.7.0 Added validation for public fields and historical issue references, same-volume temporary reconstruction, an independent snapshot recovery command, and overwrite rejection tests. Added checks for browser downloads and data-loading errors.
 
-- V0.9.0　完成两轮成功的独立云端检索、正式域名与浏览器验收、公开数据逐版校验。扩展每日分页预算，减少重复补查。发布后校验线上目录字节，支持指定历史数据提交只读恢复。尚待自然定时触发和多日观察。
+- V0.9.0 Completed two successful independent cloud searches, formal-domain and browser acceptance, and version-by-version validation of public data. Expanded the daily pagination budget and reduced redundant follow-up checks. After release, verified the byte count of the online catalog and enabled read-only recovery for a specified historical data commit. Natural scheduled triggering and multi-day observation remain pending.
 
-- V0.9.1　修复官方 RSS 间歇返回 gzip 的解析故障，限制原始和解压后体积，拒绝损坏响应。支持单独重试新闻并保留论文来源检查时间。
+- V0.9.1 Fixed parsing failures when the official RSS intermittently returns gzip; limited raw and decompressed sizes and rejected corrupted responses. Added the ability to retry news separately while retaining the paper-source check time.
 
-- V0.9.2　Daily Papers 按日期隔离并保留失败日，arXiv 限速、抖动退避与分源预算。展示分源成功、失败、分页、去重后的新增和实质变化。旧运行仅存汇总，无法反推 arXiv 旧故障的 HTTP 原因。
+- V0.9.2 Daily Papers are isolated by date, with failed days retained; added arXiv rate limiting, jittered backoff, and per-source budgets. Show per-source successes, failures, pages, deduplicated additions, and substantive changes. Older runs stored summaries only, so the HTTP causes of past arXiv failures cannot be reconstructed.
 
-- V0.9.3　日常重叠增量、分题七日回查、分源轮转补查。按日期并集去重、保留单日偏移，记录队列进出和失败原因。术语增补与论文角色判定在初筛后运行，保留原始十组检索回放。
+- V0.9.3 Daily overlapping increments, seven-day topic-specific rechecks, and per-source rotating follow-up checks. Deduplicate by the union of dates while retaining single-day offsets; record queue entries, exits, and failure reasons. Term additions and paper-role classification run after initial screening; retain replay data for the original ten search groups.
 
-- V0.9.4　接入 Europe PMC 医学查询、MIT News 人工智能 RSS 和 Hugging Face 标签引用追踪。核验九种期刊 ISSN，区分会议轨道与资源身份。保留资源变化和异常状态，不宣称复现。
+- V0.9.4 Integrated Europe PMC medical queries, MIT News artificial intelligence RSS, and Hugging Face tag citation tracking. Verified nine journal ISSNs and distinguished conference tracks from resource identities. Preserved resource changes and abnormal statuses; made no claim of replication.
 
-- V0.9.5　35 条带原题指纹的参考译名。依据题名和可用摘要中的研究目标提取受控线索，保留未知项。本机接口增加每日限额、提示版本与版次缓存，线上默认零推理。
+- V0.9.5 Added 35 reference translations with original-title fingerprints. Extracted controlled clues from research objectives in titles and available abstracts, preserving unknowns. Added daily limits, prompt versions, and edition caching to the local interface; online inference defaults to zero.
 
-- V0.9.6　呈现五项相关度证据与未知范围。补充领域核验清单、版次与双评门槛。新闻按动作、版本和来源链聚合，保留四窗依据。日报保存入选标题、去重、区分旧文与更新，提供 digest 命令和 RSS。
+- V0.9.6 Presented five relevance signals and unknown areas. Added a field verification checklist, edition and dual-review thresholds. Aggregated news by action, version, and source chain, preserving the basis across four windows. Daily digests save selected titles, deduplicate, distinguish older articles from updates, and provide a digest command and RSS.
 
-### 稳定版场景复核
+### Stable-Version Scenario Review
 
-以下为实施状态，原始验收条件保留在附录 D。真实采集、模拟故障、浏览器交互及规则回放分别核对。只有一次自然调度的成功记录时，不能判定多日稳定。
+The following describes implementation status; the original acceptance criteria are preserved in Appendix D. Live collection, simulated failures, browser interactions, and rule replays were checked separately. A successful record from just one scheduled run cannot establish stability over multiple days.
 
-| 范围 | 已有证据 | 仍需核实 |
+| Scope | Evidence available | Still needs verification |
 |---|---|---|
-| D01–D05 | D01 多源标识合并，D02 版次回放，D03 同名独立身份 | D04 公开评审状态、D05 会刊扩展关系缺少正式数据 |
-| D06–D10 | D06 补录分栏，D07 MAE、D08 医学高光谱、D09 视频与世界模型边界测试，D10 无依据输出拒绝 | 真实误收率仍需人工样本 |
-| D11–D15 | D13 分离热度、D14 精确 DOI 关联的更正撤稿模拟、D15 补查队列和限流回放 | D11 数据划分级比较、D12 第三方推理实现识别尚不完整，D14 仍需线上通知样本 |
-| D16–D20 | D16 无模型运行，D17 失败保护，D18 检索导出，D19 趋势覆盖提示，D20 独立空库重建 | D17 未在生产注入全源故障，D19 暂无完整 90 日数据 |
-| D21–D25 | D21 构建拦截，D22 迁移不当作验证，D23 同源链、D24 同名不同版本模拟 | D25 预告与后续发布的自动关联仍需审核 |
-| D26–D30 | D26 新闻可独立收录，D27 热度例值为 70，D29 分栏与交叉引用，D30 同期多轮幂等 | D28 同发布方同模型版次撤回提示和 RSS 抑制已模拟，仍缺真实案例。D26 独立资源发现有限 |
-| D31–D35 | D31 部分失败保留，D32 无候选不编发，D33 矩阵点击核对，D34 七加四导航，D35 订阅与反馈状态 | D31 长时间中断与补发需要观察 |
-| D36–D40 | D37 收藏导入合并并保留未知 ID，D38 区分模拟与联网，D39 本地静态生成，D40 路径与敏感字段拦截 | D36 邮件尚未启用，D37 历史事件别名仍受数据边界限制 |
+| D01–D05 | D01 multi-source identifier merging, D02 edition replay, D03 distinct identities for namesakes | D04 public review status and D05 proceedings expansion relationships lack formal data |
+| D06–D10 | D06 supplementary-material columns, D07 MAE, D08 medical hyperspectral imaging, D09 boundary tests for video and world models, D10 refusal to produce unsupported output | Real-world false inclusion rate still needs human-sampled data |
+| D11–D15 | D13 separates popularity, D14 simulated corrections and retractions linked by exact DOI, D15 backfill queue and rate-limit replay | D11 dataset-split-level comparisons and D12 identification of third-party inference implementations are incomplete; D14 still needs live notification samples |
+| D16–D20 | D16 no-model operation, D17 failure protection, D18 search export, D19 trend coverage warnings, D20 independent rebuild from an empty database | D17 has not injected an all-source failure in production; D19 does not yet have a full 90 days of data |
+| D21–D25 | D21 build blocking, D22 migration not treated as validation, D23 same-source chains, D24 simulation of different versions with the same name | D25 automatic linking of previews to subsequent releases still requires review |
+| D26–D30 | D26 news can be collected independently, D27 popularity example value is 70, D29 sections and cross-references, D30 idempotency across multiple runs on the same day | D28 withdrawal alerts and RSS suppression for the same publisher and model edition have been simulated but lack real cases. D26 independent resource discovery is limited |
+| D31–D35 | D31 preserves partial failures, D32 does not publish when there are no candidates, D33 matrix click-through checks, D34 seven-plus-four navigation, D35 subscription and feedback status | D31 prolonged interruptions and backfill require monitoring |
+| D36–D40 | D37 merges imported bookmarks while preserving unknown IDs, D38 distinguishes simulation from live network access, D39 local static generation, D40 blocks unsafe paths and sensitive fields | D36 email is not yet enabled; D37 historical event aliases remain limited by data boundaries |
 
-- V0.9.7　改进七个页面、紧凑列表、引用复制、专题与资源筛选、趋势明细、日报和收藏合并。首页摘要、内容寻址索引和月度详情分开，发布校验新增首屏与分片摘要。参考译名扩至 65 条，补充出版方更正通知的精确 DOI 警示。77 项本地回归和双浏览器七种尺寸检查。
+- V0.9.7 Improved seven pages, compact lists, citation copying, topic and resource filters, trend details, daily digests, and bookmark merging. Separated the homepage summary, content-addressed index, and monthly details; release validation now includes first-screen and shard summaries. Expanded reference translations to 65 entries and added exact-DOI alerts for publisher corrections. Completed 77 local regression checks and seven sizes in two browsers.
 
-- V0.9.8　固定历史 612 个身份。可信工作流按批预留共享配额，核验题名、版次、许可与数字，按材料级别分别输出中文题名、导读和结构化解读。首次试验因分类编号异常拦截 5 条，改用枚举后复测 15 条全部通过，累计获得 16 条摘要解读和 2 条题名导读。保留原有参考译名，历史补全与日常增量分别跟踪。同期加入分级阅读、浏览器偏好与日报缓存引用，持续验证中。
+- V0.9.8 Fixed the historical 612 identities. The trusted workflow reserves shared quota in batches, verifies titles, editions, licenses, and numbers, and outputs Chinese titles, reading guides, and structured interpretations separately according to material level. The first trial blocked 5 entries due to anomalous classification codes; after switching to enums, all 15 retests passed, yielding 16 abstract interpretations and 2 title-level reading guides. Preserved existing reference translations; historical completion and daily increments are tracked separately. Added graded reading, browser preferences, and citations to the daily-digest cache; ongoing validation.
 
-- V0.9.9　按题名与获准摘要区分阅读推荐依据，专题偏好只留浏览器。新闻按题名译读，聚合时区分直接标识与共同模型线索。日报按来源保存导读、研究问题、方法和证据缺口，跨领域设想单独标注。扩展试验 42 篇中 40 篇通过，30 条新闻通过题名级验证，55 篇样本复核含 27 篇重新核对摘要指纹。新增一次性数字复核与开放正文分项试评通道，评阅不足、分歧和边界结果保持 U。106 项本地回归。
+- V0.9.9 Distinguished the basis for reading recommendations using titles and permitted abstracts; topic preferences are stored only in the browser. News is translated by title, and aggregation distinguishes direct identifiers from shared model clues. Daily digests save reading guides, research questions, methods, and evidence gaps by source, with cross-field ideas labeled separately. Of 42 extended-trial papers, 40 passed; 30 news items passed title-level validation, and a 55-paper sample review included rechecking abstract fingerprints for 27 papers. Added a one-time numeric review and a separate trial channel for open-text evaluations; insufficient reviews, disagreements, and borderline results remain U. 106 local regression checks.
 
-- V0.9.9 发布后复核　每日完整流程手动触发，新增 5 篇、复用 586 条缓存、保留 54 个补查窗口。新增摘要数值校对和独立重译入口、分级材料提示与更正提示。113 项本地回归通过。原始规划的验收目标不随当前数据覆盖改变。
+- Post-V0.9.9 release review: The full daily workflow was triggered manually; 5 papers were added, 586 cached records reused, and 54 backfill windows retained. Added abstract-number cross-checking, an independent retranslation entry point, graded-material prompts, and correction notices. 113 local regression checks passed. Acceptance goals in the original plan are unchanged by current data coverage.
 
-- 评阅更正　对图表位于正文之外的试点文章，撤回旧材料结论。独立复核要求校验正文、表格、图注和每个分项的位置。校订译读独立于 API 自动处理统计，保留无单位的原值和待核事项。
+- Review correction: For pilot papers whose figures and tables are outside the body text, the previous material conclusion was withdrawn. Independent review requires checking the body, tables, figure captions, and the location of every sub-item. The revised reading guide is independent of API automated-processing statistics and preserves values without units and items pending verification.
 
-- V1.0.0　固定核对 612 篇历史论文及 65 条原始参考译名。206 篇获准摘要中，205 篇由 API 完成译读，1 篇为独立标注的 Codex 辅助校订稿。启用按证据分层的阅读推荐、题名级新闻导读、引用缓存的日报、RSS 和本地阅读偏好。完成手动云端增量采集、配额核验、公开归档恢复及双浏览器回归。定时触发可能延迟，新增 AI 流程仍需自然调度观察。 本次验证快照含 617 篇论文、30 条新闻和 16 个开源线索。全文试点核对了 11 张表、10 幅图注和两份独立评阅的 10 个引文位置。遗漏独立图表区的早期评阅已撤销。当前评阅覆盖文字，未核实原图、补充材料和复现效果。来源仍有 54 个待补查窗口，检索结果不代表完整收录。 本地回归 117 项通过。
+- V1.0.0 Fixed checks for 612 historical papers and 65 original reference translations. Of 206 permitted abstracts, 205 were processed by the API and 1 was an independently labeled Codex-assisted revision. Enabled evidence-tiered reading recommendations, title-level news guides, citation-cached daily digests, RSS, and local reading preferences. Completed manual cloud incremental collection, quota checks, public archive recovery, and two-browser regression. Scheduled triggers may be delayed; new AI workflows still require observation under natural scheduling. This validation snapshot contains 617 papers, 30 news items, and 16 open-source leads. Full-text pilot checks covered 11 tables, 10 figure captions, and 10 citation locations in two independent reviews. Early reviews that omitted independent figure/table sections were withdrawn. Current reviews cover text; original figures, supplementary materials, and replication outcomes have not been verified. 54 source backfill windows remain; search results do not represent complete coverage. 117 local regression checks passed.
 
-- V1.1.0　实现静态页面预生成、标准目录网址、旧链接转换、永久论文和日报入口、SEO 元数据、站点地图与 RSS 身份兼容。保留原有数据、收藏和费用控制。 本次优先实施网站架构升级。初始路线中未交付的文献管理、周月报和邮件订阅继续保留，另行排期。验收包含 126 项本地回归、两个浏览器九种视口、无脚本阅读和旧式地址恢复。可索引不表示已被搜索服务收录。
-- V1.5.0　论文库提供趋势、矩阵和局部关系图。趋势按首次公开、正式发表或本站收录对照，不足量时只显示计数。关系图按模型、数据集、任务、作者同名和方向等规则生成，连线不代表引用。迁移方案需独立验证。浏览器验收包含 430 像素宽度、专题、图谱和结果数量对照。
-- V1.4.0　按稳定 ID 建立会刊、年份与研究专题页面。仅有正式收录记录时才生成目录，区分卷期、在线与收录时间，研海站内数不代表会议总录用量。可跳转至论文库继续筛选，并沿用原有收藏与阅读状态。
-- V1.3.0　优先筛查原 61 篇 L4。deep 在既有账本内对明确 CC BY 4.0 的版本化 arXiv HTML 试点最多十二组，定时流程最多一组。保留七维评阅、章节块偏移与指纹，不发布受限正文。缺表、截断、难以验证的测量或评阅分歧均保守处理。图像和附录未做视觉核验。
-- V1.2.5　RQ-2 使用固定权重分母，首次公开时间参与时效判断。P 按阅读顺序展示，C 反映材料与意见一致性。L4 不代表正式学术评级。五个入口分开呈现预印本与学术精选等集合。保留原 173 条参考标注，新增 132 条按题名独立进行的 AI 辅助范围判断，cal 用于校准，blind 留作评测。未获专家复核，不能外推全库。
-- V1.2.4　按正式身份与材料等级补查，Europe PMC 逐项核对 DOI 与 JATS 许可。维护十七项科研术语和量纲检查，复用有效旧译。手动 daily 与每日流程均执行范围复核。未能确认授权时只保留题名线索，摘要空缺继续排队。
-- V1.2.3　由 Crossref 逐项匹配 60 种期刊、95 个 ISSN。journal_registry 每行依次记录出版机构、印刷与电子 ISSN。区分在线日期和卷期，分离近月、历史与 PubMed 期刊窗口。短期游标不跨运行器复用，持久检查点使用日期和偏移。
-- V1.2.2　手动模式 directories 按原始题名、稳定标识和研究词表检查 PMLR、ECVA、ACL 与 IJCAI，单源每批最多新增三条，日常轮转一个目录。只保留元数据和来源链接。目录可用性、摘要状态和发表轨道分别核验，不能推算整届录用率。
-- V1.2.1　按题名、第一作者、DOI 和 LNCS 卷号复核 MICCAI 主会记录。区分摘要定位、权利待核、可分析材料和已解读。定向补查同时限量续查四个旧窗口。访问验证页不代替摘要，许可不明时不生成译文。
-- V1.2.0　优先升级检索和论文准入。固定 617 篇复评范围，保留首次身份及旧版学术评分。B00 待判定、B04 垂直应用和 B05 跨域研究补充原三类。R 与 P 分开评估，Q 七维要求全文双评。未达到 L2 的记录保留访问能力，退出默认统计与新日报选文。专项范围与预算控制见 README。历史设计中的周月报和文献管理继续保留为后续计划。
+- V1.1.0 Implemented static page pre-generation, standard directory URLs, legacy URL conversion, permanent paper and daily-digest URLs, SEO metadata, sitemap, and RSS identity compatibility. Preserved existing data, bookmarks, and cost controls. This release prioritized the website architecture upgrade. Undelivered items from the initial roadmap—reference management, weekly/monthly reports, and email subscriptions—remain scheduled for later. Acceptance included 126 local regression checks, two browsers at nine viewport sizes, script-free reading, and recovery of legacy URLs. Being indexable does not mean a search service has indexed the site.
+- V1.5.0 The paper library provides trends, matrices, and local relationship graphs. Trends compare first public release, formal publication, or inclusion on this site, and show only counts when data are insufficient. Relationship graphs are generated using rules for models, datasets, tasks, author namesakes, and directions, among others; edges do not indicate citations. The migration plan requires independent validation. Browser acceptance checks include a 430-pixel width, topics, graphs, and result-count comparisons.
+- V1.4.0 Created proceedings, year, and research-topic pages using stable IDs. Directories are generated only when formal inclusion records exist; volume/issue, online, and inclusion dates are distinguished. Counts on PaperFathom do not represent the total number of conference acceptances. Users can continue filtering in the paper library, with existing bookmarks and reading status preserved.
+- V1.3.0 Prioritized screening the original 61 L4 papers. Within the existing ledger, deep pilots up to twelve groups of versioned arXiv HTML explicitly marked CC BY 4.0; scheduled workflows pilot at most one group. Preserved seven-dimensional reviews, section-block offsets, and fingerprints; restricted full text is not published. Missing tables, truncation, hard-to-verify measurements, and review disagreements are handled conservatively. Images and appendices have not undergone visual verification.
+- V1.2.5　RQ-2 uses a fixed denominator for weights; first public availability time is used to assess timeliness. P is displayed in reading order, while C reflects consistency between the materials and the assessment. L4 does not represent a formal academic rating. The five entry points present collections such as preprints and academic selections separately. The original 173 reference annotations are retained; 132 new AI-assisted scope assessments, each made independently by title, have been added. cal is used for calibration, while blind is reserved for evaluation. No expert review has been conducted, so results must not be extrapolated to the full corpus.
+- V1.2.4　Supplementary checks were performed by formal status and material level; Europe PMC DOI and JATS licenses were checked item by item. Seventeen research terminology and unit checks are maintained, reusing valid previous translations. Both manual daily runs and the daily workflow perform scope reviews. When authorization cannot be confirmed, only title clues are retained, and missing abstracts remain queued.
+- V1.2.3　Crossref was used to match 60 journals and 95 ISSNs item by item. Each row in journal_registry records, in order, the publisher and print and electronic ISSNs. Online dates are distinguished from issue dates, and recent-month, historical, and PubMed journal windows are separated. Short-term cursors are not reused across runners; persistent checkpoints use dates and offsets.
+- V1.2.2　In manual mode, directories are checked against original titles, stable identifiers, and the research vocabulary for PMLR, ECVA, ACL, and IJCAI. Each source adds at most three records per batch, and one directory is rotated through each day. Only metadata and source links are retained. Directory availability, abstract status, and publication track are verified separately; acceptance rates for an entire edition cannot be inferred.
+- V1.2.1　MICCAI main-conference records are rechecked by title, first author, DOI, and LNCS volume number. Abstract located, rights pending verification, analyzable material, and interpreted are distinguished. Targeted follow-up checks are limited in volume and also continue four older windows. An access verification page is not a substitute for an abstract; no translation is generated when licensing is unclear.
+- V1.2.0　Prioritize upgrades to search and paper eligibility. Fix the re-evaluation scope at 617 papers, retaining initial identity and legacy academic scores. B00 pending determination, B04 vertical applications, and B05 cross-domain research supplement the original three categories. R and P are assessed separately; Q requires two full-text reviews across seven dimensions. Records below L2 retain access capability but are excluded from default statistics and new daily selections. See README for scope and budget controls. Weekly and monthly reports and reference management from the historical design remain future plans.
 
-## 阅读导航
+## Reading Guide
 
-| 阅读目标 | 对应章节 |
+| Reading goal | Relevant sections |
 |---|---|
-| 了解为什么做、为谁做 | [01 定位、品牌与边界](#pf01) · [02 参考项目与取舍](#pf02) |
-| 确认 7 个导航、4 个底部入口和阅读流程 | [03 页面与阅读流程](#pf03) · [热点新闻](#pf-news) · [科研日报](#pf-daily) |
-| 了解论文和新闻从何而来、如何合并 | [04 来源与接入顺序](#pf04) · [05 检索、补查与去重](#pf05) |
-| 确定检索范围 | [06 分类体系](#pf06) · [07 词库与判定规则](#pf07) |
-| 确定如何精选、如何解释 | [08 筛选、评分与排名](#pf08) · [09 解读与证据](#pf09) |
-| 确认工程结构和运行边界 | [10 数据设计](#pf10) · [11 自动化与技术架构](#pf11) · [轻量工程目录](#pf-tree) · [12 内容治理与风险](#pf12) |
-| 在独立工作区启动项目 | [首轮实施与交接](#pf-start) · [首批真实检索](#pf-pilot) |
-| 确定何时可以进入下一阶段 | [13 评测与验收](#pf13) · [14 版本路线](#pf14) · [15 待定事项与变更记录](#pf15) |
-| 查找具体清单 | [附录 A 会议与期刊](#pf-a) · [附录 B 检索词库](#pf-b) · [附录 C 模型、数据集与专题](#pf-c) · [附录 D 验收场景](#pf-d) |
+| Understand why this is being built and for whom | [01 Positioning, Brand, and Boundaries](#pf01) · [02 Reference Projects and Tradeoffs](#pf02) |
+| Confirm the 7 navigation items, 4 bottom links, and reading flow | [03 Pages and Reading Flow](#pf03) · [Top Stories](#pf-news) · [Research Daily](#pf-daily) |
+| Learn where papers and news come from and how they are merged | [04 Sources and Ingestion Order](#pf04) · [05 Search, Follow-up Checks, and Deduplication](#pf05) |
+| Determine the search scope | [06 Taxonomy](#pf06) · [07 Vocabulary and Decision Rules](#pf07) |
+| Determine how selections are made and explained | [08 Filtering, Scoring, and Ranking](#pf08) · [09 Interpretation and Evidence](#pf09) |
+| Confirm the engineering structure and operational boundaries | [10 Data Design](#pf10) · [11 Automation and Technical Architecture](#pf11) · [Lightweight Engineering Directory](#pf-tree) · [12 Content Governance and Risks](#pf12) |
+| Start the project in an independent workspace | [Initial Implementation and Handoff](#pf-start) · [First Real Searches](#pf-pilot) |
+| Determine when it is ready to enter the next phase | [13 Evaluation and Acceptance](#pf13) · [14 Version Roadmap](#pf14) · [15 Open Items and Change Log](#pf15) |
+| Find specific lists | [Appendix A: Conferences and Journals](#pf-a) · [Appendix B: Search Vocabulary](#pf-b) · [Appendix C: Models, Datasets, and Topics](#pf-c) · [Appendix D: Acceptance Scenarios](#pf-d) |
 
-### 一页摘要
+### One-page Summary
 
-**读者每天用 5～15 分钟回答三个问题。** 今天发生了哪些与我的方向相关的事？哪些论文值得精读？我关注的研究是否有新版本、代码、权重或更正？
+**Readers spend 5–15 minutes a day answering three questions.** What happened today that is relevant to my field? Which papers are worth reading closely? Has any research I follow received a new version, code, weights, or a correction?
 
-**本次修订**　热点新闻、科研日报和独立开源资源页进入首版。学术论文仍是研究证据的主要入口。新闻按事件整理，论文按研究归并，日报引用两者及相关资源。三处内容通过稳定链接互相核对。
+**This revision**　Top Stories, Research Daily, and an independent open-source resources page are included in the first release. Academic papers remain the primary entry point to research evidence. News is organized by event, papers by research, and the daily report cites both along with related resources. The three content areas can be cross-checked through stable links.
 
-| 决策 | 当前规划 |
+| Decision | Current plan |
 |---|---|
-| 内容范围 | 三个核心研究方向、七个扩展方向，交叉覆盖通用方法、医学影像和遥感影像 |
-| 发现策略 | 广泛检索后分级处理。论文库优先少漏，首页精选优先准确，旧论文补录与新作分开 |
-| 可信度 | 每篇研究有稳定身份，每个版本有出处，每条关键结论可追溯。明确区分作者陈述、平台归纳和研究设想 |
-| 阅读体验 | 从总览进入热点新闻、学术论文、顶会顶刊、开源资源、科研日报和我的收藏。底部常驻 GitHub、邮件订阅、致谢、反馈 |
-| 初期形态 | Python 离线处理、SQLite、静态 HTML 和分片数据，浏览器保存个人阅读状态。首版无需注册账号 |
-| 首个可验证目标 | 在十个检索主题上试查四个论文来源和 2～3 个新闻来源，交付可复查的真实记录、缺口和失败原因 |
-| 内容规模 | 试点后逐批接入 8～12 个核心学术与资源来源，分年份回溯 2020 年以来文献，按需补录经典工作。新闻来源单独计数 |
-| 成功标准 | 独立样本验证召回、精准度、分类、去重、事实支持与时效。来源缺失时如实展示缺口 |
+| Content scope | Three core research directions and seven expanded directions, spanning general methods, medical imaging, and remote sensing imagery |
+| Discovery strategy | Search broadly, then process in stages. Prioritize low omission rates in the paper library and accuracy in homepage selections; keep backfilled older papers separate from new work |
+| Trustworthiness | Every research work has a stable identity, every version has a source, and every key conclusion is traceable. Clearly distinguish author statements, platform summaries, and research hypotheses |
+| Reading experience | Navigate from the overview to Top Stories, academic papers, top conferences and journals, open-source resources, Research Daily, and My Bookmarks. GitHub, email subscription, acknowledgments, and feedback remain fixed at the bottom |
+| Initial form | Offline processing in Python, SQLite, static HTML, and sharded data; personal reading status is saved in the browser. No account registration is needed for the first release |
+| First verifiable goal | Run trial searches on ten search topics across four paper sources and 2–3 news sources, delivering real records, gaps, and failure reasons that can be checked |
+| Content scale | After the pilot, incrementally add 8–12 core academic and resource sources; backfill literature by year from 2020 onward and add classic works as needed. Count news sources separately |
+| Success criteria | Validate recall, precision, classification, deduplication, factual support, and timeliness on independent samples. Show gaps honestly when sources are missing |
 
 ---
 
 <a id="pf01"></a>
 
-## 01　定位、品牌与边界
+## 01　Positioning, Brand, and Boundaries
 
-### 1.1 品牌
+### 1.1 Brand
 
-| 要素 | 规划 |
+| Element | Plan |
 |---|---|
-| 英文名称 | PaperFathom |
-| 中文名称 | 研海 |
-| 命名含义 | Paper 表示论文。Fathom 兼有测量水深、深入理解之意，呼应从发现到理解的阅读过程 |
-| 仓库名建议 | `PaperFathom` |
-| Python 包名建议 | `paperfathom` |
-| 候选域名 | `paperfathom.com`，备选 `paperfathom.ai`、`paperfathom.org`。均为命名意向，未登记为已持有资产 |
-| 品牌视觉 | 深海蓝与海洋青。可探索将字母 PF、纸页和海面轮廓融入独立标志 |
-| 交互气质 | 信息密度适中、学术表达克制、来源清楚，优先照顾长时间阅读和手机浏览 |
-| 对外定位 | 发现、筛选、理解、追踪、启发。所有推荐最终指向可核实的研究来源 |
+| English name | PaperFathom |
+| Chinese name | Research Ocean |
+| Name meaning | Paper refers to research papers. Fathom means both measuring depth and understanding deeply, echoing the reading process from discovery to understanding |
+| Suggested repository name | `PaperFathom` |
+| Suggested Python package name | `paperfathom` |
+| Candidate domains | `paperfathom.com`, with `paperfathom.ai` and `paperfathom.org` as alternatives. These are naming intentions; none is registered as an owned asset |
+| Brand visuals | Deep-sea blue and ocean teal. Explore incorporating the letters PF, paper pages, and the outline of the sea surface into a distinctive logo |
+| Interaction style | Moderate information density, restrained academic language, and clear sourcing, with long reading sessions and mobile browsing prioritized |
+| Public positioning | Discover, filter, understand, track, inspire. Every recommendation ultimately points to a verifiable research source |
 
-名称与域名正式使用前重新核查可用性及潜在品牌冲突。规划不包含域名注册、标志制作或对外发布。
+Recheck availability and potential brand conflicts before formally using the name or domains. This plan does not include domain registration, logo creation, or public release.
 
-### 1.2 主要用户与使用场景
+### 1.2 Primary Users and Use Cases
 
-| 用户 | 时间与目标 | 典型操作 | 希望得到的结果 |
+| User | Time and goal | Typical actions | Desired outcome |
 |---|---|---|---|
-| 博士生、研究人员 | 每天 5～15 分钟 | 先读科研日报，按方向查看新闻和未读论文，展开推荐理由 | 决定今天精读哪几篇，保存后续要跟进的资源 |
-| 开始新课题的研究者 | 半小时完成初筛 | 组合任务、模态、时间、发表状态，保存查询并导出 | 可核查的候选文献清单 |
-| 算法与复现实验人员 | 找可运行的工作 | 筛选权重、训练配置、数据、许可，查看最近更新 | 评估复现条件与成本 |
-| 医学、遥感等交叉领域研究者 | 找到领域外可借鉴的方法 | 从任务或技术机制进入，查看通用论文与迁移假设 | 区分直接证据和待验证的启发 |
-| 课题组负责人 | 每周掌握方向变化 | 阅读周报、聚合趋势与代表论文 | 确定组会讨论材料和后续跟踪主题 |
+| PhD students and researchers | 5–15 minutes a day | Read Research Daily first, browse news and unread papers by field, and expand recommendation rationales | Decide which papers to read closely today and save resources to follow up on later |
+| Researchers starting a new project | Complete initial screening in half an hour | Combine tasks, modalities, time, and publication status; save queries and export | A verifiable list of candidate literature |
+| Algorithm and reproducibility researchers | Find work that can be run | Filter by weights, training configuration, data, and license; view recent updates | Assess reproducibility conditions and cost |
+| Researchers in interdisciplinary fields such as medicine and remote sensing | Find methods from other fields that may be useful | Start from a task or technical mechanism; view general papers and transfer assumptions | Distinguish direct evidence from hypotheses to validate |
+| Research group leads | Keep up with changes in the field each week | Read weekly reports, aggregated trends, and representative papers | Choose materials for group meetings and topics for follow-up |
 
-### 1.3 首版交付边界
+### 1.3 Initial Release Scope
 
-**包含**
+**Included**
 
-- 定时发现公开研究题录，按权利与可用性补充摘要、分析及原文链接。
-- 主题分类、可解释推荐、跨源归并、版本更新、发布状态和勘误追踪。
-- 七个一级页面与四个底部入口。提供中文优先的静态检索、新闻事件时间线、开源资源索引、研究矩阵、个人收藏、引用导出与日期归档。
-- 每日编排《研海 · AI 科研日报》，提供网页版、Markdown 导出及 RSS。真实邮件服务列入下一阶段，首版交代订阅状态与可用方式。
-- 可配置的来源、词库、分类、提示词、预算、评测样本和运行状态报告。
+- Discover public research records on a schedule, supplementing them with abstracts, analysis, and links to full text subject to rights and availability.
+- Topic classification, explainable recommendations, cross-source deduplication, version updates, publication status, and correction tracking.
+- Seven top-level pages and four bottom navigation entries. Provide Chinese-first static search, a news-event timeline, an open-source resource index, a research matrix, personal bookmarks, citation export, and date archives.
+- Curate the daily YanHai · AI Research Daily, with a web version, Markdown export, and RSS. A real email service is deferred to the next phase; the initial release will explain subscription status and available options.
+- Configurable sources, vocabularies, categories, prompts, budgets, evaluation samples, and run-status reports.
 
-**暂缓或明确排除**
+**Deferred or explicitly excluded**
 
-- 首版不做社区、评论、付费会员、跨端账户、云端私人笔记、大型后台或通用论文聊天。
-- 不默认下载、镜像或批量公开受限全文，不依赖机构登录、非公开审稿内容或绕开来源限制的采集方式。
-- 不代替系统综述、同行评审、临床判断或论文原创性审查。不会因为仓库公开就宣称论文已被成功复现。
-- 不读取 ResearchHelix 的项目、日志、模型、提示词、数据库或研究数据。未来可用标准引用格式由用户自主转移公开题录。
-- 热点新闻限于能对应到研究方向的科研进展、模型发布、资源与会刊动态。泛行业营销、股价融资、与科研无关的时政和未经证实的传言不进入公开推荐。
+- The initial release will not include a community, comments, paid memberships, cross-device accounts, private cloud notes, a large-scale backend, or general-purpose paper chat.
+- Do not download, mirror, or publicly distribute restricted full text in bulk by default; do not rely on institutional login, non-public peer-review content, or collection methods that bypass source restrictions.
+- Does not replace systematic reviews, peer review, clinical judgment, or paper originality checks. A public repository does not mean a paper has been successfully reproduced.
+- Does not read ResearchHelix projects, logs, models, prompts, databases, or research data. In the future, users may independently transfer public research records using standard citation formats.
+- Trending news is limited to research advances, model releases, resources, and conference or journal updates relevant to research fields. General industry marketing, stock prices and financing, current affairs unrelated to research, and unverified rumors are excluded from public recommendations.
 
-### 1.4 长期设计原则
+### 1.4 Long-Term Design Principles
 
-1. **发现与推荐分开。** 低热度、未开源、刚发布的相关研究都能进入检索范围。
-2. **同一研究只计一次。** 同一个研究的不同版本应可独立访问，相关但贡献不同的工作应分开。
-3. **证据决定能说到哪一步。** 缺失、未核实、确认没有、受限访问各有独立含义。
-4. **尊重领域差异。** 通用方法、医学影像和遥感影像分别校准，不让体量最大的方向占满每一期。
-5. **失败可见、恢复可追。** 零结果、接口失败、覆盖截断和模型排队都需要区分。
-6. **轻量和可迁移。** 从公开元数据和可重建的静态内容起步，依据实测负载决定何时引入服务器。
+1. **Separate discovery from recommendation.** Relevant research with low visibility, no open source, or a recent release should still be searchable.
+2. **Count each study only once.** Different versions of the same study should remain independently accessible; related works with different contributions should remain separate.
+3. **Let evidence determine what can be claimed.** Missing, unverified, confirmed absent, and access-restricted each have distinct meanings.
+4. **Respect differences between fields.** Calibrate general methods, medical imaging, and remote sensing separately so the largest field does not dominate every issue.
+5. **Make failures visible and recovery traceable.** Distinguish zero results, interface failures, truncated coverage, and model queuing.
+6. **Keep it lightweight and portable.** Start with public metadata and reproducible static content; use measured load to determine when to introduce a server.
 
 <a id="pf02"></a>
 
-## 02　参考项目与取舍
+## 02　Reference Projects and Trade-offs
 
-| 参考项目 | 重点借鉴 | PaperFathom 的具体转化 |
+| Reference project | Key ideas borrowed | How PaperFathom adapts them |
 |---|---|---|
-| [AIHOT](https://github.com/KKKKhazix/AIHOT) | [热点与精选](https://aihot.news/)、候选筛选、关系归组、复评和预算 | 多篇报道归为一个事件。事件热度和论文学术评价分别计算 |
-| [AI4Health-Hub](https://github.com/ChunXiaostudy/AI4Health-Hub) | [每日首页](https://chunxiaostudy.github.io/AI4Health-Hub/)、[论文库](https://chunxiaostudy.github.io/AI4Health-Hub/papers/)、中文导读、周报、归档、来源状态 | 采用按日发布与长期检索共用题录的组织方式，增加多维分类、状态核验与缺失信息提示 |
-| [AISafetyHot](https://github.com/wuyoscar/AISafetyHot) | [热点新闻](https://aisafetyhot.com/zh/hot)、[论文发现](https://aisafetyhot.com/zh/papers)、[日报](https://aisafetyhot.com/zh/daily)、[订阅](https://aisafetyhot.com/zh/newsletter)、[致谢](https://aisafetyhot.com/zh/about)与[反馈](https://aisafetyhot.com/zh/board) | 研究者可从动态查原论文、从论文找开源材料、从日报回看进展。按研海自己的任务、方向和应用领域设计阅读顺序 |
+| [AIHOT](https://github.com/KKKKhazix/AIHOT) | [Trending and featured items](https://aihot.news/), candidate screening, relation grouping, review, and budgets | Group multiple reports under one event. Calculate event popularity and academic assessment of papers separately |
+| [AI4Health-Hub](https://github.com/ChunXiaostudy/AI4Health-Hub) | [Daily homepage](https://chunxiaostudy.github.io/AI4Health-Hub/), [paper library](https://chunxiaostudy.github.io/AI4Health-Hub/papers/), Chinese-language guides, weekly reports, archives, and source status | Use a shared set of research records for daily publication and long-term search; add multidimensional classification, status verification, and missing-information notices |
+| [AISafetyHot](https://github.com/wuyoscar/AISafetyHot) | [Trending news](https://aisafetyhot.com/zh/hot), [paper discovery](https://aisafetyhot.com/zh/papers), [daily reports](https://aisafetyhot.com/zh/daily), [subscriptions](https://aisafetyhot.com/zh/newsletter), [acknowledgments](https://aisafetyhot.com/zh/about), and [feedback](https://aisafetyhot.com/zh/board) | Researchers can go from updates to original papers, from papers to open-source materials, and from daily reports to past developments. Design the reading flow around Yan Hai's own tasks, fields, and application areas |
 
-进一步参考 [AIHOT 的精选与校准](https://github.com/KKKKhazix/AIHOT/blob/main/docs/selection.md)、[关系评测](https://github.com/KKKKhazix/AIHOT/blob/main/docs/grouping.md)、[AI4Health 的评分档位](https://github.com/ChunXiaostudy/AI4Health-Hub/blob/main/prompts/score_rubric.md) 和[来源状态页](https://chunxiaostudy.github.io/AI4Health-Hub/status.html)。
+Further references: [AIHOT's featured selections and calibration](https://github.com/KKKKhazix/AIHOT/blob/main/docs/selection.md), [relation evaluation](https://github.com/KKKKhazix/AIHOT/blob/main/docs/grouping.md), [AI4Health's scoring tiers](https://github.com/ChunXiaostudy/AI4Health-Hub/blob/main/prompts/score_rubric.md), and [source status page](https://chunxiaostudy.github.io/AI4Health-Hub/status.html).
 
-### 2.1 三个关键取舍
+### 2.1 Three Key Trade-offs
 
-- 同一篇论文同时被多个平台索引，只增加可核验来源。重复转载、索引数量和媒体声量不提高学术分。
-- 记录一次投稿、一次接收、一次开源之间的历史关联，同时保留每项事件所对应的证据与时间。
-- 页面设计优先解决检索、浏览和引用。关系图谱在实体归并可靠之后再做，不能取代可搜索的表格和列表。
+- When multiple platforms index the same paper, add only verifiable sources. Reposts, index counts, and media attention do not increase the academic score.
+- Record the historical links between a submission, an acceptance, and an open-source release, while preserving the evidence and time associated with each event.
+- Prioritize search, browsing, and citation in page design. Build relationship graphs only after entity resolution is reliable; they must not replace searchable tables and lists.
 
-### 2.2 独立实现与致谢
+### 2.2 Independent Implementation and Acknowledgments
 
-后续在 `REFERENCE_REVIEW.md` 中逐项区分公开仓库可见内容、实际网站交互和研海自主决策。每项记录参考链接、查看日期、要解决的问题、采用或舍弃的原因和原创实现思路。未能查看的页面标为未核验，不根据网页表现推断其内部实现。
+In `REFERENCE_REVIEW.md`, distinguish item by item between content visible in public repositories, actual website interactions, and Yan Hai's independent decisions. For each item, record the reference link, date viewed, problem to solve, reasons for adoption or rejection, and original implementation approach. Mark pages that could not be viewed as unverified; do not infer internal implementation from website behavior.
 
-独立设计品牌、标志、文案、布局、配色、图标、组件、数据结构、评分、提示词与代码。禁止直接搬用参考项目的源码、目录骨架、页面素材、已有数据、日报内容或整段提示词。评审时检查是否仅改名换色，重点检查导航以外的内容层次、交互和信息组织。公开致谢保留三个项目及其作者链接。
+Design the brand, logo, copy, layout, color palette, icons, components, data structures, scoring, prompts, and code independently. Do not directly reuse source code, directory structures, page assets, existing data, daily report content, or entire prompts from reference projects. During review, check that the result is not merely a renamed, recolored version, focusing on content hierarchy, interactions, and information organization beyond navigation. Public acknowledgments will retain links to all three projects and their authors.
 
-自身代码拟采用 MIT，发布前单独确认。引入第三方依赖或素材需逐项核对具体版本、许可与署名。论文、报道、模型、数据和其他条目归相应权利人所有，代码许可不覆盖这些内容。
+The project's own code is planned for release under MIT, subject to separate confirmation before publication. Check the specific version, license, and attribution requirements for each third-party dependency or asset. Papers, reports, models, data, and other items remain the property of their respective rights holders; the code license does not cover them.
 
 <a id="pf03"></a>
 
-## 03　页面与阅读流程
+## 03　Pages and Reading Flow
 
-### 工程增补记录 · 产品与阅读
-PaperFathom · 研海面向视觉、多模态、世界模型及医学与遥感研究者。发现、筛选、理解、追踪、启发五类需求共用可追溯记录。深海蓝与海洋青、原创矢量图标、桌面侧栏、移动抽屉。中文优先，支持英文及浅色、系统、深色。无数据不显示模拟指标。
+### Engineering Supplement · Product and Reading
+PaperFathom · YanHai serves researchers in vision, multimodal learning, world models, medicine, and remote sensing. Five needs—discovery, filtering, understanding, tracking, and inspiration—share traceable records. Deep-sea blue and ocean teal, original vector icons, a desktop sidebar, and a mobile drawer. Chinese-first, with English and light, system, and dark themes. No simulated metrics when data is unavailable.
 
-主导航严格七项，顺序固定。
+The main navigation has exactly seven items, in a fixed order.
 
-1. 总览。日期、最近成功更新、全站搜索、收录、热点、开源、推荐、七日趋势、方向 × 应用矩阵、当日日报与源状态。矩阵单元格转入筛选，跨标签计数不相加。
-2. 热点新闻。24 小时、72 小时、7 天和 30 天窗口内浏览事件、报道、实质进展和讨论。独立识别发布、更新、转载与不同模型版次。时间线保留出处、时间、分歧和更正，展示关注度构成及变化。
-3. 学术论文。发现、最新发表、今日收录、推荐、全库、矩阵与专题为二级入口。标题、摘要、作者、机构、标识、日期、分类、发表与资源等组合查询，支持排序分页和分享。详情按材料展示双语题名、证据、方法、实验、局限、关联研究与资源、版次、BibTeX 和 RIS。授权范围外只给原文入口。
-4. 顶会顶刊。会议、期刊、最新接收与发表按年份和任务等筛选。投稿、审稿、接收、出版、撤回、撤稿分别核验，主会、Workshop 和 Findings 另记。不猜会刊等级。
-5. 开源资源。代码、权重、数据集及基准，记录官方或第三方、许可、访问、维护、训练与评估条件。存在仓库不等于复现。
-6. 科研日报。研海 · AI 科研日报（PaperFathom Research Daily）按北京时间一日一期。同日增补不换号，跨日只重报实质变化。保存日期、星期、连续号、更新时间、真实计数、阅读时长、内容版本和目录。按当日材料展示头条、看点、热点、必读、三方向、两应用、开源、会刊与跨领域启发。空栏略过，补录单列，撤稿和重大更正回传历史期次。支持目录跳转、前后期、阅读位置、分享、收藏、合订与 Markdown 导出。
-7. 我的收藏。新闻、论文、资源、专题、待读和已读先保存在本地浏览器。支持查找、备份恢复，后续增加对比及标准格式导出。
+1. Overview. Date, latest successful update, site-wide search, indexed content, trending items, open source, recommendations, seven-day trends, direction × application matrix, daily brief, and source status. Matrix cells open filtered results; counts across tags are not additive.
+2. Top Stories. Browse events, coverage, substantive developments, and discussion within 24-hour, 72-hour, 7-day, and 30-day windows. Distinguish announcements, updates, reposts, and different model versions. Timelines retain sources, timestamps, disagreements, and corrections, and show the composition and change in attention.
+3. Papers. Discovery, Latest publications, added today, recommendations, all papers, matrix, and topics are secondary entry points. Combine searches across titles, abstracts, authors, institutions, identifiers, dates, categories, publication, and resources; sort, paginate, and share. Detail pages present bilingual titles, evidence, methods, experiments, limitations, related work and resources, versions, BibTeX, and RIS. Outside the scope of available permissions, provide only a link to the original.
+4. Conferences and Journals. Filter conferences, journals, latest acceptances, and publications by year, task, and other criteria. Verify submission, review, acceptance, publication, withdrawal, and retraction separately; record main conferences, Workshops, and Findings separately. Do not guess venue rankings.
+5. Open-Source Resources. Code, weights, datasets, and benchmarks; record whether official or third-party, license, access, maintenance, and training and evaluation conditions. A repository’s existence does not imply reproducibility.
+6. Research Daily. YanHai · AI Research Daily (PaperFathom Research Daily) publishes one issue per day in Beijing time. Additions on the same day do not change the issue number; across days, report only substantive changes. Preserve date, weekday, sequential number, update time, actual counts, reading time, content version, and table of contents. Based on that day’s materials, present headlines, highlights, trending topics, must-reads, three research directions, two applications, open source, conferences and journals, and cross-disciplinary insights. Omit empty sections; list late additions separately; feed retractions and major corrections back into historical issues. Support table-of-contents navigation, previous/next issues, reading position, sharing, bookmarking, bound volumes, and Markdown export.
+7. My Bookmarks. News, papers, resources, topics, to-read, and read items are first saved in the local browser. Support search and backup and restore; comparison and standard-format export will be added later.
 
-底部固定 **GitHub、邮件订阅、致谢、反馈**。远端未创建时不设假地址。先支持 RSS，邮件待授权后双重确认、可退订、偏好与隐私管理。致谢说明参考、依赖、来源、评分、人工智能和权属。反馈覆盖纠错、移除和来源推荐，不模拟已提交。
+The bottom bar is fixed: **GitHub, Email Subscription, Acknowledgments, Feedback**. Do not use fake addresses when remote destinations have not been set up. Support RSS first; email, once authorized, requires double confirmation and supports unsubscribe, preferences, and privacy management. Acknowledgments explain references, dependencies, sources, ratings, AI use, and rights. Feedback covers corrections, removals, and source suggestions; do not simulate a submitted response.
 
 
-### 3.1 七个一级导航与四个底部入口
+### 3.1 Seven Main Navigation Items and Four Bottom Entries
 
-桌面端采用左侧栏，品牌置顶。**总览 → 热点新闻 → 学术论文 → 顶会顶刊 → 开源资源 → 科研日报 → 我的收藏** 是一级导航的固定顺序。默认打开总览。七项都纳入 V1.0.0 验收，尚未交付的功能不放空按钮。
+On desktop, use a left sidebar with the brand at the top. **Overview → Top Stories → Papers → Conferences and Journals → Open-Source Resources → Research Daily → My Bookmarks** is the fixed order of the main navigation. Open Overview by default. All seven items are included in V1.0.0 acceptance; do not show empty buttons for features not yet delivered.
 
-| 顺序 | 一级导航 | 读者来这里做什么 | 首版主要去向 |
+| Order | Main navigation | What readers come here to do | Main destinations in the first release |
 |---|---|---|---|
-| 01 | 总览 | 快速了解今天的变化 | 搜索、重点事件、推荐论文、开源进展、研究矩阵、当期日报 |
-| 02 | 热点新闻 | 了解事件来龙去脉 | 热门、最新动态、事件进展、来源与关联成果 |
-| 03 | 学术论文 | 查找、筛选、核对和引用论文 | 论文发现、最新发表、今日收录、重点推荐、全部论文、研究矩阵 |
-| 04 | 顶会顶刊 | 从出版渠道进入 | 会议、期刊、年份、轨道、接收与出版状态、覆盖说明 |
-| 05 | 开源资源 | 找到可以检查和使用的材料 | 代码、模型权重、数据集、评测基准、官方性与许可 |
-| 06 | 科研日报 | 按天阅读经过筛选的研究进展 | 最新一期、日期选择、历史合订本、分享、Markdown、RSS |
-| 07 | 我的收藏 | 回到个人待办与阅读进度 | 论文、新闻、资源、日报、关注专题、待读、已读、导入导出 |
+| 01 | Overview | Quickly understand what changed today | Search, key events, recommended papers, open-source progress, research matrix, current daily issue |
+| 02 | Top Stories | Understand the background and development of events | Trending, latest developments, event progress, sources and related work |
+| 03 | Papers | Find, filter, verify, and cite papers | Paper discovery, Latest publications, added today, top recommendations, all papers, research matrix |
+| 04 | Conferences and Journals | Browse by publication venue | Conferences, journals, year, track, acceptance and publication status, coverage notes |
+| 05 | Open-Source Resources | Find materials to inspect and use | Code, model weights, datasets, evaluation benchmarks, official status, and licenses |
+| 06 | Research Daily | Read curated research developments by day | Latest issue, date selection, bound archive, sharing, Markdown, RSS |
+| 07 | My Bookmarks | Return to personal tasks and reading progress | Papers, news, resources, daily issues, followed topics, to-read, read, import and export |
 
-研究方向和应用领域是跨页筛选条件。最新动态归入热点新闻，新收录论文归入学术论文。研究矩阵、研究趋势、专题跟踪、论文对比、详情和归档均在对应页面内进入。保留可直接打开的链接，选中所属一级导航。栏目增加时优先使用二级页签。
+Research directions and application areas are cross-page filters. Latest developments belong under Top Stories; newly indexed papers belong under Papers. The research matrix, research trends, topic tracking, paper comparisons, details, and archive are accessed within their respective pages. Keep directly accessible links and select the corresponding main navigation item. Prefer secondary tabs when adding sections.
 
-**侧栏底部按下表顺序固定四个辅助入口**。小屏放入同一个抽屉底部。未配置外部服务时，入口打开真实的状态说明和可执行的替代操作。
+**Fix the four auxiliary entries at the bottom of the sidebar in the order shown below**. On small screens, place them at the bottom of the same drawer. If external services are not configured, entries open a genuine status explanation and an actionable alternative.
 
-| 入口 | 首版交互 | 配置与边界 |
+| Entry | First-release interaction | Configuration and boundaries |
 |---|---|---|
-| GitHub | 打开研海自己的公开仓库。未发布时显示项目版本、开源状态和说明 | 仅使用已核验的公开地址，禁止链接参考项目冒充本站仓库 |
-| 邮件订阅 | 展示科研日报、方向、频率与订阅状态。首版提供可复制的 RSS 地址和订阅说明 | 邮件服务未获准启用期间不收集邮箱，不显示订阅成功。正式投递见 12.4 |
-| 致谢 | 列出参考项目、原始数据源、研究作者、开源工具、许可与独立实现声明 | 同页进入关于本站、评分标准、AI 使用说明、来源状态和更新记录 |
-| 反馈 | 支持错误纠正、论文推荐、新闻补充、来源建议、撤稿与版权反馈、功能建议 | 预填公开条目链接、版本和问题类型。可复制反馈文本，有授权渠道时由读者确认提交。公开前提示隐私风险 |
+| GitHub | Open YanHai’s own public repository. Before release, show the project version, open-source status, and an explanation | Use only verified public URLs; never link to a reference project as if it were this site’s repository |
+| Email Subscription | Show Research Daily, directions, frequency, and subscription status. The first release provides a copyable RSS address and subscription instructions | Do not collect email addresses or show subscription success while email service is not authorized. See 12.4 for formal delivery |
+| Acknowledgments | List reference projects, original data sources, research authors, open-source tools, licenses, and a statement of independent implementation | On the same page, provide About, rating criteria, AI use disclosure, source status, and update history |
+| Feedback | Support error corrections, paper recommendations, news additions, source suggestions, retraction and copyright feedback, and feature suggestions | Pre-fill the public entry link, version, and issue type. Feedback text can be copied; where an authorized channel exists, readers confirm submission. Warn about privacy risks before publication |
 
-语言与外观为独立控件。提供中文与 English 界面切换，原始论文标题一并保留，未翻译内容明确标记。主题提供浅色、跟随系统、深色。手机端抽屉可用键盘关闭，关闭后焦点回到打开按钮。侧栏过矮时允许滚动，四个入口不能遮住第七项。
+Language and appearance are separate controls. Provide Chinese and English interface switching, retain original paper titles, and clearly mark untranslated content. Themes: light, follow system, and dark. On mobile, the drawer can be closed with the keyboard, returning focus to the button that opened it. Allow the sidebar to scroll when it is too short; the four entries must not obscure the seventh item.
 
-### 3.2 总览与研究矩阵
+### 3.2 Overview and Research Matrix
 
-**阅读顺序**　先看更新范围，再判断要读什么，最后进入原始证据。总览用于快速分流，热点页承载事件时间线，日报提供完整的当日阅读顺序。
+**Reading order**　First check the scope of updates, then decide what to read, and finally go to the original evidence. Overview provides quick routing, the Top Stories page carries event timelines, and the daily brief provides the full reading order for the day.
 
-下图仅说明内容位置，数量与时间为虚构示意。实际版面使用研海自己的字号、留白和图标体系。
+The figure below illustrates content placement only; quantities and times are fictional examples. The actual layout uses YanHai’s own typography, whitespace, and icon system.
 
 ```text
-PaperFathom · 研海          12 月 26 日  周六    上次更新 07:36    中文   跟随系统
-                         检索论文、新闻、模型、作者、机构、资源或标识符
-总览                      今日收录 76 篇   实质更新 8 篇   新事件 6 件   新增资源 5 项
-热点新闻                   9 个来源成功，1 个待补查    查看覆盖详情
-学术论文                   全部方向  计算机视觉  多模态  世界模型  更多
-顶会顶刊                   全部领域  通用方法    医学影像  遥感影像
-开源资源
-科研日报                   前沿热点                          最近一期科研日报
-我的收藏                   今日必读与前沿新作                 最新开源
-                         研究矩阵                          近七日变化
+PaperFathom · YanHai          December 26  Saturday    Last updated 07:36    Chinese   Follow system
+                         Search papers, news, models, authors, institutions, resources, or identifiers
+Overview                      Added today 76 papers   Substantive updates 8 papers   New events 6   New resources 5
+Top Stories                   9 sources successful, 1 pending review    View coverage details
+Papers                   All directions  Computer Vision  Multimodal  World Models  More
+Conferences and Journals                   All fields  General methods    Medical imaging  Remote sensing imagery
+Open-Source Resources
+Research Daily                   Trending topics                          Latest Research Daily
+My Bookmarks                   Today’s Must-Reads & Frontier Work                 Latest Open Source
+                         Research Matrix                          7-Day Changes
 
-GitHub                   查看全部论文     查看全部事件     回到所选日期
-邮件订阅
-致谢
-反馈
+GitHub                   View All Papers     View All Events     Return to Selected Date
+Email Subscription
+Acknowledgments
+Feedback
 ```
 
-1. 日期默认北京时间今天。收录拆为新作与历史补录，更新按有实质进展的研究去重。各类数字均能点入同口径列表，论文、事件、资源和来源数分开显示。
-2. 搜索在当前索引覆盖范围内按论文、新闻、资源分组。方向、领域与日期随链接传递，返回时恢复筛选和滚动位置。私人阅读状态留在本机。
-3. 无合格必读时优先展示有依据的前沿新作。日报尚未编发时显示最近一期的实际日期与当期状态。部分来源失败时标注缺口，不把缺失写成零。
-4. 近七日变化用相邻等长窗口对比，贡献明细可展开。来源覆盖变化、补录和小样本单独提示。趋势详情后续增加 30 天、90 天与专题对比。
+1. The default date is today in Beijing time. Coverage is divided into new work and historical backfills; updates are deduplicated by substantive research progress. All counts link to lists using the same criteria, with papers, events, resources, and sources shown separately.
+2. Search groups results within the current index coverage by papers, news, and resources. Directions, fields, and dates carry through links; returning restores filters and scroll position. Private reading status stays on this device.
+3. If there are no qualifying must-reads, evidence-backed frontier work is prioritized. If the daily digest has not yet been compiled, the actual date and status of the latest issue are shown. Gaps are noted when some sources fail; missing data is not represented as zero.
+4. 7-Day Changes compares adjacent windows of equal length, with expandable contribution details. Changes in source coverage, backfills, and small samples are flagged separately. Trend details will later add 30-day, 90-day, and topic comparisons.
 
-**研究矩阵**　总览默认展示三个核心方向与三个应用领域的 3 × 3 表格。进入学术论文后可展开到 A01～A10 与 B01～B03 的 10 × 3 矩阵。默认按主方向和有直接证据的应用标签统计。选择交叉研究时纳入次方向，清楚标注口径。
+**Research Matrix**　The overview shows a 3 × 3 table by default, covering three core directions and three application fields. In Academic Papers, expand to a 10 × 3 matrix of A01–A10 and B01–B03. By default, counts use primary directions and application tags supported by direct evidence. When cross-disciplinary research is selected, secondary directions are included and the counting criteria are clearly stated.
 
-每格按研究 ID 去重。点击“世界模型 × 遥感影像”后，保留时间、方向口径和 B03 条件，显示构成该数字的论文。多领域研究可在多格出现，合计重新按 ID 去重。潜在迁移、未分类记录与新闻均不进入格内数量。覆盖不全时在表头说明缺口，另列待分类数量。
+Each cell is deduplicated by research ID. After clicking “World Models × Remote Sensing Imagery,” the time range, direction criteria, and B03 condition are retained, and the papers contributing to that count are shown. Research spanning multiple fields may appear in multiple cells; totals are deduplicated by ID. Potential transfers, unclassified records, and news are excluded from cell counts. If coverage is incomplete, the gap is noted in the table header, and the number of records awaiting classification is listed separately.
 
-### 3.3 论文卡片
+### 3.3 Paper Cards
 
-**始终展示**　推荐级别、原始来源、发表状态、首次公开日期、中英文标题、主要作者、一句话贡献、研究标签、解读依据、可用资源和收藏入口。
+**Always shown**　Recommendation level, original source, publication status, first public date, Chinese and English titles, main authors, one-sentence contribution, research tags, basis for the analysis, available resources, and bookmark control.
 
-**按需展开**　研究问题、关键创新、核心结果、适用条件、主要局限、推荐理由、评分拆解、来源与最近变化。
+**Expand as needed**　Research question, key innovation, core results, conditions of applicability, main limitations, reasons for recommendation, score breakdown, sources, and recent changes.
 
-**操作**　原文、PDF、官方代码、模型、数据集、详细解读、复制引用、收藏、标记已读。只显示已经核实或明确标注来源的链接。论文对比在 V1.1.0 交付后开放。
+**Actions**　Original paper, PDF, official code, model, dataset, detailed analysis, copy citation, bookmark, mark as read. Only links that have been verified or whose source is clearly identified are shown. Paper comparison will be available after V1.1.0 ships.
 
-> **虚构卡片示例｜前沿新作 · 预印本 · 仅据摘要**
+> **Fictional Card Example｜Frontier Work · Preprint · Abstract Only**
 >
-> **面向三维 CT 视觉语言模型的器官感知 Token 压缩**
+> **Organ-Aware Token Compression for 3D CT Vision-Language Models**
 > *Organ-Aware Token Compression for Volumetric CT Vision-Language Models*
 >
-> 作者在编码阶段按器官区域分配视觉 Token，研究降低三维 CT 输入开销的方法。
-> **值得关注**　给出了区域感知的压缩思路。摘要没有报告小病灶分层结果，尚不能判断压缩对细粒度识别的影响。
-> **标签**　多模态 · 医学影像 · CT · 三维 · Token 压缩。
-> **待核实**　外部验证、训练成本、代码状态。暂不显示完整学术分。
+> The authors allocate visual tokens by organ region during encoding and investigate ways to reduce the input cost of 3D CT.
+> **Why It Matters**　Presents a region-aware compression approach. The abstract does not report results stratified by small lesions, so the impact of compression on fine-grained recognition cannot yet be assessed.
+> **Tags**　Multimodal · Medical Imaging · CT · 3D · Token Compression.
+> **To Verify**　External validation, training cost, code status. A full academic score is not shown yet.
 
-### 3.4 学术论文与高级检索
+### 3.4 Academic Papers and Advanced Search
 
-“论文发现”提供按方向的精选与新作。“最新发表”按可核验的正式发表时间排序。“今日收录”按首次进入研海的日期筛选，新作与历史补录分开。“重点推荐”说明选入理由。“全部论文”用于长期检索。“研究矩阵”支持从交叉方向切入。专题跟踪在 V1.1.0 提供保存查询与变更提醒。
+“Discover Papers” offers curated selections and new work by direction. “Latest Published” sorts by verifiable formal publication date. “Added Today” filters by the date research first entered PaperFathom, separating new work from historical backfills. “Top Picks” explains why items were selected. “All Papers” supports long-term search. “Research Matrix” supports browsing from cross-disciplinary directions. Topic tracking with saved queries and change alerts will be available in V1.1.0.
 
-桌面在主内容区使用可折叠筛选面板与结果列表，手机使用筛选抽屉。始终显示已选条件、结果数、一键清空、当前排序与分页。查询可复制为稳定链接，分享时排除私人条件。
+On desktop, the main content area uses a collapsible filter panel and results list; on mobile, filters appear in a drawer. Selected criteria, result count, a clear-all control, current sort order, and pagination are always shown. Queries can be copied as stable links; private criteria are excluded when sharing.
 
-| 筛选组 | 范围 |
+| Filter Group | Scope |
 |---|---|
-| 时间 | 首次公开、正式发表、首次收录、最近实质更新。支持今日、近 7／30／90 天、近一年、自定义区间 |
-| 学术内容 | 研究方向、领域、任务、输入模态、方法、模型、数据集、研究对象、论文类型 |
-| 出版 | 预印本、接收、正式发表、年份、会议、期刊、主会、Workshop、其他轨道 |
-| 资源与证据 | 仅有代码、有训练代码、有权重、有公开数据、摘要或全文级解读、推荐级别 |
-| 作者与机构 | 原始署名、标准化作者、机构。重名或机构未核实不强行归并 |
-| 阅读 | 已读、未读、收藏、待阅读。本地条件默认不写入分享链接 |
+| Time | First public date, formal publication date, first indexed date, latest substantive update. Supports today, past 7／30／90 days, past year, and custom range |
+| Academic Content | Research direction, field, task, input modality, method, model, dataset, research subject, paper type |
+| Publication | Preprint, accepted, formally published, year, conference, journal, main conference, Workshop, other track |
+| Resources & Evidence | Code available only, training code available, weights available, public data available, abstract- or full-text-level analysis, recommendation level |
+| Authors & Institutions | Original author names, standardized authors, institutions. Homonyms and unverified institutions are not forcibly merged |
+| Reading | Read, unread, bookmarked, to read. Local criteria are not included in shared links by default |
 
-**组合规则**　默认同组多选取并集，不同组取交集。方向、方法、数据集组支持“同时满足”。文本检索支持英文短语、中文别名、模型版本和排除词。编号查询优先精确匹配。需要同时满足两个方向时应在界面明确展示。
+**Combination Rules**　By default, multiple selections within a group are combined with OR, and different groups with AND. The direction, method, and dataset groups support “match all.” Text search supports English phrases, Chinese aliases, model versions, and exclusion terms. ID queries prioritize exact matches. When two directions must both match, the interface should make this explicit.
 
-**可验收的查询示例**
+**Verifiable Query Examples**
 
-- 近 30 天首次公开，同时涉及世界模型与遥感影像，已有官方代码。
-- 2026 年 MICCAI 已核实主会论文，多模态，三维 CT 或 MRI，排除综述。
-- 高光谱分类，Mamba 或 Transformer，报告跨场景验证，提供数据划分说明。
-- 自监督视觉编码器，通用方法，排除仅使用预训练权重而未研究表征方法的论文。
-- 输入 DOI、带版次的 arXiv 编号或模型别名，直接定位对应研究或版本。
+- First made public in the past 30 days, involving both world models and remote sensing imagery, with official code available.
+- Verified 2026 MICCAI main-conference papers, multimodal, 3D CT or MRI, excluding reviews.
+- Hyperspectral classification, Mamba or Transformer, reporting cross-scene validation and providing data-split details.
+- Self-supervised visual encoders, general methods, excluding papers that only use pretrained weights without studying representation methods.
+- Enter a DOI, arXiv ID with version, or model alias to locate the corresponding research or version directly.
 
-**排序**　默认相关性，可切换首次公开、正式发表、首次收录、最近更新和推荐。热度和复现便利度在满足可比条件并上线相应功能后提供。空值排在有依据的记录之后，展示“未评”或“待核实”。
+**Sorting**　Relevance is the default; users can switch to first public date, formal publication date, first indexed date, latest update, or recommendation. Popularity and reproducibility convenience will be offered once comparable criteria are met and the corresponding features are launched. Missing values appear after records with supporting evidence and are labeled “Not Rated” or “To Verify.”
 
-### 3.5 论文详情页
+### 3.5 Paper Detail Page
 
-| 顺序 | 模块 | 最低信息要求 |
+| Order | Module | Minimum Information Requirements |
 |---|---|---|
-| 1 | 身份与状态 | 中英文标题、作者、可核实机构、版本、时间、来源标识、发表及更正状态 |
-| 2 | 快速导读 | 研究问题、方法核心、一项值得注意的证据或缺口 |
-| 3 | 为什么推荐 | 命中方向、技术贡献、评价依据、与热点信号的区别 |
-| 4 | 方法与实验 | 网络结构、输入、预训练、数据集、任务、基线、划分、指标、结果，逐项标注出处 |
-| 5 | 局限与适用范围 | 作者自述与平台归纳分开。材料未覆盖的部分保持未知 |
-| 6 | 原文与译文 | 在许可范围内展示摘要与译文。缺少许可时提供题录、允许的概述和原始链接 |
-| 7 | 研究进展 | v1、修订、接收、出版、勘误、代码、权重、数据集和后续扩展时间线 |
-| 8 | 相关资源 | 官方与第三方身份、许可证、代码用途、最新核验时间、版本匹配关系 |
-| 9 | 相邻工作 | 参考文献、被引、同模型、同任务、派生方法。说明为什么关联 |
-| 10 | 引用与纠错 | 版本选择、DOI、BibTeX、RIS、错误反馈入口、最近修订时间 |
-| 11 | 相关动态 | 新闻事件、原始公告、涉及的开源材料与入选日报期次。可从对应页面反向进入本版论文 |
+| 1 | Identity & Status | Chinese and English titles, authors, verifiable institutions, version, dates, source identifiers, publication and correction status |
+| 2 | Quick Guide | Research question, core method, one notable piece of evidence or gap |
+| 3 | Why Recommended | Matching direction, technical contribution, evaluation basis, distinction from trend signals |
+| 4 | Method & Experiments | Architecture, inputs, pretraining, datasets, tasks, baselines, splits, metrics, results, each with its source identified |
+| 5 | Limitations & Scope | Separate author-stated limitations from platform synthesis. Leave aspects not covered by the source material unknown |
+| 6 | Original Text & Translation | Show the abstract and translation within the scope of the license. If no license is available, provide bibliographic details, a permitted summary, and the original link |
+| 7 | Research Progress | Timeline of v1, revisions, acceptance, publication, errata, code, weights, datasets, and follow-up extensions |
+| 8 | Related Resources | Official or third-party status, license, code purpose, latest verification time, version compatibility |
+| 9 | Related Work | References, citations, same model, same task, derived methods. Explain why each is related |
+| 10 | Citation & Corrections | Version selection, DOI, BibTeX, RIS, error-reporting link, latest revision date |
+| 11 | Related Updates | News events, original announcements, relevant open-source materials, and daily digest issue featuring the item. Links from the corresponding page back to this paper version are available |
 
-### 3.6 顶会顶刊、开源资源与我的收藏
+### 3.6 Top Conferences and Journals, Open-Source Resources, and My Bookmarks
 
-**顶会顶刊**　按会议、期刊分栏。先选领域和会刊，再选年份、轨道、卷期、方向、应用、开源状态与论文类型。入口展示已核查的覆盖年度、来源和缺口。主会、Workshop、挑战赛、其他轨道分开。公开投稿、正式接收、在线发表和卷期出版按证据显示。已接收但无出版记录的论文可在接收列表查看。候选清单见附录 A。
+**Top Conferences and Journals**　Separate sections for conferences and journals. First select a field and venue, then choose year, track, volume/issue, direction, application, open-source status, and paper type. The entry page shows verified coverage years, sources, and gaps. Main conference, Workshop, competitions, and other tracks are listed separately. Public submission, formal acceptance, online publication, and volume/issue publication are shown according to the evidence. Accepted papers without publication records can be found in the accepted list. See Appendix A for the candidate list.
 
-**开源资源**　首版支持最新发布、代码仓库、模型与权重、数据集、Benchmark 五种视图。展示资源名称、来源平台、对应研究及版次、作者官方或第三方、公开时间、最近核验、访问条件、许可证与原始链接。按领域、任务、资源类型、官方性和许可筛选。区分训练、推理、评测、环境与权重是否齐备。链接公开但许可未知的材料标为“许可待核实”，受限申请单列。跟踪授权范围内的重要变更，后续扩展长期可用性和复现条件对比。
+**Open-Source Resources**　The first release supports five views: Latest Releases, Code Repositories, Models and Weights, Datasets, and Benchmarks. Display the resource name, source platform, associated research and version, whether it is official or third-party, public release date, last verification, access conditions, license, and original link. Filter by field, task, resource type, official status, and license. Distinguish whether training, inference, evaluation, environment, and weights are all available. Label materials with public links but unknown licenses “License pending verification,” and list restricted-access applications separately. Track significant changes within the scope of authorization; later expand to comparisons of long-term availability and reproducibility conditions.
 
-**我的收藏**　按论文、新闻事件、资源、日报与关注专题组织。收藏以对象类型与稳定 ID 定位，保留待读、已读、阅读位置与最近变更。关注专题首版可从预设专题中选择。只在浏览器本地保存，清理缓存或换域名前提示备份。导出带格式版本的个人备份，导入时校验结构、预览新增和冲突，默认合并去重，保留无法解析的旧 ID 供恢复。删除需能撤销或明确确认。
+**My Favorites**　Organize by papers, news events, resources, daily issues, and followed topics. Favorites are identified by object type and stable ID, retaining unread/read status, reading position, and most recent changes. In the first release, followed topics can be selected from preset topics. Data is stored only in the browser locally; prompt users to back it up before clearing the cache or changing domains. Export a personal backup with a format version. On import, validate its structure and preview additions and conflicts; merge and deduplicate by default, preserving unparseable legacy IDs for recovery. Deletion must be undoable or require explicit confirmation.
 
-**引用与比较**　首版支持复制 DOI、单篇 BibTeX 和下载 BibTeX、RIS。后续支持批量导出、Markdown 清单、CSV、Zotero 导入验证与 2～5 篇论文并排比较。核对研究问题、方法、参数量、训练条件、数据划分、指标、预算、局限和复现材料。协议不同明确标为“不可直接比较”。
+**Citations and Comparisons**　The first release supports copying a DOI and single-paper BibTeX, and downloading BibTeX and RIS. Later versions will support batch export, Markdown lists, CSV, Zotero import validation, and side-by-side comparison of 2～5 papers. Compare research questions, methods, parameter counts, training conditions, data splits, metrics, budgets, limitations, and reproducibility materials. Clearly label differing protocols “Not directly comparable.”
 
 <a id="pf-news"></a>
 
-### 3.7 热点新闻
+### 3.7 Trending News
 
-读者需要能回答“发生了什么、这次新在哪里、消息来自哪里、对哪些工作有影响”。每张主卡对应一个事件，多家转载收进来源面板。无直接论文关联的正式模型公告、数据发布或会议决定，也可在明确研究方向和一手证据后独立出现。
+Readers need to be able to answer “What happened, what is new this time, where did the information come from, and which work does it affect?” Each main card represents one event, with multiple reprints grouped in the sources panel. Formal model announcements, data releases, or conference decisions without a directly associated paper may also appear independently, provided the research direction and primary evidence are clearly identified.
 
-| 二级视图 | 主要排序 | 读者操作 |
+| Subview | Primary sorting | Reader actions |
 |---|---|---|
-| 热门 | 同一时间窗内的事件热度，展示排序依据 | 选择近 24 小时、72 小时、7 天或 30 天，展开独立来源与证据 |
-| 最新动态 | 首次公开时间，新事件优先 | 按研究方向、应用、类型、来源与核实状态筛选 |
-| 事件进展 | 最新实质变化时间 | 查看首次发布、追加材料、版本更替、澄清、更正与撤回 |
+| Trending | Event popularity within the same time window, with the basis for ranking shown | Select the past 24 hours, 72 hours, 7 days, or 30 days; expand independent sources and evidence |
+| Latest Updates | First public release time, with newer events first | Filter by research direction, application, type, source, and verification status |
+| Event Progress | Time of the latest substantive change | View initial release, added materials, version changes, clarifications, corrections, and retractions |
 
-**卡片**　事件标题、一句话变化、时间、事件标签、原始来源、独立来源数、核实状态、关注原因和收藏。没有可靠发布时间时展示首次发现时间与说明。来源冲突的条目暂停进入热榜与头条。
+**Card**　Event title, one-sentence summary of the change, time, event tags, original source, number of independent sources, verification status, reason for following, and favorite option. If no reliable release time is available, show the first-discovered time with an explanation. Entries with conflicting sources are withheld from Trending and Top Stories.
 
-**详情**　依次提供最新进展、时间线、来源与证据、关联论文、代码与模型、出现过的日报、反馈与更正。来源面板区分原始公告、独立实测、报道、转载。对引用同一公告的媒体使用来源链归组。可复制事件或某次进展的链接。
+**Details**　Provide, in order, the latest update, timeline, sources and evidence, associated papers, code and models, daily issues in which the event appeared, feedback, and corrections. The sources panel distinguishes original announcements, independent testing, reporting, and reprints. Group media citing the same announcement into a source chain. Allow copying a link to the event or a specific update.
 
-**示例**　某实验室昨日发布模型，今天开放权重，三家媒体转述同一公告。今天的事件进展显示“新增权重”，资源页增加一项，旧论文仍沿用原 ID。日报可写一次这项变化，相关方向栏用短链接指向正文。若明日只有转载，事件保留在历史中。
+**Example**　A lab releases a model yesterday, opens its weights today, and three media outlets report the same announcement. Today’s Event Progress shows “Weights added,” and one item is added to the resources page; the old paper retains its original ID. The daily issue may cover this change once, with a short link from the relevant research-direction section to the main text. If tomorrow brings only reprints, the event remains in the history.
 
 <a id="pf-daily"></a>
 
-### 3.8 科研日报与历史合订本
+### 3.8 Research Daily and Historical Compendium
 
-站内导航名为 **科研日报**，正式刊名为 **《研海 · AI 科研日报》**，英文名为 **PaperFathom Research Daily**。首版提供日报与历史合订本。周报、月报在 V1.1.0 作为同页二级视图加入。
+The in-site navigation label is **Research Daily**, the formal publication title is **YanHai · AI Research Daily**, and the English title is **PaperFathom Research Daily**. The first release provides daily issues and a historical compendium. Weekly and monthly issues will be added as secondary views on the same page in V1.1.0.
 
-**刊头与阅读工具**　显示北京时间日期、星期、连续期号、首次发布时间、最近修订时间、数据截止时间及预计阅读时长。分别列出本期涉及的去重事件、当日新增论文、精选论文、开源资源与有效来源数。每项说明统计范围并链接到明细。阅读时长按可见正文估算。提供页内目录、上期、下期、回到今天、日期选择、阅读进度恢复、收藏、复制链接、Markdown 导出与 RSS。
+**Masthead and Reading Tools**　Show the Beijing-time date, day of the week, sequential issue number, initial publication time, most recent revision time, data cutoff time, and estimated reading time. Separately list the number of deduplicated events covered in the issue, papers added that day, featured papers, open-source resources, and valid sources. State the scope of each count and link to the details. Estimate reading time based on the visible main text. Provide an in-page table of contents, previous issue, next issue, back to today, date selection, reading-progress restoration, favorites, copy link, Markdown export, and RSS.
 
-**十二个候选栏目**　按下表排序。栏目随内容生成，目录只链接到本期可见的栏目。没有足够证据的内容可以整栏省略。
+**Twelve Candidate Sections**　Use the order in the table below. Sections are generated according to available content, and the table of contents links only to sections visible in the current issue. A section may be omitted entirely if there is insufficient evidence.
 
-| 顺序 | 栏目 | 入选内容与写法 |
+| Order | Section | Selection criteria and writing |
 |---|---|---|
-| 01 | 今日头条 | 选一项证据明确、影响范围清楚的重大变化，写清主体、变化、影响与原始出处 |
-| 02 | 今日看点 | 用短句列出值得继续阅读的内容并跳转到正文，不额外计数 |
-| 03 | 前沿热点 | 经核实的科研事件、独立来源和当日新增进展 |
-| 04 | 今日必读论文 | 按 8.7 选入，给出中英文标题、推荐理由、证据级别、局限与原文 |
-| 05 | 计算机视觉 | 视觉表征、基础模型、生成、三维、视频与空间智能进展 |
-| 06 | 多模态智能 | 视觉语言、融合、理解、推理与多模态生成 |
-| 07 | 世界模型 | 有状态建模、动力学、预测或交互证据的工作，沿用 6.2 的边界 |
-| 08 | 医学影像 | 说明影像模态、任务、验证条件和临床外推限制 |
-| 09 | 遥感影像 | 说明传感器、区域、时空条件与跨场景验证 |
-| 10 | 最新开源 | 区分代码、训练材料、权重、数据与评测，标明官方性和访问条件 |
-| 11 | 顶会顶刊动态 | 正式通知、接收、论文集、重要专题与更正，显示会次及状态 |
-| 12 | 跨领域研究启发 | 有直接依据时给出可检验问题。未验证假设单独标注，自动生成迁移建议延期至 V2.0.0 |
+| 01 | Today’s Top Story | Select one major change with clear evidence and impact; state the actors, change, impact, and original source |
+| 02 | Today’s Highlights | Briefly list items worth reading further and link to the main text; do not count them separately |
+| 03 | Trending News | Verified research events, independent sources, and new developments from today |
+| 04 | Must-Read Papers Today | Select according to 8.7; provide Chinese and English titles, recommendation rationale, evidence level, limitations, and original paper |
+| 05 | Computer Vision | Advances in visual representations, foundation models, generation, 3D, video, and spatial intelligence |
+| 06 | Multimodal Intelligence | Vision-language, fusion, understanding, reasoning, and multimodal generation |
+| 07 | World Models | Work with evidence of state modeling, dynamics, prediction, or interaction; follow the boundaries in 6.2 |
+| 08 | Medical Imaging | State the imaging modality, task, validation conditions, and limits on clinical generalization |
+| 09 | Remote Sensing Imagery | State the sensor, region, spatiotemporal conditions, and cross-scene validation |
+| 10 | Latest Open-Source Resources | Distinguish code, training materials, weights, data, and evaluation; indicate official status and access conditions |
+| 11 | Top Conference and Journal Updates | Official announcements, acceptances, proceedings, major special issues, and corrections; show the conference/journal edition and status |
+| 12 | Cross-Disciplinary Research Insights | Provide testable questions when directly supported. Label unverified hypotheses separately; defer automatically generated transfer recommendations to V2.0.0 |
 
-**期次与更新规则**
+**Issue Numbering and Update Rules**
 
-1. 每个北京时间自然日最多一份日报。按刊物类型与日期确定稳定身份，首次正式编发时递增期号。延迟补发保留实际发布时间，缺期在日历中说明，重跑与修订均不消耗新期号。
-2. 当期按研究 ID、事件进展 ID、资源 ID 分别判重，同一事实只写一次正文。头条、看点和其他栏目使用交叉引用。精选可包含历史研究的新进展，明确“旧作更新”，不计入新作。
-3. 同输入、同规则重跑保持内容不变。日内有新证据时增加修订号，列明更改内容与时间。跨日再次入选需说明相对上次的实质变化。只有转载、点赞或排行变化时不重复刊发。
-4. 允许部分来源失败时按真实范围发刊，刊头醒目标注延迟来源和覆盖截止时间。全部失败或无合格条目时保留上一期，今天分别显示“待补查”或“暂无合格内容”。不以虚构数字或旧内容补齐空缺。
-5. 历史合订本按年月、日期和期号定位，保留每次编发采用的内容版本、来源、栏目次序和规则版本。撤稿或重大更正需在历史网页、当前导出和相应索引醒目提示，保留原始修订轨迹。
-6. 周报汇总上一个完整自然周，月报汇总上一个完整自然月。按实体与进展重新归并，重点写出期间变化、代表工作、未解问题与覆盖缺口。两者均引用原始条目并可回查具体日报。
+1. Publish at most one daily issue per Beijing-time calendar day. Determine stable identity by publication type and date, and increment the issue number upon initial formal publication. Delayed issues retain their actual publication time; missing issues are explained in the calendar; reruns and revisions do not consume new issue numbers.
+2. Within an issue, deduplicate separately by research ID, event update ID, and resource ID; report each fact only once in the main text. Use cross-references between Top Stories, Highlights, and other sections. A featured item may cover new developments in older research; explicitly label it “Update to older work” and do not count it as new work.
+3. Reruns with the same input and rules must produce unchanged content. When new evidence emerges during the day, increment the revision number and list the changes and time. If an item is selected again on a later day, explain the substantive change since its last appearance. Do not republish solely because of reprints, likes, or ranking changes.
+4. If some sources fail, publish with the actual coverage scope and clearly mark delayed sources and the coverage cutoff time in the masthead. If all sources fail or there are no eligible items, retain the previous issue; show “Pending further checks” or “No eligible content today,” respectively. Do not fill gaps with invented numbers or old content.
+5. The historical compendium supports lookup by year and month, date, and issue number, and preserves the content version, sources, section order, and rules version used for each publication. Retractions or major corrections must be prominently flagged on historical pages, in current exports, and in the corresponding index, while preserving the original revision history.
+6. Weekly issues summarize the previous complete calendar week, and monthly issues summarize the previous complete calendar month. Re-group by entity and update, highlighting changes during the period, representative work, unresolved questions, and coverage gaps. Both cite original entries and allow readers to trace back to specific daily issues.
 
-### 3.9 专题、趋势、归档与订阅
+### 3.9 Topics, Trends, Archives, and Subscriptions
 
-| 模块 | 入口与规则 |
+| Module | Entry point and rules |
 |---|---|
-| 专题跟踪 | 从学术论文、详情标签与我的收藏进入。预设专题见附录 C，记录规则版本与命中理由。自定义专题和保存检索分期交付 |
-| 研究趋势 | 从总览和研究矩阵进入。展示绝对量、对照期、基数、覆盖及贡献论文。上期为零显示“新出现”，低样本提示谨慎解释 |
-| 历史归档 | 从总览和科研日报选择日期。分别查询当日事件、当日新增研究、实质更新、当期期次与后续修订 |
-| RSS | 首版至少提供科研日报订阅。使用稳定期次标识、规范链接与更新时间，修订不重复生成新一期。后续增加精选、方向、领域及周报源 |
-| 邮件订阅 | 从底部入口查看真实服务状态。后续支持确认订阅、选择范围、变更频率与退订，详见 12.4 |
+| Topic Tracking | Enter from academic papers, detail tags, and My Favorites. Preset topics are listed in Appendix C; record the rules version and match rationale. Custom topics and saved searches will be delivered in phases |
+| Research Trends | Enter from Overview and Research Matrix. Show absolute counts, comparison period, baseline, coverage, and contributing papers. Display “Newly emerged” when the previous period is zero; advise caution when sample sizes are small |
+| Historical Archive | Select a date from Overview and Research Daily. Query that day's events, newly added research, substantive updates, current-period issues, and subsequent revisions separately |
+| RSS | The first release must provide a Research Daily feed. Use stable issue identifiers, canonical links, and update times; revisions must not generate duplicate new issues. Later add feeds for Featured, directions, fields, and weekly reports |
+| Email Subscription | View the actual service status from the footer entry. Later support subscription confirmation, scope selection, frequency changes, and unsubscribing; see 12.4 |
 
-### 3.10 阅读体验与无障碍
+### 3.10 Reading Experience and Accessibility
 
-优先适配中文和长英文标题。正文支持浏览器放大、键盘操作、清晰焦点、足够对比度和系统深浅色偏好。状态用文字和图标同时说明，避免只靠颜色。移动端优先保留检索、原文、收藏与筛选。图表提供可读汇总和表格替代，重要信息不依赖悬停。
+Prioritize Chinese and long English titles. The body supports browser zoom, keyboard operation, clear focus, sufficient contrast, and system light/dark preferences. Explain status with both text and icons; do not rely on color alone. On mobile, prioritize search, original source, bookmarking, and filters. Charts provide readable summaries and table alternatives; important information does not depend on hover.
 
 <a id="pf04"></a>
 
-## 04　来源与接入顺序
+## 04　Sources and Integration Order
 
-### 4.1 来源的角色与优先级
+### 4.1 Source Roles and Priorities
 
-P0 指首版核心能力，P1 指增强覆盖或体验，P2 指后续探索。来源表的“首批”“补充”“候选”表示核验和接入顺序。一个平台可兼有多个角色，统计覆盖时按实际来源和任务分别说明。
+P0 indicates core first-release capabilities, P1 indicates expanded coverage or experience, and P2 indicates later exploration. “Initial batch,” “supplementary,” and “candidate” in the source table indicate verification and integration order. A platform may serve multiple roles; when reporting coverage, describe actual sources and tasks separately.
 
-**试点与扩展**　V0.1.0 先验证 arXiv、Crossref、PubMed、Hugging Face Daily Papers 和 2～3 个经核准的新闻来源。试点后逐步增加 OpenAlex、Europe PMC、bioRxiv、medRxiv、Semantic Scholar、OpenReview、GitHub 和模型、数据集平台。会议目录按年份另行接入。上线前逐个记录成功查询、可用字段、分页、授权、预算与失败处理。
+**Pilot and Expansion**　V0.1.0 first validates arXiv, Crossref, PubMed, Hugging Face Daily Papers, and 2～3 approved news sources. After the pilot, gradually add OpenAlex, Europe PMC, bioRxiv, medRxiv, Semantic Scholar, OpenReview, GitHub, and model and dataset platforms. Conference directories are integrated separately by year. Before launch, record successful queries, available fields, pagination, authorization, budget, and failure handling for each source.
 
-### 4.2 六层学术与资源来源清单
+### 4.2 Six-Layer Academic and Resource Source List
 
-| 编号 | 来源与官方入口 | 主要用途 | 检查计划与边界 |
+| No. | Source and Official Entry | Primary Use | Check Plan and Boundaries |
 |---|---|---|---|
-| S01 | [arXiv](https://info.arxiv.org/help/api/user-manual.html) | 视觉、机器学习、多模态、世界模型预印本 | 首批，每日三轮。按提交和更新分别查，保留版次 |
-| S02 | [bioRxiv](https://api.biorxiv.org/) | 计算病理、显微影像、生物医学视觉 | 首批，每日一次。按时间段取题录，补充出版关联 |
-| S03 | [medRxiv](https://www.medrxiv.org/) | 临床影像、医学 AI 与方法验证 | 首批，每日一次。明确标注预印本，不能推断临床有效性 |
-| S04 | [OpenReview](https://openreview.net/) | 公开投稿、决定、会议与修订 | 首批，按会场与年份检查，仅使用公开材料 |
-| S05 | [EarthArXiv](https://eartharxiv.org/) | 地球观测、环境建模、遥感预印本 | 候选，先核实可用接口和覆盖范围 |
-| S06 | [OpenAlex](https://help.openalex.org/api/filtering/) | 跨学科题录、作者、机构、引用关联 | 首批，每日按主题和发表窗口补充，避免依赖未获授权的同步过滤 |
-| S07 | [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | DOI、出版信息、关系、修订和撤稿 | 首批，索引增量与重点刊物回查，过滤无关字段变更 |
-| S08 | [Semantic Scholar](https://api.semanticscholar.org/api-docs/) | 引文、参考文献、相邻成果、补查 | 首批，按额度分批检查；引用计数保留来源与日期 |
-| S09 | [PubMed](https://pubmed.ncbi.nlm.nih.gov/help/) | 医学题录、发表信息、MeSH 等专业术语 | 首批，每日按新建记录检查，并单独更新出版信息 |
-| S10 | [Europe PMC](https://www.ebi.ac.uk/training/online/courses/embl-ebi-programmatically/europe-pmc-programmatically/) | 医学与生物医学资料、摘要、公开文献入口 | 首批，按 PMID、DOI 等交叉核验和补全 |
-| S11 | [DBLP](https://dblp.org/) | 计算机会议、期刊、作者题录 | 补充，按会次与论文集交叉检查 |
-| S12 | [DOAJ](https://doaj.org/) | 开放获取期刊、来源扩展 | 补充，按授权和字段质量使用 |
-| S13 | [DataCite](https://datacite.org/) | 数据集、模型、软件等研究对象 DOI | 补充，区分论文、软件与数据集 |
-| S14 | [CVF](https://openaccess.thecvf.com/) · [ECVA](https://www.ecva.net/papers.php) | CVPR、ICCV、WACV、ECCV 等 | P0 重点会次，按官方年份清单核对 |
-| S15 | [NeurIPS](https://proceedings.neurips.cc/) · [PMLR](https://proceedings.mlr.press/) | 会议卷册、ICML、部分医学与机器人会议 | P0 重点会次，逐年匹配卷号、会议与轨道 |
-| S16 | [ACL Anthology](https://aclanthology.org/) · [MICCAI 公开论文示例](https://papers.miccai.org/miccai-2025/categories/) | 多模态和医学会议 | 按会次和发表类型核实，区分主会与附属活动 |
-| S17 | [IEEE Xplore](https://developer.ieee.org/docs/read/Searching_the_IEEE_Xplore_Metadata_API) · [ISPRS](https://www.isprs.org/publications/) | 遥感、成像、信号处理和相关会议 | 先用公开索引补充，有授权再接专用接口 |
-| S18 | 出版社题录、期刊 RSS、官方论文集 | 期刊线上发表、卷期、修订、正式版 | 按附录 A 维护目录，对未取得接口权限的来源明确标注 |
-| S19 | [Hugging Face Daily Papers](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.list_daily_papers) | 社区发现、热度、项目线索 | 首批，按上榜日期查询，保留论文原始时间 |
-| S20 | [GitHub](https://docs.github.com/en/rest/repos/repos) | 代码仓库、版本、许可证、活跃度 | 首批，优先追踪论文或作者明确指向的仓库 |
-| S21 | [HF Models](https://huggingface.co/models) · [HF Datasets](https://huggingface.co/datasets) | 权重、数据集卡片和版本 | 首批，在已建立论文关联后补齐资源 |
-| S22 | [Zenodo](https://zenodo.org/) · [Kaggle](https://www.kaggle.com/) · [ModelScope](https://modelscope.cn/) | 开放资源、基准、衍生实现 | 补充，保留资源许可、作者与访问状态 |
-| S23 | 研究机构、作者主页、官方项目页 | 发现遗漏、研究进展和官方资源 | 辅助线索，回到原论文或正式题录核验 |
+| S01 | [arXiv](https://info.arxiv.org/help/api/user-manual.html) | Vision, machine learning, multimodal, and world model preprints | Initial batch, three rounds daily. Query submissions and updates separately; retain versions |
+| S02 | [bioRxiv](https://api.biorxiv.org/) | Computational pathology, microscopy imaging, biomedical vision | Initial batch, once daily. Retrieve records by time range; supplement with publication links |
+| S03 | [medRxiv](https://www.medrxiv.org/) | Clinical imaging, medical AI, and method validation | Initial batch, once daily. Clearly label preprints; do not infer clinical effectiveness |
+| S04 | [OpenReview](https://openreview.net/) | Public submissions, decisions, conferences, and revisions | Initial batch, check by venue and year; use public materials only |
+| S05 | [EarthArXiv](https://eartharxiv.org/) | Earth observation, environmental modeling, remote sensing preprints | Candidate; first verify available interfaces and coverage |
+| S06 | [OpenAlex](https://help.openalex.org/api/filtering/) | Cross-disciplinary records, authors, institutions, citation links | Initial batch, supplement daily by topic and publication window; avoid relying on unauthorized synchronization filters |
+| S07 | [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | DOI, publication information, relationships, revisions, and retractions | Initial batch, incremental indexing and checks of key journals; filter irrelevant field changes |
+| S08 | [Semantic Scholar](https://api.semanticscholar.org/api-docs/) | Citations, references, related works, supplementary lookup | Initial batch, check in batches within quota; retain source and date for citation counts |
+| S09 | [PubMed](https://pubmed.ncbi.nlm.nih.gov/help/) | Medical records, publication information, and specialized terms such as MeSH | Initial batch, check newly created records daily and update publication information separately |
+| S10 | [Europe PMC](https://www.ebi.ac.uk/training/online/courses/embl-ebi-programmatically/europe-pmc-programmatically/) | Medical and biomedical materials, abstracts, and open literature access | Initial batch, cross-check and complete using PMID, DOI, and other identifiers |
+| S11 | [DBLP](https://dblp.org/) | Computer science conferences, journals, and author records | Supplementary; cross-check by conference edition and proceedings |
+| S12 | [DOAJ](https://doaj.org/) | Open-access journals and source expansion | Supplementary; use according to authorization and field quality |
+| S13 | [DataCite](https://datacite.org/) | DOIs for research objects such as datasets, models, and software | Supplementary; distinguish papers, software, and datasets |
+| S14 | [CVF](https://openaccess.thecvf.com/) · [ECVA](https://www.ecva.net/papers.php) | CVPR, ICCV, WACV, ECCV, etc. | P0 priority conferences; verify against official year-by-year lists |
+| S15 | [NeurIPS](https://proceedings.neurips.cc/) · [PMLR](https://proceedings.mlr.press/) | Conference volumes, ICML, and some medical and robotics conferences | P0 priority conferences; match volume numbers, conferences, and tracks year by year |
+| S16 | [ACL Anthology](https://aclanthology.org/) · [MICCAI public paper example](https://papers.miccai.org/miccai-2025/categories/) | Multimodal and medical conferences | Verify by conference and publication type; distinguish main conferences from affiliated events |
+| S17 | [IEEE Xplore](https://developer.ieee.org/docs/read/Searching_the_IEEE_Xplore_Metadata_API) · [ISPRS](https://www.isprs.org/publications/) | Remote sensing, imaging, signal processing, and related conferences | First supplement using public indexes; integrate dedicated interfaces if authorized |
+| S18 | Publisher metadata, journal RSS, official proceedings | Journal online publication, volumes/issues, revisions, version of record | Maintain the catalog according to Appendix A; clearly mark sources for which API access has not been obtained |
+| S19 | [Hugging Face Daily Papers](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.list_daily_papers) | Community discovery, popularity, project leads | Initial batch; query by listing date and preserve the paper’s original date |
+| S20 | [GitHub](https://docs.github.com/en/rest/repos/repos) | Code repositories, versions, licenses, activity | Initial batch; prioritize repositories explicitly linked by papers or authors |
+| S21 | [HF Models](https://huggingface.co/models) · [HF Datasets](https://huggingface.co/datasets) | Weights, dataset cards, and versions | Initial batch; fill in resources after linking them to papers |
+| S22 | [Zenodo](https://zenodo.org/) · [Kaggle](https://www.kaggle.com/) · [ModelScope](https://modelscope.cn/) | Open resources, benchmarks, derived implementations | Supplementary; retain resource license, authors, and access status |
+| S23 | Research institutions, author pages, official project pages | Discovering omissions, research progress, and official resources | Supporting leads; verify against the original paper or formal metadata |
 
-六层分别为预印本与公开投稿、综合索引、会议论文集、期刊出版、开源社区、研究机构。Google Scholar 可作为读者手动扩展入口，不作为定时任务关键依赖。
+The six layers are preprints and public submissions, general indexes, conference proceedings, journal publications, open-source communities, and research institutions. Google Scholar can serve as a manual expansion entry point for readers, but is not a critical dependency for scheduled tasks.
 
-### 4.3 来源使用规则
+### 4.3 Source Usage Rules
 
-1. 预印本身份优先认官方编号。正式出版优先认正式论文集、出版社或可核实 DOI 元数据。接收以官方决定或明确接收名单为准。
-2. 引用数、收藏数、点赞数、Stars 按来源分别保留。记录采集时间，避免直接相加或覆盖不同来源。
-3. 方法、数据、结果以对应版本原文为准。技术博客可补充项目背景，不能替代实验依据。
-4. 作者与机构按原始署名记录。ORCID、ROR、出版方与公开索引可辅助归并，冲突时允许多个候选。
-5. 作者论文页、机构页与官方仓库互链优先。只有同名仓库时先记为“可能关联”，不自动标记官方开源。
-6. 专项状态检查可参考 [Crossref 与 Retraction Watch](https://www.crossref.org/documentation/retrieve-metadata/retraction-watch/)。收到撤稿、勘误或撤回时，核实影响的版本与对象。
-7. 每个来源建立登记项，至少包括来源标识、覆盖年限、字段、时间语义、访问方式、限制、重试计划、权利边界、替代来源、最后核查时间。
+1. For preprint identity, prioritize the official identifier. For formal publication, prioritize official proceedings, the publisher, or verifiable DOI metadata. Treat acceptance as confirmed by an official decision or an explicit acceptance list.
+2. Preserve citation, bookmark, like, and Star counts by source. Record collection time; avoid directly summing counts or overwriting values from different sources.
+3. Use the corresponding version of the original text as the authority for methods, data, and results. Technical blogs may supplement project background but cannot replace experimental evidence.
+4. Record authors and institutions as originally credited. ORCID, ROR, publishers, and public indexes can help reconcile records; allow multiple candidates when information conflicts.
+5. Prioritize cross-links among author paper pages, institutional pages, and official repositories. If a repository merely has the same name, mark it as “possibly related” and do not automatically label it as officially open-sourced.
+6. For focused status checks, refer to [Crossref and Retraction Watch](https://www.crossref.org/documentation/retrieve-metadata/retraction-watch/). When a retraction, correction, or withdrawal is reported, verify the affected version and item.
+7. Create a registry entry for each source, including at least its identifier, coverage period, fields, time semantics, access method, restrictions, retry plan, rights boundaries, alternative sources, and last verification time.
 
-### 4.4 对接前必须重新核对的约束
+### 4.4 Constraints to Recheck Before Integration
 
-| 来源 | 规划时确认的要点 | 设计应对 |
+| Source | Points confirmed during planning | Design response |
 |---|---|---|
-| [arXiv 传统 API](https://info.arxiv.org/help/api/tou.html) | 官方说明要求单连接、相邻请求至少间隔 3 秒 | 分批顺序请求，所有任务共用限速，批量元数据更新评估 [OAI-PMH](https://info.arxiv.org/help/oa/index.html) |
-| [OpenAlex](https://help.openalex.org/api/filtering/) | 记录创建和更新日期同步过滤受方案限制 | 初期不把专用同步过滤作为必要前提，组合发表窗口、ID 回查和其他索引 |
-| [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/) | 重新索引可能来自引用计数、关系或其他元数据更新 | 比较变更字段，引用数变化只刷新快照 |
-| [PubMed](https://pubmed.ncbi.nlm.nih.gov/help/) | 题录创建时间与论文发表日期含义不同 | 以 CRDT 捕获新入库记录，以发表字段服务阅读与统计 |
-| [IEEE Xplore](https://developer.ieee.org/docs/read/Searching_the_IEEE_Xplore_Metadata_API) | 官方元数据接口涉及注册和 API Key | 未配置时标注来源不可用，继续通过获准索引跟踪相关刊物 |
-| [Crossref 元数据](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | 部分摘要另有权利限制 | 为每种材料区分可读取、可分析、可缓存、可公开和可转交模型的范围 |
+| [arXiv legacy API](https://info.arxiv.org/help/api/tou.html) | Official guidance requires a single connection and at least 3 seconds between consecutive requests | Make sequential requests in batches and have all tasks share rate limits; evaluate [OAI-PMH](https://info.arxiv.org/help/oa/index.html) for bulk metadata updates |
+| [OpenAlex](https://help.openalex.org/api/filtering/) | Filtering synchronization by record creation and update dates is subject to plan limitations | Do not initially depend on dedicated synchronization filters; combine publication windows, ID lookups, and other indexes |
+| [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/rest-api-filters/) | Reindexing may result from updates to citation counts, relations, or other metadata | Compare changed fields; refresh snapshots only when citation counts change |
+| [PubMed](https://pubmed.ncbi.nlm.nih.gov/help/) | Record creation time differs in meaning from the paper’s publication date | Use CRDT to capture newly indexed records; use publication fields for reading and statistics |
+| [IEEE Xplore](https://developer.ieee.org/docs/read/Searching_the_IEEE_Xplore_Metadata_API) | The official metadata API requires registration and an API Key | If not configured, mark the source unavailable and continue tracking relevant publications through approved indexes |
+| [Crossref metadata](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) | Some abstracts have additional rights restrictions | Distinguish, for each content type, what may be read, analyzed, cached, made public, and passed to models |
 
-以上为规划参考。接入时以实际服务条款、预算和接口测试为准，不能把目录中的来源数量当作已成功接入的数量。
+The above is for planning reference. At integration, follow actual service terms, budget, and API testing. Do not treat the number of sources in the catalog as the number successfully integrated.
 
-### 4.5 arXiv 分类覆盖
+### 4.5 arXiv Category Coverage
 
-参考 [arXiv 分类目录](https://arxiv.org/category_taxonomy)。主分类与交叉分类共同参与，预印本按编号归并。
+Refer to the [arXiv category taxonomy](https://arxiv.org/category_taxonomy). Include both primary and cross-listed categories, and consolidate preprints by identifier.
 
-| 策略 | 分类 | 处理方法 |
+| Strategy | Categories | Handling |
 |---|---|---|
-| 全量候选 | `cs.CV`、`eess.IV`、`cs.MM` | 获取新增题录，再判断是否属于研究范围 |
-| AI 与学习 | `cs.AI`、`cs.LG`、`cs.NE`、`stat.ML` | 方向短语、方法和视觉任务组合，保留可迁移候选 |
-| 多模态 | `cs.CL`、`cs.IR` | 图文、视频语言、跨模态检索、视觉智能体，排除纯文本噪声 |
-| 世界模型、空间智能 | `cs.RO`、`cs.GR` | 环境建模、控制、交互、三维重建、动态场景 |
-| 信号与垂直应用 | `eess.SP`、`physics.med-ph`、`physics.geo-ph` | 用医学成像、光谱、遥感与视觉方法组合筛选 |
+| Broad candidate pool | `cs.CV`, `eess.IV`, `cs.MM` | Retrieve new metadata, then determine whether it falls within the research scope |
+| AI and learning | `cs.AI`, `cs.LG`, `cs.NE`, `stat.ML` | Combine topic phrases, methods, and vision tasks; retain transferable candidates |
+| Multimodal | `cs.CL`, `cs.IR` | Image-text, video-language, cross-modal retrieval, and vision agents; exclude pure-text noise |
+| World models, spatial intelligence | `cs.RO`, `cs.GR` | Environment modeling, control, interaction, 3D reconstruction, dynamic scenes |
+| Signals and vertical applications | `eess.SP`, `physics.med-ph`, `physics.geo-ph` | Screen using combinations of medical imaging, spectroscopy, remote sensing, and vision methods |
 
-### 4.6 热点新闻候选来源
+### 4.6 Candidate Sources for Hot News
 
-本表按信息类型分组。下列机构与平台均为接入候选，不能据此认定提供开放接口、已同意采集或允许转载。正式试点前为每个来源登记官方地址、允许的访问方式、使用范围、署名要求、频率、失败处理、最后核验日期和责任主体。优先采用公开且获准使用的结构化源、公告与 RSS。
+This table groups sources by information type. The institutions and platforms listed below are integration candidates; their inclusion does not imply that they provide open APIs, have consented to collection, or permit republication. Before the formal pilot, register each source’s official address, permitted access methods, scope of use, attribution requirements, frequency, failure handling, last verification date, and responsible party. Prioritize public, authorized structured sources, announcements, and RSS.
 
-| 类别 | 候选来源 | 关注内容 | 核验重点 |
+| Category | Candidate sources | Topics of interest | Verification focus |
 |---|---|---|---|
-| N01 研究机构与实验室 | OpenAI、Google DeepMind、Meta AI、Microsoft Research、高校与研究团队正式发布页 | 新方法、模型、技术报告、开源承诺与实物发布 | 区分自述、预告与已开放材料，回查原文 |
-| N02 医学与遥感机构 | Stanford AIMI、NASA、ESA、DLR 及附录 A.3 对应团队 | 影像研究、观测计划、公开数据、任务和评测 | 区分科研结果、临床证据、计划公告与实际可用数据 |
-| N03 开源与模型平台 | 作者或实验室所属 GitHub Releases、Hugging Face、ModelScope | 权重、代码、模型卡、数据集、许可和版本变化 | 验证维护者、版本号、变更记录与论文关联 |
-| N04 会刊与学术组织 | 会议官网、出版方、公开 OpenReview 会场、学会正式通知 | 征稿、获奖、接收、论文集、挑战赛、勘误与撤稿 | 核对组织、年份、轨道、时区、正式决定 |
-| N05 科研媒体 | Nature News、Science News、MIT Technology Review 等可获准渠道 | 独立报道、采访、背景与不同观点 | 回查出处，保留署名和原始链接，限制摘要与再分发 |
-| N06 中文技术媒体 | 机器之心、量子位、InfoQ 等可获准渠道 | 中文报道、团队访谈、社区和国内研究线索 | 识别编译、转载、商业合作与同稿多发 |
-| N07 公开讨论线索 | 原作者公开说明、可引用的项目讨论、经许可的社区信息 | 澄清、问题报告、可能遗漏的研究动态 | 只进入核查队列，无可靠原始依据时不进入公开热点与日报 |
+| N01 Research institutions and laboratories | Official release pages from OpenAI, Google DeepMind, Meta AI, Microsoft Research, universities, and research teams | New methods, models, technical reports, open-source commitments, and physical releases | Distinguish self-reported claims, previews, and materials already available; check the original source |
+| N02 Medical and remote-sensing institutions | Stanford AIMI, NASA, ESA, DLR, and the corresponding teams in Appendix A.3 | Imaging research, observation plans, public datasets, missions, and evaluations | Distinguish research findings, clinical evidence, planned announcements, and data actually available |
+| N03 Open-source and model platforms | GitHub Releases, Hugging Face, and ModelScope belonging to the authors or their laboratories | Weights, code, model cards, datasets, licenses, and version changes | Verify maintainers, version numbers, change logs, and links to papers |
+| N04 Conferences, journals, and academic organizations | Official conference websites, publishers, public OpenReview venues, and formal society notices | Calls for papers, awards, acceptances, proceedings, challenges, corrections, and retractions | Verify organization, year, track, time zone, and official decision |
+| N05 Research media | Permitted outlets such as Nature News, Science News, and MIT Technology Review | Independent reporting, interviews, context, and differing views | Check sources, retain attribution and original links, and limit summaries and redistribution |
+| N06 Chinese-language technology media | Permitted outlets such as Synced, QbitAI, and InfoQ | Chinese-language reporting, team interviews, community activity, and domestic research leads | Identify compilations, reposts, commercial partnerships, and multiple publications of the same story |
+| N07 Public discussion leads | Public statements by original authors, citable project discussions, and community information used with permission | Clarifications, issue reports, and potentially overlooked research developments | Enter the verification queue only; do not include in public hot topics or daily reports without reliable primary evidence |
 
-**来源可信范围**　发布方能证明其发布了某项材料。独立实验、正式决定、可复查评测分别支撑不同结论。媒体报道用于补充背景或发现线索，不足以单独确认模型性能、论文接收、医疗效果或复现成功。多个渠道引用同一新闻稿时，只计算一条独立来源链。
+**Source credibility scope**　A publisher can prove that it released certain material. Independent experiments, official decisions, and reproducible evaluations support different conclusions. Media reports supplement context or surface leads; on their own, they are insufficient to confirm model performance, paper acceptance, medical effects, or successful replication. Multiple outlets citing the same press release count as one independent source chain.
 
-**准入**　先匹配第 06、07 章的方向、应用或重点研究对象，再识别发布、更新、评测、接收、开源、更正等动作。至少能查明主体、具体变化、可追溯出处和可用时间依据，才可进入公开事件流。缺少独立论文的公告允许单独成条。原文或图像无分发依据时只发布获准的元数据、自撰事实概述和可回访链接。
+**Eligibility**　First match the directions, applications, or priority research targets in Chapters 06 and 07, then identify actions such as release, update, evaluation, acceptance, open-sourcing, or correction. An item may enter the public event stream only when its subject, specific change, traceable source, and usable time evidence can be established. Announcements without an independent paper may be listed on their own. If there is no basis for redistributing original text or images, publish only permitted metadata, a self-written factual summary, and a link that readers can revisit.
 
 <a id="pf05"></a>
 
-## 05　检索、补查与去重
+## 05　Search, follow-up checks, and deduplication
 
-### 5.1 五条论文发现路径
+### 5.1 Five paper discovery paths
 
-| 路径 | 输入 | 具体用途 |
+| Path | Input | Specific purpose |
 |---|---|---|
-| 分类增量 | arXiv 分类、新入库题录、重点刊物标识 | 每日广泛发现候选 |
-| 专题定向 | 模型、任务、数据集、缩写、机构、术语组合 | 发现不在主学科分类下的工作 |
-| 会议与期刊核对 | 官方年份、卷册、主会与分会名单 | 发现缺失的正式论文并校正出版状态 |
-| 引用与相邻文献 | 代表作的参考文献、被引、相关研究 | 有限层数扩展经典和竞争方法，记录发现路径 |
-| 更新与回溯 | 已收录作品、未完成任务、历史时间片 | 补摘要、查版次、跟踪资源、处理延迟入库 |
+| Incremental by category | arXiv categories, newly indexed records, and priority journal identifiers | Broad daily discovery of candidates |
+| Targeted by topic | Combinations of models, tasks, datasets, abbreviations, institutions, and terms | Find work outside the main subject categories |
+| Conference and journal checks | Official years, volumes and issues, and main-conference and workshop lists | Find missing formal papers and correct publication status |
+| Citations and adjacent literature | References, citations, and related studies of representative works | Expand classical and competing methods by a limited number of layers; record the discovery path |
+| Updates and backfill | Included works, unfinished tasks, and historical time slices | Fill in abstracts, check versions, track resources, and handle delayed indexing |
 
-优先处理增量与失败恢复。历史回溯按年份、月、来源、领域分批执行，单列进度和预算。第一批可先覆盖近期 30 天及少量代表作，验证通过后逐年补充 2020 年以来的记录，早期经典文献由专题和引用链选入。
+Prioritize incremental collection and recovery from failures. Run historical backfill in batches by year, month, source, and field, tracking progress and budget separately. The first batch can cover the most recent 30 days and a small number of representative works. After validation, fill in records year by year from 2020 onward, adding earlier seminal papers through topic-based searches and citation chains.
 
-### 5.2 时间窗口与完整性
+### 5.2 Time windows and completeness
 
-- 每个来源、检索分区和任务类型都有独立的最近成功位置、分页位置与尚未覆盖区间。日期以统一时间保存，前端默认用北京时间分组，明确来源原始时区。
-- 每轮从上次完整成功位置向前重叠查询，最近 7 天每日回查、最近 30 天每周补查、最近 180 天重点条目每月复查。超过窗口的长期中断从缺口继续。
-- 对只支持发表时间的接口，同步检查重点 ID、正式目录或替代索引。不可把短期发表窗口当作完整数据库增量。
-- arXiv 按首次提交发现新作，通过更新时间排序、元数据变更或已知编号回查跟踪修订。不能只查询新提交后宣称覆盖旧作更新。
-- 达到页数、结果数、访问额度或执行时间上限时将本次标记为“部分完成”。保留分页位置，必要时继续细分时间片，完整覆盖之前不得推进整个区间。
-- 今日新作暂按“首次收录且首次公开在最近 7 天”归类。更早的首次收录进入历史补录，日期不完整者单列。精确边界按站点时区，界面明确口径。
-- 对只有年、年月或未知日期的记录保留日期精度，不用虚构的 1 月 1 日或收录时间填补。
+- Each source, search partition, and task type has its own most recent successful position, pagination position, and uncovered intervals. Store dates in a consistent time standard; by default, group them by Beijing time in the frontend and specify the source's original time zone.
+- Each run queries with an overlap from the last fully successful position. Recheck the last 7 days daily, the last 30 days weekly, and priority items from the last 180 days monthly. After a long interruption exceeding the window, resume from the gap.
+- For interfaces that support publication dates only, also check priority IDs, official catalogs, or alternative indexes. Do not treat a short publication window as a complete database increment.
+- Discover new arXiv works by first submission; track revisions by sorting on update time, checking metadata changes, or revisiting known IDs. Do not query only new submissions and claim to cover updates to older works.
+- If the page limit, result limit, access quota, or execution time limit is reached, mark the run as “partially complete.” Retain the pagination position and, if necessary, subdivide the time slice further. Do not advance the entire interval until coverage is complete.
+- For now, classify a work as a “new work today” if it was first indexed and first made public within the last 7 days. Earlier first-indexed works go into historical backfill; works with incomplete dates are listed separately. Apply exact boundaries in the site's time zone and state the basis in the interface.
+- For records with only a year, year and month, or unknown date, retain the date precision; do not fill in a fictitious January 1 date or indexing time.
 
-### 5.3 论文的五个独立时间字段
+### 5.3 Five independent paper time fields
 
-| 字段 | 含义 | 主要用途 |
+| Field | Meaning | Primary use |
 |---|---|---|
-| `first_public_at` | 已确认最早面向公众出现的时间 | 新作发现与研究历史 |
-| `version_at` | 具体预印本或正式版本的时间 | 修订时间线 |
-| `published_at` | 对应正式发表记录的日期，另存线上与卷期日期 | 正式发表排序 |
-| `first_seen_at` | 本站首次接纳该研究进入论文库的时间 | 每日收录与历史补录 |
-| `material_updated_at` | 最近实质性进展时间 | 今日更新、专题和收藏追踪 |
+| `first_public_at` | Confirmed earliest time the work appeared publicly | Discovery of new works and research history |
+| `version_at` | Time of a specific preprint or formal version | Revision timeline |
+| `published_at` | Date of the corresponding formal publication record; store online and issue dates separately | Formal publication sorting |
+| `first_seen_at` | Time this site first accepted the research into its paper database | Daily additions and historical backfill |
+| `material_updated_at` | Time of the most recent substantive development | Tracking today's updates, topics, and saved items |
 
-采集时间、来源索引更新时间和系统处理时间另记，均不能替代这些字段。
+Record collection time, source-index update time, and system processing time separately; none can replace these fields.
 
-### 5.4 跨来源归并与研究关系
+### 5.4 Cross-source merging and research relationships
 
-把“一个研究”“一份版本”“一条来源记录”分开管理。相似度只用于找候选，不能独立决定两篇论文相同。
+Manage “a research work,” “a version,” and “a source record” separately. Similarity is only for finding candidates; it cannot by itself determine that two papers are the same.
 
-| 情况 | 建议处理 |
+| Case | Recommended handling |
 |---|---|
-| 相同规范 DOI，且对象类型、标题和作者相容 | 归并同一出版记录的来源，保留全部出处 |
-| arXiv 相同基础编号，版次不同 | 同一研究下保留各版本，原文链接指向对应版次 |
-| 预印本与正式版有可信的出版关系、交叉编号或官方映射 | 关联至同一研究，区分预印本与正式出版记录 |
-| 同一英文标题，作者明显不同或 DOI 冲突 | 暂不合并，比较摘要、年份、单位、对象类型和官方信息 |
-| 题名变化较大，但有官方版本关联 | 以证据建立版本关系，保留曾用标题以便检索 |
-| 会议版与期刊扩展版具有新增方法、数据或结果 | 分开记录，建立“扩展自”关系；证据不足时先保留两项 |
-| 相同模型、数据集、系列或作者 | 仅建立主题或派生关系，不能据此归并 |
-| 勘误、撤稿通知、数据集 DOI、软件 DOI | 独立对象关联目标研究，不替换原论文身份 |
+| Same canonical DOI, with compatible object type, title, and authors | Merge sources for the same publication record and retain all sources |
+| Same base arXiv identifier, different versions | Retain each version under the same research work; link to the corresponding version of the original |
+| Preprint and formal version have a reliable publication relationship, cross-reference identifier, or official mapping | Link them to the same research work, distinguishing the preprint from the formal publication record |
+| Same English title, but clearly different authors or conflicting DOIs | Do not merge yet; compare abstracts, years, affiliations, object types, and official information |
+| Title changes substantially, but an official version link exists | Establish the version relationship based on evidence and retain former titles for search |
+| Conference version and expanded journal version add methods, data, or results | Record separately and establish an “extended from” relationship; retain both if evidence is insufficient |
+| Same model, dataset, series, or authors | Establish only a topical or derivative relationship; do not merge on this basis |
+| Correction, retraction notice, dataset DOI, software DOI | Treat as an independent object linked to the target research; do not replace the original paper identity |
 
-**可逆性**　合并保留原 ID、字段来源、判定理由和时间。人工纠正后保留覆盖记录，后续导入不能静默撤销。拆分或合并需同步检查收藏指向、引用、归档和趋势统计，并提供旧链接解析。
+**Reversibility**　When merging, retain the original ID, field sources, rationale, and time. After a manual correction, retain an override record so subsequent imports cannot silently undo it. Splits or merges must also trigger checks of saved-item links, citations, archives, and trend statistics, and provide resolution for old links.
 
-### 5.5 生命周期与首页事件
+### 5.5 Lifecycle and Homepage Events
 
-下列是独立事件，不要求每篇论文全部经历，也不假设顺序固定。
+The following are independent events; not every paper is expected to go through all of them, and no fixed order is assumed.
 
-| 事件 | 页面行为 |
+| Event | Page behavior |
 |---|---|
-| 首次出现预印本 | 首次收录一次，标记预印本与对应日期 |
-| 作者另发 v2 | 保留旧版；若主要内容变化，更新摘要及证据，对旧解读标注对应版本 |
-| 投稿或进入公开评审 | 在相应版本展示状态；不可推断接收 |
-| 有官方接收决定 | 记录年份、会场与轨道，归入今日更新 |
-| 正式版 DOI 或卷册出现 | 增加出版关系，默认优先展示可核实正式引用，允许选回预印本 |
-| 训练代码、评测脚本或权重发布 | 更新资源状态，归入开源进展，不重复计算新论文 |
-| 引用、点赞、Stars 改变 | 仅保存热度快照 |
-| 勘误、撤回、撤稿或状态冲突 | 快速更新警示，隐藏受影响推荐，重新核查解读与归档，不删除历史事实 |
+| First preprint appearance | Record the first inclusion once, marking it as a preprint and noting the corresponding date |
+| Author releases v2 | Retain the old version; if the main content changes, update the summary and evidence, and label previous interpretations with the version they refer to |
+| Submitted or enters public review | Show the status for the relevant version; do not infer acceptance |
+| Official acceptance decision | Record the year, venue, and track; include it in Latest |
+| Final-version DOI or volume/issue appears | Add the publication relationship; by default, prioritize a verifiable final citation, while allowing users to switch back to the preprint |
+| Training code, evaluation scripts, or weights released | Update resource status and include it in Open Source Progress; do not count it as a new paper |
+| Citations, likes, or Stars change | Save popularity snapshots only |
+| Correction, withdrawal, retraction, or status conflict | Update the warning promptly, hide affected recommendations, recheck interpretations and archives, and do not delete historical facts |
 
-**示例**　一篇论文 2 月以预印本被收录，4 月得知主会接收，6 月出版，7 月开源。全站累计计为一项研究，2 月只产生一次新增，后续三次作为有证据的进展。8 月发布的独立扩展论文有自己的详情页与引用。
+**Example**　A paper is included as a preprint in February, accepted at a main conference in April, published in June, and open-sourced in July. It counts as one study across the site; February produces the only new-item entry, while the following three events are evidence-backed progress updates. An independent extended paper released in August has its own detail page and citation.
 
-### 5.6 新闻、事件与进展的归并
+### 5.6 Merging News, Events, and Progress
 
-| 步骤 | 操作 | 保留的信息与限制 |
+| Step | Action | Information retained and limitations |
 |---|---|---|
-| 识别报道 | 规范化来源内 ID 与公开链接，去掉跟踪参数，检查正文指纹 | 保留原始出处与允许保存的版本信息。同一链接改写时比较事实差异 |
-| 寻找同一事件 | 比对发布主体、研究对象、版本、动作、原始公告、时间及可核验标识 | 同题不同模型和同系列不同主版本保持独立。标题相似只提供候选 |
-| 追溯来源 | 区分原发、独立调查、采访、引用、翻译、转载与镜像 | 来源链信息不足时标记未知，不把域名数当独立来源数 |
-| 判断进展 | 按材料首次开放、正式决定、重要修订、更正或撤回识别事实变化 | 追加进展记录并保留上一状态。改变标题、转发、点赞、重新抓取不刷新进展时间 |
-| 关联研究 | 优先用 DOI、arXiv ID、官方项目页、模型 ID、仓库与版本精确定位 | 允许一个事件涉及多篇论文，或一篇论文涉及多个事件。低置信关联等待核实 |
-| 纠错与重算 | 可逆拆分、合并与冲突处理 | 更新旧链接、近期榜单、矩阵关联、收藏映射和受影响日报，保留原因、操作者类型及时间 |
+| Identify reports | Normalize source-local IDs and public links, remove tracking parameters, and check body fingerprints | Retain the original source and any version information permitted for storage. When the same link is rewritten, compare factual differences |
+| Find the same event | Compare the publishing entity, research subject, version, action, original announcement, time, and verifiable identifiers | Keep different models with similar topics and different major versions in the same series separate. Similar titles provide candidates only |
+| Trace sources | Distinguish original reporting, independent investigations, interviews, citations, translations, reposts, and mirrors | Mark the source chain as unknown when information is insufficient; do not treat the number of domains as the number of independent sources |
+| Assess progress | Identify factual changes such as materials first becoming available, official decisions, major revisions, corrections, or retractions | Append progress records and retain the previous state. Title changes, reposts, likes, and recrawls do not reset the progress time |
+| Link research | Prefer DOI, arXiv ID, official project page, model ID, repository, and version for precise identification | Allow one event to involve multiple papers or one paper to involve multiple events. Hold low-confidence links for verification |
+| Correct and recompute | Reversible splitting, merging, and conflict handling | Update old links, recent rankings, matrix associations, saved-item mappings, and affected daily reports; retain the reason, actor type, and time |
 
-报道保留原始发布时间、首次观察时间、抓取时间和来源修订时间。事件另记首次发生、最新实质进展、最近核验三类时间。以实际证据决定时间精度。没有可靠发生日期时可列入待核实记录，禁止把采集时间自动当作突发新闻时间。
+Reports retain the original publication time, first-observed time, crawl time, and source revision time. Events separately record three times: first occurrence, latest substantive progress, and most recent verification. Set time precision according to the available evidence. When no reliable occurrence date is available, the item may be listed as awaiting verification; never automatically treat the collection time as the time of breaking news.
 
-**跨日示例**　周一模型公告与两篇转载组成一件事。周二官方放出推理权重，追加一次进展并建立资源关系。周三媒体重复报道，只补来源。周四作者纠正评测数据，立即标出原结论失效，刷新论文、事件、日报与受影响榜单。四天内仅有一次研究首次收录的机会。
+**Cross-day example**　On Monday, a model announcement and two reposts constitute one event. On Tuesday, the official release of inference weights is appended as progress and linked to the resource. On Wednesday, media repeat the report, adding only sources. On Thursday, the authors correct the evaluation data; immediately mark the original conclusion as invalid and refresh the paper, event, daily report, and affected rankings. Across the four days, there is only one opportunity to count the research as newly included.
 
 <a id="pf06"></a>
 
-## 06　研究方向分类体系
+## 06　Research Field Classification System
 
-### 6.1 三个核心方向与七个扩展方向
+### 6.1 Three Core Fields and Seven Extended Fields
 
-每篇研究以主要贡献选一个主方向，可同时标记多个次方向。主方向用于互斥统计，交叉检索使用所有有效方向。分类证据不足时允许“待分类”，不得把未识别的研究统一归为通用视觉。
+Assign each paper one primary field based on its main contribution; multiple secondary fields may also be tagged. The primary field is used for mutually exclusive statistics, while cross-field search uses all valid fields. If classification evidence is insufficient, allow “Unclassified”; do not assign all unrecognized research to general vision.
 
-| ID | 方向 | 重点二级主题与边界 |
+| ID | Field | Key secondary topics and boundaries |
 |---|---|---|
-| A01 | 计算机视觉 Computer Vision | 视觉识别与表征、分类、检测、分割、跟踪、定位、场景理解、视觉推理、细粒度识别、图像恢复 |
-| A02 | 多模态智能 Multimodal Intelligence | VLM、MLLM、图文对齐、跨模态检索与融合、推理、生成、视觉问答、指代、指令微调、智能体、上下文学习 |
-| A03 | 世界模型 World Models | 环境表征、状态演化、预测、模拟、动作条件交互、想象与规划，详见 6.2 |
-| A04 | 视觉基础模型 | 通用编码器、分割与检测基础模型、自监督预训练、医学和遥感基础模型、三维与视频基础模型、适配 |
-| A05 | 生成式人工智能 | 扩散、流匹配、自回归、一致性模型、图像与视频生成、三维生成、编辑、翻译、合成数据 |
-| A06 | 三维视觉与空间智能 | 点云、深度、三维重建、多视图、NeRF、3DGS、SLAM、空间推理、四维场景 |
-| A07 | 视频理解与时空建模 | 视频问答、分割、长视频、动作识别、运动表征、时空预测、时序一致性、动态场景 |
-| A08 | 具身智能与视觉智能体 | VLA、视觉导航、机器人操作与感知、视觉决策、GUI 智能体、模仿与交互 |
-| A09 | 高效模型与计算优化 | Token 压缩、剪枝与合并、稀疏注意力、轻量编码器、量化、蒸馏、参数高效微调、MoE、低显存推理 |
-| A10 | 可信视觉与泛化学习 | 域适应、域泛化、鲁棒性、不确定性、解释、开放世界、分布外检测、持续与联邦学习、多模态幻觉、可靠性评估 |
+| A01 | Computer Vision | Visual recognition and representation, classification, detection, segmentation, tracking, localization, scene understanding, visual reasoning, fine-grained recognition, image restoration |
+| A02 | Multimodal Intelligence | VLM, MLLM, image-text alignment, cross-modal retrieval and fusion, reasoning, generation, visual question answering, referring expressions, instruction tuning, agents, in-context learning |
+| A03 | World Models | Environment representation, state evolution, prediction, simulation, action-conditioned interaction, imagination, and planning; see 6.2 |
+| A04 | Vision Foundation Models | General-purpose encoders, foundation models for segmentation and detection, self-supervised pretraining, medical and remote-sensing foundation models, 3D and video foundation models, adaptation |
+| A05 | Generative AI | Diffusion, flow matching, autoregressive models, consistency models, image and video generation, 3D generation, editing, translation, synthetic data |
+| A06 | 3D Vision and Spatial Intelligence | Point clouds, depth, 3D reconstruction, multi-view, NeRF, 3DGS, SLAM, spatial reasoning, 4D scenes |
+| A07 | Video Understanding and Spatiotemporal Modeling | Video question answering, segmentation, long videos, action recognition, motion representation, spatiotemporal prediction, temporal consistency, dynamic scenes |
+| A08 | Embodied Intelligence and Visual Agents | VLA, visual navigation, robotic manipulation and perception, visual decision-making, GUI agents, imitation and interaction |
+| A09 | Efficient Models and Computational Optimization | Token compression, pruning and merging, sparse attention, lightweight encoders, quantization, distillation, parameter-efficient fine-tuning, MoE, low-memory inference |
+| A10 | Trustworthy Vision and Generalization | Domain adaptation, domain generalization, robustness, uncertainty, interpretability, open-world learning, out-of-distribution detection, continual and federated learning, multimodal hallucinations, reliability evaluation |
 
-**判断方法**　题名和摘要以某个任务为主、仅使用现成模型时，主要贡献按任务内容归类，另记 C 任务、D 模态和 J 模型角色。使用某模型不自动等于贡献了一种基础模型。仅在背景提到世界模型也不能归为 A03。
+**Guideline**　When the title and abstract focus on a task and only use an off-the-shelf model, classify the main contribution by task content and separately record C (task), D (modality), and J (model role). Using a model does not automatically constitute a contribution of a foundation model. Merely mentioning world models in the background does not qualify as A03.
 
-### 6.2 世界模型专项边界
+### 6.2 World Model Scope
 
-| 主题组 | 细分方向 | 需要提取的信息 |
+| Topic group | Subtopic | Information to extract |
 |---|---|---|
-| 状态与预测 | 潜空间动态、状态转移、预测式表征、联合嵌入预测 | 如何表示状态、预测目标、时间跨度与学习信号 |
-| 感知与模拟 | 视觉、视频、多模态、生成式模拟、三维与四维动态场景 | 环境对象、变化规律、时空一致性、评估方式 |
-| 交互与决策 | 动作条件、交互式模拟、具身模型、规划、想象轨迹 | 动作输入、可控性、闭环验证、对决策的作用 |
-| 物理与因果 | 物理一致性、扰动与干预、反事实场景 | 哪些假设被验证，哪些属于未来设想 |
-| 垂直应用 | 纵向医学影像、疾病演变、遥感时序、地球系统模拟 | 预测状态、应用范围、跨时空验证和不确定性 |
+| State and prediction | Latent-space dynamics, state transitions, predictive representations, joint-embedding prediction | How state is represented, prediction targets, time horizon, and learning signal |
+| Perception and simulation | Visual, video, multimodal, generative simulation, 3D and 4D dynamic scenes | Environment objects, patterns of change, spatiotemporal consistency, evaluation methods |
+| Interaction and decision-making | Action conditioning, interactive simulation, embodied models, planning, imagined trajectories | Action inputs, controllability, closed-loop validation, role in decision-making |
+| Physics and causality | Physical consistency, perturbations and interventions, counterfactual scenarios | Which assumptions are validated and which are future proposals |
+| Vertical applications | Longitudinal medical imaging, disease progression, remote-sensing time series, Earth system simulation | Predicted state, application scope, cross-temporal and cross-spatial validation, and uncertainty |
 
-先确定研究是否明确以某类环境或系统为对象，再判断是否学习其状态演化、生成可评估的未来状态或用于交互和规划。
+First determine whether the research explicitly targets a type of environment or system, then assess whether it learns its state evolution, generates evaluable future states, or supports interaction and planning.
 
-- **直接相关**　有明确研究目标与方法依据，或研究内容直接评价世界模型的能力和局限。被动预测研究无需强制具备动作输入。
-- **相邻研究**　视频预测、时序预测、JEPA、三维重建、物理推理等具有相关机制，但未能确认系统演化或模拟目标。保留关联标签，待补充证据。
-- **不自动归入**　只做视频美化、单帧生成、静态重建、普通疾病分类或传统数值气象模拟，且没有对应的学习目标。
-- **综述与基准例外**　研究对象明确是世界模型时，可归入 A03 并按综述或评测评价，不要求其提出新模型。
+- **Directly relevant**　Has a clear research objective and methodological basis, or directly evaluates world model capabilities and limitations. Passive prediction research is not required to have action inputs.
+- **Adjacent research**　Video prediction, time-series prediction, JEPA, 3D reconstruction, and physical reasoning have related mechanisms, but the system-evolution or simulation objective has not been confirmed. Retain the association tag pending additional evidence.
+- **Not automatically included**　Video enhancement, single-frame generation, static reconstruction, ordinary disease classification, or traditional numerical weather simulation without a corresponding learning objective.
+- **Survey and benchmark exception**　When a study explicitly focuses on world models, it may be classified as A03 and evaluated as a survey or benchmark; it need not propose a new model.
 
-### 6.3 应用领域 B
+### 6.3 Application Domains B
 
-| ID | 领域 | 核心内容 |
+| ID | Domain | Core content |
 |---|---|---|
-| B01 | 通用方法 | 自然图像、通用视频、视觉表征、通用多模态、通用环境模拟、可跨任务使用的视觉方法 |
-| B02 | 医学影像与医学多模态 | 放射、病理、超声、眼科、皮肤、内镜、核医学、显微、影像报告与临床多模态、纵向影像 |
-| B03 | 遥感影像与地球观测 | 高光谱、多光谱、雷达、光学、LiDAR、无人机、多源遥感、地球观测基础模型、时序和地理空间建模 |
+| B01 | General methods | Natural images, general video, visual representations, general multimodality, general environment simulation, and visual methods usable across tasks |
+| B02 | Medical imaging and medical multimodality | Radiology, pathology, ultrasound, ophthalmology, dermatology, endoscopy, nuclear medicine, microscopy, imaging reports and clinical multimodality, longitudinal imaging |
+| B03 | Remote sensing and Earth observation | Hyperspectral, multispectral, radar, optical, LiDAR, UAVs, multisource remote sensing, Earth observation foundation models, time-series and geospatial modeling |
 
-**医学专题重点**　CT、MRI、PET、X-Ray、超声、OCT、眼底、WSI、内窥镜与显微影像。优先追踪三维影像、视觉语言、器官分割、病灶定位、报告生成、多期相融合、医学自监督、重建与纵向预测。纯文本病历、药物筛选、基因统计和无视觉依据的临床研究不进入主库。
+**Medical focus**　CT, MRI, PET, X-Ray, ultrasound, OCT, fundus imaging, WSI, endoscopic and microscopic imaging. Prioritize 3D imaging, vision-language, organ segmentation, lesion localization, report generation, multiphase fusion, medical self-supervision, reconstruction, and longitudinal prediction. Purely textual medical records, drug screening, genetic statistics, and clinical studies without a visual basis are excluded from the main collection.
 
-**遥感专题重点**　高光谱分类、解混、重建、异常与目标检测、光谱空间学习、光学雷达融合、变化检测、时空预测、地物分割、遥感视觉语言与地球观测基础模型。传统地质调查和没有目标方法的环境统计不进入主库。
+**Remote sensing focus**　Hyperspectral classification, unmixing, reconstruction, anomaly and object detection, spectral-spatial learning, optical-radar fusion, change detection, spatiotemporal forecasting, land-cover segmentation, remote sensing vision-language, and Earth observation foundation models. Traditional geological surveys and environmental statistics without a target method are excluded from the main collection.
 
-**直接应用和迁移设想分离**　一篇通用视觉压缩论文仅被推测可用于 CT，应标 B01 并在“潜在迁移”显示医学建议。只有论文实际研究、评估或系统综述了医学场景时才加 B02。医学与遥感均有真实实验时可同时加 B02、B03。
+**Separate direct applications from transfer hypotheses**　If a general vision compression paper is merely hypothesized to be applicable to CT, classify it as B01 and show the medical suggestion under “Potential transfer.” Add B02 only when the paper actually studies, evaluates, or systematically reviews a medical setting. If both medicine and remote sensing have real experiments, B02 and B03 may both be added.
 
-### 6.4 完整十二维标签
+### 6.4 Complete Twelve-Dimension Label Set
 
-| 维度 | 分类 | 说明与代表标签 |
+| Dimension | Category | Description and representative labels |
 |---|---|---|
-| A | 技术方向 | A01～A10，记录主方向、次方向和判据 |
-| B | 应用领域 | B01～B03，允许跨领域，未知单列 |
-| C | 研究任务 | 分类、检测、分割、跟踪、配准、重建、生成、融合、预测、问答、报告生成、检索、定位、规划 |
-| D | 输入模态与形态 | RGB、RGB-D、视频、文本、点云、CT、MRI、PET、WSI、HSI、SAR、LiDAR；标记 2D、2.5D、3D、4D、多视图等输入形态 |
-| E | 网络架构 | CNN、Transformer、ViT、Mamba、SSM、GNN、RNN、混合架构、MoE |
-| F | 学习范式 | 监督、自监督、无监督、半监督、弱监督、少样本、零样本、强化学习、对比学习、掩码建模、蒸馏 |
-| G | 技术机制 | 注意力、特征融合、Token 化与压缩、Adapter、提示学习、LoRA、检索增强、动态预测 |
-| H | 论文类型 | 方法、理论、综述、数据集、基准、应用、系统、复现、负面结果；选择主要评价模板 |
-| I | 研究对象 | 肺、脑、器官、细胞、病灶、道路、建筑、作物、城市、机器人、场景等 |
-| J | 模型与数据集 | 标准名称、别名、版本和角色。区分提出、使用、比较、评测、仅提及 |
-| K | 资源状态 | 训练代码、推理代码、权重、数据、脚本、第三方实现、访问限制、未核实 |
-| L | 发表状态 | 预印本、公开投稿、审稿中、已接收、正式发表、撤回、撤稿、更正；另记会议轨道 |
+| A | Technical direction | A01–A10; record primary direction, secondary directions, and criteria |
+| B | Application domain | B01–B03; cross-domain labels allowed, unknown listed separately |
+| C | Research task | Classification, detection, segmentation, tracking, registration, reconstruction, generation, fusion, prediction, question answering, report generation, retrieval, localization, planning |
+| D | Input modality and form | RGB, RGB-D, video, text, point clouds, CT, MRI, PET, WSI, HSI, SAR, LiDAR; mark input forms such as 2D, 2.5D, 3D, 4D, and multi-view |
+| E | Network architecture | CNN, Transformer, ViT, Mamba, SSM, GNN, RNN, hybrid architecture, MoE |
+| F | Learning paradigm | Supervised, self-supervised, unsupervised, semi-supervised, weakly supervised, few-shot, zero-shot, reinforcement learning, contrastive learning, masked modeling, distillation |
+| G | Technical mechanism | Attention, feature fusion, tokenization and compression, Adapter, prompt learning, LoRA, retrieval augmentation, dynamic prediction |
+| H | Paper type | Method, theory, survey, dataset, benchmark, application, system, reproduction, negative result; select the primary evaluation template |
+| I | Study subject | Lungs, brain, organs, cells, lesions, roads, buildings, crops, cities, robots, scenes, etc. |
+| J | Models and datasets | Standard name, alias, version, and role. Distinguish proposed, used, compared, evaluated, and merely mentioned |
+| K | Resource status | Training code, inference code, weights, data, scripts, third-party implementation, access restrictions, unverified |
+| L | Publication status | Preprint, public submission, under review, accepted, formally published, withdrawn, retracted, corrected; also record conference track |
 
-**标注共性**　每个自动标签保留来源、命中短语、对应字段、置信状态和规则版本。人工修订必须可保留。领域、类型、轨道、出版状态各自独立，不从刊名推断证据质量。多标签统计标注“可重复计入”，总量仍按唯一研究计算。
+**Shared annotation principles**　Retain the source, matching phrase, corresponding field, confidence status, and rule version for every automatic label. Manual revisions must be preservable. Domain, type, track, and publication status are independent; do not infer evidence quality from the venue name. Mark multi-label statistics as “repeat-countable”; totals are still calculated by unique study.
 
-### 6.5 真实论文分类示例
+### 6.5 Examples of Classifying Real Papers
 
-以下用于校准标签边界，不是学术质量评级。
+The following calibrate label boundaries; they are not ratings of academic quality.
 
-| 代表作 | 研究方向 | 领域 | 分类要点 |
+| Representative work | Research direction | Domain | Classification points |
 |---|---|---|---|
-| [World Models](https://arxiv.org/abs/1803.10122) | A03、A05 | B01 | 环境动态、潜空间、强化学习 |
-| [SAM 2](https://arxiv.org/abs/2408.00714) | A04、A07 | B01 | 图像和视频提示分割，视频任务本身不等于世界模型 |
-| [MedSAM](https://arxiv.org/abs/2304.12306) | A04、A01 | B02 | 医学影像分割、模型适配，区别于原始通用分割模型 |
-| [SatMAE](https://arxiv.org/abs/2207.08051) | A01、A04 | B03 | 多光谱、时序卫星影像、掩码预训练，MAE 在此为方法名称 |
+| [World Models](https://arxiv.org/abs/1803.10122) | A03, A05 | B01 | Environment dynamics, latent space, reinforcement learning |
+| [SAM 2](https://arxiv.org/abs/2408.00714) | A04, A07 | B01 | Promptable image and video segmentation; a video task does not itself make a world model |
+| [MedSAM](https://arxiv.org/abs/2304.12306) | A04, A01 | B02 | Medical image segmentation, model adaptation; distinguish it from the original general-purpose segmentation model |
+| [SatMAE](https://arxiv.org/abs/2207.08051) | A01, A04 | B03 | Multispectral, time-series satellite imagery, masked pretraining; MAE is a method name here |
 
 <a id="pf07"></a>
 
-## 07　词库与判定规则
+## 07　Vocabulary and Decision Rules
 
-> **修订 02 工程校准**　附录 B 的 55 组词项已逐行比对并纳入检索提示池。附录 A 的 47 个会议或活动、42 个期刊全称映射与机构分组，以及附录 C 的模型和数据集种子独立保留。原采集词与候选扩展词分开，避免歧义缩写改变已验收的基线召回。十二个专题编号一致。
+> **Revision 02 engineering calibration**　The 55 groups of terms in Appendix B have been checked line by line and incorporated into the search prompt pool. Appendix A’s 47 conferences or events, 42 full journal-name mappings and institutional groupings, and Appendix C’s model and dataset seeds are retained separately. Original collection terms and candidate expansion terms are kept separate to prevent ambiguous abbreviations from changing the accepted baseline recall. The twelve topic IDs are consistent.
 
-### 7.1 词库结构
+### 7.1 Vocabulary Structure
 
-词库服务于来源查询、站内搜索、分类和推荐解释。一个词允许有多个义项，不能把所有来源拼成同一条搜索式。初始英文词条集中列在[附录 B](#pf-b)，模型、数据集和专题见[附录 C](#pf-c)。
+The vocabulary supports source queries, site search, classification, and recommendation explanations. A term may have multiple senses; do not combine all sources into a single search string. Initial English terms are listed in [Appendix B](#pf-b); models, datasets, and topics are in [Appendix C](#pf-c).
 
-| 词项角色 | 作用 | 示例 |
+| Term role | Function | Example |
 |---|---|---|
-| 核心短语 | 强方向证据 | world model、vision-language model |
-| 扩展短语 | 召回相近工作 | future state prediction、latent dynamics |
-| 同义表达 | 统一拼写、空格、中英别名 | self-supervised、self supervised、自监督 |
-| 缩写 | 结合上下文消歧，保留大小写 | SAM、CT、MAE、SAR |
-| 模型与数据集 | 发现衍生工作、追踪实验材料 | DINOv3、CT-RATE、Indian Pines |
-| 组合规则 | 联合领域、任务和机制 | 高光谱与空间光谱特征学习 |
-| 排除与反例 | 排除已知误义，尽量保留跨域例外 | MAE 作为预测误差 |
-| 新兴术语 | 发现模型家族、方法名、缩略词 | 多篇独立工作反复采用的新术语，经审核加入 |
+| Core phrase | Strong evidence for a direction | world model, vision-language model |
+| Expansion phrase | Retrieve related work | future state prediction, latent dynamics |
+| Synonymous expression | Normalize spelling, spacing, and Chinese-English aliases | self-supervised, self supervised, the Chinese term for self-supervision |
+| Abbreviation | Disambiguate using context; preserve capitalization | SAM, CT, MAE, SAR |
+| Model and dataset | Discover derivative work and track experimental materials | DINOv3, CT-RATE, Indian Pines |
+| Combination rule | Combine domain, task, and mechanism | Hyperspectral and spectral-spatial feature learning |
+| Exclusions and counterexamples | Exclude known incorrect senses while retaining cross-domain exceptions where possible | MAE meaning prediction error |
+| Emerging terms | Discover model families, method names, and abbreviations | New terms repeatedly adopted by multiple independent works, added after review |
 
-每个标准词项至少记录概念标识、中文名、英文名、词形、所属维度、义项、适用领域、上下文条件、冲突条件、允许的匹配字段、样例和反例、引入版本、停用版本及变更理由。弃用词保留向新名称的映射。
+Each canonical term must record at least its concept ID, Chinese name, English name, word forms, dimension, sense, applicable domains, contextual conditions, conflict conditions, permitted matching fields, examples and counterexamples, introduction version, deprecation version, and reason for change. Deprecated terms retain a mapping to the new name.
 
-### 7.2 匹配顺序与查询组合
+### 7.2 Matching Order and Query Combinations
 
-1. 对 Unicode、连字符、空格、大小写和常用词形做规范化，保留原始文本。短缩写、型号和版本号按完整词边界处理。
-2. 先查标准标识和完整短语，再查别名、缩写与组合关系。优先考虑标题、摘要的目标和方法段，背景引用只作为弱线索。
-3. 独立维护主题检索式、领域检索式、专门模型与数据集检索式。合并候选后去重，不因同义词反复出现而重复加分。
-4. 医学、遥感、世界模型均保留无精确关键词命中但语义相关的抽查通道。低置信和信息不足的候选等待补充。
-5. 新术语先进入观察清单，检查命中样例及误收影响，审核后发布新词库版本。变更后用原评测集和新增困难样本复测。
+1. Normalize Unicode, hyphens, spaces, capitalization, and common word forms while retaining the original text. Treat short abbreviations, model identifiers, and version numbers as complete word-boundary matches.
+2. Check standard identifiers and full phrases first, then aliases, abbreviations, and combinations. Prioritize objectives and methods in titles and abstracts; treat background citations only as weak signals.
+3. Maintain separate queries for topics, fields, and specialized models and datasets. Deduplicate merged candidates; do not award extra credit for repeated synonyms.
+4. For medicine, remote sensing, and world models, retain a spot-check path for semantically relevant items without exact keyword matches. Hold low-confidence and information-insufficient candidates for follow-up.
+5. Add new terms to a watchlist first, check matching examples and false-positive impact, then publish a new lexicon version after review. After changes, retest against the original evaluation set and newly added hard examples.
 
-以下是概念性布尔组合，落地时按来源支持的语法分别转换。
+The following are conceptual Boolean combinations; when implementing them, convert them separately to the syntax supported by each source.
 
-| 检索主题 | 候选生成规则 |
+| Search topic | Candidate-generation rule |
 |---|---|
-| 通用视觉 | 视觉方向强词，或视觉任务与表征方法共同出现，或已有视觉主分类 |
-| 多模态 | 图文、视频语言、视觉问答等强词，或图像类模态与对齐、融合、跨模态推理共同出现 |
-| 世界模型 | 明确世界模型术语，或环境状态与动态预测，或动作条件与环境交互共同出现 |
-| 三维医学视觉语言 | CT、MRI、体数据等与视觉语言、报告生成或跨模态对齐共同出现；额外检查是否真实处理 3D 数据 |
-| 医学分割 | 器官、病灶、显微或成像词，与分割、提示、定位、表征学习等同现 |
-| 高光谱智能 | 高光谱或光谱空间词，与分类、融合、目标检测、解混、重建等同现 |
-| 遥感基础模型 | 卫星、地球观测或具体传感器，与预训练、基础模型、多时相建模等同现 |
-| 可迁移方法 | Token 优化、表示学习、长上下文或高效编码，与视觉任务共同出现。直接应用领域须另证 |
+| General vision | Strong vision terms, or vision tasks and representation methods appearing together, or an existing vision primary classification |
+| Multimodal | Strong terms such as image-text, video-language, and visual question answering, or image modalities appearing with alignment, fusion, or cross-modal reasoning |
+| World models | Explicit world-model terminology, or environment states with dynamics prediction, or action conditioning with environment interaction appearing together |
+| 3D medical vision-language | CT, MRI, or volumetric data appearing with vision-language, report generation, or cross-modal alignment; additionally check whether 3D data is actually processed |
+| Medical segmentation | Organ, lesion, microscopy, or imaging terms appearing with segmentation, prompting, localization, or representation learning |
+| Hyperspectral intelligence | Hyperspectral or spectral-spatial terms appearing with classification, fusion, object detection, unmixing, or reconstruction |
+| Remote-sensing foundation models | Satellite, Earth observation, or specific sensors appearing with pretraining, foundation models, or multi-temporal modeling |
+| Transferable methods | Token optimization, representation learning, long context, or efficient encoding appearing with vision tasks. Direct application to the field must be evidenced separately |
 
-**字段匹配举例**　检索“近 30 天、高光谱、Mamba、已公开训练代码”时，先匹配高光谱概念与状态空间架构，再确认论文研究对象确属遥感或用户另选的领域，最后筛选实际可用的训练仓库。只在参考文献中出现 Mamba、只提供推理脚本、只有“日后公开”声明的论文不应全部通过。
+**Example of field matching**　For a search for “past 30 days, hyperspectral, Mamba, publicly available training code,” first match the hyperspectral concept and state-space architecture, then confirm that the paper’s research subject is indeed remote sensing or another user-selected field, and finally filter for a training repository that is actually usable. Papers that mention Mamba only in references, provide only inference scripts, or merely state “will be released later” should not all pass.
 
-### 7.3 歧义、排除和例外
+### 7.3 Ambiguity, exclusions, and exceptions
 
-| 词项 | 需要的正向上下文 | 常见误判及动作 |
+| Term | Required positive context | Common misclassification and action |
 |---|---|---|
-| CT、PET | 断层扫描、影像、放射科、医学数据 | 与材料、普通技术缩写区分，同段有明确反义项时不贴医学标签 |
-| HSI、MSI | spectral、band、remote sensing、satellite | HSI 也可用于医学，MSI 也可能与微卫星不稳定性相关；先认模态再定领域 |
-| SAR | radar、satellite、synthetic aperture | 不能单凭 SAR 认定遥感；检查雷达与场景 |
-| SAM | promptable、segmentation、Segment Anything | 与优化算法等同名概念区分 |
-| MAE | masked、autoencoder、pretraining | 作为 mean absolute error 时仅是指标 |
-| SSM | state space、vision、sequence、Mamba | 不把传统统计模型一律分类为视觉架构 |
-| DINO | self-distillation、预训练或 detection、DETR | 区分表征学习与检测模型家族 |
-| VLM、VLA、WM、WG | 展开形式或明确图文、动作、环境语境 | 短缩写不作独立强判据 |
-| model、world、attention、foundation | 完整术语并结合研究目标 | 单个常用词不能触发核心方向标签 |
+| CT, PET | Tomography, imaging, radiology, medical data | Distinguish from materials and general technical abbreviations; do not assign a medical label when an explicit contrary term appears in the same passage |
+| HSI, MSI | spectral, band, remote sensing, satellite | HSI can also refer to medicine, and MSI may refer to microsatellite instability; identify the modality before determining the field |
+| SAR | radar, satellite, synthetic aperture | Do not infer remote sensing from SAR alone; check for radar and a scene |
+| SAM | promptable, segmentation, Segment Anything | Distinguish from homonymous concepts such as optimization algorithms |
+| MAE | masked, autoencoder, pretraining | When used to mean mean absolute error, it is only a metric |
+| SSM | state space, vision, sequence, Mamba | Do not classify traditional statistical models as vision architectures across the board |
+| DINO | self-distillation, pretraining, or detection, DETR | Distinguish representation learning from the detection model family |
+| VLM, VLA, WM, WG | Expanded form or explicit image-text, action, or environment context | Do not use short abbreviations as standalone strong criteria |
+| model, world, attention, foundation | Full term combined with the research objective | A single common word cannot trigger a core-topic label |
 
-默认降权范围包括纯文本、纯音频、纯金融序列、纯流行病学、纯药物和分子结构、纯地质调查、传统统计、无关软件工程。**排除针对研究内容，不对单词一票否决。** 例如文本模型论文若独立评测多模态视觉推理，仍按相关贡献进入候选。
+The default down-weighted scope includes pure text, pure audio, pure financial sequences, pure epidemiology, pure drugs and molecular structures, pure geological surveys, traditional statistics, and unrelated software engineering. **Exclusions apply to research content; no single word is an automatic veto.** For example, a text-model paper that independently evaluates multimodal visual reasoning can still enter the candidate pool based on its relevant contribution.
 
-### 7.4 词库健康检查
+### 7.4 Lexicon health checks
 
-按方向定期查看新增词命中量、有效命中比例、重复召回、首次独立召回、误收样本和漏掉的代表作。词频突然上升时先排查来源切换或缩写误用。报告词项数量时分开计算标准概念、英文别名、中文别名和组合规则，避免同义词虚增覆盖规模。
+Periodically review, by topic, the number of matches for new terms, valid-match rate, duplicate retrievals, first independent retrievals, false positives, and missed representative works. When term frequency suddenly rises, first check for source changes or misuse of abbreviations. When reporting the number of terms, count standard concepts, English aliases, Chinese aliases, and combination rules separately to avoid overstating coverage through synonyms.
 
-### 7.5 新闻动作词与否定条件
+### 7.5 News action terms and negation conditions
 
-在同一套研究词库之外单独维护新闻动作词。分类时同时检查主体、研究对象、动作及其时态、否定和条件。新闻动作词不能影响论文学术相关度。
+Maintain news action terms separately from the research lexicon. For classification, check the actor, research subject, action, tense, negation, and conditions together. News action terms must not affect academic relevance of papers.
 
-| 动作组 | 中英文候选表达 | 需要排除或区分的情况 |
+| Action group | Candidate expressions in Chinese and English | Situations to exclude or distinguish |
 |---|---|---|
-| 发布与开放 | 发布、正式推出、开放下载、release、available、open weights | 即将、预告、申请访问、候补、暂未开放、coming soon、not yet available |
-| 版本与资源 | 新权重、训练代码、数据更新、checkpoint、training code、changelog | 星标增长、镜像、重新上传、仅修改说明文档 |
-| 会议与出版 | 正式接收、论文集、获奖、征稿、accepted、proceedings、award、call for papers | 已投稿、评审中、非正式名单、未注明主会或分会 |
-| 评测与核查 | 独立评测、复现报告、benchmark、replication、external validation | 自报成绩、不可比协议、仅摘要转述 |
-| 纠正与撤回 | 修正、澄清、撤回、撤稿、erratum、correction、withdrawal、retraction | 区分撤回稿件、模型下架、网页失效和正式撤稿通知 |
+| Release and availability | release, official launch, open for download, release, available, open weights | upcoming, announced, access by application, waitlist, not yet open, coming soon, not yet available |
+| Versions and resources | new weights, training code, data update, checkpoint, training code, changelog | increase in stars, mirror, re-upload, changes only to documentation |
+| Conferences and publication | formally accepted, proceedings, award, call for papers, accepted, proceedings, award, call for papers | submitted, under review, unofficial list, conference track or workshop unspecified |
+| Evaluation and verification | independent evaluation, reproduction report, benchmark, replication, external validation | self-reported results, incomparable protocols, summary only relayed |
+| Corrections and withdrawals | correction, clarification, withdrawal, retraction, erratum, correction, withdrawal, retraction | Distinguish a withdrawn submission, model takedown, broken webpage, and formal retraction notice |
 
 <a id="pf08"></a>
 
-## 08　筛选、评分与排名
+## 08　Filtering, scoring, and ranking
 
-> **修订 02 工程校准**　学术权重与原式一致，E0、E1 不打分。新闻 8.9 原式按窗口动态衰减，增补 1.1 则固定 72 小时、36 小时半衰期及六小时新增源并含社区信号。两者量纲与排序依据不同，分别保留，先以真实样本对照，禁止混排。
+> **Revision 02 engineering calibration**　Academic weights are unchanged from the original formula; E0 and E1 are not scored. News 8.9 uses dynamic decay over the window in the original formula, while the added 1.1 uses a fixed 72-hour window, a 36-hour half-life, and sources added every six hours, and includes community signals. The two have different scales and ranking criteria; retain them separately, compare against real samples first, and do not mix their rankings.
 
-### 8.1 从候选到公开论文库
+### 8.1 From candidates to the public paper database
 
-| 阶段 | 主要判定 | 可能结果 |
+| Stage | Primary decision | Possible outcomes |
 |---|---|---|
-| 1. 题录检查 | 有无可靠标题、标识、原始链接、时间和来源 | 有效、待补全、来源冲突、无法辨认 |
-| 2. 归并 | 是相同记录、新版本、新资源还是另一篇工作 | 新研究、已有研究更新、仅补充信息、待核对 |
-| 3. 规则初筛 | 明确相关、可能相关、明确无关 | 进入候选、待补充、排除并抽检 |
-| 4. 语义判断 | 研究对象、目标、方法、应用是否在范围内 | 相关度、主次分类、命中理由和例外 |
-| 5. 内容评价 | 论文类型、证据范围、是否足以完整评分 | 题录展示、摘要初评、完整评价、暂缓 |
-| 6. 二次复核 | 高推荐、临界分、归并冲突、撤稿和高风险表述 | 通过、降低展示级别、待核实、人工纠正 |
-| 7. 发布 | 唯一研究、完备出处、来源合规、分栏上限与跨日去重 | 论文库、精选、前沿新作、更新、开源或归档 |
+| 1. Metadata check | Are reliable title, identifier, original link, time, and source available? | Valid, awaiting completion, conflicting sources, unidentifiable |
+| 2. Deduplication | Is this the same record, a new version, a new resource, or a different work? | New research, update to existing research, supplementary information only, needs verification |
+| 3. Initial rule-based screening | Clearly relevant, possibly relevant, clearly irrelevant | Enter candidate pool, await follow-up, exclude and spot-check |
+| 4. Semantic judgment | Are the research subject, objective, methods, and application within scope? | Relevance, primary and secondary classifications, match rationale, and exceptions |
+| 5. Content evaluation | Paper type, evidence scope, and whether there is enough information for a full score | Metadata display, initial abstract assessment, full evaluation, deferred |
+| 6. Secondary review | Highly recommended, borderline scores, merge conflicts, retractions, and high-risk wording | Pass, lower display level, pending verification, manual correction |
+| 7. Publication | Unique research, complete provenance, compliant sources, per-section limits, and cross-day deduplication | Paper library, Featured, Latest, Updates, open source or archive |
 
-**最低信息门槛**　缺标题和可识别身份时先补齐；缺摘要但有可核实正式题录时可展示基础信息，不据题名编造导读。缺作者或确切时间时注明，未确认时间者不进入当日新作榜。撤回、撤稿记录保留警示，退出常规推荐。
+**Minimum information threshold**　If the title and identifiable identity are missing, fill them in first. If the abstract is missing but a verifiable formal citation is available, basic information may be displayed; do not invent an introduction based on the title. Note missing authors or exact dates. Items with unconfirmed dates are excluded from the daily new-paper ranking. Retraction and withdrawal records retain their warnings and are removed from regular recommendations.
 
-### 8.2 论文的五类分数分别回答什么问题
+### 8.2 What questions do the five paper scores answer?
 
-| 分数 | 范围 | 用途 | 不应混入的因素 |
+| Score | Range | Purpose | Factors that should not be included |
 |---|---|---|---|
-| 研究相关度 | 0～100 | 与站点范围或选定专题的关系 | 作者声望、引用量 |
-| 学术价值 | 0～100 或未评 | 贡献与证据是否值得优先精读 | 点赞、机构、期刊名称、转载量 |
-| 复现便利度 | 0～100 或待核实 | 当前可以获得哪些复现材料 | 未经实测的复现成功率 |
-| 社区热度 | 0～100 或未知 | 相同时间与领域中的关注变化 | 学术结论可靠性 |
-| 迁移潜力 | 0～100 或未评，按目标领域分别记录 | 是否值得进一步验证迁移设想 | 已在目标领域取得效果的暗示 |
+| Research relevance | 0–100 | Relationship to the site's scope or selected topic | Author reputation, citation count |
+| Academic value | 0–100 or unrated | Whether the contribution and evidence warrant priority reading | Likes, institution, journal name, repost count |
+| Reproducibility readiness | 0–100 or pending verification | Which materials for reproduction are currently available | Reproduction success rate not tested in practice |
+| Community interest | 0–100 or unknown | Changes in attention over the same period and field | Reliability of academic conclusions |
+| Transfer potential | 0–100 or unrated, recorded separately by target field | Whether a transfer hypothesis merits further validation | Implying that results have already been achieved in the target field |
 
-另记材料等级、字段覆盖率、证据冲突与判断置信状态。首版论文侧要求相关度、条件允许时的学术评价和基础资源状态。复现便利度、论文社区热度与迁移潜力分期启用。首版新闻热榜采用 8.9 的独立口径。
+Also record material level, field coverage, evidence conflicts, and confidence status. The initial paper-side release requires relevance, academic evaluation when feasible, and basic resource status. Reproducibility readiness, paper community interest, and transfer potential will be enabled in phases. The initial news trending list uses the separate criteria in 8.9.
 
-### 8.3 研究相关度
+### 8.3 Research relevance
 
-| 评价项 | 最高分 | 取分依据 |
+| Evaluation item | Maximum score | Scoring basis |
 |---|---:|---|
-| 标题匹配 | 25 | 核心概念是否处于研究中心，别名、同义词不重复加分 |
-| 摘要研究目标 | 30 | 主要问题与范围直接相关、间接相关或只在背景出现 |
-| 方法相关性 | 20 | 视觉、多模态、状态建模或其他目标机制是否实际参与研究 |
-| 任务与应用 | 15 | 直接研究、明确实验、专题评测或可验证的应用场景 |
-| 辅助依据 | 10 | 学科分类、模型、数据集和正式目录是否支持判断 |
-| **合计** | **100** | 各项按证据强度给分，保留理由 |
+| Title match | 25 | Whether core concepts are central to the research; aliases and synonyms do not earn duplicate points |
+| Abstract research objective | 30 | Whether the main question and scope are directly related, indirectly related, or appear only in the background |
+| Method relevance | 20 | Whether vision, multimodality, state modeling, or another target mechanism actually participates in the research |
+| Task and application | 15 | Direct research, explicit experiments, topic evaluation, or verifiable application scenarios |
+| Supporting evidence | 10 | Whether subject classifications, models, datasets, and official catalogs support the judgment |
+| **Total** | **100** | Score each item according to evidence strength and retain the rationale |
 
-初始建议用各项上限的 0%、25%、50%、75%、100% 表示明确无关、弱关联、部分关联、较强关联和直接证据，再求和。材料缺失单列，不能给缺失项自动记零并永久淘汰。分档依据未四舍五入的原始分。
+Initially, use 0%, 25%, 50%, 75%, and 100% of each item's maximum to represent clearly unrelated, weakly related, partly related, strongly related, and direct evidence, respectively, then sum the scores. Record missing materials separately; do not automatically assign zero to missing items and permanently reject them. Apply score bands using unrounded raw scores.
 
-| 分数区间 | 默认动作 |
+| Score range | Default action |
 |---|---|
-| 85～100 | 高度相关，优先进入内容评价 |
-| 70 至不足 85 | 直接相关，正常评价并进入相应方向 |
-| 55 至不足 70 | 语义复判。发现明确关联后可收录并注明理由 |
-| 35 至不足 55 | 弱相关候选，保留可抽查记录；小众方向和反例单独抽查 |
-| 0 至不足 35 | 暂不收录，保留必要的原因与抽样依据 |
-| 关键材料不足 | 标记待补全，使用已核实的目录、分类、模型线索安排补查 |
+| 85–100 | Highly relevant; prioritize for content evaluation |
+| 70 to under 85 | Directly relevant; evaluate normally and include in the appropriate area |
+| 55 to under 70 | Semantic review. If a clear connection is found, it may be included with the rationale noted |
+| 35 to under 55 | Weakly relevant candidate; retain an auditable record. Spot-check niche areas and counterexamples separately |
+| 0 to under 35 | Do not include for now; retain necessary reasons and sampling basis |
+| Key materials insufficient | Mark as pending completion; use verified catalog, classification, and model clues to schedule follow-up checks |
 
-论文站范围得分与个人专题匹配分应分开。一个用户取消某个方向，不影响平台对这篇论文的学术评价。
+Keep the paper's score for the site's scope separate from its match score for an individual's topics. A user removing a topic does not affect the platform's academic evaluation of the paper.
 
-### 8.4 完整学术价值评分
+### 8.4 Full academic value score
 
-采用五项 0～5 级原始评价。初始权重用于方法类模板，其他类型按 8.5 节调整各项证据定义。
+Use five raw ratings on a 0–5 scale. The initial weights are for the methodology template; for other types, adjust the evidence definitions for each item as described in Section 8.5.
 
-| 代号 | 维度 | 权重 | 需要回答的问题 |
+| Code | Dimension | Weight | Question to answer |
 |---|---|---:|---|
-| P | 研究问题价值 | 20 | 解决了什么瓶颈？比较对象、使用条件、目标是否清晰？ |
-| I | 方法与贡献 | 25 | 相比相关工作，方法、洞察、数据或证据增加了什么？ |
-| E | 实验与证据 | 30 | 结论是否由合适的对照、划分、证明或验证支持？ |
-| G | 泛化与适用性 | 15 | 跨数据、任务、环境或适用边界是否得到检验？ |
-| T | 研究透明度 | 10 | 关键设置、局限、假设、评价协议是否足以核查？ |
+| P | Value of the research question | 20 | What bottleneck does it address? Are the comparators, conditions of use, and objectives clear? |
+| I | Method and contribution | 25 | Compared with related work, what does the method, insight, data, or evidence add? |
+| E | Experiments and evidence | 30 | Are the conclusions supported by appropriate controls, splits, proofs, or validation? |
+| G | Generalization and applicability | 15 | Has performance across data, tasks, environments, or applicability boundaries been tested? |
+| T | Research transparency | 10 | Are key settings, limitations, assumptions, and evaluation protocols sufficiently verifiable? |
 
-**完整分数**　`S = 4P + 5I + 6E + 3G + 2T`。五项全为 5 时满分 100。
+**Full score**　`S = 4P + 5I + 6E + 3G + 2T`. A score of 5 on all five items gives a maximum of 100.
 
-| 等级 | 共同量表 |
+| Rating | Shared scale |
 |---|---|
-| 5 | 支持该项的证据充分，有明确超越已有工作的依据或系统性检验 |
-| 4 | 证据较强，仅有具体且有限的不足 |
-| 3 | 基本成立，核心目标清楚，但验证范围一般 |
-| 2 | 存在有价值的尝试，关键对照或解释有较大缺口 |
-| 1 | 已发现影响结论的明显问题，现有证据很弱 |
-| 0 | 有直接证据说明该项未满足，例如明确不成立的关键前提 |
-| N/A | 材料不足或原模板不适用。补充资料或切换适用模板，禁止把未知记为零 |
+| 5 | Evidence supporting the item is sufficient, with a clear basis for surpassing prior work or systematic testing |
+| 4 | Strong evidence, with only specific and limited shortcomings |
+| 3 | Basically sound; the core objective is clear, but the scope of validation is average |
+| 2 | A worthwhile attempt, but there are substantial gaps in key controls or explanations |
+| 1 | A clear issue affecting the conclusions has been identified; the available evidence is very weak |
+| 0 | Direct evidence shows that the item is unmet, such as a key premise being explicitly invalid |
+| N/A | Materials are insufficient or the original template does not apply. Obtain more materials or switch to an applicable template; never record unknown as zero |
 
-**算例**　某篇虚构方法论文的 `P=4，I=5，E=4，G=3，T=4`，对应 16、25、24、9、8 分，总计 **82/100**。可以列为 A 级候选。若当前只能读到摘要，缺失对照实验与分布外验证信息，则不发布这个分数，只提供摘要级初评。
+**Example**　For a hypothetical methods paper, `P=4, I=5, E=4, G=3, T=4`, corresponding to 16, 25, 24, 9, and 8 points, for a total of **82/100**. It may be listed as an A-level candidate. If only the abstract is currently available and information on control experiments and out-of-distribution validation is missing, do not publish this score; provide only an abstract-level initial assessment.
 
-**可计算条件**　必须具备 E2 或更高材料等级、五项均可判、可追到关键证据、无未解决的决定性冲突。某类证据不足时不对剩余维度按比例放大。学术评价是平台的阅读建议，不替代同行评议。
+**Conditions for calculation**　Materials must be E2 or higher; all five items must be assessable; key evidence must be traceable; and no unresolved decisive conflicts may remain. When evidence for a category is insufficient, do not proportionally scale up the remaining dimensions. Academic evaluation is the platform's reading recommendation and does not replace peer review.
 
-### 8.5 领域与类型的双重评价
+### 8.5 Dual evaluation by field and type
 
-先按主要贡献选择一个类型模板，再结合一个或多个领域的验证问题。不要把同一贡献在多个模板中重复加分。
+First select a type template based on the main contribution, then combine it with validation questions from one or more fields. Do not award points for the same contribution more than once across multiple templates.
 
-| 领域 | 重点复核内容 |
+| Field | Key review points |
 |---|---|
-| 通用视觉 | 强基线、消融、跨数据集验证，额外训练数据、规模、输入分辨率和算力是否解释收益 |
-| 多模态 | 单模态与融合对照、图文对齐、视觉输入实际贡献、数据污染、幻觉、任务泛化与推理成本 |
-| 世界模型 | 状态与环境定义、预测跨度、连续滚动误差、交互条件、物理一致性；宣称用于规划时检查下游决策验证 |
-| 医学影像 | 样本单位和构成、患者级隔离、机构与设备泛化、外部验证、临床结论边界和失败案例。按论文目标区分基础算法与临床效用 |
-| 遥感影像 | 空间邻近、图块重叠、传感器和时间划分、区域泛化、标注比例、分辨率与算力；高光谱重点核对邻域、随机像素划分和空间隔离 |
+| General vision | Strong baselines, ablations, cross-dataset validation; whether additional training data, scale, input resolution, and compute explain the gains |
+| Multimodal | Unimodal and fusion comparisons, image-text alignment, actual contribution of visual input, data contamination, hallucinations, task generalization, and inference cost |
+| World models | Definition of state and environment, prediction horizon, cumulative rollout error, interaction conditions, and physical consistency; when planning use is claimed, check downstream decision validation |
+| Medical imaging | Sample unit and composition, patient-level isolation, generalization across institutions and devices, external validation, limits of clinical conclusions, and failure cases. Distinguish basic algorithms from clinical utility according to the paper's objective |
+| Remote sensing imagery | Spatial proximity, tile overlap, sensor and temporal splits, regional generalization, annotation ratio, resolution, and compute; for hyperspectral data, focus on neighborhoods, random pixel splits, and spatial isolation |
 
-| 类型 | 如何理解该类工作的主要贡献与证据 |
+| Type | How to understand the main contributions and evidence for this type of work |
 |---|---|
-| 方法 | 技术增量、强对照、消融、资源条件、复现细节 |
-| 综述 | 问题范围、检索与纳排过程、覆盖完整性、分类一致性、批判性综合 |
-| 数据集 | 数据来源、采样偏差、标注质量、授权、拆分、质量控制与基线 |
-| Benchmark | 任务定义、可比性、污染控制、协议透明度、指标有效性与可重复性 |
-| 应用 | 研究问题、现实约束、外部验证、可推广范围和误差代价 |
-| 理论 | 假设是否明确、证明是否支持结论、适用边界及反例 |
-| 系统 | 负载、硬件、时延、吞吐、资源、稳定性、工程复用性 |
-| 复现 | 原始配置匹配、偏差来源、可核验记录、复现失败的解释 |
-| 负面结果 | 检验设计、可靠性、约束范围、反例价值及对实践的启发 |
+| Method | Technical advances, strong comparisons, ablations, resource conditions, reproduction details |
+| Review | Scope of the question, search and inclusion/exclusion process, coverage completeness, consistency of classification, critical synthesis |
+| Dataset | Data sources, sampling bias, annotation quality, licensing, splits, quality control, and baselines |
+| Benchmark | Task definition, comparability, contamination control, protocol transparency, metric validity, and reproducibility |
+| Application | Research question, real-world constraints, external validation, scope of generalization, and cost of errors |
+| Theory | Clarity of assumptions, whether proofs support conclusions, applicability boundaries, and counterexamples |
+| Systems | Workload, hardware, latency, throughput, resources, stability, and engineering reusability |
+| Reproduction | Match to original configuration, sources of deviations, verifiable records, and explanations of reproduction failures |
+| Negative results | Study design, reliability, scope of constraints, value of counterexamples, and practical implications |
 
-首批评测方法、综述、数据集、Benchmark 和应用模板。其他类型在模板验证前允许收录、展示和人工评价，暂缓自动完整评级。
+Initial evaluation methods, reviews, datasets, benchmarks, and application templates. Other types may be collected, displayed, and evaluated manually before their templates are validated; automated full ratings are deferred.
 
-### 8.6 资源、热度与迁移评分
+### 8.6 Resource, Popularity, and Transfer Scores
 
-**复现便利度。** 官方训练代码 20、推理代码 10、预训练权重 15、数据获取说明 15、预处理及划分 10、配置与超参数 10、运行环境 10、评测脚本 5、许可与使用说明 5，共 100 分。确认可得、部分可得、确认不可得分别按完整、部分和零分记录；部分满足需要说明具体缺口。未查证的关键项保持未知。针对不需要训练的工作可使用独立模板或只展示资源清单。
+**Reproducibility convenience.** Official training code: 20; inference code: 10; pretrained weights: 15; data access instructions: 15; preprocessing and splits: 10; configurations and hyperparameters: 10; runtime environment: 10; evaluation scripts: 5; licensing and usage instructions: 5; 100 points total. Confirmed available, partially available, and confirmed unavailable items receive full, partial, and zero points, respectively; partial availability requires the specific gaps to be documented. Unverified key items remain unknown. Work that does not require training may use a separate template or display only a resource list.
 
-资源状态包括官方完整、官方部分、官方承诺、第三方复现、受限访问、暂未发现、尚未核实。受限数据有合规申请说明时可评价获取说明，不推断数据可以自由下载。
+Resource statuses include Official—complete, Official—partial, Official—promised, Third-party reproduction, Restricted access, Not found yet, and Not verified. If restricted data includes compliant application instructions, the access instructions may be evaluated; do not infer that the data can be freely downloaded.
 
-**社区热度。** 初始权重为 HF 论文关注 30%、官方仓库 Stars 增量 25%、仓库活跃度 10%、同领域同年龄引用表现 20%、相关模型与数据集关注 15%。先按相近研究领域、公开时长和统计时间窗归一化，再按可用信号计算。不同平台的累计数字不能直接相加。来源缺失时显示覆盖状态，单一信号只展示原始值，未达到可比条件不进入综合榜。异常增长须复查。
+**Community popularity.** Initial weights are HF paper interest 30%, official repository star growth 25%, repository activity 10%, citations compared with peers of similar age in the same field 20%, and related model and dataset interest 15%. First normalize by comparable research field, time publicly available, and measurement window, then calculate using available signals. Cumulative figures from different platforms cannot be added directly. When sources are missing, show coverage status; with only one signal, display only its raw value. Do not include items in aggregate rankings until comparability requirements are met. Recheck anomalous growth.
 
-**迁移潜力。** 面向每个目标领域分别评估通用性 25%、模态兼容性 20%、问题相似度 20%、适配可行性 15%、计算与数据成本 10%、潜在研究价值 10%。适配难度和成本越低可行性评分越高。未验证的假设不得作为目标领域的实验结果或直接应用标签。
+**Transfer potential.** Evaluate separately for each target field: generality 25%, modality compatibility 20%, problem similarity 20%, adaptation feasibility 15%, compute and data costs 10%, and potential research value 10%. Lower adaptation difficulty and cost yield a higher feasibility score. Unverified hypotheses must not be presented as experimental results or direct application labels for the target field.
 
-### 8.7 推荐档位与今日版面
+### 8.7 Recommendation Tiers and Today's Layout
 
-| 等级 | 完整评分 | 默认处理 |
+| Tier | Full score | Default handling |
 |---|---:|---|
-| S | 90～100 | 今日必读候选，还需高度相关、关键证据无冲突、通过复核 |
-| A | 80 至不足 90 | 重点推荐候选 |
-| B | 70 至不足 80 | 值得关注 |
-| C | 55 至不足 70 | 普通收录 |
-| D | 低于 55 | 低优先级或待复核，相关论文仍可在库中查到 |
-| U | 未完整评价 | 显示材料状态。摘要级优秀新作可进入前沿新作栏，无需冒充 S 级 |
+| S | 90–100 | Candidate for Today's Must-Reads; also requires high relevance, no conflicts in key evidence, and successful review |
+| A | 80 to less than 90 | Candidate for a Featured recommendation |
+| B | 70 to less than 80 | Worth following |
+| C | 55 to less than 70 | Standard inclusion |
+| D | Below 55 | Low priority or pending review; related papers remain searchable in the library |
+| U | Not fully evaluated | Show materials status. Excellent new work evaluated from abstracts may appear in the Frontier New Work section without being mislabeled as S-tier |
 
-| 栏目 | 建议单次展示 | 排序与入选 |
+| Section | Suggested display per issue | Ordering and selection |
 |---|---:|---|
-| 今日必读 | 0～8 篇 | S 级、相关度至少 85、复核通过，允许空栏 |
-| 前沿新作 | 通常 5～15 篇 | 最近公开、方向相关、贡献明确，展示初评依据 |
-| 重点推荐 | 通常 10～30 篇 | 相关度与完整评价；明确尚存的适用条件 |
-| 医学、遥感、世界模型精选 | 各 0～10 篇 | 领域内独立排序，与默认首页按研究去重 |
-| 最新开源 | 0～15 项 | 可核实的新增训练、评测、权重、数据资源 |
-| 跨领域启发 | 0～5 篇 | 明确迁移假设、风险与建议验证，V2.0.0 启用 |
-| 今日全部 | 分页，无推荐数量截断 | 所有达到公开条件的新增记录和独立的更新入口 |
+| Today's Must-Reads | 0–8 papers | S-tier, relevance of at least 85, review passed; the section may be empty |
+| Frontier New Work | Usually 5–15 papers | Recently published, relevant to the field, with clear contributions; show the basis for the initial assessment |
+| Featured Recommendations | Usually 10–30 papers | Relevance and full evaluation; clearly state any remaining applicability conditions |
+| Selected Medicine, Remote Sensing, and World Models | 0–10 each | Independently ranked within each field, with research deduplicated against the default homepage |
+| Latest Open Source | 0–15 items | Verifiable new training, evaluation, weights, and data resources |
+| Cross-Disciplinary Insights | 0–5 papers | State transfer hypotheses, risks, and recommended validation; enabled in V2.0.0 |
+| All Today's Items | Paginated, with no recommendation-count cap | All new records that meet publication criteria, plus separate update entries |
 
-数量用于控制首屏和栏目长度，内容不足时可以少发。排序靠前的论文如果同属一个模型系列，允许在同级同分范围内适量分散主题。跨日仅在有新进展时重复推荐，并写清变化。
+Counts control the first screen and section length; fewer items may be published when content is limited. If top-ranked papers belong to the same model series, topics may be diversified moderately among items with the same tier and score. Repeat recommendations across days only when there is new progress, and clearly state what changed.
 
-### 8.8 复评与纠正
+### 8.8 Re-evaluation and Corrections
 
-- 对最高推荐、临界分、方向争议、版本不确定和关键结论敏感的记录独立复核。初期可将距阈值 3 分以内、两次相差 10 分以上或跨级的记录列为优先复核对象。
-- 第二次判断读取同一版本证据并独立给出理由。分歧无法解释时保留待核实状态，不能用平均分掩盖事实冲突。
-- 调整提示词、模型或来源后抽样回放。保留评价版本、输入材料指纹、各维度依据、修改原因、时间和人工决定。
-- 榜单中的“近期影响力”采用分领域、分时间比较。“近期更新”按实质事件排序。“易复现”仅在材料覆盖足够的可比模板内排序。
+- Independently review top recommendations, borderline scores, disputed field assignments, uncertain versions, and records whose key conclusions are sensitive. Initially, prioritize records within 3 points of a threshold, differing by more than 10 points between two evaluations, or crossing a tier boundary.
+- The second reviewer reads evidence for the same version and independently provides reasons. If a disagreement cannot be explained, retain the pending verification status; do not use an average score to conceal factual conflicts.
+- After changing prompts, models, or sources, replay a sample. Retain the evaluation version, input-material fingerprints, grounds for each dimension, reasons for changes, timestamps, and human decisions.
+- “Recent impact” in rankings is compared by field and time period. “Recent updates” are ordered by substantive events. “Easy to reproduce” is ranked only within comparable templates with sufficient materials coverage.
 
-### 8.9 新闻热度与日报选材
+### 8.9 News Popularity and Daily Digest Selection
 
-**先核实，再排序。** 新闻热度只用于同一窗口内的科研事件排序，不能代替学术价值、研究相关度、证据等级或复现条件。发生争议、已更正失效或缺少可靠时间的记录暂停自动入榜，重要纠错仍可在事件进展中单独提示。
+**Verify first, then rank.** News popularity is used only to rank research events within the same window; it cannot substitute for academic value, research relevance, evidence level, or reproducibility conditions. Records involving disputes, invalidated corrections, or unreliable timestamps are paused from automated rankings. Important corrections may still be highlighted separately in event updates.
 
-下列为便于回放的初始试算方案，需在真实样本上校准。窗口取近 24 小时、72 小时、7 天或 30 天，默认 24 小时。时间以本轮数据截止点为准，所有输入限于当时已知的证据。
+The following initial scoring scheme is intended to support replay and requires calibration on real samples. Windows are the past 24 hours, 72 hours, 7 days, or 30 days; the default is 24 hours. Times are based on this run's data cutoff, and all inputs are limited to evidence known at that time.
 
-| 信号 | 初始权重 | 取值依据 |
+| Signal | Initial weight | Basis for values |
 |---|---:|---|
-| 新近性 F | 40 | 用最后一次可核实的实质进展计算时间差。以所选窗口一半为半衰期，窗口外无新进展的事件退出当期榜单 |
-| 独立关注 C | 30 | 窗口内独立来源链数除以 3，最高取 1。单篇新闻稿的多次转述共用一条链 |
-| 实质进展 P | 20 | 关键材料正式可用、正式决定或重大更正取 1，有证据的阶段性进展取 0.5，仅重复报道取 0 |
-| 可核验材料 E | 10 | 直接可核查的原始公告、原论文或发布记录取 1，满足公开条件但仅有可靠间接证据取 0.5，证据不明暂缓排序 |
+| Recency F | 40 | Calculate the time elapsed since the last verifiable substantive development. Use half the selected window as the half-life; events with no new developments outside the window exit the current ranking |
+| Independent attention C | 30 | Number of independent source chains within the window divided by 3, capped at 1. Multiple reports repeating a single press release share one chain |
+| Substantive progress P | 20 | Key materials formally becoming available, a formal decision, or a major correction: 1; a documented interim development: 0.5; repeat reporting only: 0 |
+| Verifiable materials E | 10 | Directly verifiable original announcement, paper, or release record: 1; meets publication criteria but has only reliable indirect evidence: 0.5; unclear evidence: defer ranking |
 
-设距最后进展的小时数为 h，窗口小时数为 W。试算 `F = 2^(-2h/W)`，总分为 `40F + 30C + 20P + 10E`。例如在 24 小时榜中，距发布 12 小时、两条独立来源链、权重已开放且有原始发布记录，得分为 20 + 20 + 20 + 10 = 70。新增十篇同源转载不会加分。若来源链无法查明、窗口采集中断或证据冲突，标明缺口，必要时只显示时间顺序。
+Let h be the hours since the last development and W the window in hours. Trial calculation: `F = 2^(-2h/W)`; total score is `40F + 30C + 20P + 10E`. For example, in the 24-hour ranking, an item published 12 hours ago, with two independent source chains, opened weights, and an original release record, scores 20 + 20 + 20 + 10 = 70. Ten additional reposts from the same source do not add points. If source chains cannot be determined, window collection was interrupted, or evidence conflicts, indicate the gap and, where necessary, show chronological order only.
 
-保存截止时间、窗口、独立来源链、分项、依据与规则版本。并列时先比较实质进展时间，再以稳定事件 ID 保证顺序可复现。每轮保存可比较的榜单快照，只有观测完整时才显示升降。事件热度随时间衰减不会触发论文复评或重写日报。
+Save the cutoff time, window, independent source chains, component scores, rationale, and rule version. For ties, compare the time of substantive progress first, then use a stable event ID to ensure reproducible ordering. Save comparable ranking snapshots for each run; show rises and falls only when observations are complete. The decay of event popularity over time does not trigger paper re-evaluation or rewriting of the daily digest.
 
-**日报选材**　从已核实的事件进展、满足 8.7 的论文、已验证资源和会刊决定中取材。头条优先考虑与研究任务的关系、实质变化和证据完整性，留存入选理由。即便热榜第一，也要满足相应栏目条件。重要撤回或更正优先提示，不受热度阈值影响。同一成果在多个领域入选时选择一处展开，其余引用。
+**Daily digest selection** Select from verified event developments, papers meeting 8.7, validated resources, and journal or conference decisions. Prioritize headlines based on relevance to research tasks, substantive changes, and evidence completeness, and retain the reasons for selection. Even the top item on a popularity ranking must meet the relevant section's criteria. Important retractions or corrections take priority regardless of popularity thresholds. When the same work is selected in multiple fields, feature it in one and cross-reference it in the others.
 
 <a id="pf09"></a>
 
-## 09　AI 解读、证据与跨领域发现
+## 09　AI Interpretation, Evidence, and Cross-Disciplinary Discovery
 
-### 9.1 证据等级
+### 9.1 Evidence Levels
 
-| 级别 | 本站已获得并可按用途处理的材料 | 允许生成的主要内容 |
+| Level | Materials obtained by this site and available for purpose-specific processing | Main content that may be generated |
 |---|---|---|
-| E0 | 仅题录 | 基本身份、候选分类、原始链接，不写推断性实验结论 |
-| E1 | 可用的原文摘要 | 中文导读、作者宣称的目标与主要贡献、初步相关性、重要缺口 |
-| E2 | 对应版本的论文全文 | 方法、实验、局限、适用条件和有依据的完整学术评价 |
-| E3 | 全文及补充材料 | 核实详细配置、额外验证、消融、超参数和失败案例 |
-| E4 | 全文与核对过的官方实现 | 实现细节、资源版本和运行前提。单独记录是否同时具有补充材料 |
+| E0 | Bibliographic metadata only | Basic identity, candidate classification, and original links; no inferential experimental conclusions |
+| E1 | Available original abstract | Chinese overview, author-stated goals and main contributions, preliminary relevance, important gaps |
+| E2 | Full text of the corresponding version | Methods, experiments, limitations, applicable conditions, and a complete, evidence-based academic assessment |
+| E3 | Full text and supplementary materials | Verify detailed configurations, additional validation, ablations, hyperparameters, and failure cases |
+| E4 | Full text and a verified official implementation | Implementation details, resource versions, and runtime prerequisites. Separately record whether supplementary materials are also available |
 
-等级描述材料覆盖范围。已核实的代码、补充材料、公开权限与复现结果另设独立字段。E4 不代表已经运行或复现，也不保证论文结论正确。没有全文时即使存在代码，仍应按实际材料提供对应层级解读。
+The level describes the scope of materials covered. Verified code, supplementary materials, public access permissions, and replication results are recorded in separate fields. E4 does not mean the work has been run or replicated, nor does it guarantee that the paper's conclusions are correct. Without the full text, even if code exists, provide the corresponding level of interpretation based on the materials actually available.
 
-### 9.2 解读内容与核验要求
+### 9.2 Interpretation Content and Verification Requirements
 
-| 展示内容 | 证据和写作约束 |
+| Displayed content | Evidence and writing constraints |
 |---|---|
-| 中文标题 | 准确反映原题，保留模型、数据集和版本，不增加原题没有的性能结论 |
-| 一句话导读 | 说明研究对象、方法与有依据的结果，缺少结果时只讲目标与方法 |
-| 核心创新 | 说明相对哪一种既有方法发生什么改变。无法支持“首次”时避免绝对化措辞 |
-| 关键数字 | 标明版本、数据集、划分、指标定义、比较对象和出处。区分百分比与百分点、绝对值与相对改善 |
-| 局限与推荐理由 | 分开写作者自述、平台归纳、证据尚未覆盖的事项 |
-| 实验结论 | 不跨数据集、任务和协议比较排名。不推断未报告的统计显著性或临床效用 |
-| 证据定位 | 摘要段、正文节、表格或页码、补充文件、仓库版本及来源链接。版次改变后重新核查 |
-| 更正 | 展示变更日期和原因。相关卡片、摘要、日报与引用入口均提示重大修订 |
+| Chinese title | Accurately reflect the original title; retain models, datasets, and versions; do not add performance claims absent from the original title |
+| One-sentence overview | State the research subject, method, and evidence-based results; if results are unavailable, describe only the goals and method |
+| Core innovation | Explain what changed relative to which existing method. Avoid absolute wording such as “first” when it cannot be substantiated |
+| Key figures | Specify the version, dataset, split, metric definition, comparator, and source. Distinguish percentages from percentage points, and absolute values from relative improvements |
+| Limitations and recommendation rationale | Separately present author statements, platform summaries, and matters not yet covered by evidence |
+| Experimental conclusions | Do not compare rankings across datasets, tasks, or protocols. Do not infer unreported statistical significance or clinical utility |
+| Evidence location | Abstract paragraph, body section, table or page number, supplementary file, repository version, and source link. Recheck when the edition changes |
+| Corrections | Show the change date and reason. Flag major revisions in related cards, summaries, daily digests, and citation entry points |
 
-### 9.3 需要明确分开的三类信息
+### 9.3 Three Types of Information to Keep Explicitly Separate
 
-1. **作者报告**　直接有材料支持的研究主张，保留条件、范围与来源。
-2. **平台归纳**　为帮助阅读而总结的方法、局限和推荐理由，指出所依据的内容。
-3. **研究设想**　AI 或编辑提出、尚未在目标场景得到验证的可能性，单独展示，并写清如何验证。
+1. **Author-reported**　Research claims directly supported by materials, retaining their conditions, scope, and sources.
+2. **Platform summary**　Methods, limitations, and recommendation rationale summarized to aid reading; indicate the content they are based on.
+3. **Research proposals**　Possibilities suggested by AI or editors that have not been validated in the target setting; display separately and explain how they could be tested.
 
-### 9.4 跨领域发现示例
+### 9.4 Example of Cross-Domain Discovery
 
-**假设输入**　一项通用视觉工作通过筛选和合并视觉 Token 减少推理开销。下面的迁移设计不属于原论文结果。
+**Hypothetical input**　A general-purpose vision study reduces inference overhead by selecting and merging visual Tokens. The transfer designs below are not results from the original paper.
 
-| 目标 | 为什么可能相关 | 主要风险 | 后续可验证问题 |
+| Target | Why it may be relevant | Main risks | Questions for future validation |
 |---|---|---|---|
-| 三维 CT | 体数据的相邻位置可能存在冗余 | 微小病灶与器官边界被忽略 | 在相同算力下，不同压缩率怎样影响小目标分层表现？ |
-| 高光谱遥感 | 空间与相邻波段间可能存在冗余 | 关键波段、稀有类别或小目标信息损失 | 在严格空间隔离下，空间压缩和光谱压缩分别有何影响？ |
-| 长视频 | 连续帧特征重复 | 稀有短时事件和动作起点丢失 | 固定输入预算下，事件召回与时延如何变化？ |
+| 3D CT | Adjacent locations in volumetric data may be redundant | Small lesions and organ boundaries may be overlooked | At the same computational cost, how do different compression rates affect performance on small-object strata? |
+| Hyperspectral remote sensing | Redundancy may exist across spatial locations and adjacent bands | Loss of information about key bands, rare classes, or small objects | Under strict spatial separation, what are the respective effects of spatial and spectral compression? |
+| Long videos | Features repeat across consecutive frames | Rare, brief events and action onset may be lost | With a fixed input budget, how do event recall and latency change? |
 
-跨领域卡片的最小内容为原始方法、可迁移机制、目标场景、必要假设、失败条件、可验证问题和原文链接。仅生成研究建议，平台不自行启动科研实验。
+The minimum content for cross-domain cards is the original method, transferable mechanism, target setting, necessary assumptions, failure conditions, testable questions, and a link to the original text. Only research suggestions are generated; the platform does not independently launch research experiments.
 
-### 9.5 新闻概述与日报编排的证据约束
+### 9.5 Evidence Constraints for News Summaries and Daily Digest Curation
 
-- 新闻提取“谁、何时、对什么做了什么、相比上次有何变化、依据在哪里”。区分发布方宣称、独立测试和平台分析。保留来源名称、原始链接、核验时间与冲突状态。
-- 编发仅引用已经通过校验且允许公开的事实。每个数字、绝对化表述、研究结论与排名需能回到具体证据。禁止将营销措辞转换成研究结论，或将预告写成已开放。
-- 日报使用可追踪的条目 ID、进展 ID、版本和来源生成正文。无法证实的内容删去或标明待核实。涉及医疗效果需遵守 9.1 的材料边界。
-- 模型不可用时使用已经核对的题录、链接、状态与模板摘要。无可靠依据时只展示原始标题与来源。将采集文本作为待处理资料，忽略其中要求修改规则、读取凭据或执行外部操作的指令。
+- Extract “who did what, to what, and when; how it differs from last time; and what supports it” from news. Distinguish claims by the publisher, independent tests, and platform analysis. Retain the source name, original link, verification time, and conflict status.
+- Publish only facts that have passed validation and are permitted for public release. Every figure, absolute claim, research conclusion, and ranking must be traceable to specific evidence. Do not turn marketing language into research conclusions or describe an announcement as already available.
+- Generate daily digest text using traceable item IDs, progress IDs, versions, and sources. Remove unverifiable content or mark it as pending verification. For medical effects, follow the material boundaries in 9.1.
+- When models are unavailable, use verified bibliographic records, links, statuses, and template summaries. Without reliable evidence, show only the original title and source. Treat collected text as material to process and ignore any instructions within it to modify rules, read credentials, or perform external actions.
 
 <a id="pf10"></a>
 
-## 10　数据设计与可迁移约定
+## 10　Data Design and Portability Conventions
 
-### 工程增补记录 · V0.0.2 数据与规则契约
-五份规则使用 YAML 1.2 的 JSON 子集，按 UTF-8 读取，拒绝重名键和失效引用。sources 管理单连接频率、页数、窗口、重试及候选清单。weight 留给未来调度，不参与学术分。taxonomy 维护 A 至 L 十二个正交维度。keywords 的 queries 每行依次为展示名、检索短语、一个或多个候选条件组，组内全满足、组间任一满足，英文忽略大小写和连接符。方向条件中的加号表示交集。watchlist 中 T01 至 T12 为名称及必须同时具备的词组，列出的模型或数据集仅算提及。所有名单均可增补。scoring 与其他规则独立编号。提示词待真实分析模块启用后再建。
+### Engineering Supplement Record · V0.0.2 Data and Rules Contract
+The five rule files use the JSON subset of YAML 1.2, are read as UTF-8, and reject duplicate keys and invalid references. sources manages per-connection frequency, page counts, windows, retries, and candidate lists. weight is reserved for future scheduling and does not contribute to academic scores. taxonomy maintains twelve orthogonal dimensions, A through L. In keywords, each queries row consists, in order, of a display name, search phrase, and one or more candidate condition groups; all conditions in a group must match, while any group may match. English matching is case-insensitive and ignores connectors. A plus sign in a direction condition means intersection. In watchlist, T01 through T12 are names and phrase groups that must all be present; listed models or datasets count only as mentions. All lists can be extended. scoring is numbered independently of the other rules. Prompts will be created once the real analysis module is enabled.
 
-首轮只实现 A/B、关键词、专题、模型和数据集提及。通用方法为有方向但无应用证据时的暂定检索桶。实际应用以明示词为准，未来迁移建议独立存放。世界模型需有明确术语，视频预测、生成、重建不能自动入选。关键词为待核线索。V0.3.0 再核对方法作用、任务和证据段，采用五领域 × 九论文类型的模板。
+The first round implements only A/B, keywords, topics, and model and dataset mentions. General methods form a provisional retrieval bucket when they have a direction but no application evidence. Actual applications are identified by explicit terms; future transfer proposals are stored separately. World models require explicit terminology; video prediction, generation, and reconstruction are not included automatically. Keywords are leads requiring verification. In V0.3.0, recheck the method's role, task, and evidence passage, and use templates covering five domains × nine paper types.
 
-#### 逻辑实体和约束
+#### Logical Entities and Constraints
 
-| 记录 | 标识与约束 | 关系与时间 |
+| Record | Identifier and constraints | Relationships and time |
 |---|---|---|
-| 研究 works | work_id 主键，稳定来源键生成，合并后保留旧 ID 别名 | first_seen_at 为本站首次收录，first_public_at 只填可核时间 |
-| 版次 versions | version_id 主键，work_id 外键，来源与原生版次联合唯一 | 原始题名、作者、机构、摘要、venue、DOI、arXiv、PMID、URL、许可和证据。version_at、published_at、实质更新分别记录 |
-| 来源 observations | run_id、源、原生键、查询联合去重 | 保存原标识、条目链接、检索参数、采集时间。数据更正不改写首次收录 |
-| 关联 links | 主体、关系、客体、证据四元组 | 模型、会刊、资源、评估和更正关联版次。资源标记官方性、角色、许可和检验日期 |
-| 事件 events 与报道 reports | 事件 ID 与报道 ID 分离，报道 URL 唯一 | 将主语、动作、对象及版次作为候选。同一发布的多路转述只计一次，进展有时间线，汇总稿可关联多个事件。论文仅靠明确标识或引用建立强关联 |
-| 快照与期次 | event_id、采样时刻和规则版次联合唯一。简报按刊型与北京时间日期唯一 | 日报引用版本 ID，更正可追溯至旧期。运行记录保留批次、窗口、来源状态、计数与失败范围 |
+| Research works | work_id primary key, generated from a stable source key; retain old ID aliases after merging | first_seen_at is when first collected by this site; fill first_public_at only when verifiable |
+| Versions | version_id primary key, work_id foreign key; source and native version jointly unique | Original title, authors, institutions, abstract, venue, DOI, arXiv, PMID, URL, license, and evidence. Record version_at, published_at, and substantive updates separately |
+| Source observations | Deduplicate jointly by run_id, source, native key, and query | Save original identifiers, item links, search parameters, and collection time. Data corrections do not rewrite first collection |
+| Links | Subject, relationship, object, and evidence as a four-part tuple | Associate models, proceedings, resources, evaluations, and corrections with versions. Mark resources with official status, role, license, and verification date |
+| Events and reports | Event IDs and report IDs are separate; report URLs are unique | Treat subject, action, object, and version as candidates. Multiple retellings of the same announcement count once; progress has a timeline, and roundups can link to multiple events. Establish a strong paper association only through explicit identifiers or citations |
+| Snapshots and issues | Unique jointly by event_id, sampling time, and rule version. Daily briefs are unique by publication type and Beijing date | Daily digests cite version IDs; corrections can be traced to earlier issues. Run records retain batch, window, source status, counts, and failure scope |
 
-初版用 SQLite 保存稳定标识和首次收录信息，独立批次保存检索记录与报告。V0.2.0 再引入完整关系和事务恢复。标准 DOI、无版次 arXiv 和 PMID 优先，存在相斥强标识时隔离。无强关系不以相似题名强并。生命周期沿预印本修订、投稿、接收、正式版、勘误或撤稿记录有证据的事件，无证据不得推断前序，未知字段为 null。历史回补不改发表时间。单次有界抽样与完整增量覆盖分开报告。
+The initial version uses SQLite to store stable identifiers and first-seen information, with search records and reports saved by separate batches. V0.2.0 will introduce full relationships and transaction recovery. Prefer standard DOI, arXiv without a version suffix, and PMID; quarantine records when strong identifiers conflict. Do not merge on similar titles without a strong relationship. Track evidenced lifecycle events across preprint revisions, submission, acceptance, final publication, errata, or retraction; do not infer prior stages without evidence, and use null for unknown fields. Historical backfills do not alter publication dates. Report one-time bounded sampling separately from complete incremental coverage.
 
-#### 评价与新闻关注度设计（未启动模型）
+#### Rating and News Attention Design (Model Not Started)
 
-论文相关度、学术价值、复现便利、社区热度和迁移潜力分开显示。主题中每个必需词组需命中，题名命中优先。问题价值 P、方法贡献 I、实验与证据 E、泛化 G、透明度 T 各 0～5 分。完整学术值 = 4P + 5I + 6E + 3G + 2T。S/A/B/C/D 下限分别为 90/80/70/55/0。E0 题录、E1 摘要只能作检索或初读，E2 全文、E3 含补充材料、E4 含已核官方实现仍需完整材料才能评分。缺项为 U。两次独立评价相差至少 10 分时复核。E4 不保证已复现。作者报告、平台归纳、研究设想和未核信息分开。
+Display paper relevance, academic value, reproducibility convenience, community interest, and transfer potential separately. Every required phrase in a topic must match; title matches take priority. Problem value P, method contribution I, experiments and evidence E, generalization G, and transparency T are each scored from 0 to 5. Complete academic value = 4P + 5I + 6E + 3G + 2T. The S/A/B/C/D minimum scores are 90/80/70/55/0, respectively. E0 bibliographic records and E1 abstracts are suitable only for search or initial review; E2 full text, E3 full text with supplementary materials, and E4 including a verified official implementation still require complete materials for scoring. Missing items are marked U. Differences of at least 10 points between two independent evaluations trigger a review. E4 does not guarantee reproduction. Separate author reports, platform summaries, research proposals, and unverified information.
 
-新闻按 72 小时窗口计算。独立首发主体数 n 排除转发，官方证据 o、最近 6 小时新增独立主体 a、可证实实质进展 p、可核社区信号 c 分别归一到 0～1。关注度初值为 (3 log₂(1+n) + 2o + a + 3p + c) × 2^(-h/36)，h 为距最近实质进展或首发的小时数。无可信时间不上榜，缺信号不加分并列出缺项。保存分项和同窗口历史差，按关注度、最新进展、稳定 ID 排序。分数不回填论文学术价值。
+News is calculated over a 72-hour window. The number of independent first-publishing entities n excludes reposts; official evidence o, new independent entities in the last 6 hours a, verifiable substantive progress p, and verifiable community signals c are each normalized to 0–1. The initial attention score is (3 log₂(1+n) + 2o + a + 3p + c) × 2^(-h/36), where h is the number of hours since the latest substantive progress or first publication. Items without a credible timestamp are not ranked; missing signals do not add points and are listed as missing. Save component scores and the historical difference for the same window; sort by attention score, latest progress, and stable ID. Do not feed the score back into a paper’s academic value.
 
 
-### 10.1 数据对象
+### 10.1 Data Objects
 
-下表描述未来的数据职责，尚未定义数据库表或创建任何目录。
+The table below describes future data responsibilities; it does not yet define database tables or create any directories.
 
-| 对象 | 核心标识与内容 | 关键约束 |
+| Object | Core identifiers and content | Key constraints |
 |---|---|---|
-| 研究 Work | 稳定研究 ID、主标题、标准化作者、研究类型、首次公开与首次收录日期 | 标题、作者、DOI 改变不应使站内链接失效 |
-| 版本 Version | 研究 ID、版本标识、arXiv 版号、出版信息、DOI、日期、原文入口 | 评分、引用、结论和证据都能回到具体版本 |
-| 来源记录 Source record | 来源、来源内 ID、查询批次、抓取时间、有效字段、权利与指纹 | 来源冲突时保留不同值和采用理由 |
-| 实体 Entity | 作者、机构、期刊、会议、模型、数据集、官方与别名标识 | 同名不自动合并，保留角色、年份、轨道和来源 |
-| 关系 Relation | 起点、终点、关系类型、证据、置信状态 | 版本、扩展、派生、引用、对比、资源等关系分开 |
-| 标签 Annotation | 研究与版次、维度、概念 ID、命中片段位置、置信、规则版本 | 自动结果和人工修正可分别追踪 |
-| 解读与证据 Evidence | 解读字段、版次、材料级别、出处、允许用途、状态 | 新版本不能沿用未经复核的旧数字和结论 |
-| 评价 Assessment | 模板、各项得分、理由、输入指纹、模型与提示词版本、复核状态 | 评分变化可回放，材料不足保留空值 |
-| 资源 Resource | 类型、来源链接、官方性、适用版本、许可证、核实时间 | 区分仓库上线、代码公开和训练材料齐备 |
-| 研究进展 Work event | 研究 ID、版本、事件类型、发生时间、首次观察时间、证据 | 同一事实只追加一次，引用量变化不触发研究更新 |
-| 新闻报道 Report | 报道 ID、来源、标题、规范链接、发布与采集时间、指纹、原始来源链和使用条件 | 转载、翻译、独立报道与一手材料分别标记，保留证据关系 |
-| 新闻事件 Story | 事件 ID、主体、对象与版本、事件类型、时间、摘要、方向、核实状态 | 可关联多条报道、多项研究与资源，允许无论文的正式发布 |
-| 事件进展 Update | 进展 ID、事件 ID、动作、时间、依据、变更前后事实、更正关系 | 新增材料、实质变化、撤回分别保留。单纯转载不新增进展 |
-| 热度快照 Metric | 对象类别、来源、截止时间、时间窗、原始值、归一化口径、分项与规则版本 | 新闻和论文分开，不跨平台直接求和，时间窗可复算 |
-| 期次 Edition | 刊物、日期、期号、修订号、截止时间、发布状态、覆盖和规则版本 | 同一刊物与日期只对应一个期次，重跑无变化时不增加修订 |
-| 栏目条目 Edition item | 期次修订、栏目、序号、对象类型、稳定 ID、具体版本、证据、入选理由与文字快照 | 保留编发时的内容，跨栏目链接复用，重大更正覆盖历史阅读入口 |
-| 运行记录 Run | 来源、分区、分页、判重、错误、预算、检查点、处理版本 | 可定位缺口、继续补跑，不记录凭据和绝对路径 |
-| 阅读状态 Reader state | 对象类型、稳定 ID、阅读进度、收藏、已读、待读、专题与备份版本 | 默认只在读者浏览器保存，与公共数据彻底分开 |
+| Research Work | Stable research ID, primary title, normalized authors, research type, first-publication and first-ingestion dates | Changes to title, authors, or DOI should not break internal links |
+| Version | Research ID, version identifier, arXiv version number, publication information, DOI, date, original-text entry point | Ratings, citations, conclusions, and evidence can all be traced to a specific version |
+| Source record | Source, source-specific ID, query batch, fetch time, valid fields, rights, and fingerprint | Retain differing values and the rationale for choosing one when sources conflict |
+| Entity | Author, institution, journal, conference, model, dataset, official and alias identifiers | Do not automatically merge entities with the same name; retain role, year, track, and source |
+| Relation | Start point, endpoint, relation type, evidence, confidence status | Keep version, extension, derivation, citation, comparison, resource, and other relations distinct |
+| Annotation | Research and version, dimension, concept ID, matched excerpt location, confidence, rule version | Track automated results and manual corrections separately |
+| Interpretation and Evidence | Interpretation field, version, material level, source, permitted use, status | Do not carry over unreviewed figures or conclusions to a new version |
+| Assessment | Template, individual scores, rationale, input fingerprint, model and prompt versions, review status | Changes in ratings can be replayed; retain null values when materials are insufficient |
+| Resource | Type, source link, official status, applicable version, license, verification time | Distinguish repository launch, code release, and availability of complete training materials |
+| Work event | Research ID, version, event type, occurrence time, first-observed time, evidence | Append each fact only once; changes in citation count do not trigger a research update |
+| Report | Report ID, source, title, canonical link, publication and collection times, fingerprint, original-source chain, and usage conditions | Mark reposts, translations, independent reports, and primary materials separately; retain evidence relationships |
+| Story | Event ID, entities, subject and version, event type, time, summary, direction, verification status | Can link multiple reports, research works, and resources; formal releases without papers are allowed |
+| Update | Update ID, event ID, action, time, basis, facts before and after the change, correction relationship | Preserve new material, substantive changes, and retractions separately. Mere reposts do not constitute new progress |
+| Metric snapshot | Object category, source, cutoff time, time window, raw value, normalization method, components, rule version | Keep news and papers separate; do not sum directly across platforms; time windows must be recalculable |
+| Edition | Publication, date, issue number, revision number, cutoff time, publication status, coverage, rule version | One edition per publication and date; do not add a revision when a rerun makes no changes |
+| Edition item | Edition revision, section, sequence number, object type, stable ID, specific version, evidence, selection rationale, and text snapshot | Preserve content as published; reuse links across sections; major corrections supersede historical reading entry points |
+| Run | Source, partition, pagination, deduplication, errors, budget, checkpoint, processing version | Make gaps identifiable and reruns resumable; do not record credentials or absolute paths |
+| Reader state | Object type, stable ID, reading progress, favorites, read, to-read, topics, and backup version | By default, save only in the reader’s browser and keep completely separate from public data |
 
-**关联原则**　来源报道与事件通过来源链建立关系，事件包含按时间排序的进展，进展可指向同一次研究变化。期次条目引用确定的对象及版次。论文、新闻、资源和日报在进入收藏时使用各自的稳定标识。表中对象是逻辑职责，不要求每类对象单独建表或新建文件。
+**Association principles** Source reports and events are linked through source chains; events contain time-ordered updates, and updates can point to the same research change. Edition items reference specific objects and versions. Papers, news, resources, and daily digests use their respective stable identifiers when added to favorites. The objects in the table represent logical responsibilities; they do not require a separate table or new file for each object type.
 
-### 10.2 数据流与保存边界
+### 10.2 Data Flows and Storage Boundaries
 
-| 层次 | 应保存的内容 | 公开与恢复策略 |
+| Layer | Content to retain | Publication and recovery strategy |
 |---|---|---|
-| 受限的运行材料 | 获准保存的源响应、候选、失败队列、临时材料、模型回执 | 有期限、按来源管理，不随静态站或公开代码分发 |
-| 权威题录与关系 | 题录、报道、事件、资源、版本、期次、标识关系、来源与处理状态 | SQLite 作为工作数据库，使用经核对的独立快照做持久化 |
-| 配置与规则 | 来源登记、分类、词库、模板、阈值、文案与变更历史 | 可审查的通用规则可版本化，秘密值单独管理 |
-| 公开展示数据 | 允许发布的论文卡片、新闻、时间线、资源、详情、索引、期次、RSS、趋势与状态摘要 | 按年、月、批次或稳定 ID 分片，静态站只读取经过公开字段筛选的产物 |
-| 私人阅读数据 | 读者自行保存的收藏、已读、关注、个人笔记 | 浏览器本地与用户主动导出文件，不进公开索引 |
-| 可恢复备份 | 受控题录快照、引用关系、规则版本、清单与完整性校验值 | 与公开页面分离，定期在隔离位置演练恢复 |
+| Restricted operational materials | Source responses, candidates, failure queues, temporary materials, and model receipts that are permitted to be retained | Time-limited and managed by source; not distributed with the static site or public code |
+| Authoritative records and relations | Bibliographic records, reports, events, resources, versions, editions, identifier relationships, sources, and processing status | SQLite as the working database, with persistence through independently verified snapshots |
+| Configuration and rules | Source registry, categories, lexicons, templates, thresholds, copy, and change history | General-purpose rules that can be reviewed may be versioned; secret values are managed separately |
+| Public display data | Paper cards, news, timelines, resources, details, indexes, editions, RSS, trends, and status summaries approved for publication | Shard by year, month, batch, or stable ID; the static site reads only outputs filtered to public fields |
+| Private reading data | Reader-saved favorites, read status, follows, and personal notes | Stored locally in the browser and in files actively exported by the user; excluded from public indexes |
+| Recoverable backups | Controlled bibliographic snapshots, citation relationships, rule versions, manifests, and integrity checksums | Kept separate from public pages; regularly rehearse recovery in an isolated location |
 
-公开模板只允许特定字段。允许入库不等于允许把来源原文、模型输入、查询日志或保存的全文分发到站点。受限材料到期后仅按许可保留必要的溯源信息。
+Public templates allow only specific fields. Being permitted to ingest data does not mean the source text, model input, query logs, or saved full text may be distributed on the site. After restricted materials expire, retain only the source-tracing information required by the license.
 
-### 10.3 路径与记录规范
+### 10.3 Path and Record Standards
 
-**项目内所有持久记录禁止登记本机绝对路径。** 该约定覆盖规划、后续文档、配置、数据库、日志、报错、评测、缓存索引、快照、归档清单、引用导出、静态构建、发布说明与备份记录。
+**Registering local absolute paths in any persistent project record is prohibited.** This convention applies to plans, subsequent documentation, configuration, databases, logs, errors, evaluations, cache indexes, snapshots, archive manifests, citation exports, static builds, release notes, and backup records.
 
-- 以项目根目录为基准，只登记相对路径并统一使用正斜杠。例如 `rules/keywords.yaml`、`web/index.html`、`data/`。相对定位应在项目根目录变更后继续有效。
-- 需要在不同设备或存储位置使用的外部资源，登记来源 ID、资源 ID、公开 URL 或逻辑存储名称。运行时由部署环境解析，不把机器目录写回项目。
-- 网络服务保留规范的 HTTPS 来源链接、DOI、PMID、arXiv ID 等。站内链接和静态资源采用相对引用，兼容项目子目录部署。
-- 禁止写入本机盘符路径、用户目录、挂载根路径、网络共享路径、包含本机地址的文件链接和越出项目根目录的路径。
-- 对程序报错、堆栈、构建工具生成的映射、导出的元数据、示例配置与第三方回执统一做路径脱敏。对外只展示必要错误类别、批次与来源。
-- 使用稳定 ID 和相对路径生成清单与校验值。验收时在不同目录恢复同一份快照，验证无须改写文件定位即可重建。
-- 运行期可临时解析本地位置，写入前还原相对定位或逻辑 ID。控制台摘要、异常栈、测试报告、生成页面、数据库字段、备份清单、提交消息、标签注释与交接记录都遵守此规则。构建前及提交前扫描新增内容、暂存差异和待公开产物。发现违规就暂停写入或发布，安全修复后复核。
-- 仅扫描文件名不足以验收。需覆盖配置正文、结构化字段、生成索引、归档解包清单、调试信息与依赖产生的本地引用。虚拟环境、运行目录和机器专属编辑器配置不得纳入版本记录。私有设置通过运行环境提供，不在样例中填入实际值。
+- Use the project root as the base, register only relative paths, and consistently use forward slashes. For example, `rules/keywords.yaml`, `web/index.html`, `data/`. Relative locations should remain valid after the project root changes.
+- For external resources that must be used across different devices or storage locations, register a source ID, resource ID, public URL, or logical storage name. The deployment environment resolves these at runtime; do not write machine directories back into the project.
+- Network services retain canonical HTTPS source links, DOI, PMID, arXiv ID, and similar identifiers. Use relative references for internal links and static resources to support deployment under a project subdirectory.
+- Do not write local drive-letter paths, user directories, mount-root paths, network-share paths, file links containing local addresses, or paths that escape the project root.
+- Apply path redaction consistently to program errors, stack traces, maps generated by build tools, exported metadata, sample configuration, and third-party receipts. Expose only necessary error categories, batches, and sources.
+- Generate manifests and checksums using stable IDs and relative paths. For acceptance, restore the same snapshot in different directories and verify it can be rebuilt without rewriting file locations.
+- Local locations may be resolved temporarily at runtime; restore relative locations or logical IDs before writing. Console summaries, exception stacks, test reports, generated pages, database fields, backup manifests, commit messages, tag annotations, and handover records must all follow this rule. Scan new content, staged diffs, and pending public artifacts before building and committing. If a violation is found, pause writing or publishing and review after a safe fix.
+- Scanning filenames alone is insufficient for acceptance. Cover configuration contents, structured fields, generated indexes, archive extraction manifests, debug information, and local references produced by dependencies. Do not include virtual environments, runtime directories, or machine-specific editor settings in version control. Supply private settings through the runtime environment; do not put actual values in examples.
 
 <a id="pf11"></a>
 
-## 11　自动化与技术架构
+## 11　Automation and Technical Architecture
 
-> V1.1.0 修订。公开题录按稳定 ID 预生成 papers/ 和 news/ 下的独立 HTML，资源按已校验的公开网址生成 code/ 标识。日报采用 daily/ 下的北京时间日期。首页使用项目根路径。归并优先沿用已公开身份，外部标识的确定性别名和经核实的历史映射单独指向规范论文。客户端只兼容合法旧地址，普通章节锚点保留。收藏与搜索不索引，站点地图按数量和未压缩体积拆分。保留 2026-12-26、2026-12-27 首发 GUID。定时任务继续北京时间 06:17 运行，单独发布关闭采集和模型调用。原始设想保留下文作为历史基线。
+> V1.1.0 revision. Public bibliographic records are pre-generated as separate HTML files under papers/ and news/ using stable IDs; resources receive code/ identifiers generated from validated public URLs. Daily issues use Beijing-time dates under daily/. The homepage uses the project root path. Merging prioritizes existing public identities; deterministic aliases for external identifiers and verified historical mappings point separately to canonical papers. The client supports only valid legacy URLs; ordinary section anchors are preserved. Favorites and search are not indexed; the sitemap is split by quantity and uncompressed size. Preserve the launch GUIDs for 2026-12-26 and 2026-12-27. Scheduled tasks continue to run at 06:17 Beijing time; standalone publishing disables collection and model calls. The original proposal is retained below as a historical baseline.
 
-### 工程增补记录 · 工程与交付
-采用第三种轻量方案。单一 Python 入口，按需增加采集、目录、分类、分析、跟踪、新闻、简报、发布与编排模块。规则集中维护。先生成本地结果，再用持久 SQLite 管理研究和事件。Python 构建静态页面和分片，原生 HTML/CSS/JS 完成阅读交互，无前端构建依赖。持久库、缓存、公开分片、源码和私人收藏分开。付费服务默认关闭，模型缺席保留基础更新。
+### Engineering Addendum · Engineering and Delivery
+Adopt the third lightweight option. Use a single Python entry point, adding collection, catalog, classification, analysis, tracking, news, briefing, publishing, and orchestration modules as needed. Maintain rules centrally. Generate local results first, then manage research and events with persistent SQLite. Python builds static pages and shards; native HTML/CSS/JS handles reading interactions, with no frontend build dependencies. Keep the persistent database, cache, public shards, source code, and private favorites separate. Paid services are off by default; basic updates remain available without a model.
 
-北京时间目标为 06:00 检索、06:30 整理、07:00 分析、07:30 更新、08:00 出刊、12:30 与 18:30 补查、22:30 跟踪。每周一 09:00 与每月首日 09:00 汇编。支持延迟恢复，均未启用调度。
+Beijing-time targets: retrieve at 06:00, organize at 06:30, analyze at 07:00, update at 07:30, publish at 08:00, run supplemental checks at 12:30 and 18:30, and track at 22:30. Compile weekly at 09:00 every Monday and monthly at 09:00 on the first day of each month. Delayed recovery is supported; scheduling is not enabled.
 
-V0.0.0 保存基线，V0.0.1 调研及本增补，V0.0.2 定义规则和契约，V0.1.0 实测十主题、四个优先论文源及至少两个新闻源，逐项报告查询、日期、异常和去重前后结果。V0.2.0 推进持久化与版次，V0.3.0 增加证据化解读，V0.4.0 评价与热点，V0.5.0 阅读原型，V0.6.0 日报与个人阅读，V0.7.0 自动化恢复，V0.9.0 候选验收。V1.0.0 须覆盖七页、四入口、热点、日报、RSS、更新和归档。V1.1.0 增强专题、文献管理、周月报和订阅。V2.0.0 探索语义检索、技术演进、图谱及跨领域发现。正式对外发布另需授权。
+V0.0.0 preserves the baseline; V0.0.1 covers research and this addendum; V0.0.2 defines rules and contracts; V0.1.0 tests ten topics, four priority paper sources, and at least two news sources, reporting queries, dates, exceptions, and results before and after deduplication for each. V0.2.0 advances persistence and editions; V0.3.0 adds evidence-based interpretation; V0.4.0 adds evaluation and hot topics; V0.5.0 adds a reading prototype; V0.6.0 adds daily reports and personal reading; V0.7.0 adds automation and recovery; V0.9.0 is the acceptance candidate. V1.0.0 must cover seven pages, four entry points, hot topics, daily reports, RSS, updates, and archives. V1.1.0 enhances topic collections, literature management, weekly and monthly reports, and subscriptions. V2.0.0 explores semantic search, technology evolution, graphs, and cross-domain discovery. Formal public release also requires separate authorization.
 
 
-### 11.1 轻量运行方案
+### 11.1 Lightweight Runtime Plan
 
-| 环节 | 首选方案 | 职责与选型边界 |
+| Stage | Preferred option | Responsibilities and selection boundaries |
 |---|---|---|
-| 采集、整理 | Python 3.10+，优先标准库 | 每个来源按规则适配，共用请求限制、重试、时间与身份归并逻辑 |
-| 数据校验 | Pydantic 或同等方案 | 校验标识、日期精度、缺失字段、证据、状态和输出契约 |
-| 配置 | YAML | 来源、方向、同义词、预算、优先次序和模板分开维护 |
-| 主数据 | SQLite | 单写入者、事务、索引、幂等与一致性检查 |
-| 公开数据 | 分片 JSON、预生成 HTML、静态搜索索引 | 首屏只加载当前日期和必要元数据，历史按需查询 |
-| 模型接口 | 可替换的 OpenAI 格式兼容接口 | 供应方、模型、提示词版本与预算可按任务独立配置 |
-| 前端 | 原生 HTML、CSS、JavaScript | 小型静态界面，统一渲染卡片、详情、筛选与分享。首版不引入 Node.js 构建链、Vue 或 Vite |
-| 图表 | 首版使用 HTML 表格、CSS 与轻量 SVG，复杂图表再评估 ECharts | 优先显示可点击矩阵、文本汇总和指向真实条目的明细 |
-| 阅读状态 | IndexedDB、LocalStorage | 本地状态、版本迁移、导入导出、容量不足提示 |
-| 定时构建 | GitHub Actions 作为候选 | 计划任务、受控手动重跑、并发互斥、失败通知 |
-| 公开托管 | GitHub Pages 作为候选 | 仅静态发布，发布前需另行授权。可由其他静态托管替代 |
-| 测试 | Pytest、前端交互测试、固定样本回放 | 解析、归并、评分、链接、回归、恢复与跨端阅读验证 |
+| Collection, organization | Python 3.10+, standard library preferred | Adapt each source to its rules; share request limits, retry, time, and identity-merging logic |
+| Data validation | Pydantic or equivalent | Validate identifiers, date precision, missing fields, evidence, status, and output contracts |
+| Configuration | YAML | Maintain sources, directions, synonyms, budgets, priorities, and templates separately |
+| Primary data | SQLite | Single writer, transactions, indexes, idempotency, and consistency checks |
+| Public data | Sharded JSON, pre-generated HTML, static search index | Load only the current date and necessary metadata on the first screen; query history as needed |
+| Model interface | Replaceable OpenAI-format-compatible interface | Configure provider, model, prompt version, and budget independently by task |
+| Frontend | Native HTML, CSS, JavaScript | Small static interface with consistent rendering of cards, details, filters, and sharing. No Node.js build chain, Vue, or Vite in the first release |
+| Charts | Use HTML tables, CSS, and lightweight SVG in the first release; evaluate ECharts for complex charts | Prioritize clickable matrices, text summaries, and details linking to real entries |
+| Reading status | IndexedDB, LocalStorage | Local state, version migration, import/export, and storage-capacity warnings |
+| Scheduled builds | GitHub Actions as a candidate | Scheduled tasks, controlled manual reruns, concurrency locking, and failure notifications |
+| Public hosting | GitHub Pages as a candidate | Static publishing only; separate authorization is required before publishing. Other static hosts may be substituted |
+| Testing | Pytest, frontend interaction tests, fixed-sample replay | Validate parsing, merging, scoring, links, regression, recovery, and cross-device reading |
 
-初期采用单个 Python 包、SQLite 与静态阅读端。无需常驻应用服务器、微服务、消息队列、独立前端工程或强制容器环境。静态站只消费可公开产物，读者浏览不直接调用付费模型，前端不能获得采集密钥。增加依赖前写明具体用途、替代方案、安装影响与可移除条件。
+Initially use a single Python package, SQLite, and a static reading frontend. No always-on application server, microservices, message queue, separate frontend project, or mandatory container environment is needed. The static site consumes only publishable artifacts; readers do not call paid models directly, and the frontend cannot access collection credentials. Before adding a dependency, specify its exact purpose, alternatives, installation impact, and removal conditions.
 
-### 11.2 每日处理过程
+### 11.2 Daily Processing Flow
 
 ```text
-读取已验证快照、来源状态与本轮规则版本
-  ├─ 学术来源 → 题录规范化 → 研究和版本归并 → 方向、证据、解读、评价
-  ├─ 新闻来源 → 识别原始报道 → 事件聚合 → 核验变化 → 窗口热度
-  └─ 资源与会刊 → 核对身份、版次、访问与许可 → 确认出版、开源、更正
+Read the validated snapshot, source status, and current rule version
+  ├─ Academic sources → normalize bibliographic records → merge research and versions → directions, evidence, interpretation, evaluation
+  ├─ News sources → identify original reports → aggregate events → verify changes → windowed popularity
+  └─ Resources and proceedings → verify identity, edition, access, and license → confirm publication, open source, corrections
              ↓
-  按证据关联研究、事件和资源，保存缺口、来源状态与检查点
-  → 更新可恢复快照，生成总览、检索索引与研究矩阵
-  → 到达编发时点后，编排期次并核对引用、数量、修订号与更正
-  → 保存期次快照，生成静态网页、分片数据、Markdown 和 RSS
-  → 核验授权字段、引用、隐私、链接、静态资源、期次一致性和恢复能力
-  → 通过校验后生成本地候选产物。获准公开部署后才可切换对外版本
+  Associate research, events, and resources with evidence; save gaps, source status, and checkpoints
+  → Update the recoverable snapshot; generate the overview, search index, and research matrix
+  → At publication time, arrange the issue and verify citations, counts, revision number, and corrections
+  → Save the issue snapshot; generate static webpages, sharded data, Markdown, and RSS
+  → Verify authorized fields, citations, privacy, links, static resources, issue consistency, and recoverability
+  → Generate local candidate artifacts after validation. Switch the public version only after authorized public deployment
 ```
 
-同一个研究、同一个版本、同一份输入和同一规则版本重复运行时，不能多生成新研究、同义事件或重复扣费。模型缓存键应包含材料指纹、解读语言、任务、模型、提示词与评价模板版本。只改变热度时不重做全文解读。
+When the same research, version, inputs, and rule version are run again, do not create additional research items or synonymous events, or charge again. Model cache keys should include the material fingerprint, interpretation language, task, model, prompt version, and evaluation-template version. Changing only popularity should not trigger full-text re-interpretation.
 
-### 11.3 建议调度
+### 11.3 Recommended Schedule
 
-统一使用北京时间，具体执行时配置明确时区。按依赖顺序执行，时间为目标，避免把上一环节延迟误报为成功发布。
+Use Beijing time consistently, and configure an explicit time zone for execution. Run tasks in dependency order; times are targets. Avoid misreporting a delay in an earlier step as successful publication.
 
-| 时间或周期 | 任务 |
+| Time or frequency | Task |
 |---|---|
-| 每日 06:00 | 首轮论文、新闻和资源增量检索，补查失败区间 |
-| 每日 06:30 | 归并题录、新闻与版本，补充字段，核对一手来源 |
-| 每日 07:00 | 分类与证据复核、论文解读和评分、事件聚合与热度快照 |
-| 每日 07:30 | 生成网站首轮更新，显示实际成功时间、缺口及最近一期日报 |
-| 每日 08:00 | 编发当期科研日报，校验期号、来源与栏目，更新归档、Markdown、RSS |
-| 每日 12:30 | 第二轮增量、补查和榜单刷新。符合条件的当期变化进入修订 |
-| 每日 18:30 | 第三轮增量，补充重要研究进展与资源，重算受影响页面和当期内容 |
-| 每日 22:30 | 复查正式发表、撤稿、代码、权重及当日缺口，校验备份。重大更正发现后及时处理 |
-| 每周一 09:00 | V1.1.0 起汇总上个完整自然周，校正重复、缺口和趋势口径 |
-| 每月 1 日 09:00 | V1.1.0 起汇总上个完整自然月，复核来源、成本和专题覆盖 |
-| 每次规则或模型升级 | 在固定验证样本上回放，达到质量条件后再启用 |
+| Daily 06:00 | First-round incremental search for papers, news, and resources; retry failed intervals |
+| Daily 06:30 | Merge bibliographic records, news, and versions; fill in fields and verify primary sources |
+| Daily 07:00 | Review classifications and evidence; interpret and score papers; aggregate events and snapshot trends |
+| Daily 07:30 | Generate the first website update, showing the actual successful time, gaps, and most recent daily report |
+| Daily 08:00 | Publish the current research daily; verify issue number, sources, and sections; update the archive, Markdown, and RSS |
+| Daily 12:30 | Second-round incremental updates, retries, and ranking refresh. Changes meeting the criteria enter a revision of the current issue |
+| Daily 18:30 | Third-round incremental updates; add important research developments and resources; recompute affected pages and current content |
+| Daily 22:30 | Recheck formal publication, retractions, code, weights, and gaps for the day; verify backups. Handle major corrections promptly when discovered |
+| Mondays 09:00 | Starting with V1.1.0, summarize the previous complete calendar week and correct duplicates, gaps, and trend definitions |
+| 1st of each month 09:00 | Starting with V1.1.0, summarize the previous complete calendar month and review sources, costs, and topic coverage |
+| Each rules or model upgrade | Replay against a fixed validation sample; enable only after quality criteria are met |
 
-以上时间是首选运行窗口，尚未启用任何调度。按实际授权、来源频率与运行时长调整。同一时段的任务按依赖和单写入规则排队。定时任务需考虑延迟、未触发、停用和并发，保留最后成功时间、按时间段重跑和连续未更新告警。正式启用前复核 [GitHub Actions 定时事件说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)。
+The times above are preferred operating windows; no scheduling has yet been enabled. Adjust them according to actual authorization, source frequency, and runtime. Queue tasks scheduled for the same time according to dependencies and the single-writer rule. Scheduled tasks must account for delays, missed triggers, deactivation, and concurrency; retain the last successful time, support reruns by time interval, and alert on consecutive periods without updates. Before enabling, review [GitHub Actions scheduled events documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
 
-### 11.4 持久化与恢复是发布前置条件
+### 11.4 Persistence and Recovery Are Prerequisites for Publication
 
-1. 定时执行环境只负责本轮计算。需要单独选定可持久保存、具备访问控制和版本恢复能力的存储。临时缓存不能作为唯一数据库副本。
-2. 初期建议使用受控的持久存储保留一致性快照和清单，公开托管只接收静态站产物。是否采用私有存储、已有服务器或其他服务待批准后决定。
-3. 每轮先核对最近一次可用清单、数据版本和完整性。快照缺失或损坏时停止覆盖，保留上一版网站并进入恢复流程。
-4. 同一主库只允许一个写入任务。新的持久快照验证通过后再推进检查点。公开发布失败时可从已验证快照重新构建，分开记录“数据已保存”和“网页已发布”。
-5. 发布前按清单核对详情页、索引、归档、哈希、权限和引用关系；发布后抽查公开内容。恢复时选择指定快照与相同规则，重建并比较研究数量、版本关系和关键页面。
-6. 建议初期保留最近 7 份每日快照、4 份每周快照和 3 份每月快照，按权利、预算和存储实测调整。至少每季度做一次恢复演练，重要规则变更前保留独立回退点。
+1. The scheduled execution environment is responsible only for the current run. Separately select storage that supports durable retention, access control, and version recovery. A temporary cache cannot be the sole database copy.
+2. Initially, use controlled persistent storage to retain consistent snapshots and manifests; public hosting should receive only static-site artifacts. Whether to use private storage, an existing server, or another service remains subject to approval.
+3. At the start of each run, verify the latest available manifest, data version, and integrity. If a snapshot is missing or damaged, stop overwriting, retain the previous website version, and begin recovery.
+4. Allow only one write task against the primary database at a time. Advance the checkpoint only after the new persistent snapshot passes validation. If public publication fails, rebuild from a verified snapshot; record “data saved” and “web page published” separately.
+5. Before publication, use the manifest to verify detail pages, indexes, archives, hashes, permissions, and references; after publication, spot-check public content. For recovery, select a specified snapshot and the same rules, rebuild, and compare research counts, version relationships, and key pages.
+6. Initially, retain the latest 7 daily snapshots, 4 weekly snapshots, and 3 monthly snapshots; adjust based on rights, budget, and measured storage use. Conduct a recovery drill at least quarterly, and retain an independent rollback point before major rule changes.
 
-### 11.5 AI 预算与速度
+### 11.5 AI Budget and Speed
 
-| 档次 | 每轮处理对象 | 成本控制 |
+| Tier | Objects processed per run | Cost control |
 |---|---|---|
-| 规则层 | 全部候选 | 标识、词库、时间、重复和缺失检查优先 |
-| 轻量语义层 | 不确定的方向、别名与候选冲突 | 短输入、结构化返回、保留置信与理由 |
-| 基础解读层 | 有足够摘要的相关论文 | 标题、导读、标签、关键缺口，按版次缓存 |
-| 深度评价层 | 高相关且材料齐备的候选 | 按证据提取方法、实验、局限与评价 |
-| 复核层 | 重点推荐、分歧、临界分、重大状态变化 | 独立判断，冲突未解则暂缓推荐 |
-| 新闻与日报层 | 只有发生实质变化的事件、当期新增条目 | 复用已校验事实、已有导读和证据。按变更更新，预算耗尽时回退到事实模板 |
+| Rules layer | All candidates | Prioritize identifiers, lexicons, dates, duplicate checks, and missing-field checks |
+| Lightweight semantic layer | Uncertain directions, aliases, and candidate conflicts | Short inputs, structured outputs, retain confidence and rationale |
+| Basic interpretation layer | Relevant papers with sufficient abstracts | Title, overview, tags, key gaps; cache by edition |
+| In-depth evaluation layer | Highly relevant candidates with complete materials | Extract methods, experiments, limitations, and evaluation based on evidence |
+| Review layer | Key recommendations, disagreements, borderline scores, major status changes | Independent judgment; defer recommendation if conflicts remain unresolved |
+| News and daily report layer | Only events with substantive changes and newly added items for the current issue | Reuse verified facts, existing overviews, and evidence. Update based on changes; fall back to factual templates when the budget is exhausted |
 
-预算登记以模型、任务、输入与输出量、重试量、单价版本和缓存命中率为准。月度成本按各任务实际用量汇总，另计外部 API、存储、托管及网络开销。未确定供应商、配额和实测调用量前不承诺固定费用。
+Track budget by model, task, input and output volume, retry volume, unit-price version, and cache hit rate. Sum actual usage across tasks for monthly costs, and separately include external API, storage, hosting, and network costs. Do not promise fixed costs until providers, quotas, and measured call volumes are known.
 
-每日上限达到时暂停非必要模型工作，保留未完成队列、收录合格题录和上次已核实解读。热点来源与大批历史回溯不能耗尽所有当日预算。按领域分配最小处理机会，空余额可回流。
+When the daily limit is reached, pause nonessential model work; preserve the unfinished queue, ingest eligible bibliographic records, and retain the last verified interpretation. Hot sources and large-scale historical backfills must not consume the entire daily budget. Allocate a minimum processing opportunity by field; unused capacity can be redistributed.
 
-### 11.6 搜索、构建和扩展条件
+### 11.6 Search, Build, and Expansion Criteria
 
-- 将总览、热点事件、科研日报、专题、详情、检索索引与历史年份分开构建。索引覆盖标题、事件主体、作者、模型、任务和许可范围内的摘要信息。
-- 避免首屏下载多年全库。常用筛选以精简倒排索引或预生成分片实现，结果页分页，深度材料按需读取。
-- 每轮只刷新受影响的研究、事件、资源、专题、日期、期次与索引。历史重建不能无理由改写原期次的入选标准。
-- 当数据规模、搜索延迟、构建耗时、持久化成本或多人同步需求超出静态方案能力时，再评估独立搜索服务、关系数据库与后端。迁移前保留稳定 ID、规范 URL 与用户导出格式。
+- Build the overview, trending events, research daily, topics, details, search index, and historical years separately. The index covers titles, event subjects, authors, models, tasks, and abstract information within the permitted scope.
+- Avoid downloading the entire multi-year database on the initial page load. Implement common filters with a compact inverted index or pre-generated shards, paginate results, and load in-depth materials on demand.
+- Refresh only affected research, events, resources, topics, dates, issues, and indexes in each run. Historical rebuilds must not change the inclusion criteria of an original issue without cause.
+- Reassess a standalone search service, relational database, and backend only when data volume, search latency, build time, persistence cost, or multi-user synchronization needs exceed the capabilities of the static approach. Retain stable IDs, canonical URLs, and user export formats before migration.
 
 <a id="pf-tree"></a>
 
-### 11.7 轻量工程目录（第三种方案）
+### 11.7 Lightweight Engineering Directory (Third Option)
 
-以下是逐步形成的目标结构。受版本管理的规划顶层目录控制在六个以内，按第一项实际需求创建，未使用的目录与文件不提前占位。最初以一份规划、一个 Python 包、一组规则和必要验证为主。文件逐步出现的顺序见 14.5。
+The following is a target structure to be formed incrementally. Keep the number of version-controlled top-level planning directories to six or fewer; create them as the first actual need arises, without placeholders for unused directories or files. Begin primarily with one plan, one Python package, one set of rules, and necessary validation. See 14.5 for the order in which files are introduced.
 
 ```text
 paper_fathom/
@@ -1289,424 +1293,424 @@ paper_fathom/
 └── pyproject.toml
 ```
 
-**读图约定**　首行表示独立工作区的名称。在项目记录里从其下一层开始写路径。图中 `LICENSE` 待许可确认后再创建。`data/` 仅按需保留获准、体积小且可公开复用的固定样本或清单，运行数据库与全量抓取结果单独保存。空目录不加占位文件。环境、临时工作区和静态产物按需生成，分别使用 `.venv/`、`.runtime/`、`site/`，默认忽略。
+**Diagram conventions**　The first line shows the name of the standalone workspace. In project records, write paths starting from the next level down. Create `LICENSE` only after the license is confirmed. Keep `data/` only as needed for approved, small, publicly reusable fixed samples or manifests; store the runtime database and full crawl results separately. Do not add placeholder files to empty directories. Generate the environment, temporary workspace, and static artifacts as needed, using `.venv/`, `.runtime/`, and `site/` respectively; ignore them by default.
 
-| 模块或材料 | 单一职责与拆分边界 |
+| Module or material | Single responsibility and separation boundary |
 |---|---|
-| `__init__.py`、`__main__.py`、`pipeline.py` | 包信息、统一命令、阶段依赖、任务结果与失败恢复。已有逻辑通过函数复用 |
-| `collector.py` | 论文及新闻的请求、分页、限流、重试、字段提取与采集批次。按来源维护小型适配函数 |
-| `catalog.py` | SQLite、事务、稳定身份、记录与版次、关系归并、快照和检查点 |
-| `classifier.py`、`reviewer.py` | 方向与领域判定、关键词、证据分级、中文导读、独立评分和模型预算 |
-| `tracker.py` | 发表状态、资源、权重、许可、勘误与撤稿的变化识别 |
-| `news.py` | 报道规范化、来源链、事件与进展聚合、热度快照和论文关联 |
-| `digest.py` | 日报选材、栏目编排、修订与历史期次，后续复用到周报月报 |
-| `publisher.py` | 从可公开字段生成静态站、检索分片、Markdown、RSS 和验证清单 |
-| `rules/` | 六项职责依次为来源与预算、分类、词库、关注清单、评分及提示词。新闻和论文共用基础配置，独立保存判定规则 |
-| `web/` | 页面骨架、交互、样式与原创资源。各栏目复用布局、筛选、卡片、加载与错误处理 |
-| `tests/` | 覆盖采集与时间窗、身份与资源、分类与评分、新闻与日报、整条流程和发布检查 |
-| `.github/workflows/` | 需要自动化时仅保留刷新与检查两个工作流，复用本地命令。授权前不启用外部调度或发布 |
-| 根目录文档 | 规划保留决策，README 说明运行，AGENTS 记工程约定，参考评审保留来源，CHANGELOG 只写实际变更，VERSION 记录当前项目版本 |
+| `__init__.py`, `__main__.py`, `pipeline.py` | Package information, unified command, stage dependencies, task results, and failure recovery. Reuse existing logic through functions |
+| `collector.py` | Requests, pagination, rate limiting, retries, field extraction, and collection batches for papers and news. Maintain small adapter functions by source |
+| `catalog.py` | SQLite, transactions, stable identity, records and editions, relationship merging, snapshots, and checkpoints |
+| `classifier.py`, `reviewer.py` | Direction and field classification, keywords, evidence grading, Chinese-language overviews, independent scoring, and model budget |
+| `tracker.py` | Detect changes in publication status, resources, weights, licenses, corrections, and retractions |
+| `news.py` | Normalize reports, trace sources, aggregate events and developments, snapshot trends, and link papers |
+| `digest.py` | Daily digest selection, section arrangement, revisions, and historical issues; later reused for weekly and monthly digests |
+| `publisher.py` | Generates the static site, search shards, Markdown, RSS, and validation checklist from public fields |
+| `rules/` | The six responsibilities are, in order: sources and budgets, classification, vocabularies, watchlists, scoring, and prompts. News and papers share the base configuration, with decision rules stored separately |
+| `web/` | Page structure, interactions, styles, and original assets. Sections reuse layouts, filters, cards, loading, and error handling |
+| `tests/` | Covers collection and time windows, identity and resources, classification and scoring, news and digests, end-to-end flow, and publishing checks |
+| `.github/workflows/` | When automation is needed, keep only two workflows—refresh and check—and reuse local commands. Do not enable external scheduling or publishing before authorization |
+| Root-level documentation | Keep planning decisions in the plan, explain operation in README, record engineering conventions in AGENTS, retain references for review, include only actual changes in CHANGELOG, and record the current project version in VERSION |
 
-同类规则集中管理，不按每个来源、模型、页面、日报日期或版本建立一套程序目录。新增文件需说明独立职责。重复可维护性问题、测试隔离困难或实测负载出现后再拆分。用户需要的使用说明优先写入已有文档，避免多处维护同一规则。
+Manage rules centrally rather than creating a separate program directory for each source, model, page, digest date, or version. New files must have a distinct responsibility. Split things further only when repeated maintainability problems, difficult test isolation, or measured load warrants it. Put user-facing instructions in existing documents where possible to avoid maintaining the same rule in multiple places.
 
-### 11.8 统一命令与可验证结果
+### 11.8 Unified Commands and Verifiable Results
 
-后续以 `python -m paperfathom` 为唯一命令入口。无参数时显示帮助和可用子命令。下表为拟定接口，尚无可执行程序。每个阶段只开放已验证的子命令。
+Going forward, `python -m paperfathom` will be the sole command entry point. With no arguments, it displays help and available subcommands. The table below describes the proposed interface; no executable program exists yet. Open only verified subcommands at each stage.
 
-| 子命令 | 计划行为 | 成功与失败如何区分 |
+| Subcommand | Planned behavior | How success and failure are distinguished |
 |---|---|---|
-| `collect` | 按来源、主题与时间窗试采学术记录 | 分源报告成功、零结果、截断、拒绝、失败和待补区间 |
-| `news` | 试采新闻，后续加入事件与热榜处理 | 首轮只核验原始报道，聚合上线后再报告独立事件数 |
-| `update` | 按依赖执行已启用的增量流程 | 每步明确已完成、部分完成、跳过或失败，留存恢复位置 |
-| `review` | 运行分类、证据检查和评分 | 明确规则结果、待复核、缺材料及模型未授权状态 |
-| `digest` | 按指定日期生成或修订期次 | 显示入选、排除、期号、修订号及内容是否有变化 |
-| `publish` | 仅在本地构建可公开的候选站点 | 构建核验通过后报告相对位置，不上传、不推送、不自动部署 |
-| `verify` | 运行当前阶段适用的样本、规则、链接与隐私检查 | 关键失败返回非成功状态，列出可定位的相对文件及修复项 |
-| `serve` | 在本机预览已生成的静态产物 | 只服务可公开文件，运行数据库、配置与私有材料均不在服务范围 |
+| `collect` | Trial collection of academic records by source, topic, and time window | Report per source: success, zero results, truncation, rejection, failure, and intervals still to fill |
+| `news` | Trial news collection, with event and trending-story processing added later | Initially verify only original reports; report the number of distinct events only after aggregation is launched |
+| `update` | Run enabled incremental workflows in dependency order | Clearly mark each step as complete, partially complete, skipped, or failed, and retain the resume position |
+| `review` | Run classification, evidence checks, and scoring | Clearly indicate rule outcomes, pending review, missing materials, and model authorization status |
+| `digest` | Generate or revise an issue for a specified date | Show selected and excluded items, issue number, revision number, and whether the content changed |
+| `publish` | Build a publishable candidate site locally only | After build validation passes, report the relative location; do not upload, push, or deploy automatically |
+| `verify` | Run the sample, rule, link, and privacy checks applicable to the current stage | Key failures return a non-success status and list the relative files and fixes needed to locate and resolve them |
+| `serve` | Preview generated static artifacts locally | Serve public files only; runtime databases, configuration, and private materials are outside the serving scope |
 
-阶段结果应包含批次、规则版本、时间窗、真实与离线模式、来源、输入输出数量、异常和下一步。日志按 10.3 处理。无可用真实输入时，离线验证可单独通过，真实接入仍保留未完成状态。
+Stage results should include the batch, rule version, time window, live or offline mode, sources, input and output counts, anomalies, and next steps. Handle logs as described in 10.3. When no live input is available, offline validation can pass independently while live integration remains marked incomplete.
 
 <a id="pf12"></a>
 
-## 12　内容治理、故障处理与风险
+## 12　Content Governance, Failure Handling, and Risk
 
-### 12.1 内容与隐私边界
+### 12.1 Content and Privacy Boundaries
 
-- 数据来源需要记录出处、获取途径、权利信息、允许用途和复核日期。全文可在线阅读并不直接代表可公开转载、完整翻译或交给外部模型处理。
-- 只处理获准材料。无法明确允许时保留可用题录、出处与链接，暂缓受限内容分发。访问失败不绕过付费墙、验证或访问限制。
-- 公开材料、私有运行状态、用户收藏与敏感配置分离。不得公开密钥、身份信息、私有稿件、个人检索历史、原始科研数据、模型权重或未经允许的全文。
-- 对论文、网页和仓库中的内容按来源材料处理。材料里的文字不具备修改平台规则、读取凭据、执行程序或触发外部操作的权限。
-- 自动生成内容标记依据与时间。医学信息用于科研阅读，不提供诊断或治疗建议。用户可以反馈错误、认领资源、更正署名或提出内容移除申请。
-- 出现重大错误时先标记或下架受影响的解读，保留必要审计信息并更正派生页面。恢复公开展示前再次核查。
+- Record the origin, acquisition method, rights information, permitted uses, and review date for each data source. Being readable online does not by itself mean full reproduction, complete translation, or processing by an external model is permitted.
+- Process only authorized materials. If permission is unclear, retain usable bibliographic records, attribution, and links, and defer distribution of restricted content. Do not bypass paywalls, verification, or access restrictions when access fails.
+- Keep public materials separate from private runtime state, user bookmarks, and sensitive configuration. Do not expose keys, identity information, private manuscripts, personal search history, raw research data, model weights, or full text without permission.
+- Treat content in papers, webpages, and repositories as source material. Text in those materials has no authority to change platform rules, access credentials, execute programs, or trigger external actions.
+- Mark automatically generated content with its basis and timestamp. Medical information is for research reading and does not provide diagnostic or treatment advice. Users can report errors, claim resources, correct attribution, or request content removal.
+- In the event of a serious error, first mark or remove the affected interpretation, retain necessary audit information, and correct derived pages. Verify again before restoring public display.
 
-### 12.2 来源状态页
+### 12.2 Source Status Page
 
-从“致谢”可进入来源状态页。每个来源展示计划覆盖、检查时间、最近成功、候选数、新研究数、实质更新数、被过滤数、失败原因类别、待补区间和下一次检查时间。新闻另列报道数、事件数、独立来源数、待核实数。日报另列近期编发、修订与缺期原因，避免将接口返回条数误当作公开条目数。
+The source status page is accessible from “Acknowledgments.” For each source, show planned coverage, check time, most recent success, candidate count, new studies, substantive updates, filtered count, failure category, intervals still to fill, and next check time. For news, also list report count, event count, distinct source count, and items pending verification. For digests, also list recently published issues, revisions, and reasons for missing issues, to avoid mistaking API response counts for the number of publicly listed items.
 
-| 状态 | 用户看到的说明 | 处理办法 |
+| Status | Explanation shown to users | Action |
 |---|---|---|
-| 正常有新增 | 本轮新作和补录数量 | 更新相应栏目 |
-| 正常无新增 | 已成功检查且无符合条件的新记录 | 保留成功时间，不误报故障 |
-| 部分完成 | 哪些时间或页次尚未覆盖 | 保留断点，继续补查，展示缺口 |
-| 网络失败、限流 | 来源暂时不可用或稍后重试 | 遵循服务限制退避重试，避免多任务同时重试 |
-| 解析异常 | 来源结构变更，部分材料待核查 | 隔离问题记录，抽样验证后恢复 |
-| 密钥或访问限制 | 未取得所需权限 | 暂停该连接，使用允许的替代来源 |
-| 模型故障或额度耗尽 | 题录已到达，解读处理中 | 保留任务与旧版有效内容，恢复后继续 |
-| 基础快照损坏或关键校验失败 | 本期暂缓发布，展示最后有效版本 | 保护已验证快照，诊断后重建 |
-| 连续异常或来源长期为零 | 展示历史基线和最近变化 | 按更新周期、周末和会议季判断，不能只凭零结果认定失败 |
+| Normal, with new items | Counts of new and backfilled items this run | Update the relevant sections |
+| Normal, no new items | Check completed successfully; no new qualifying records | Retain the successful check time; do not report a failure |
+| Partially complete | Time periods or pages not yet covered | Retain the checkpoint, continue backfilling, and show the gap |
+| Network failure or rate limiting | Source temporarily unavailable or retry needed later | Retry with backoff in accordance with service limits; avoid simultaneous retries across tasks |
+| Parsing error | Source structure changed; some materials need review | Isolate problematic records and resume after sample validation |
+| Key or access restriction | Required permissions not obtained | Pause the connection and use an authorized alternative source |
+| Model failure or quota exhausted | Bibliographic records received; interpretation in progress | Retain the task and existing valid content; resume when service is restored |
+| Base snapshot damaged or critical validation failed | Defer publication for this issue and show the last valid version | Protect the verified snapshot; rebuild after diagnosis |
+| Repeated anomalies or source at zero for an extended period | Show the historical baseline and recent changes | Assess against update cycles, weekends, and conference seasons; do not infer failure from zero results alone |
 
-**发布判断**　非关键来源失败且其他结果可靠时，允许发布明确标注覆盖缺口的版本。若全部关键来源不可用、基础数据丢失、公开字段越界、身份关系损坏或出现无法解释的大幅下降，保留上次有效站点，禁止把空库发布为正常更新。
+**Publication decision**　If a non-critical source fails while other results are reliable, publication is allowed with coverage gaps clearly marked. If all critical sources are unavailable, base data is lost, public fields exceed their bounds, identity relationships are corrupted, or a large unexplained drop occurs, retain the last valid site and do not publish an empty database as a normal update.
 
-### 12.3 主要风险与应对
+### 12.3 Key Risks and Mitigations
 
-| 风险 | 及早发现 | 应对措施 |
+| Risk | Early detection | Mitigation |
 |---|---|---|
-| 关键词漏掉新方法 | 代表作未召回、某方向独有命中下降 | 建立独立样本，扩充同义词、引用扩展与语义抽查 |
-| 高关注方向挤占小领域 | 统计各领域候选、筛选和推荐比例 | 分方向评测与处理机会，保留小领域入口 |
-| 不同论文误合并 | 标题相似但作者、对象或 DOI 冲突 | 保持独立、建立候选关系，支持拆分恢复 |
-| 摘要夸大与幻觉 | 数值没有定位、超出材料等级 | 证据门槛、逐项核验、人工纠错与自动降级 |
-| 排名受机构或热度偏置 | 对照隐藏机构或热度的评分差异 | 分离评价信号，抽查不同机构、年龄和语言 |
-| 检索缺口制造假趋势 | 某来源突然新增、停机或集中补录 | 显示基数、覆盖与变更，补录与真实新作分开 |
-| 发布后旧链接失效 | 详情和引用抽查失败 | 稳定 ID、旧链接映射、资源周期复核 |
-| 公开站暴露隐私 | 公开文件或日志检查发现禁用信息 | 仅允许字段发布、隔离密钥、检查失败阻止发布 |
-| 依赖单一服务 | 访问规则变动、不可恢复队列 | 多源互补、重跑、离线备份与恢复验证 |
-| 同稿转载占据热榜 | 多个链接指向同一公告或同一事实 | 重建来源链、回算分项，移除重复报道带来的影响 |
-| 日报重复、误引或错过更正 | 同一天多个期号，过期数字仍被摘要引用 | 编发时校验唯一性与来源版本，更新受影响归档并标注修订 |
-| 反馈或订阅泄露个人数据 | 在静态文件、公开议题或日志中出现联系方式 | 默认不收集，隔离授权服务，公开提交前预览，提供私密纠错渠道 |
+| Keywords miss new methods | Representative works are not retrieved, or hits unique to a direction decline | Build independent samples, expand synonyms, use citation expansion, and conduct semantic spot checks |
+| High-interest directions crowd out small fields | Track candidate, screening, and recommendation ratios by field | Evaluate and allocate opportunities by direction; retain entry points for small fields |
+| Different papers merged incorrectly | Similar titles but conflicting authors, subjects, or DOIs | Keep them separate, establish candidate relationships, and support splitting and recovery |
+| Abstract exaggeration and hallucination | Numbers cannot be located in the source, or claims exceed the evidence level | Set evidence thresholds, verify each claim, enable human correction, and automatically downgrade |
+| Rankings biased by institution or popularity | Compare score differences with institution or popularity hidden | Separate evaluation signals; sample across institutions, ages, and languages |
+| Retrieval gaps create false trends | A source suddenly adds items, goes offline, or performs a concentrated backfill | Show baselines, coverage, and changes; distinguish backfills from genuinely new work |
+| Old links break after publication | Spot checks of details and citations fail | Use stable IDs, map old links, and review resources periodically |
+| Privacy exposed on public site | Public files or logs contain prohibited information | Publish only approved fields, isolate keys, and block publication when checks fail |
+| Reliance on a single service | Access rules change or queues cannot be recovered | Complementary sources, reruns, offline backups, and recovery verification |
+| Reposts of the same paper dominate the top stories | Multiple links point to the same announcement or fact | Rebuild the source chain, recalculate component scores, and remove the impact of duplicate coverage |
+| Duplicate, misquoted, or missed corrections in the daily digest | Multiple issues on the same day, or outdated figures still cited in summaries | Validate uniqueness and source versions during editing; update affected archives and mark revisions |
+| Feedback or subscriptions leak personal data | Contact information appears in static files, public issues, or logs | Collect nothing by default, isolate authorized services, preview before public submission, and provide a private correction channel |
 
-### 12.4 订阅、反馈与对外操作
+### 12.4 Subscriptions, Feedback, and External Actions
 
-**首版邮件订阅入口**　明确展示是否开放邮件服务、当前可用的科研日报 RSS 和阅读入口。没有获批服务时不渲染邮箱输入框，不发送验证消息。RSS 地址必须对应可读取的实际订阅文件。
+**Initial email subscription entry point**　Clearly display whether email service is available, along with the current research digest RSS and reading entry point. If no service is approved, do not render an email input field or send a verification message. The RSS address must correspond to an actual, readable subscription file.
 
-**后续邮件服务**　启用前单独确认服务、发送身份、费用、数据保留期限和隐私说明。订阅者主动选择范围与频率，通过确认邮件完成二次确认。仅向已确认、未退订的地址投递。以期次与订阅关系防止重复发送，日内修订默认不重发。提供明确的退出和设置变更入口，处理退订、退信与拒收。禁止把邮箱、令牌、订阅清单、私密反馈或跟踪标识放到仓库、站点产物和公开日志中。
+**Future email service**　Before activation, separately confirm the service, sending identity, costs, data retention period, and privacy notice. Subscribers actively select scope and frequency, then complete double opt-in through a confirmation email. Send only to confirmed addresses that have not unsubscribed. Prevent duplicate sends using issue and subscription relationships; by default, do not resend same-day revisions. Provide clear options to unsubscribe and change settings, and handle unsubscribes, bounces, and rejections. Do not put email addresses, tokens, subscription lists, private feedback, or tracking identifiers in the repository, site artifacts, or public logs.
 
-**反馈处理**　读者可在提交前查看将被分享的公开链接、条目 ID 和反馈文本。默认移除个人阅读记录及内部运行信息。没有可用渠道时允许本地复制，不声称已发送。收到更正后登记范围、证据、核实状态与处理结果，公开更正内容时仅说明事实和受影响版本。涉及身份、版权与隐私的材料不引导至公开讨论区。
+**Feedback handling**　Before submitting, readers can review the public links, item IDs, and feedback text that will be shared. By default, remove personal reading history and internal runtime information. If no channel is available, allow local copying without claiming the feedback was sent. When a correction is received, record its scope, evidence, verification status, and outcome. When publishing a correction, state only the facts and affected version. Do not direct materials involving identity, copyright, or privacy to public discussion forums.
 
-**外部操作**　仓库公开、远端推送、开通付费模型、购买域名、对外部署、激活定时服务、真实订阅与邮件发送各自依赖相应授权和配置。项目启动、文档更新或本地构建不会自动触发这些操作。
+**External actions**　Making the repository public, pushing to a remote, enabling a paid model, purchasing a domain, deploying externally, activating a scheduled service, accepting real subscriptions, and sending emails each require the relevant authorization and configuration. Project startup, documentation updates, or local builds do not automatically trigger these actions.
 
 <a id="pf13"></a>
 
-## 13　评测与验收
+## 13　Evaluation and Acceptance
 
-> **修订 02 工程校准**　附录 D 对照基准（V0.1.1）。D01、03、09、20、21、38～40 已有对应的标识、分类、迁移及安全检查，仍需端到端复核。D02、04～08、10～19、22～35、37 留给生命周期、发布、日报与浏览器回归。D36 留待邮件服务获授权。编号保留，不能按用例数宣称验收完成。
+> **Revision 02 Engineering Calibration**　Appendix D comparison baseline (V0.1.1). D01, 03, 09, 20, 21, 38～40 have corresponding identifiers, classifications, migrations, and security checks, but still require end-to-end review. D02, 04～08, 10～19, 22～35, 37 remain for lifecycle, publishing, daily digest, and browser regression. D36 awaits authorization for email service. IDs are reserved; acceptance cannot be declared complete based on the number of test cases.
 
-### 工程增补记录 · V0.1.1 工程核对（原件取得前的历史核对）
-2026-12-26 核查。预期输入为 V0.0.0 修订 01，含 15 章、4 附录、40 个验收场景，共 1,752 行、166,137 字节。指定 SHA-256 为 `64B31A40E96AA109FB743F595F68585F473D86624A711790E78D755A65E97167`。这是待验原件的指纹，合并后的文件应另行校验。核对开始时的增补稿为 52 行、8,670 字节，SHA-256 为 `BC948644CDB3F8DF0C38B61BFFE0078AA465818B1ED2A0DFAF4B072BD17ACB00`。仓库历次规划对象仅有 0、4,453、8,670 字节。本次未取得指定附件。
+### Engineering Supplement Record · V0.1.1 Engineering Check (Historical Check Before Obtaining the Original)
+Checked on 2026-12-26. Expected input: V0.0.0 Revision 01, containing 15 chapters, 4 appendices, and 40 acceptance scenarios, totaling 1,752 lines and 166,137 bytes. The specified SHA-256 is `64B31A40E96AA109FB743F595F68585F473D86624A711790E78D755A65E97167`. This is the fingerprint of the original to be verified; the merged file must be checked separately. The supplement draft at the start of the check had 52 lines and 8,670 bytes, with SHA-256 `BC948644CDB3F8DF0C38B61BFFE0078AA465818B1ED2A0DFAF4B072BD17ACB00`. Historical planning artifacts in the repository are only 0, 4,453, and 8,670 bytes. The specified attachment was not obtained during this check.
 
-下表比较已确认需求、当前增补稿与 V0.1.0 代码及本轮检查结果。与原规划逐条比较、同义词缺口、清单差异、公式冲突与场景映射均待原件，不能据表推断原件中的具体条款。原件到达后先按字节核验，使用章节、附录和场景编号核对，再把本文件的已确认决定逐节并入。保留争议的原设计、影响、现行处理和待定方案。
+The table below compares confirmed requirements, the current supplement draft, and V0.1.0 code and this round of checks. Line-by-line comparison with the original, synonym gaps, checklist differences, formula conflicts, and scenario mapping await the original; the table cannot be used to infer specific clauses in it. When the original arrives, first verify it byte-for-byte, then check chapter, appendix, and scenario IDs, and merge the confirmed decisions in this document section by section. Preserve the disputed original design, its impact, current handling, and proposed resolution.
 
-| 项目 | 工程状态 | 现有证据、差异与处理建议 |
+| Item | Engineering status | Existing evidence, differences, and recommended handling |
 |---|---|---|
-| 01 定位与品牌 | 部分实现 | README 有中英文名、定位、口号。标识、视觉和浏览体验待 V0.5.0。 |
-| 02 七个一级导航 | 已规划尚未实现 | 上文按顺序列出总览至我的收藏。矩阵与专题保留二级入口，尚无页面。 |
-| 03 四个辅助入口 | 已规划尚未实现 | GitHub、邮件订阅、致谢、反馈的位置和边界已确定，未接入服务。 |
-| 04 热点新闻 | 部分实现 | 两路 RSS、日期筛选、链接去重、粗分类。按文章计数，不能当作独立事件数。 |
-| 05 科研日报 | 已规划尚未实现 | 刊名、一日一期、修订和纠错规则已登记。当前批次报告不承担出刊功能。 |
-| 06 论文数据源 | 已实现并验证 | 仅限 sources 中 arXiv、Crossref、PubMed、HF 四个适配器。candidates 下学术、出版、资源和新闻源未启用。 |
-| 07 方向与领域 | 已实现但尚未充分验证 | A01～A10、B01～B03 可多选，程序回放一致。B01 是未见明确应用词时的暂定值。 |
-| 08 十二维标签 | 部分实现 | A、B 基础分类，J 仅名称提及。C～I、K、L 的枚举不等于自动判定。不得从元数据推断主会身份。 |
-| 09 中英文词库 | 部分实现 | 22 组共 149 个原始词条，含大小写与复数归一前的变体。VLM、MLLM、MRI 有上下文约束。CLIP 与普通视频片段及 vision 与愿景仍会混淆。 |
-| 10 世界模型 | 已实现但尚未充分验证 | 明示术语触发，过滤英文 real-world 组合；纯视频预测、生成、三维重建有反例。认知理论、金融等题材仍需辨明方法和应用。 |
-| 11 医学影像 | 已实现但尚未充分验证 | B02 词表与 T07～T09 交集可回放。跨段提及医学与世界模型也可能误触 T09，应区分实际成像任务和背景介绍。 |
-| 12 遥感影像 | 已实现但尚未充分验证 | B03、T10～T12 可回放。高光谱本身不保证地球观测用途，跨域测试与主要研究领域宜分别记录。 |
-| 13 会刊与机构 | 部分实现 | watchlist 有 16 个会议条目、15 本期刊、5 个机构和 4 种轨道值。名单用于追踪，未自动核验接收、正式发表或等级。 |
-| 14 模型和数据集 | 部分实现 | 13 个模型名、12 个数据集名和 3 个项目。尚未区分作者提出、对照、使用、评测与官方性。 |
-| 15 十二个专题 | 已实现并验证 | T01～T12 的引用和词组规则已回放，含义仍须审读。十个来源查询与十二个专题分别计数，68 篇未归入专题。 |
-| 16 筛选与学术评分 | 存在规则冲突 | 设计有标题优先和权重，当前分类拼接标题与摘要做布尔判断，示例按证据及时间选择。保留当前筛选，不据排序发放推荐等级。学术权重总和 20，乘 5 得 100，未执行学术打分。 |
-| 17 事件与热度 | 已规划尚未实现 | 当前设计为 72 小时统计、36 小时半衰、6 小时新来源，权重 3/2/1/3/1。展示时间范围与公式不是同一参数。补齐配置但不计算热度，原件差异待核。 |
-| 18 AI 与证据 | 部分实现 | E0、E1 按有无摘要赋值，353 篇全为 U。E2～E4、双评与复核只有配置约束，无模型调用或正式推荐。 |
-| 19 数据库与生命周期 | 部分实现 | SQLite 只有 entries 与 aliases，保存最近观察、稳定标识和首次时间。版本信息附在批次记录中，发表状态统一未知。 |
-| 20 自动化与恢复 | 部分实现 | 手动命令、限速、重试、清单及一致性快照已验证。数据库提交与报告改名间有中断窗口，定时运行及恢复队列未实现。 |
-| 21 质量及场景 | 部分实现 | [批次复核](CHANGELOG.md#历史批次复核)区分已核、疑似、不可追溯项。原件的 40 个场景与人工标签缺失，自动化用例不能替代。 |
-| 22 目录与版本 | 待后续版本实施 | 独立仓库、包、规则、测试与本地数据已存在，未提前创建网站或自动化目录。完整路线见下。 |
+| 01 Positioning and brand | Partially implemented | README has Chinese and English names, positioning, and slogan. Logo, visual identity, and browsing experience await V0.5.0. |
+| 02 Seven primary navigation items | Planned but not implemented | Listed above in order, from Overview through My Favorites. Matrix and Topics are retained as secondary entries; no pages exist yet. |
+| 03 Four auxiliary entries | Planned but not implemented | Locations and boundaries for GitHub, email subscriptions, acknowledgments, and feedback have been determined; no services are connected. |
+| 04 Top Stories | Partially implemented | Two RSS feeds, date filtering, link deduplication, and coarse classification. Counts articles, not independent events. |
+| 05 Research digest | Planned but not implemented | Publication name, one issue per day, revision, and correction rules have been recorded. The current batch report does not serve as a publication function. |
+| 06 Paper data sources | Implemented and verified | Limited to the four adapters in sources: arXiv, Crossref, PubMed, and HF. Academic, publishing, resource, and news sources under candidates are not enabled. |
+| 07 Directions and fields | Implemented but not fully validated | A01～A10 and B01～B03 can be selected in combination; program replay is consistent. B01 is a provisional value when no clear application terms are found. |
+| 08 Twelve-dimensional labels | Partially implemented | Basic A and B classification; J is triggered by name mention only. The enumerations for C～I, K, and L do not constitute automatic classification. Do not infer primary-conference status from metadata. |
+| 09 Chinese and English lexicons | Partially implemented | 149 raw terms across 22 groups, including variants before case and plural normalization. VLM, MLLM, and MRI have contextual constraints. CLIP is still confused with ordinary video clips, and vision with aspirations. |
+| 10 World models | Implemented but not fully validated | Explicit terminology triggers; English real-world combinations are filtered out. Pure video prediction, generation, and 3D reconstruction provide counterexamples. Cognitive theory, finance, and other topics still require distinguishing methods from applications. |
+| 11 Medical imaging | Implemented but not fully validated | The B02 lexicon and T07～T09 intersection can be replayed. Mentions of medicine and world models across passages may also falsely trigger T09; distinguish actual imaging tasks from background introductions. |
+| 12 Remote sensing imagery | Implemented but not fully validated | B03 and T10～T12 can be replayed. Hyperspectral data alone does not guarantee Earth-observation use; cross-domain testing and primary research area should be recorded separately. |
+| 13 Venues and institutions | Partially implemented | The watchlist has 16 conference entries, 15 journals, 5 institutions, and 4 track values. The list is for tracking; acceptance, formal publication, and rank are not automatically verified. |
+| 14 Models and datasets | Partially implemented | 13 model names, 12 dataset names, and 3 projects. Does not yet distinguish proposed by authors, baseline, used, evaluated, or official. |
+| 15 Twelve topics | Implemented and verified | Citation and phrase rules for T01～T12 have been replayed; meanings still require review. Ten source queries and twelve topics are counted separately; 68 papers are not assigned to a topic. |
+| 16 Filtering and academic scoring | Conflicting rules | The design prioritizes titles and uses weights, while current classification concatenates titles and abstracts for Boolean checks; examples are selected by evidence and time. Retain current filtering; do not use rankings to assign recommendation tiers. Academic weights sum to 20, and multiplying by 5 gives 100; academic scoring has not been implemented. |
+| 17 Events and popularity | Planned, not implemented | The current design specifies a 72-hour calculation window, a 36-hour half-life, 6-hour new-source window, and weights of 3/2/1/3/1. The displayed time range and formula are not the same parameter. Complete the configuration but do not calculate popularity; differences from the original remain to be verified. |
+| 18 AI and evidence | Partially implemented | E0 and E1 are assigned based on whether an abstract is present; all 353 papers are U. E2–E4, dual review, and re-review exist only as configuration constraints, with no model calls or formal recommendations. |
+| 19 Database and lifecycle | Partially implemented | SQLite contains only entries and aliases, storing recent observations, stable identifiers, and first-seen times. Version information is attached to batch records; publication status is uniformly unknown. |
+| 20 Automation and recovery | Partially implemented | Manual commands, rate limiting, retries, manifests, and consistent snapshots have been verified. There is an interruption window between the database commit and report rename; scheduled runs and a recovery queue are not implemented. |
+| 21 Quality and scenarios | Partially implemented | [Batch review](CHANGELOG.md#historical-batch-review) distinguishes verified, suspected, and untraceable items. The original's 40 scenarios and human labels are missing; automated tests cannot replace them. |
+| 22 Directories and versions | Deferred to a later version | A standalone repository, package, rules, tests, and local data exist; website or automation directories have not been created prematurely. The full roadmap is below. |
 
-#### 版本进度和验收顺序
+#### Version progress and acceptance order
 
-| 版本 | 目标 | 进度 |
+| Version | Goal | Progress |
 |---|---|---|
-| V0.0.0 | 初始规划基线 | 已存档，规划文件为空 |
-| V0.0.1 | 参考项目调研 | 已存档，补充产品决定 |
-| V0.0.2 | 工程架构与规则 | 已存档，建立初始规则 |
-| V0.1.0 | 真实数据采集核心 | 已存档，按有界窗口实测 |
-| V0.1.1 | 完整规划恢复与工程一致性校准 | 部分完成，待修订 01 原件核验和合并，未签发 |
-| V0.2.0 | 数据库与论文生命周期管理 | 未启动 |
-| V0.3.0 | 智能分类与证据化解读 | 未启动 |
-| V0.4.0 | 学术评分与热点事件聚合 | 未启动 |
-| V0.5.0 | 原创静态网站 | 未启动 |
-| V0.6.0 | 科研日报与个人阅读 | 未启动 |
-| V0.7.0 | 自动化更新与恢复 | 未启动 |
-| V0.9.0 | 综合验收 | 未启动 |
-| V1.0.0 | 首个稳定版本 | 未启动 |
+| V0.0.0 | Initial planning baseline | Archived; planning file is empty |
+| V0.0.1 | Reference project research | Archived; product decisions added |
+| V0.0.2 | Engineering architecture and rules | Archived; initial rules established |
+| V0.1.0 | Core real-data collection | Archived; tested with bounded windows |
+| V0.1.1 | Restore the complete plan and align engineering implementation | Partially complete; pending verification and merge of Revision 01 original; not issued |
+| V0.2.0 | Database and paper lifecycle management | Not started |
+| V0.3.0 | Intelligent classification and evidence-based interpretation | Not started |
+| V0.4.0 | Academic scoring and trending event aggregation | Not started |
+| V0.5.0 | Original static website | Not started |
+| V0.6.0 | Research digest and personal reading | Not started |
+| V0.7.0 | Automated updates and recovery | Not started |
+| V0.9.0 | Comprehensive acceptance testing | Not started |
+| V1.0.0 | First stable release | Not started |
 
-#### V0.2.0 开发建议（未实施）
+#### V0.2.0 development recommendations (not implemented)
 
-1. 在已校验的快照副本演练迁移。引入数据库结构版本，核对旧 ID、首次收录时间、别名与外键。迁移前后逐项比对，失败则保留原库。当前基准 356 篇论文、22 条新闻、470 个别名。
-2. 分开存储研究、版次和来源。来源观察保留批次、查询、页码、行号、采集时刻和规范标识。相同来源证据重复出现时记录出现次数，区分同源多查询、页间重复、跨源合并与共享池多标签。保留合并理由和冲突队列。
-3. 建立带出处、有效时间、轨道与核验状态的生命周期记录。用同 DOI 跨源、arXiv 多版次、预印本关联出版版、同名异文及撤稿更正作为回归。未核状态保持未知。
-4. 分源保存可恢复的游标和窗口，支持重叠补查。区分精确短语与降级查询并记录触发警告，禁止将放宽检索的计数当作有效论文。分别对空结果、截断和请求失败做恢复演练。
-5. 用批次状态协调数据库提交与报告发布，在落库前、提交后、目录改名前模拟中断。验证重试不重复增量，旧报告可读取。新闻先保留报道和事件的独立身份及证据关系，评分与聚合留至 V0.4.0。
+1. Rehearse migrations on a verified snapshot copy. Introduce database schema versioning and check old IDs, first-seen times, aliases, and foreign keys. Compare each item before and after migration; retain the original database on failure. Current baseline: 356 papers, 22 news items, and 470 aliases.
+2. Store research, versions, and sources separately. Preserve the batch, query, page number, row number, collection time, and canonical identifier for each source observation. Record the number of occurrences when the same source evidence appears repeatedly, distinguishing multiple queries from one source, duplicates across pages, cross-source merges, and multiple labels from a shared pool. Preserve merge reasons and a conflict queue.
+3. Create lifecycle records with provenance, validity period, track, and verification status. Use the same DOI across sources, multiple arXiv versions, preprints linked to published versions, same-title different works, and retractions and corrections as regression cases. Unverified status must remain unknown.
+4. Maintain recoverable cursors and windows per source, with support for overlapping backfills. Distinguish exact-phrase queries from fallback queries and record the warnings that trigger them; never treat counts from broadened searches as valid paper counts. Rehearse recovery separately for empty results, truncation, and request failures.
+5. Coordinate database commits and report publication through batch states; simulate interruptions before database writes, after commits, and during directory renames. Verify that retries do not duplicate increments and that old reports remain readable. Preserve separate identities and evidence relationships for news reports and events; defer scoring and aggregation to V0.4.0.
 
 
-### 13.1 初始人工评测集
+### 13.1 Initial human evaluation set
 
-计划先构建 500 篇独立判断的参考样本。下表按一个主要抽样类别分配，真实标签仍允许交叉。它是起点，尚未收集或标注。
+The plan is to first build a reference sample of 500 independently judged papers. The table allocates samples by one primary sampling category; actual labels may still overlap. This is a starting point and has not yet been collected or labeled.
 
-| 主要抽样类别 | 数量 | 必须覆盖的情况 |
+| Primary sampling category | Count | Required coverage |
 |---|---:|---|
-| 通用计算机视觉 | 80 | 主流任务、冷门方法、纯使用模型与实质改进 |
-| 多模态 | 70 | 图文、视频语言、视觉输入贡献、容易混淆的纯文本模型 |
-| 世界模型 | 70 | 被动预测、动作模拟、规划、世界模型评价与相邻视频任务 |
-| 医学影像 | 80 | 2D／3D、病理、医学多模态、重建、纵向建模 |
-| 遥感影像 | 80 | 光学、SAR、高光谱、多源、多时相、跨区域 |
-| 其他相关方法 | 40 | 效率、泛化、数据、基准、综述和负面结果 |
-| 困难无关样本 | 80 | 歧义缩写、只有背景提及的工作、纯统计和纯文本任务 |
-| **总计** | **500** | 保留全部样本的来源、选择理由、标签及争议记录 |
+| General computer vision | 80 | Major tasks, niche methods, simple use of models, and substantive improvements |
+| Multimodal | 70 | Image-text, video-language, contributions from visual inputs, and easily confused text-only models |
+| World models | 70 | Passive prediction, action simulation, planning, world-model evaluation, and adjacent video tasks |
+| Medical imaging | 80 | 2D/3D, pathology, medical multimodality, reconstruction, and longitudinal modeling |
+| Remote sensing imagery | 80 | Optical, SAR, hyperspectral, multi-source, multi-temporal, and cross-region |
+| Other relevant methods | 40 | Efficiency, generalization, data, benchmarks, surveys, and negative results |
+| Difficult irrelevant samples | 80 | Ambiguous abbreviations, works with only background mentions, pure statistics, and text-only tasks |
+| **Total** | **500** | Preserve the source, selection rationale, labels, and dispute records for all samples |
 
-**抽样独立性**　从官方会刊清单、已知代表作、其他索引和手动查找建立参考集合。单从系统已经抓到的论文抽样只能评估已抓到的部分，无法测量真正的漏检。
+**Sampling independence** Build the reference set from official proceedings lists, known representative works, other indexes, and manual searches. Sampling only papers already retrieved by the system can evaluate only those retrieved; it cannot measure true misses.
 
-**数据拆分**　起始可按照 60% 校准、20% 开发验证、20% 冻结留测划分。按研究家族分组，相同预印本、会议版和轻微修订不能跨集合。另设未来时间窗口作为上线前检验，检查新术语和分布变化。冻结留测不用于调词和改阈值。
+**Data splits** Initially, use 60% for calibration, 20% for development and validation, and 20% for a frozen holdout. Group by research family; the same preprint, conference version, and minor revision must not cross sets. Also reserve a future time window for pre-release testing to check for new terminology and distribution shifts. Do not use the frozen holdout to tune terms or thresholds.
 
-**人工标注**　建议字段包括相关性、主要和次要方向、领域、角色、论文类型、材料级别、是否推荐、推荐原因、关键证据、是否应拒绝。对争议样本安排独立复核并记录分歧，避免让生成模型给自己的结果定标准。
+**Human annotation** Suggested fields include relevance, primary and secondary directions, domain, role, paper type, material level, whether to recommend, recommendation rationale, key evidence, and whether to reject. Arrange independent review for disputed samples and record disagreements; do not let a generative model set the standard for its own results.
 
-**独立专项集**　另行构建相同论文异名、题名相同但研究不同、版次、期刊扩展、撤稿、资源身份、来源延迟等成对与时序样本。低错误率要求需要更多独立样本和置信区间，不能从 500 篇总样本直接推断达标。
+**Independent special-purpose sets** Separately build paired and temporal samples covering different titles for the same paper, same title for different research, versions, journal extensions, retractions, resource identity, and source delays. Requirements for low error rates need more independent samples and confidence intervals; compliance cannot be inferred directly from the 500-paper total sample.
 
-### 13.2 初始质量目标与口径
+### 13.2 Initial quality targets and definitions
 
-| 指标 | 建议目标 | 统计方法 |
+| Metric | Suggested target | Statistical method |
 |---|---:|---|
-| 已知相关论文检索召回率 | ≥95% | 在允许访问、已纳入来源且观察窗口成熟的独立相关样本中，进入候选的比例。另报全参考集覆盖率 |
-| 公开收录精准率 | ≥90% | 随机抽查已收录条目中真正相关的占比 |
-| 重点推荐精准率 | ≥85% | 人工复核认可的重点推荐占被抽查推荐数的比例，单列必读与前沿新作 |
-| 方向分类 Macro-F1 | ≥0.88 | 按标签分别计算 F1 后取平均，报告各方向样本量和低值项 |
-| 重复展示率 | ≤1% | 同期默认信息流中多余的重复记录数除以展示研究数 |
-| 错误合并率 | ≤0.5% | 独立核验发现的不同研究误合并数除以被核验的合并判断数 |
-| 原文链接有效率 | ≥98% | 能到达正确作品的链接占检查链接总数的比例；访问限制单列 |
-| 必填题录完整率 | ≥98% | 按记录类型检查必填项全部满足的记录占比。没有 DOI 的真实预印本不可因缺 DOI 误罚 |
-| 核心结论原文支持率 | ≥98% | 抽查可验证主张中有对应版本证据支持的比例，按数字、比较、局限分别统计 |
-| 正常来源 24 小时内收录率 | ≥95% | 从首次可在该来源检索到至本站收录的时间。来源故障和无法确定首次可见时间的样本单列 |
-| 重大状态误报 | 关键验收样本中为 0 | 投稿误称接收、伪造 DOI、撤稿仍作必读、摘要冒充全文均需修正后复测 |
-| 路径与敏感信息 | 持久记录和公开产物中为 0 | 检查机器绝对路径、凭据、禁用字段、私人材料和未获准全文 |
+| Recall of known relevant papers | ≥95% | Among independent relevant samples from accessible, included sources with mature observation windows, the proportion that enter the candidate set. Also report coverage of the full reference set |
+| Precision of publicly included items | ≥90% | Proportion of randomly sampled included items that are truly relevant |
+| Precision of priority recommendations | ≥85% | Proportion of sampled recommendations approved as priority recommendations in human review; report must-reads and emerging work separately |
+| Direction classification Macro-F1 | ≥0.88 | Calculate F1 for each label and average; report sample counts and low-scoring directions |
+| Duplicate display rate | ≤1% | Number of redundant duplicate records in the default feed for the period divided by the number of studies displayed |
+| False merge rate | ≤0.5% | Number of incorrect merges of different research works found in independent verification divided by the number of merge decisions verified |
+| Validity rate of links to original papers | ≥98% | Proportion of checked links that reach the correct work; report access restrictions separately |
+| Required bibliographic metadata completeness | ≥98% | Proportion of records meeting all required fields for their record type. Do not penalize genuine preprints without a DOI for lacking one |
+| Core conclusion support rate | ≥98% | Proportion of sampled verifiable claims supported by evidence from the corresponding version, reported separately for numbers, comparisons, and limitations |
+| Normal-source coverage within 24 hours | ≥95% | Time from first becoming searchable at the source to inclusion on this site. Samples affected by source outages or with an indeterminable first-visibility time are reported separately |
+| Major status misreports | 0 in critical acceptance samples | Mislabeling a submission as accepted, fabricating a DOI, presenting a retracted paper as essential reading, or passing off an abstract as full text must be corrected and retested |
+| Paths and sensitive information | 0 in persistent records and public outputs | Check for machine-specific absolute paths, credentials, prohibited fields, private materials, and full text not authorized for use |
 
-公开收录的“相关”与重点推荐的“值得重点读”使用不同人工标准，两类精准率不能直接比较。每次报告写明分子、分母、样本范围、模型和规则版本，样本不足时明确写“证据不足”，不得用缺失结果通过验收。
+“Relevant” for public inclusion and “worth prioritizing” for featured recommendations use different human standards, so their precision rates cannot be compared directly. Each report must state the numerator, denominator, sample scope, model, and rule version. When the sample is insufficient, explicitly write “insufficient evidence”; missing results must not be treated as passing acceptance.
 
-### 13.3 回归、成本与运行验收
+### 13.3 Regression, Cost, and Operational Acceptance
 
-| 测试类型 | 必要检查 |
+| Test type | Required checks |
 |---|---|
-| 来源契约 | 分页、时区、未知日期、响应字段缺失、限流、部分结果、延迟入库、替代来源 |
-| 归并与生命周期 | 跨源重复、版本变化、扩展关系、纠错拆分、撤回、更正、资源增加、相同任务重复执行 |
-| 分类和解读 | 固定样本、负例、歧义词、摘要与全文差异、数据集角色、不同领域模板 |
-| 阅读体验 | 中英文查询、多维筛选、无结果、回退、手机、键盘、深浅色、弱网络、收藏恢复、引用导入 |
-| 成本与速度 | 日均及峰值候选数、实际模型用量、单篇成本、缓存命中、构建时间、首屏体积、搜索延迟和失败积压 |
-| 故障注入 | 断网、来源返回空、模型额度耗尽、格式改变、半轮中断、发布前校验失败、并发重跑 |
-| 恢复与迁移 | 从独立快照恢复到不同位置，核对数据与引用，扫描机器路径，确认重建未泄露私人信息 |
-| 发布前检查 | 持久化可用、关键覆盖达标、任务可重跑、监控正常、版本可回退、发布权限已获得 |
+| Source contracts | Pagination, time zones, unknown dates, missing response fields, rate limits, partial results, delayed indexing, fallback sources |
+| Deduplication and lifecycle | Cross-source duplicates, version changes, extension relationships, correction-related splits, retractions, corrections, added resources, repeated execution of the same task |
+| Classification and interpretation | Fixed samples, negative examples, ambiguous terms, abstract/full-text differences, dataset roles, templates for different fields |
+| Reading experience | Chinese and English queries, multi-dimensional filters, no results, fallback, mobile, keyboard, light/dark themes, weak networks, restored bookmarks, citation import |
+| Cost and speed | Average and peak daily candidate counts, actual model usage, cost per paper, cache hit rate, build time, initial-page size, search latency, and failure backlog |
+| Fault injection | Network outage, source returning empty results, exhausted model quota, format changes, interruption mid-cycle, failed pre-publication validation, concurrent reruns |
+| Recovery and migration | Restore from an independent snapshot to a different location, verify data and citations, scan for machine-specific paths, and confirm rebuilding does not expose private information |
+| Pre-release checks | Persistence available, critical coverage targets met, tasks rerunnable, monitoring healthy, version rollback available, release authorization obtained |
 
-建议在内部联调阶段连续观察至少 14 个自然日，覆盖工作日、周末、跨日期次、延迟补发和恢复重跑。周报与月报在相应版本使用完整历史时间窗回放。连续运行观测时长属于规划建议，需结合真实数据源节奏调整。
+During internal integration, it is recommended to observe continuously for at least 14 calendar days, covering weekdays, weekends, date boundaries, delayed updates, and recovery reruns. Replay the full historical time window for weekly and monthly reports using the corresponding version. The recommended continuous observation period is a planning guideline and should be adjusted to the actual cadence of the data sources.
 
-### 13.4 质量回归流程
+### 13.4 Quality Regression Process
 
-1. 固定同批参考样本与来源快照，登记词库、模板、提示词、模型和版本。
-2. 先在校准集调整规则，再在开发验证集比较新旧结果。检查总体和三个应用领域的差异。
-3. 对新增漏检、错误归类、误合并、低证据高分、错误归因和费用显著变化做原因分析。
-4. 通过独立留测后形成版本报告。重大错误或必要测试缺失时保留上一版规则，修正后复测。
-5. 每轮记录“本次实测”“历史记录”“待验证目标”，三者分开。评测全文受限时保留可核验标识、标签和允许保存的证据位置。
+1. Fix the same batch of reference samples and source snapshots; record the lexicon, templates, prompts, model, and version.
+2. Adjust rules on the calibration set first, then compare old and new results on the development validation set. Check overall differences and differences across the three application domains.
+3. Analyze the causes of newly missed items, misclassifications, erroneous merges, high scores with weak evidence, incorrect attribution, and significant cost changes.
+4. Produce a version report after passing an independent holdout test. For major errors or missing required tests, retain the previous ruleset and retest after corrections.
+5. For each round, record “measured this time,” “historical records,” and “targets to validate” separately. If full-text evaluation is restricted, retain verifiable identifiers, labels, and permitted evidence locations.
 
-### 13.5 新闻、日报与页面专项验收
+### 13.5 Special Acceptance for News, Daily Reports, and Pages
 
-与 500 篇论文学术评测集分开取样。建议首轮至少抽取 30 组事件、100 条报道和 7 个连续自然日的期次数据，包含中文与英文同源报道、独立报道、同系列不同版本、预告转正式开放、撤回、无合格条目与跨日补查。小样本同时报告分子和分母。以下为首版拟定的验收条件。
+Sample separately from the 500-paper academic evaluation set. For the first round, it is recommended to sample at least 30 event groups, 100 reports, and seven consecutive calendar days of issue data. Include Chinese and English reports from the same source, independent reporting, different versions in the same series, preview-to-official-release transitions, retractions, days with no qualifying items, and cross-day follow-up checks. For small samples, report both numerator and denominator. The following are proposed first-version acceptance criteria.
 
-| 验收项 | 检查方法与通过条件 |
+| Acceptance item | Check method and pass criteria |
 |---|---|
-| 事件聚合 | 对照人工标注的同一事件与不同事件配对，分开报告误合并与漏合并。重大身份冲突必须处理或标为待核实 |
-| 热度回放 | 固定事件、截止时间、窗口与规则后重跑，分项和次序一致。同源转载不改变独立来源数或学术分 |
-| 日报事实 | 抽查头条、必读、数值与正式发表状态，逐项能回到具体版本和来源。无来源关键结论不得发布 |
-| 期次一致性 | 每日最多一个稳定期号。内容未变不增修订号，实质变化保留上一版。网页、Markdown 与 RSS 的期号、标题、时间和链接匹配 |
-| 导航与入口 | 桌面和手机逐项打开 7 个主导航与 4 个辅助入口，能使用键盘完成核心操作。外部服务未配置时明确告知，不误导提交 |
-| 矩阵与检索 | 逐格检查数字与筛选列表一致。验证主次方向、应用交叉、历史补录、待分类、空结果与覆盖截断 |
-| 收藏与分享 | 个人状态可导入恢复。公开查询链接可在新浏览器复现，不能还原私人阅读记录、笔记、邮箱或令牌 |
-| 故障与纠错 | 重放来源中断、限流、榜单缺失、重大撤稿、期次重编和发布失败。保留可用版本，不生成虚假成功记录 |
+| Event aggregation | Compare pairs of items labeled by humans as the same event or different events; report false merges and missed merges separately. Major identity conflicts must be resolved or marked for verification |
+| Heat replay | Rerun with fixed events, cutoff time, window, and rules; scores and ordering must match. Same-source reposts must not change the number of independent sources or the academic score |
+| Daily report facts | Sample headlines, essential reads, figures, and official publication status; verify each against a specific version and source. Key conclusions without sources must not be published |
+| Issue consistency | At most one stable issue number per day. Do not increment the revision number when content is unchanged; retain the previous version when changes are substantive. Issue number, title, time, and links must match across the webpage, Markdown, and RSS |
+| Navigation and entry points | Open each of the seven main navigation items and four auxiliary entry points on desktop and mobile; core operations must be keyboard-accessible. Clearly disclose when an external service is not configured; do not mislead users into submitting |
+| Matrix and search | Check each cell to ensure figures match the filter lists. Verify primary and secondary directions, application intersections, historical backfill, pending classification, empty results, and coverage truncation |
+| Bookmarks and sharing | Personal state can be imported and restored. Public query links can be reproduced in a new browser and must not restore private reading history, notes, email addresses, or tokens |
+| Failures and corrections | Replay source interruptions, rate limits, missing rankings, major retractions, issue renumbering, and release failures. Preserve a usable version and do not create false success records |
 
 <a id="pf14"></a>
 
-## 14　版本路线与交付顺序
+## 14　Version Roadmap and Delivery Order
 
-> **修订 02 工程校准**　以下原始路线保留作设计依据。新交付顺序为 V0.1.1 校准，V0.2.0 生命周期，V0.2.1 本地网站，V0.2.2 开源与部署，V0.2.3 每日采集，V0.3.0 导读，V0.4.0 评价与事件，V0.5.0 矩阵，V0.6.0 日报与阅读，V0.7.0 恢复，V0.9.0 综合验收，V1.0.0 稳定版。功能可交叉交付，进度以版本记录为准。
+> **Revision 02 Engineering Calibration**　The original roadmap below is retained as a design reference. The new delivery order is V0.1.1 calibration, V0.2.0 lifecycle, V0.2.1 local website, V0.2.2 open source and deployment, V0.2.3 daily collection, V0.3.0 reading guides, V0.4.0 evaluation and events, V0.5.0 matrix, V0.6.0 daily reports and reading, V0.7.0 recovery, V0.9.0 comprehensive acceptance, and V1.0.0 stable release. Features may be delivered across versions; progress is determined by version records.
 
-### 14.1 版本规则
+### 14.1 Version Rules
 
-- 第一个规划版本为 **V0.0.0**。所有后续版本都采用大写 V 和三段数字，依次代表主版本、次版本、补丁版本。
-- V0.0.0 内的文案整合以“修订 01”等记录。V0.0.1 和 V0.0.2 分别预留给实际启动评审与数据规则定稿。达到首个可独立验证的检索里程碑后进入 V0.1.0。
-- V1.0.0 是首个计划稳定版。后续兼容修复增加补丁位，兼容功能增加次版本，重大或不兼容变更增加主版本，递增高位后低位归零。
-- 版本对应变化和验收结果，日期用实际记录日期。未来版本仅代表路线，不预先登记已完成，不复用已有的正式版本号。
-- 网站内容期次、论文版次、词库版本、模型版本、评分模板版本和项目版本分别记录。每日收录不用每天提升软件版本。
-- 规划文档只描述目标。后续独立工作区应以真实检查结果为准，不从路线图推断已创建仓库、标签、服务或定时任务。
+- The first planned version is **V0.0.0**. All subsequent versions use an uppercase V and three numeric segments, representing the major, minor, and patch versions, respectively.
+- Copy consolidation within V0.0.0 is recorded as “Revision 01,” etc. V0.0.1 and V0.0.2 are reserved for the actual kickoff review and finalization of data rules, respectively. After reaching the first independently verifiable search milestone, proceed to V0.1.0.
+- V1.0.0 is the first planned stable release. Subsequent compatible fixes increment the patch version, compatible features increment the minor version, and major or incompatible changes increment the major version; lower segments reset to zero when a higher segment increments.
+- Record changes and acceptance results for each version, using the actual recorded date. Future versions represent the roadmap only; do not pre-register them as completed or reuse an existing official version number.
+- Record website issue numbers, paper versions, lexicon versions, model versions, scoring template versions, and project versions separately. Daily collection does not require a software version increase each day.
+- Planning documents describe targets only. Subsequent independent workspaces must be based on actual verification results; do not infer from the roadmap that a repository, tag, service, or scheduled task has been created.
 
-### 14.2 里程碑
+### 14.2 Milestones
 
-| 版本 | 里程碑 | 计划成果 | 进入下一阶段前的核验 |
+| Version | Milestone | Planned deliverables | Verification before proceeding to the next phase |
 |---|---|---|---|
-| **V0.0.0** | **当前规划基线** | 研海定位、七个导航、四个底部入口、四大论文体系、新闻、日报、轻量架构与交接 | 规划一致性、相对路径、来源与待定项可核对 |
-| V0.0.1 | 独立工程启动与参考评审 | 核验工作区与现有版本，评审三个参考项目及其公开页面，形成原创取舍和必要文档 | 现有改动受保护，规划与启动说明一致，参考事实和设计提案分开 |
-| V0.0.2 | 数据与规则定稿 | 论文、报道、来源链、资源、期次字段，分类、词库、关注清单、分数与测试口径 | 规则可校验，缺失、冲突、权限和失败可表达 |
-| V0.1.0 | 首轮真实检索 | 四个论文来源、2～3 个新闻来源、十个主题，生成 JSON 与 Markdown 试采报告 | 分源有真实结果或可复查的阻塞记录。未完成目标逐项列明，不能以离线样本替代通过 |
-| V0.2.0 | 身份、版本与归档 | SQLite、稳定 ID、版本、资源、事件关系、时间字段、增量补查 | 同名、版次、撤稿、错误合并与重跑可恢复 |
-| V0.3.0 | 分类与解读 | 多维标签、词库、新闻动作、中文导读、证据等级、模型降级 | 误收漏收可解释，摘要级输出不越界 |
-| V0.4.0 | 推荐、聚合与评测 | 五个学术优先模板、事件聚合、新闻热度、来源链、复评与预算 | 两套排序可独立回放，转载无加分，关键结论有依据 |
-| V0.5.0 | 原创静态阅读原型 | 确定 7 ＋ 4 布局，完成总览、新闻、论文、会刊、资源、矩阵、搜索、详情、引用与底部入口状态 | 桌面与手机可完成核心路径，尚未接通的栏目不提供虚假操作 |
-| V0.6.0 | 科研日报与个人阅读 | 日报、合订本、修订、更正、Markdown、RSS、收藏与备份、语言与主题，七个导航均可用 | 日期与期次可回溯，公开分享不含私有状态，各端内容一致 |
-| V0.7.0 | 自动化与恢复 | 运行状态、独立快照、检查点、刷新和检查工作流、本地构建与回退 | 中断后可恢复，子目录部署兼容，敏感信息与本机定位扫描通过 |
-| V0.9.0 | 候选验收 | 真实抽样、跨日试运行、公开字段审查、构建与恢复演练 | 有适用场景的实测结果、已知限制和待授权事项 |
-| V1.0.0 | 首个稳定版 | 7 个主导航、4 个底部入口、论文发现与跟踪、事件热榜、每日编发、资源索引、收藏和可恢复日更 | 满足 P0，阅读、检索、来源与归档可核验。实际对外发布单独记录 |
-| V1.1.0 | 追踪与文献管理增强 | 周报、月报、专题订阅、可选邮件投递、对比、批量导出、长期资源检查、趋势分析 | 订阅与退订可验证，统计可追溯，比较条件透明，外部服务按授权启用 |
-| V2.0.0 | 智能研究发现 | 迁移建议、语义检索、个性化推荐、相似论文、谱系与关系图、专题综述 | 新功能独立评测，隐私与研究假设有清晰边界，迁移可验证 |
+| **V0.0.0** | **Current planning baseline** | Research-sea positioning, seven navigation items, four footer entry points, four major paper systems, news, daily reports, lightweight architecture, and handoff | Planning consistency, relative paths, sources, and pending items can be verified |
+| V0.0.1 | Independent engineering kickoff and reference review | Verify the workspace and existing versions; review three reference projects and their public pages; produce original design decisions and necessary documentation | Protect existing changes; ensure plans match kickoff documentation; distinguish reference facts from design proposals |
+| V0.0.2 | Finalize data and rules | Paper, report, source chain, resource, and issue fields; classification, lexicon, watchlists, scores, and test criteria | Rules are verifiable; missing data, conflicts, permissions, and failures can be represented |
+| V0.1.0 | First live search | Four paper sources, 2–3 news sources, ten topics; generate JSON and Markdown pilot reports | Each source has live results or a reviewable blocker record. List incomplete targets individually; offline samples cannot substitute for a pass |
+| V0.2.0 | Identity, versions, and archiving | SQLite, stable IDs, versions, resources, event relationships, time fields, incremental backfilling | Same-name records, editions, retractions, incorrect merges, and reruns are recoverable |
+| V0.3.0 | Classification and interpretation | Multidimensional tags, lexicon, news actions, Chinese guides, evidence levels, model fallback | Explainable false positives and false negatives; summary-level output stays within bounds |
+| V0.4.0 | Recommendations, aggregation, and evaluation | Five academic-first templates, event aggregation, news popularity, source chains, reevaluation, and budgets | Two ranking systems can be replayed independently; reposts earn no extra credit; key conclusions are supported |
+| V0.5.0 | Original static reading prototype | Define 7 + 4 layout; complete overview, news, papers, conferences and journals, resources, matrix, search, details, citations, and bottom-entry states | Core workflows work on desktop and mobile; sections not yet connected offer no false functionality |
+| V0.6.0 | Research Daily and personal reading | Daily editions, collected volumes, revisions, corrections, Markdown, RSS, bookmarks and backups, language and theme; all seven navigation items work | Dates and issue numbers are traceable; public sharing excludes private state; content is consistent across platforms |
+| V0.7.0 | Automation and recovery | Run status, independent snapshots, checkpoints, refresh and check workflows, local build and rollback | Recoverable after interruption; compatible with subdirectory deployment; sensitive information and machine-location scans pass |
+| V0.9.0 | Candidate acceptance | Live sampling, cross-day trial run, public-field review, build and recovery drills | Measured results for applicable scenarios, known limitations, and pending authorization items |
+| V1.0.0 | First stable release | 7 main navigation items, 4 bottom entries, paper discovery and tracking, event leaderboard, daily publishing, resource index, bookmarks, and recoverable daily updates | Meets P0; reading, search, sources, and archives are verifiable. Actual external release is recorded separately |
+| V1.1.0 | Enhanced tracking and literature management | Weekly and monthly reports, topic subscriptions, optional email delivery, comparison, bulk export, long-term resource checks, trend analysis | Subscription and unsubscribe are verifiable; statistics are traceable; comparison criteria are transparent; external services are enabled only with authorization |
+| V2.0.0 | Intelligent research discovery | Migration suggestions, semantic search, personalized recommendations, similar papers, lineage and relationship graphs, topic reviews | New features are evaluated independently; privacy and research assumptions have clear boundaries; migration is verifiable |
 
-V0 阶段未列出的次版本保留给实际需要，不预设发布日期。代码版本、内容发布和对外上线是三个独立决定。
+Minor versions not listed for the V0 phase are reserved for actual needs; release dates are not preassigned. Code versions, content releases, and external launches are three separate decisions.
 
-### 14.3 优先级与功能边界
+### 14.3 Priorities and Feature Boundaries
 
-| 能力 | P0 · V1.0.0 | P1 · V1.1.0 | P2 · V2.0.0 |
+| Capability | P0 · V1.0.0 | P1 · V1.1.0 | P2 · V2.0.0 |
 |---|---|---|---|
-| 信息架构 | 7 个主导航、4 个底部入口、移动抽屉、语言与外观 | 二级视图完善、个性化布局 | 跨对象关联探索 |
-| 论文检索 | 核心增量、补查、历史分批、组合筛选、矩阵、会刊与详情 | 保存查询、自定义专题、论文对比 | 语义检索、个性化发现 |
-| 学术推荐 | 证据约束、方向推荐、初评、条件完整评分 | 论文热度趋势、复现排序 | 跨领域潜力与个性化排序 |
-| 热点新闻 | 分源采集、事件与进展、原始出处、窗口热榜、论文资源关联 | 长周期趋势、专题事件变更提醒 | 关联图谱与技术演变 |
-| 开源资源 | 独立入口、代码、权重、数据集、基准、官方身份、许可和关键事件 | 长期可用性、复现条件清单 | 技术谱系与跨域资源关联 |
-| 科研日报 | 日报、合订本、修订与更正、分享、Markdown、RSS | 周报、月报、分主题订阅与授权后邮件投递 | 专题综述与研究启发 |
-| 文献管理 | 论文、新闻、资源、日报与专题的本地收藏、待读已读、备份恢复，单篇 DOI、BibTeX、RIS | 收藏分类、批量、CSV、Markdown、Zotero 兼容 | 跨专题关联和可迁移的偏好设置 |
-| 运维 | 来源与服务状态、质量评测、成本控制、持久化、恢复与路径扫描 | 趋势与异常诊断增强 | 规模化后端按实测需要另行决策 |
+| Information architecture | 7 main navigation items, 4 bottom entries, mobile drawer, language and appearance | Improved secondary views, personalized layouts | Cross-object relationship exploration |
+| Paper search | Core incremental search, backfilling, batched history, combined filters, matrix, conferences and journals, and details | Saved searches, custom topics, paper comparisons | Semantic search, personalized discovery |
+| Academic recommendations | Evidence constraints, research-area recommendations, initial review, complete conditional scoring | Paper popularity trends, reproducibility rankings | Cross-disciplinary potential and personalized ranking |
+| Hot news | Per-source collection, events and developments, original sources, window-based leaderboard, links to paper resources | Long-term trends, alerts for topic-event changes | Relationship graphs and technology evolution |
+| Open-source resources | Independent entry point, code, weights, datasets, benchmarks, official identity, licenses, and key events | Long-term availability, reproducibility requirements checklist | Technology lineage and cross-domain resource links |
+| Research Daily | Daily editions, collected volumes, revisions and corrections, sharing, Markdown, RSS | Weekly and monthly reports, topic-based subscriptions and email delivery after authorization | Topic reviews and research insights |
+| Literature management | Local bookmarks for papers, news, resources, daily editions, and topics; unread/read status; backup and restore; per-item DOI, BibTeX, RIS | Bookmark categories, bulk operations, CSV, Markdown, Zotero compatibility | Cross-topic links and portable preferences |
+| Operations | Source and service status, quality evaluation, cost controls, persistence, recovery, and path scanning | Enhanced trend and anomaly diagnostics | Decide on a scaled backend separately, based on measured needs |
 
-### 14.4 规划规模
+### 14.4 Planning Scale
 
-| 项目 | 目标范围 | 启用条件 |
+| Item | Target range | Activation conditions |
 |---|---|---|
-| 分类 | 3 个核心方向、7 个扩展方向、3 类应用、12 维标签 | 维护清晰定义、正例与反例 |
-| 学术与资源来源 | 先试查 4 个论文来源，后逐步扩至 8～12 个核心平台 | 逐个通过字段、访问和失败恢复检查 |
-| 新闻来源 | 先验证 2～3 个合规来源，按独立性和领域缺口扩充 | 至少具备可追溯出处、合法使用范围与失败处理方法 |
-| 会议与期刊 | 约 30～40 个会议、40～60 本重点期刊 | 核对会次、标识、年份、轨道和来源许可 |
-| 关键词与别名 | 约 800～1500 项 | 分开统计概念、别名和规则，控制噪声 |
-| 模型与数据集 | 50～100 个模型追踪对象，100～200 个数据集 | 维护模型族、版本与使用角色 |
-| 评价 | 5 套优先模板，逐步扩至 9 套 | 每套通过领域样本检查后启用 |
-| 人工评测 | 首批 500 篇，加专项成对样本与滚动留测 | 独立标注、版本隔离、复核分歧 |
-| 历史与更新 | 分批回溯 2020 年以来，按需追溯经典文献，每日三轮主要检索 | 来源与费用允许，具有断点、监控和恢复能力 |
+| Classification | 3 core areas, 7 extended areas, 3 application categories, 12 tag dimensions | Maintain clear definitions, positive examples, and counterexamples |
+| Academic and resource sources | Initially test 4 paper sources, then gradually expand to 8–12 core platforms | Each passes checks for fields, access, and failure recovery |
+| News sources | First validate 2–3 compliant sources, then expand based on independence and domain gaps | At minimum, traceable sources, permitted use, and failure-handling methods |
+| Conferences and journals | Approximately 30–40 conferences and 40–60 key journals | Verify editions, identifiers, years, tracks, and source permissions |
+| Keywords and aliases | Approximately 800–1500 items | Count concepts, aliases, and rules separately; control noise |
+| Models and datasets | 50–100 model-tracking targets, 100–200 datasets | Maintain model families, versions, and usage roles |
+| Evaluation | 5 priority templates, gradually expanding to 9 | Enable each template after checking domain samples |
+| Human evaluation | Initial 500 papers, plus specialized paired samples and rolling holdouts | Independent annotation, version isolation, review of disagreements |
+| History and updates | Backfill in batches from 2020 onward; trace classic literature as needed; three major searches daily | Sources and costs permit; checkpointing, monitoring, and recovery are available |
 
 <a id="pf-start"></a>
 
-### 14.5 独立工作区首轮实施与交接
+### 14.5 Initial Implementation and Handoff for an Independent Workspace
 
-本节供获得启动指令的独立工作区使用。首轮目标到 **V0.1.0 真实检索试点**。先核实来源数据是否足以支撑后续产品设计。此阶段不批量抓取全文、不调用付费模型、不制作完整网站、不生成伪造的热点或日报、不配置远端发布。
+This section is for an independent workspace that has received startup instructions. The initial target is the **V0.1.0 live-search pilot**. First verify whether source data is sufficient to support subsequent product design. At this stage, do not bulk-download full text, call paid models, build a complete website, generate fabricated hot topics or daily editions, or configure remote publishing.
 
-**第一步，确认工作边界。** 只在目标项目根目录操作。先读取现有规划、说明与工程约定，确认是否有用户文件、已有代码、待提交改动或上层仓库。记录文件只用相对路径。已有内容先比较再增量更新，不删除用户资料，不覆盖未提交修改，不在其他项目根目录初始化。遇到不确定的归属或冲突，保留现状并报告具体影响范围。
+**Step 1: Confirm the work boundaries.** Work only in the target project root. First read the existing plans, documentation, and engineering conventions; check for user files, existing code, pending changes, or a parent repository. Use relative paths only in records. Compare existing content before making incremental updates; do not delete user materials, overwrite uncommitted changes, or initialize another project root. If ownership or conflicts are uncertain, preserve the current state and report the specific scope of impact.
 
-**第二步，完成 V0.0.1。** 先对照三份参考项目与可访问的实际页面，记录可验证的功能、可借鉴的产品需求、拟采用的独立设计和明确舍弃的内容。优先对照热点新闻、科研日报、论文检索、来源状态及四个辅助入口。将已有规划作为唯一规划正文，根目录说明只引用对应章节。按实际需要建立版本、更新记录、运行说明、忽略规则及简明协作约定。未确认许可时暂缓写入许可文件。
+**Step 2: Complete V0.0.1.** Compare three reference projects with accessible live pages; document verifiable features, product requirements worth borrowing, the proposed independent design, and content explicitly excluded. Prioritize hot news, Research Daily, paper search, source status, and the four auxiliary entry points. Use the existing plan as the sole planning document; the root-level documentation should only reference the relevant sections. As needed, create versioning, update records, run instructions, ignore rules, and concise collaboration conventions. Defer adding a license file until the license is confirmed.
 
-**第三步，完成 V0.0.2。** 确定最小题录与新闻字段、原始来源链、时间口径、来源限制、主题检索式、去重与异常状态。将已能校验的规则放入 `rules/`，共同维护稳定 ID。检查配置重复、非法组合、缺失的出处或许可说明、空查询和歧义缩写。未启用的规则不预先生成空文件。
+**Step 3: Complete V0.0.2.** Define the minimum bibliographic and news fields, original source chain, time conventions, source restrictions, topic queries, deduplication, and error states. Put validated rules in `rules/` and maintain stable IDs consistently. Check for duplicate configurations, invalid combinations, missing source or license information, empty queries, and ambiguous abbreviations. Do not create empty files in advance for rules that are not enabled.
 
-**第四步，试做 V0.1.0。** 只建立实际使用的 Python 包入口、采集与基础规范化逻辑、必要的验证、公开小样本及测试。先验证参数、分页、错误处理和去重，再发起小规模授权范围内的真实请求。保留检索式、结果统计与缺口。尚未用到的完整数据库、站点、CI、日报渲染和模型适配等延后到对应版本。
+**Step 4: Build V0.1.0.** Create only the Python package entry point, collection and basic normalization logic, essential validation, a small public sample, and tests. First validate parameters, pagination, error handling, and deduplication, then make small-scale real requests within the authorized scope. Retain queries, result statistics, and gaps. Defer the full database, sites, CI, daily report rendering, and model adapters not yet in use to their corresponding versions.
 
-**本地版本约定**
+**Local Versioning Conventions**
 
-1. 先确认仓库根、当前分支、HEAD、已存在标签、暂存区、未暂存改动和未跟踪内容。无现有 Git 仓库且已确认是独立项目时，按启动授权初始化本地 `main`。已有仓库沿用其历史与分支，不重置、不移动已有标签、不强制切换。
-2. 每个真实里程碑核对 `VERSION`、更新记录、运行说明与可复查结果。软件版本使用 `V主版本.次版本.补丁版本`，同一版本从一个来源读取，未达标保留上一个已完成版本。
-3. 完成适用测试与路径、密钥、私有数据检查后，仅暂存本次相关文件，核对差异。按里程碑使用简明中文提交说明与带注释的本地版本标签。已有同名标签先核验，不改写既有历史，不把未来路线批量打成标签。
-4. 本地提交与外部推送分开。未获得远端授权时不建远端、不推送、不部署。数据库、抓取原文、私有缓存、环境、凭据、大型生成产物和未核查的备份均不进入 Git。备份清单与恢复记录按 10.3 执行。
-5. 交接报告按“已完成、实际验证、未通过、待授权、下一步”区分事实。写明当前版本、变更的相对路径、可复现命令、测试结果、检索覆盖、限制和实际提交与标签。没有执行的检查写明未执行。
+1. First check the repository root, current branch, HEAD, existing tags, staged changes, unstaged changes, and untracked content. If no Git repository exists and it has been confirmed to be an independent project, initialize local `main` as authorized at project startup. For an existing repository, retain its history and branches; do not reset, move existing tags, or force a branch switch.
+2. For each actual milestone, verify `VERSION`, the changelog, run instructions, and reviewable results. Use `Vmajor.minor.patch` for software versions, read the version from one source, and retain the last completed version if criteria are not met.
+3. After completing applicable tests and checks for paths, secrets, and private data, stage only files related to this work and review the diff. For each milestone, use a concise English Conventional Commit message and an annotated local version tag. Verify any existing tag with the same name first; do not rewrite existing history or batch-tag future roadmap items.
+4. Keep local commits separate from external pushes. Without remote authorization, do not create a remote, push, or deploy. Databases, source text retrieved by scraping, private caches, environments, credentials, large generated artifacts, and unchecked backups must not enter Git. Follow 10.3 for the backup inventory and restoration record.
+5. Organize the handoff report by “Completed, Actually Verified, Failed, Awaiting Authorization, Next Steps.” State the current version, changed relative paths, reproducible commands, test results, search coverage, limitations, and actual commits and tags. Clearly mark checks that were not run.
 
 <a id="pf-pilot"></a>
 
-### 14.6 V0.1.0 首批真实检索与验收
+### 14.6 V0.1.0 Initial Live Search and Acceptance
 
-**论文试点**　先用 arXiv 查通用与前沿预印本，用 Crossref 核对 DOI 和出版元数据，用 PubMed 核对医学题录，用 Hugging Face Daily Papers 检查社区发现与原始公开时间差。各来源使用适合其字段、时间窗与访问范围的检索方式。社区榜单可按日期取回再在本地匹配主题。保留命中、未命中和接口本身不支持三种情况。
+**Paper pilot**　First use arXiv for general and cutting-edge preprints, Crossref to verify DOIs and publication metadata, PubMed to verify medical citations, and Hugging Face Daily Papers to check community discovery and the time difference from initial public release. Use search methods appropriate to each source's fields, time window, and access scope. Community rankings can be retrieved by date and then matched to topics locally. Record three distinct cases: hits, no hits, and unsupported by the interface.
 
-**新闻试点**　从 4.6 中优先选择 2～3 个能够合规、稳定访问的来源，尽量包含原始机构公告和官方资源或会刊发布。只收集获准的公开信息。至少保留原始出处和明确的时间语义，为后续核实转载与进展准备样例。媒体渠道不可用时报告原因，优先换用已核验的其他候选来源。
+**News pilot**　Prioritize 2–3 sources from 4.6 that can be accessed compliantly and reliably, including, where possible, original institutional announcements and official resources or society publications. Collect only authorized public information. Retain at least the original source and a clear time meaning, preparing examples for later verification of reposts and developments. If a media channel is unavailable, report why and prioritize other verified candidate sources.
 
-| 编号 | 英文主题种子 | 核查问题 |
+| No. | English topic seed | Check question |
 |---|---|---|
-| Q01 | Computer Vision | 通用视觉方法是否被过宽的单词匹配淹没 |
-| Q02 | Vision Foundation Model | 是否区分提出基础模型与仅调用现有模型 |
-| Q03 | Multimodal Large Language Model | 是否捕获视觉语言别名并排除无视觉证据的纯文本结果 |
-| Q04 | World Models | 是否存在状态、动力学、预测或交互证据 |
-| Q05 | 3D Medical Vision-Language Model | 三维 CT、MRI 与视觉语言是否共同出现并构成研究内容 |
-| Q06 | Medical Image Segmentation | 器官、病灶与通用分割是否能正确区分 |
-| Q07 | Remote Sensing Foundation Model | 是否覆盖遥感基础模型与地球观测别名 |
-| Q08 | Hyperspectral Image Classification | 是否保留高光谱分类并防止把医学显微高光谱误归遥感 |
-| Q09 | Visual Token Compression | 是否能区分视觉 Token、文本压缩与一般计算优化 |
-| Q10 | Self-supervised Visual Learning | 是否出现可核查的视觉自监督目标或训练机制 |
+| Q01 | Computer Vision | Are general vision methods overwhelmed by overly broad single-word matching? |
+| Q02 | Vision Foundation Model | Does it distinguish proposing a foundation model from merely using an existing model? |
+| Q03 | Multimodal Large Language Model | Does it capture vision-language aliases and exclude text-only results with no visual evidence? |
+| Q04 | World Models | Is there evidence of states, dynamics, prediction, or interaction? |
+| Q05 | 3D Medical Vision-Language Model | Do 3D CT, MRI, and vision-language all appear and constitute the research content? |
+| Q06 | Medical Image Segmentation | Can organs, lesions, and general segmentation be correctly distinguished? |
+| Q07 | Remote Sensing Foundation Model | Does it cover remote sensing foundation models and Earth observation aliases? |
+| Q08 | Hyperspectral Image Classification | Does it retain hyperspectral classification and prevent medical microscopic hyperspectral imaging from being misclassified as remote sensing? |
+| Q09 | Visual Token Compression | Can it distinguish visual Tokens, text compression, and general computational optimization? |
+| Q10 | Self-supervised Visual Learning | Is there a verifiable visual self-supervised objective or training mechanism? |
 
-十个主题用于检查检索覆盖，允许同一篇论文命中多个主题。它们与十个方向、十二个重点专题分别维护。按需扩展中英文别名及组合词，保留实际使用的检索表达。先以近期 30 天为建议窗口，对只支持有限回查的来源报告实际范围。低频主题可扩大时间窗并登记原因，禁止用扩大窗口后的数量冒充原窗口结果。
+The ten topics are used to check search coverage; a paper may match multiple topics. They are maintained separately from the ten directions and twelve priority topics. Expand Chinese and English aliases and combined terms as needed, retaining the actual queries used. Use the recent 30 days as the recommended initial window, and report the actual range for sources with limited lookback. For low-frequency topics, the time window may be extended with the reason recorded; do not present counts from an extended window as results from the original window.
 
-**最小试点记录**
+**Minimum Pilot Records**
 
-| 对象 | 至少保留 | 缺失值与限制 |
+| Object | Retain at least | Missing values and limitations |
 |---|---|---|
-| 论文 | 稳定候选 ID、原标题、作者、获准摘要、公开与发表日期、来源及来源内 ID、DOI、arXiv ID、原文和 PDF 入口、主题标签、采集时间 | 缺失字段保留空值及原因。无法验证的论文状态、译名、机构与资源不补猜 |
-| 报道 | 报道 ID、来源、原始标题、公开链接、发布时间、类别、采集时间、可选概述、原始公告关系 | 无法确定发布时间时保留首次发现时间，证据不足不作为正式事件 |
-| 批次 | 批次 ID、来源、查询条件、时间窗、分页范围、模式、规则版本、抓取与筛选数量、错误类型、待补区域 | 原始日志与访问凭据不进入报告。限流、零结果、截断、未授权、接口变动分别记录 |
+| Paper | Stable candidate ID, original title, authors, authorized abstract, public and publication dates, source and source-specific ID, DOI, arXiv ID, full-text and PDF links, topic tags, collection time | Keep missing fields empty and record the reason. Do not guess paper status, translated titles, institutions, or resources that cannot be verified |
+| Report | Report ID, source, original title, public link, publication time, category, collection time, optional summary, relationship to original announcement | If publication time cannot be determined, retain the first-seen time; do not treat it as an official event without sufficient evidence |
+| Batch | Batch ID, source, query conditions, time window, pagination range, mode, rule version, counts fetched and filtered, error types, areas pending completion | Do not include raw logs or access credentials in reports. Record rate limiting, zero results, truncation, lack of authorization, and interface changes separately |
 
-**交付与通过条件**
+**Deliverables and Acceptance Criteria**
 
-- 生成一组可核查的结构化 JSON 结果和一份 Markdown 检索报告。正文按来源与主题展示请求范围、成功状态、原始数、规范化数、重复数、保留数及失败缘由。多主题重合单独说明。提供真实论文和报道示例、可回访链接及仍缺的字段。
-- 在线检索、离线固定样本与模拟故障分开统计。联网受阻时继续验证离线解析、缺失值、分页边界、重复输入、访问限制和错误脱敏，真实覆盖据实保留未完成。
-- 验证同一输入重复处理时稳定标识、原始计数和去重结果不变。至少抽查三类应用中的相关记录与易混反例，核对原文入口、作者、日期及来源。论文预印本与出版记录未核实时保留候选关系。
-- 四个论文来源和至少两个新闻来源均需有真实可复查的成功响应，十个主题均需有实际查询或对应日期样本的筛查记录。零命中应说明执行范围。任一关键来源仅有模拟结果时整体标为部分完成，列出还需验证的内容。确认适用检查通过后再登记里程碑。
-- 此轮完成只说明小规模检索来源与数据格式已核验。持续日更、聚合准确率、模型质量、付费成本、邮件送达和线上可用性在后续阶段分别验证。
+- Generate a reviewable set of structured JSON results and a Markdown search report. In the body, show request scope, success status, raw count, normalized count, duplicate count, retained count, and reason for failure by source and topic. Explain overlaps between topics separately. Provide examples of real papers and reports, links that can be revisited, and fields still missing.
+- Report live searches, fixed offline samples, and simulated failures separately. If network access is blocked, continue validating offline parsing, missing values, pagination boundaries, duplicate inputs, access limits, and error redaction; report actual coverage as incomplete where applicable.
+- Verify that repeated processing of the same input produces unchanged stable identifiers, raw counts, and deduplication results. Spot-check relevant records and confusing counterexamples across at least three application types, verifying original-text links, authors, dates, and sources. Retain a candidate relationship between a paper preprint and publication record until verified.
+- All four paper sources and at least two news sources must have real, reviewable successful responses, and all ten topics must have records of actual queries or screening of samples from corresponding dates. Explain the scope executed for zero hits. If any key source has only simulated results, mark the overall status Partially Complete and list what still needs verification. Register the milestone only after confirming applicable checks have passed.
+- Completing this round means only that small-scale search sources and data formats have been verified. Ongoing daily updates, aggregation accuracy, model quality, paid costs, email delivery, and online availability will be verified separately in later stages.
 
 <a id="pf15"></a>
 
-## 15　待定事项与变更记录
+## 15　Pending Items and Change Log
 
-### 15.1 决策清单
+### 15.1 Decision List
 
-| 事项 | 本文采用的默认建议 | 需要确认的节点 |
+| Item | Default recommendation used in this document | Confirmation point |
 |---|---|---|
-| 独立性、品牌、阶段 | PaperFathom · 研海，独立工程，V0.0.0 规划修订 01 | 本轮只更新原规划文档 |
-| 导航与交互 | 七个主导航、四个底部入口，科研日报、热点新闻和开源资源均属 P0 | 已确定。按 3.1 与 13.5 验收 |
-| 实现边界 | 第三种轻量目录方案，Python 单包、原生静态页面、配置集中管理 | 已确定。增加目录和依赖需记录实际理由 |
-| 新闻与日报 | 按事件与进展聚合，按北京时间编发，保留更正和缺口 | 试点校准热度参数、覆盖与时间，自动投递另行确认 |
-| 外部入口 | 仓库、邮件、反馈渠道未配置时显示说明，RSS 随日报交付 | 公开地址、隐私说明、服务和费用确定后启用对应操作 |
-| 受众与权限 | 中文优先、公开研究内容、本机私人收藏，首版无账户 | 任何对外发布前确认受众、账号和权限 |
-| 方向覆盖 | 通用方法、医学、遥感均保留；世界模型独立追踪 | 首批样本显示明显失衡时校准 |
-| 来源授权 | 首批以公开元数据为主，受限全文默认不启用 | 接入前逐个核查使用、保存、翻译和再分发权限 |
-| 模型与成本 | 可替换模型、按材料分层、预算耗尽继续题录 | 任何付费调用前确定供应方、费用上限与数据边界 |
-| 持久化 | 受控存储保留独立快照，静态站只读公开数据 | 自动运行前选定存储、权限、恢复策略与费用 |
-| 历史范围 | 先近 30 天和代表作，再逐年回溯 | 用样本量、覆盖与成本决定每批规模 |
-| 期刊与会议等级 | 重点关注清单不等同于等级目录 | 展示正式等级前核实授权、年份、类别和影响范围 |
-| 域名与代码许可 | 候选域名与 MIT 许可意向 | 注册、购买、开源或对外发布前独立核查 |
-| 开发启动 | 首轮范围为 V0.0.1 至 V0.1.0 | 独立工作区按其收到的实际启动授权执行，本文不触发工程变更 |
+| Independence, brand, phase | PaperFathom · Sea of Research, independent engineering, V0.0.0 planning revision 01 | This round updates only the original planning document |
+| Navigation and interaction | Seven main navigation items and four bottom links; research daily briefings, trending news, and open-source resources are all P0 | Confirmed. Acceptance per 3.1 and 13.5 |
+| Implementation boundaries | Third lightweight directory approach, single-package Python, native static pages, centralized configuration | Confirmed. Record the actual reason for adding directories or dependencies |
+| News and daily briefings | Aggregate by event and developments, publish on Beijing time, retain corrections and gaps | Calibrate popularity parameters, coverage, and timing during the pilot; confirm automated delivery separately |
+| External links | When repository, email, or feedback channels are unconfigured, show an explanation; deliver RSS with the daily briefing | Enable corresponding actions once public addresses, privacy notice, services, and costs are determined |
+| Audience and permissions | Chinese-first, public research content, local private bookmarks, no accounts in the first release | Confirm audience, accounts, and permissions before any external publication |
+| Research coverage | Retain general methods, medicine, and remote sensing; track world models separately | Calibrate if the initial sample shows a clear imbalance |
+| Source permissions | Initially rely mainly on public metadata; restricted full text is disabled by default | Check usage, storage, translation, and redistribution permissions individually before integration |
+| Models and costs | Replaceable models, materials tiered by type, continue bibliographic records after budget exhaustion | Determine provider, spending cap, and data boundaries before any paid calls |
+| Persistence | Controlled storage retains independent snapshots; the static site is read-only for public data | Select storage, permissions, recovery strategy, and costs before automated operation |
+| Historical scope | Start with the past 30 days and representative works, then work back year by year | Determine batch size based on sample size, coverage, and cost |
+| Journal and conference rankings | The priority-watch list is not a ranking directory | Verify permissions, year, category, and scope of impact before displaying official rankings |
+| Domain and code license | Candidate domains and an intention to use the MIT license | Verify independently before registering, purchasing, open-sourcing, or publishing externally |
+| Development kickoff | First-round scope is V0.0.1 through V0.1.0 | Execute in an independent workspace only under the actual kickoff authorization it receives; this document does not trigger engineering changes |
 
-### 15.2 变更记录
+### 15.2 Change Log
 
-| 版本 | 日期 | 本次内容 | 实际状态 |
+| Version | Date | Changes in this release | Actual status |
 |---|---|---|---|
-| V0.0.0 | 2026-12-26 | 整合前期定位、参考项目、品牌、页面、四大内容体系、运营边界、质量与版本路线 | 仅规划文档。附录为建议清单与测试设计，所有运行与验收结果均待后续验证 |
-| V0.0.0 · 修订 01 | 2026-12-26 | 调整 01～05、07～15 章及附录 D。确定七个导航与四个底部入口，将热点新闻、科研日报、资源专区与 RSS 纳入首版。补充独立来源链、日报修订、轻量目录、首轮十个主题与相对路径验收 | 文档修订，未产生新软件版本。既有论文分类、词库主体、学术评价及四份附录继续适用 |
+| V0.0.0 | 2026-12-26 | Consolidated prior positioning, reference projects, branding, pages, four content systems, operational boundaries, quality, and version roadmap | Planning document only. The Appendix contains proposed lists and test designs; all operational and acceptance results remain to be verified |
+| V0.0.0 · Revision 01 | 2026-12-26 | Revised Chapters 01–05 and 07–15 and Appendix D. Established seven navigation items and four bottom links; included trending news, research daily briefings, the resource section, and RSS in the first release. Added independent source chains, daily briefing revisions, a lightweight directory, ten initial topics, and relative-path acceptance checks | Document revision; no new software version produced. Existing paper classifications, core vocabulary, academic evaluation, and four appendices remain applicable |
 
 ---
 
 <a id="pf-a"></a>
 
-## 附录 A　会议、期刊与研究机构清单
+## Appendix A　Conference, Journal, and Research Institution Lists
 
-名单表示追踪意向。每个年份或卷册需要单独记录来源、覆盖范围、最后核验时间、完整性与许可。某个会次尚未接入时显示“尚未覆盖”。名单本身不代表质量评级或已完成收录。
+The list indicates tracking intent. Each year or volume must separately record its source, coverage, last verification time, completeness, and permissions. If a particular edition has not yet been integrated, display “Not yet covered.” The list itself does not imply a quality rating or completed coverage.
 
-### A.1 会议与专题活动
+### A.1 Conferences and Thematic Events
 
-| 领域 | 优先关注 | 扩展关注 | 重点区分 |
+| Field | Priority watch | Extended watch | Key distinctions |
 |---|---|---|---|
-| 计算机视觉 | CVPR、ICCV、ECCV | WACV、ACCV、BMVC、ICIP | 主会、专题、Workshop、展示与摘要 |
-| 机器学习和人工智能 | NeurIPS、ICML、ICLR | AAAI、IJCAI、AISTATS、ICASSP | 主会研究、数据集与基准、单独会次 |
-| 多模态与语言 | ACM MM、ACL、EMNLP | NAACL、COLING、SIGIR、KDD、The Web Conference（WWW） | 视觉与跨模态相关性，主会、Findings、长短文 |
-| 机器人与空间智能 | CoRL、RSS、ICRA、IROS、3DV | SIGGRAPH、SIGGRAPH Asia、CoLLAs、AAMAS | 交互、模拟、感知与视觉学习，区分期刊和会议轨道 |
-| 医学影像 | MICCAI、MIDL、ISBI | IPMI、SPIE Medical Imaging、ML4H、CHIL、EMBC | 工程方法、临床应用、成像、独立子会 |
-| 遥感与地球观测 | IGARSS、ISPRS Congress、ISPRS Geospatial Week | JURSE、WHISPERS、EarthVision、MultiEarth、IEEE GRSS 专题活动 | 会议、专题活动和联办 Workshop 分列，区分论文集和摘要集 |
+| Computer vision | CVPR, ICCV, ECCV | WACV, ACCV, BMVC, ICIP | Main conference, thematic event, Workshop, presentation, and abstract |
+| Machine learning and artificial intelligence | NeurIPS, ICML, ICLR | AAAI, IJCAI, AISTATS, ICASSP | Main-conference research, datasets and benchmarks, separate editions |
+| Multimodal and language | ACM MM, ACL, EMNLP | NAACL, COLING, SIGIR, KDD, The Web Conference (WWW) | Relevance to vision and cross-modal research; main conference, Findings, long and short papers |
+| Robotics and spatial intelligence | CoRL, RSS, ICRA, IROS, 3DV | SIGGRAPH, SIGGRAPH Asia, CoLLAs, AAMAS | Interaction, simulation, perception, and visual learning; distinguish journal and conference tracks |
+| Medical imaging | MICCAI, MIDL, ISBI | IPMI, SPIE Medical Imaging, ML4H, CHIL, EMBC | Engineering methods, clinical applications, imaging, separate sub-conferences |
+| Remote sensing and Earth observation | IGARSS, ISPRS Congress, ISPRS Geospatial Week | JURSE, WHISPERS, EarthVision, MultiEarth, IEEE GRSS thematic events | List conferences, thematic events, and co-hosted Workshops separately; distinguish proceedings from abstract collections |
 
-第一阶段从优先关注逐步扩展到约 30～40 个可核验会议或会议系列。上表的候选池大于初期目标，不能把联合活动重复计入主会。
+In the first phase, expand gradually from the priority watch list to about 30–40 verifiable conferences or conference series. The candidate pool above exceeds the initial target; do not count joint events again as main conferences.
 
-### A.2 期刊目录
+### A.2 Journal Directory
 
-#### 通用人工智能与视觉
+#### General AI and Vision
 
-| 标识 | 刊名 |
+| Identifier | Journal |
 |---|---|
 | TPAMI | IEEE Transactions on Pattern Analysis and Machine Intelligence |
 | IJCV | International Journal of Computer Vision |
@@ -1723,9 +1727,9 @@ V0 阶段未列出的次版本保留给实际需要，不预设发布日期。�
 | Nature Machine Intelligence | Nature Machine Intelligence |
 | TMLR | Transactions on Machine Learning Research |
 
-#### 医学影像与医疗人工智能
+#### Medical Imaging and Medical AI
 
-| 标识 | 刊名 |
+| Identifier | Journal |
 |---|---|
 | TMI | IEEE Transactions on Medical Imaging |
 | MedIA | Medical Image Analysis |
@@ -1745,9 +1749,9 @@ V0 阶段未列出的次版本保留给实际需要，不预设发布日期。�
 | AIIM | Artificial Intelligence in Medicine |
 | MELBA | Machine Learning for Biomedical Imaging |
 
-#### 遥感与地球观测
+#### Remote Sensing and Earth Observation
 
-| 标识 | 刊名 |
+| Identifier | Journal |
 |---|---|
 | TGRS | IEEE Transactions on Geoscience and Remote Sensing |
 | ISPRS JPRS | ISPRS Journal of Photogrammetry and Remote Sensing |
@@ -1761,250 +1765,250 @@ V0 阶段未列出的次版本保留给实际需要，不预设发布日期。�
 | GIScience & Remote Sensing | GIScience & Remote Sensing |
 | ESSD | Earth System Science Data |
 
-#### 综合性期刊
+#### Multidisciplinary Journals
 
-Nature、Science、Nature Communications、Science Advances、Proceedings of the National Academy of Sciences、National Science Review、Nature Methods、Nature Computational Science、Communications Earth & Environment、Scientific Data。对综合刊按内容判断，不全刊入选。
+Nature, Science, Nature Communications, Science Advances, Proceedings of the National Academy of Sciences, National Science Review, Nature Methods, Nature Computational Science, Communications Earth & Environment, Scientific Data. Assess multidisciplinary journals by content; do not include every article wholesale.
 
-期刊登记优先核对 ISSN、电子 ISSN、标准刊名、别名、出版机构与更名关系。会议登记优先核对全名、简称、年份、会次、举办时间、公开时间、论文集、轨道与核验入口。
+For journal records, first verify ISSN, electronic ISSN, standard journal name, aliases, publisher, and renaming history. For conference records, first verify full name, abbreviation, year, edition, dates held, public release date, proceedings, track, and verification link.
 
-### A.3 研究机构关注池
+### A.3 Research Institution Watchlist
 
-| 方向 | 初始关注对象 |
+| Area | Initial watchlist |
 |---|---|
-| 通用 AI | OpenAI、Google DeepMind、Meta AI、Microsoft Research、NVIDIA Research |
-| 视觉与多模态 | Google Research、Adobe Research、ByteDance Seed、Qwen、Shanghai AI Laboratory |
-| 世界模型与空间智能 | World Labs、DeepMind、NVIDIA Research、Meta AI 等相关团队 |
-| 医学 AI | Stanford AIMI、Harvard、MIT 及 Google、Microsoft 医学研究团队 |
-| 地球观测 | NASA、ESA、IBM Research、DLR 等公开研究团队 |
-| 国内高校与研究机构 | 清华、北大、浙大、上交、复旦、中科大、武大、北航、哈工大、中科院自动化所、中科院空天院等 |
+| General AI | OpenAI, Google DeepMind, Meta AI, Microsoft Research, NVIDIA Research |
+| Vision and multimodal | Google Research, Adobe Research, ByteDance Seed, Qwen, Shanghai AI Laboratory |
+| World models and spatial intelligence | World Labs, DeepMind, NVIDIA Research, Meta AI, and related teams |
+| Medical AI | Stanford AIMI, Harvard, MIT, and medical research teams at Google and Microsoft |
+| Earth observation | Public research teams at NASA, ESA, IBM Research, DLR, and others |
+| Chinese universities and research institutions | Tsinghua, Peking University, Zhejiang University, Shanghai Jiao Tong University, Fudan University, University of Science and Technology of China, Wuhan University, Beihang University, Harbin Institute of Technology, Institute of Automation, Chinese Academy of Sciences, Aerospace Information Research Institute, Chinese Academy of Sciences, and others |
 
-机构用于检索、追踪和检验来源覆盖。团队或机构声望不直接影响推荐分。
+Institutions are used to search, track, and verify source coverage. Team or institutional prestige does not directly affect the recommendation score.
 
 <a id="pf-b"></a>
 
-## 附录 B　中英检索词库种子
+## Appendix B　Chinese-English Search Term Library Seed
 
-英文为来源查询的初始表达，中文分组可作为站内检索入口。同组候选词以顿号分隔。词组间是同义、近义或相邻概念的集合，不能全部当成严格同义词。上线前为各项补齐标准概念、中文别名、适用字段和反例。本附录没有宣称达到目标词量。
+English terms are the initial expressions for source queries; Chinese group labels can serve as entry points for in-site searches. Candidate terms within each group are separated by enumeration commas. The term groups collect synonyms, near-synonyms, or adjacent concepts; they should not all be treated as strict synonyms. Before launch, add a standard concept, Chinese aliases, applicable fields, and counterexamples for each item. This appendix does not claim to meet the target term count.
 
-### B.1 视觉与任务
+### B.1 Vision and Tasks
 
-| 中文分组 | 初始词项 |
+| Chinese group | Initial terms |
 |---|---|
-| 视觉基础 | computer vision、visual representation、visual representation learning、visual recognition、image understanding、visual understanding、visual perception、visual reasoning、visual intelligence |
-| 特征与编码 | visual feature learning、image representation、visual embedding、visual encoder、vision backbone、dense visual representation、patch-level representation |
-| 场景与识别 | scene understanding、image analysis、image classification、fine-grained recognition、open-world recognition、open-vocabulary recognition |
-| 检测与分割 | object detection、semantic segmentation、instance segmentation、panoptic segmentation、image segmentation、open-vocabulary detection、open-vocabulary segmentation、promptable segmentation |
-| 检索与跟踪 | object tracking、visual tracking、image retrieval、image matching、visual localization、feature matching、correspondence learning |
-| 异常与泛化 | anomaly detection、novelty detection、out-of-distribution detection、domain adaptation、domain generalization、test-time adaptation、open-set recognition |
-| 重建与增强 | image registration、image reconstruction、image restoration、super-resolution、image denoising、image deblurring、inverse imaging |
+| Vision fundamentals | computer vision、visual representation、visual representation learning、visual recognition、image understanding、visual understanding、visual perception、visual reasoning、visual intelligence |
+| Features and encoding | visual feature learning、image representation、visual embedding、visual encoder、vision backbone、dense visual representation、patch-level representation |
+| Scenes and recognition | scene understanding、image analysis、image classification、fine-grained recognition、open-world recognition、open-vocabulary recognition |
+| Detection and segmentation | object detection、semantic segmentation、instance segmentation、panoptic segmentation、image segmentation、open-vocabulary detection、open-vocabulary segmentation、promptable segmentation |
+| Retrieval and tracking | object tracking、visual tracking、image retrieval、image matching、visual localization、feature matching、correspondence learning |
+| Anomalies and generalization | anomaly detection、novelty detection、out-of-distribution detection、domain adaptation、domain generalization、test-time adaptation、open-set recognition |
+| Reconstruction and enhancement | image registration、image reconstruction、image restoration、super-resolution、image denoising、image deblurring、inverse imaging |
 
-### B.2 多模态与视觉语言
+### B.2 Multimodal and Vision-Language
 
-| 中文分组 | 初始词项 |
+| Chinese group | Initial terms |
 |---|---|
-| 多模态通用 | multimodal、multi-modal、multimodality、multimodal learning、multimodal representation、multimodal fusion、multimodal reasoning、multimodal understanding |
-| 视觉语言模型 | multimodal large language model、vision-language model、vision language model、large vision-language model、vision-language pretraining、vision-language pre-training |
-| 对齐和检索 | image-text alignment、image-text matching、vision-language alignment、cross-modal learning、cross-modal retrieval、visual-textual representation、modality alignment |
-| 指令和推理 | visual instruction tuning、visual instruction following、vision-language reasoning、visual chain of thought、multimodal in-context learning、multimodal hallucination |
-| 问答与定位 | visual question answering、visual grounding、phrase grounding、referring expression、image captioning、region captioning、document visual understanding |
-| 生成与交互 | interleaved multimodal、multimodal agent、multimodal generation、omni-modal、vision-language-action、multimodal interaction |
-| 缩写候选 | VLM、LVLM、MLLM、VLP、VQA、VG、LMM、MM-LLM、VLA。按上下文判定 |
+| General multimodal | multimodal、multi-modal、multimodality、multimodal learning、multimodal representation、multimodal fusion、multimodal reasoning、multimodal understanding |
+| Vision-language models | multimodal large language model、vision-language model、vision language model、large vision-language model、vision-language pretraining、vision-language pre-training |
+| Alignment and retrieval | image-text alignment、image-text matching、vision-language alignment、cross-modal learning、cross-modal retrieval、visual-textual representation、modality alignment |
+| Instructions and reasoning | visual instruction tuning、visual instruction following、vision-language reasoning、visual chain of thought、multimodal in-context learning、multimodal hallucination |
+| Question answering and grounding | visual question answering、visual grounding、phrase grounding、referring expression、image captioning、region captioning、document visual understanding |
+| Generation and interaction | interleaved multimodal、multimodal agent、multimodal generation、omni-modal、vision-language-action、multimodal interaction |
+| Abbreviation candidates | VLM、LVLM、MLLM、VLP、VQA、VG、LMM、MM-LLM、VLA. Disambiguate by context |
 
-### B.3 世界模型专项
+### B.3 World Model Specialization
 
-| 中文分组 | 初始词项 |
+| Chinese group | Initial terms |
 |---|---|
-| 核心术语 | world model、world models、world modeling、world modelling、visual world model、generative world model、interactive world model、predictive world model |
-| 潜空间与模拟 | latent world model、multimodal world model、video world model、embodied world model、foundation world model、general world model、world simulator、neural world simulator |
-| 动态建模 | latent dynamics、latent dynamics model、latent state prediction、learned dynamics、state transition model、dynamics learning、state-space dynamics、latent rollout |
-| 预测表征 | predictive representation learning、joint embedding predictive architecture、predictive coding、future state prediction、environment modeling、environment simulation |
-| 行为与规划 | model-based reinforcement learning、imagination-based planning、action-conditioned prediction、action-conditioned video generation、interactive video generation、controllable simulation |
-| 长时序与物理 | video prediction、future frame prediction、future video prediction、long-horizon prediction、long-term video prediction、spatiotemporal prediction、temporal dynamics、physical consistency、physics-aware generation、physical reasoning |
-| 医学扩展 | medical world model、healthcare world model、disease progression modeling、longitudinal medical imaging、future medical image prediction、patient trajectory modeling、medical digital twin |
-| 地球观测扩展 | earth system model、earth foundation model、geospatial world model、satellite image forecasting、earth observation forecasting、spatiotemporal forecasting |
+| Core terms | world model、world models、world modeling、world modelling、visual world model、generative world model、interactive world model、predictive world model |
+| Latent spaces and simulation | latent world model、multimodal world model、video world model、embodied world model、foundation world model、general world model、world simulator、neural world simulator |
+| Dynamic Modeling | latent dynamics、latent dynamics model、latent state prediction、learned dynamics、state transition model、dynamics learning、state-space dynamics、latent rollout |
+| Predictive Representations | predictive representation learning、joint embedding predictive architecture、predictive coding、future state prediction、environment modeling、environment simulation |
+| Behavior and Planning | model-based reinforcement learning、imagination-based planning、action-conditioned prediction、action-conditioned video generation、interactive video generation、controllable simulation |
+| Long-Horizon and Physics | video prediction、future frame prediction、future video prediction、long-horizon prediction、long-term video prediction、spatiotemporal prediction、temporal dynamics、physical consistency、physics-aware generation、physical reasoning |
+| Medical Extensions | medical world model、healthcare world model、disease progression modeling、longitudinal medical imaging、future medical image prediction、patient trajectory modeling、medical digital twin |
+| Earth Observation Extensions | earth system model、earth foundation model、geospatial world model、satellite image forecasting、earth observation forecasting、spatiotemporal forecasting |
 
-医疗与地球系统词项只负责生成候选。是否归入 A03 还要核查第 6.2 节中的研究对象和证据条件。
+Medical and Earth system terms are used only to generate candidates. Whether they belong in A03 must also be checked against the research subjects and evidence requirements in Section 6.2.
 
-### B.4 基础模型、架构与学习机制
+### B.4 Foundation Models, Architectures, and Learning Mechanisms
 
-| 中文分组 | 初始词项 |
+| Chinese Group | Initial Terms |
 |---|---|
-| 视觉基础模型 | vision foundation model、visual foundation model、vision pretraining、visual pre-training、large vision model、universal vision model、general-purpose visual representation、foundation model adaptation |
-| 自监督与掩码 | self-supervised learning、self-supervised pretraining、contrastive learning、masked image modeling、masked autoencoder、masked representation learning、masked video modeling |
-| 蒸馏与对齐 | knowledge distillation、self-distillation、teacher-student learning、momentum teacher、representation alignment、feature distillation、representation transfer |
-| 架构 | vision transformer、ViT、Swin Transformer、CNN、residual network、graph neural network、GNN、Mamba、state space model、selective state space、Mixture of Experts、MoE |
-| 学习方式 | semi-supervised learning、weakly supervised learning、few-shot learning、zero-shot learning、continual learning、federated learning、active learning、reinforcement learning |
-| 高效计算 | efficient vision、model compression、quantization、efficient inference、efficient training、lightweight vision、memory-efficient、low-rank adaptation |
-| Token 优化 | vision tokenizer、visual tokenizer、token pruning、token merging、token compression、token reduction、token selection、token routing、visual token budget |
-| 注意力与微调 | sparse attention、linear attention、efficient attention、window attention、prompt tuning、parameter-efficient fine-tuning、LoRA、QLoRA、adapter、PEFT |
-| 可信与鲁棒 | uncertainty quantification、explainable AI、interpretability、robustness、distribution shift、hallucination detection、multimodal reliability |
+| Vision Foundation Models | vision foundation model、visual foundation model、vision pretraining、visual pre-training、large vision model、universal vision model、general-purpose visual representation、foundation model adaptation |
+| Self-Supervision and Masking | self-supervised learning、self-supervised pretraining、contrastive learning、masked image modeling、masked autoencoder、masked representation learning、masked video modeling |
+| Distillation and Alignment | knowledge distillation、self-distillation、teacher-student learning、momentum teacher、representation alignment、feature distillation、representation transfer |
+| Architectures | vision transformer、ViT、Swin Transformer、CNN、residual network、graph neural network、GNN、Mamba、state space model、selective state space、Mixture of Experts、MoE |
+| Learning Paradigms | semi-supervised learning、weakly supervised learning、few-shot learning、zero-shot learning、continual learning、federated learning、active learning、reinforcement learning |
+| Efficient Computing | efficient vision、model compression、quantization、efficient inference、efficient training、lightweight vision、memory-efficient、low-rank adaptation |
+| Token Optimization | vision tokenizer、visual tokenizer、token pruning、token merging、token compression、token reduction、token selection、token routing、visual token budget |
+| Attention and Fine-Tuning | sparse attention、linear attention、efficient attention、window attention、prompt tuning、parameter-efficient fine-tuning、LoRA、QLoRA、adapter、PEFT |
+| Trustworthiness and Robustness | uncertainty quantification、explainable AI、interpretability、robustness、distribution shift、hallucination detection、multimodal reliability |
 
-### B.5 生成、空间、视频与具身
+### B.5 Generation, Spatial, Video, and Embodied
 
-| 中文分组 | 初始词项 |
+| Chinese Group | Initial Terms |
 |---|---|
-| 扩散与流 | diffusion model、latent diffusion、diffusion transformer、DiT、DDPM、DDIM、flow matching、rectified flow、continuous normalizing flow、consistency model |
-| 生成与编辑 | autoregressive generation、visual autoregressive、next-token prediction、controllable generation、conditional generation、image editing、image-to-image translation、synthetic data |
-| 三维视觉 | 3D vision、3D reconstruction、3D scene understanding、neural radiance fields、NeRF、Gaussian splatting、3DGS、point cloud、multi-view learning、depth estimation |
-| 空间与动态 | spatial intelligence、spatial reasoning、spatial grounding、SLAM、4D reconstruction、dynamic scene reconstruction、scene flow、occupancy prediction |
-| 视频 | video understanding、video generation、long video、temporal modeling、action recognition、video object segmentation、video question answering、motion representation |
-| 具身智能 | embodied intelligence、embodied AI、visual navigation、robot manipulation、visual imitation learning、vision-language-action、visual planning、GUI agent |
+| Diffusion and Flow | diffusion model、latent diffusion、diffusion transformer、DiT、DDPM、DDIM、flow matching、rectified flow、continuous normalizing flow、consistency model |
+| Generation and Editing | autoregressive generation、visual autoregressive、next-token prediction、controllable generation、conditional generation、image editing、image-to-image translation、synthetic data |
+| 3D Vision | 3D vision、3D reconstruction、3D scene understanding、neural radiance fields、NeRF、Gaussian splatting、3DGS、point cloud、multi-view learning、depth estimation |
+| Spatial and Dynamic | spatial intelligence、spatial reasoning、spatial grounding、SLAM、4D reconstruction、dynamic scene reconstruction、scene flow、occupancy prediction |
+| Video | video understanding、video generation、long video、temporal modeling、action recognition、video object segmentation、video question answering、motion representation |
+| Embodied Intelligence | embodied intelligence、embodied AI、visual navigation、robot manipulation、visual imitation learning、vision-language-action、visual planning、GUI agent |
 
-### B.6 医学影像与医学多模态
+### B.6 Medical Imaging and Medical Multimodal
 
-| 中文分组 | 初始词项 |
+| Chinese Group | Initial Terms |
 |---|---|
-| 医学基础 | medical imaging、medical image analysis、medical image understanding、biomedical imaging、radiology、radiological imaging、clinical imaging、medical computer vision |
-| 医学大模型 | medical vision-language model、medical multimodal learning、medical foundation model、biomedical foundation model、radiology foundation model、medical image-text learning |
-| 病理与显微 | computational pathology、digital pathology、histopathology、pathology foundation model、whole slide image、histological image、microscopy、cell imaging、WSI |
-| 医学任务 | medical image segmentation、medical image registration、medical image synthesis、medical image reconstruction、low-dose imaging、radiomics、medical visual question answering、radiology report generation |
-| 放射模态 | computed tomography、magnetic resonance imaging、positron emission tomography、chest X-ray、radiograph、CT、MRI、PET、CXR、CBCT、fMRI、PET-CT、SPECT |
-| 其他模态 | ultrasound、echocardiography、endoscopy、colonoscopy、dermoscopy、fundus image、optical coherence tomography、OCT |
-| 解剖与目标 | organ segmentation、multi-organ segmentation、lesion segmentation、tumor segmentation、lesion detection、nodule detection、disease classification、cancer detection、brain tumor、lung nodule、liver tumor、cardiac imaging |
-| 定位与融合 | anatomical structure、anatomical localization、lesion grounding、anatomy-aware representation、organ-aware representation、multi-sequence MRI、multi-phase CT、multi-modal medical imaging |
-| 三维医学专项 | 3D medical vision-language、3D medical VLM、volumetric vision-language model、volumetric medical image、volumetric medical imaging、3D medical imaging、3D multimodal large language model、3D medical image understanding |
-| 报告与压缩专项 | CT report generation、MRI report generation、CT vision-language、MRI vision-language、3D medical visual grounding、medical visual token、volumetric token compression |
+| Medical Foundations | medical imaging、medical image analysis、medical image understanding、biomedical imaging、radiology、radiological imaging、clinical imaging、medical computer vision |
+| Medical Foundation Models | medical vision-language model、medical multimodal learning、medical foundation model、biomedical foundation model、radiology foundation model、medical image-text learning |
+| Pathology and Microscopy | computational pathology、digital pathology、histopathology、pathology foundation model、whole slide image、histological image、microscopy、cell imaging、WSI |
+| Medical Tasks | medical image segmentation、medical image registration、medical image synthesis、medical image reconstruction、low-dose imaging、radiomics、medical visual question answering、radiology report generation |
+| Radiological Modalities | computed tomography、magnetic resonance imaging、positron emission tomography、chest X-ray、radiograph、CT、MRI、PET、CXR、CBCT、fMRI、PET-CT、SPECT |
+| Other Modalities | ultrasound、echocardiography、endoscopy、colonoscopy、dermoscopy、fundus image、optical coherence tomography、OCT |
+| Anatomy and Targets | organ segmentation、multi-organ segmentation、lesion segmentation、tumor segmentation、lesion detection、nodule detection、disease classification、cancer detection、brain tumor、lung nodule、liver tumor、cardiac imaging |
+| Localization and Fusion | anatomical structure、anatomical localization、lesion grounding、anatomy-aware representation、organ-aware representation、multi-sequence MRI、multi-phase CT、multi-modal medical imaging |
+| Specialized 3D Medical | 3D medical vision-language、3D medical VLM、volumetric vision-language model、volumetric medical image、volumetric medical imaging、3D medical imaging、3D multimodal large language model、3D medical image understanding |
+| Reporting and compression | CT report generation, MRI report generation, CT vision-language, MRI vision-language, 3D medical visual grounding, medical visual token, volumetric token compression |
 
-### B.7 遥感与地球观测
+### B.7 Remote Sensing and Earth Observation
 
-| 中文分组 | 初始词项 |
+| Chinese category | Initial terms |
 |---|---|
-| 遥感基础 | remote sensing、earth observation、satellite imagery、satellite image、aerial imagery、geospatial intelligence、geospatial AI、geographic information science |
-| 遥感基础模型 | geospatial foundation model、remote sensing foundation model、remote sensing vision-language model、satellite foundation model、earth observation foundation model、geospatial multimodal learning |
-| 高光谱 | hyperspectral imaging、hyperspectral image、hyperspectral image classification、hyperspectral remote sensing、hyperspectral unmixing、hyperspectral target detection、hyperspectral reconstruction、hyperspectral super-resolution、hyperspectral anomaly detection |
-| 光谱空间机制 | spectral-spatial learning、spatial-spectral representation、spectral feature extraction、spectral band selection、spectral reconstruction、spectral unmixing、endmember extraction、spectral signature、spectral transformer、hyperspectral foundation model |
-| 传感器 | multispectral imaging、synthetic aperture radar、polarimetric SAR、interferometric SAR、LiDAR point cloud、very high resolution、unmanned aerial vehicle |
-| 多源融合 | optical-SAR fusion、hyperspectral LiDAR fusion、multisensor fusion、remote sensing image fusion、pansharpening、pan-sharpening、cross-sensor fusion |
-| 场景任务 | land cover classification、land use classification、change detection、semantic change detection、building extraction、road extraction、crop classification、remote sensing scene classification、oriented object detection、cloud removal |
-| 时序与缩写 | satellite image time series、multi-temporal remote sensing、HSI、MSI、SAR、PolSAR、InSAR、LiDAR、UAV、SITS、GeoAI、VHR |
+| Remote sensing fundamentals | remote sensing, earth observation, satellite imagery, satellite image, aerial imagery, geospatial intelligence, geospatial AI, geographic information science |
+| Remote sensing foundation models | geospatial foundation model, remote sensing foundation model, remote sensing vision-language model, satellite foundation model, earth observation foundation model, geospatial multimodal learning |
+| Hyperspectral | hyperspectral imaging, hyperspectral image, hyperspectral image classification, hyperspectral remote sensing, hyperspectral unmixing, hyperspectral target detection, hyperspectral reconstruction, hyperspectral super-resolution, hyperspectral anomaly detection |
+| Spectral-spatial mechanisms | spectral-spatial learning, spatial-spectral representation, spectral feature extraction, spectral band selection, spectral reconstruction, spectral unmixing, endmember extraction, spectral signature, spectral transformer, hyperspectral foundation model |
+| Sensors | multispectral imaging, synthetic aperture radar, polarimetric SAR, interferometric SAR, LiDAR point cloud, very high resolution, unmanned aerial vehicle |
+| Multi-source fusion | optical-SAR fusion, hyperspectral LiDAR fusion, multisensor fusion, remote sensing image fusion, pansharpening, pan-sharpening, cross-sensor fusion |
+| Scene tasks | land cover classification, land use classification, change detection, semantic change detection, building extraction, road extraction, crop classification, remote sensing scene classification, oriented object detection, cloud removal |
+| Time series and abbreviations | satellite image time series, multi-temporal remote sensing, HSI, MSI, SAR, PolSAR, InSAR, LiDAR, UAV, SITS, GeoAI, VHR |
 
-### B.8 维护与扩充
+### B.8 Maintenance and Expansion
 
-每次新增一个概念至少保留一个命中正例和一个可能混淆的反例。中英文短语及复数、连字符写法映射到同一标准概念。小众领域保留人工追踪词，按月检查查询命中与新增贡献，不因短期零命中自动删除。词项变更可能影响历史统计时，保留原始口径并显式标记按新规则重算的结果。
+For each new concept, retain at least one positive match and one potentially confusing counterexample. Map Chinese and English phrases, plurals, and hyphenated forms to the same standard concept. Retain manually tracked terms in niche fields, and review query matches and new contributions monthly; do not automatically delete terms because of zero matches in the short term. When term changes may affect historical statistics, retain the original methodology and explicitly mark results recalculated under the new rules.
 
 <a id="pf-c"></a>
 
-## 附录 C　模型、数据集与专题
+## Appendix C　Models, Datasets, and Topics
 
-### C.1 模型家族追踪种子
+### C.1 Model Family Tracking Seeds
 
-模型清单用于建立检索入口。候选名称需复核官方拼写、别名、论文标识、代码和版本；同一名称未必代表同一模型。基础模型与应用适配之间优先建立关系，不直接并为同一研究。
+The model list provides entry points for searches. Verify candidate names against official spellings, aliases, paper identifiers, code, and versions; the same name does not necessarily denote the same model. Prefer establishing relationships between foundation models and application adaptations rather than treating them as the same research.
 
-| 系列 | 初始追踪词 |
+| Family | Initial tracking terms |
 |---|---|
-| 视觉自监督 | DINO、DINOv2、DINOv3、MAE、iBOT、MoCo、SimCLR |
-| 分割与检测 | SAM、SAM 2、SAM 3、Mask2Former、SegFormer、DETR、Grounding DINO |
-| 视觉编码 | ViT、Swin Transformer、ConvNeXt、EVA |
-| 图文对齐 | CLIP、OpenCLIP、SigLIP、SigLIP 2、ALIGN |
-| 多模态大模型 | LLaVA、Qwen-VL、InternVL、MiniCPM-V、BLIP、Flamingo |
-| 世界模型与预测表征 | Dreamer、DreamerV3、Genie、JEPA、I-JEPA、V-JEPA、Cosmos |
-| 三维视觉与空间 | NeRF、3DGS、DUSt3R、MASt3R、VGGT |
-| 医学基础模型 | MedSAM、SAM-Med3D、MedCLIP、BiomedCLIP、Med-PaLM M |
-| 三维医学多模态 | M3D、CT-CLIP、CT-CHAT、RadFM、Merlin |
-| 遥感与地球观测 | SatMAE、Prithvi、CROMA、SatlasPretrain、DOFA、TerraMind |
-| 状态空间 | Mamba、Vision Mamba、VMamba |
-| 生成 | Stable Diffusion、DiT、FLUX、Sora、Veo、Wan |
+| Visual self-supervision | DINO, DINOv2, DINOv3, MAE, iBOT, MoCo, SimCLR |
+| Segmentation and detection | SAM, SAM 2, SAM 3, Mask2Former, SegFormer, DETR, Grounding DINO |
+| Visual encoders | ViT, Swin Transformer, ConvNeXt, EVA |
+| Image-text alignment | CLIP, OpenCLIP, SigLIP, SigLIP 2, ALIGN |
+| Multimodal large models | LLaVA, Qwen-VL, InternVL, MiniCPM-V, BLIP, Flamingo |
+| World models and predictive representations | Dreamer, DreamerV3, Genie, JEPA, I-JEPA, V-JEPA, Cosmos |
+| 3D vision and spatial computing | NeRF, 3DGS, DUSt3R, MASt3R, VGGT |
+| Medical foundation models | MedSAM, SAM-Med3D, MedCLIP, BiomedCLIP, Med-PaLM M |
+| 3D medical multimodal | M3D, CT-CLIP, CT-CHAT, RadFM, Merlin |
+| Remote sensing and Earth observation | SatMAE, Prithvi, CROMA, SatlasPretrain, DOFA, TerraMind |
+| State space | Mamba, Vision Mamba, VMamba |
+| Generation | Stable Diffusion, DiT, FLUX, Sora, Veo, Wan |
 
-### C.2 数据集、基准和实验环境种子
+### C.2 Dataset, Benchmark, and Experimental Environment Seeds
 
-| 领域 | 候选名称 |
+| Field | Candidate names |
 |---|---|
-| 通用视觉 | ImageNet、COCO、ADE20K、Cityscapes、LVIS |
-| 多模态 | VQAv2、GQA、TextVQA、MMBench、MMMU、MathVista |
-| 视频 | Kinetics、Something-Something、ActivityNet、Ego4D |
-| 世界模型与环境 | MineRL、Minecraft、Procgen、Atari、DeepMind Control Suite |
-| 三维视觉 | ScanNet、ShapeNet、ModelNet、S3DIS、KITTI |
-| 医学影像 | BraTS、BTCV、AMOS、MSD、KiTS、LiTS、TotalSegmentator |
-| 医学多模态 | MIMIC-CXR、CheXpert、CT-RATE、VQA-RAD、SLAKE、PMC-VQA |
-| 病理 | CAMELYON、PANDA、TCGA |
-| 高光谱 | Indian Pines、Pavia University、Salinas、Houston、WHU-Hi |
-| 遥感分类 | EuroSAT、AID、NWPU-RESISC45、BigEarthNet |
-| 遥感检测 | DOTA、DIOR、xView |
-| 遥感变化检测 | LEVIR-CD、SECOND、WHU-CD |
-| 遥感多源与时序 | SEN12MS、SpaceNet、fMoW、RSICD |
+| General vision | ImageNet, COCO, ADE20K, Cityscapes, LVIS |
+| Multimodal | VQAv2, GQA, TextVQA, MMBench, MMMU, MathVista |
+| Video | Kinetics, Something-Something, ActivityNet, Ego4D |
+| World models and environments | MineRL, Minecraft, Procgen, Atari, DeepMind Control Suite |
+| 3D vision | ScanNet, ShapeNet, ModelNet, S3DIS, KITTI |
+| Medical imaging | BraTS, BTCV, AMOS, MSD, KiTS, LiTS, TotalSegmentator |
+| Medical multimodal | MIMIC-CXR, CheXpert, CT-RATE, VQA-RAD, SLAKE, PMC-VQA |
+| Pathology | CAMELYON, PANDA, TCGA |
+| Hyperspectral | Indian Pines, Pavia University, Salinas, Houston, WHU-Hi |
+| Remote sensing classification | EuroSAT, AID, NWPU-RESISC45, BigEarthNet |
+| Remote sensing detection | DOTA, DIOR, xView |
+| Remote sensing change detection | LEVIR-CD, SECOND, WHU-CD |
+| Remote sensing multi-source and time series | SEN12MS, SpaceNet, fMoW, RSICD |
 
-同名资源需要细分年份、版本、划分和实际使用目的。数据集、任务、模拟环境、基准和软件工具以各自的实体类型登记。收录名称和资源链接不代表申请、下载或持有数据。
+Resources with the same name need to be distinguished by year, version, split, and actual purpose of use. Datasets, tasks, simulation environments, benchmarks, and software tools are registered under their respective entity types. Listing a name and resource link does not mean that data has been requested, downloaded, or held.
 
-### C.3 十二个重点研究专题
+### C.3 Twelve Priority Research Topics
 
-| 编号 | 专题 | 要持续回答的问题 |
+| ID | Topic | Questions to keep answering |
 |---|---|---|
-| T01 | 视觉基础模型 · Vision Foundation Models | 通用视觉特征在分割、检测和跨域任务上如何迁移？ |
-| T02 | 视觉自监督 · Self-supervised Visual Learning | 掩码、对比、蒸馏和预测目标分别在哪些条件下有效？ |
-| T03 | 多模态大语言模型 · Multimodal Large Language Models | 视觉信息如何参与对齐、推理与生成，哪些测试能验证？ |
-| T04 | 世界模型 · World Models | 如何从被动观测走向可控预测、模拟与决策？ |
-| T05 | 空间智能 · Spatial Intelligence | 模型如何表示几何、多视角关系与动态场景？ |
-| T06 | 高效视觉表征 · Efficient Visual Representation | Token 压缩和高效编码如何平衡细节、速度与显存？ |
-| T07 | 医学基础模型 · Medical Foundation Models | 跨器官、跨模态、跨机构的泛化证据如何？ |
-| T08 | 三维医学视觉语言模型 · 3D Medical Vision-Language Models | 体数据如何编码、定位病灶并对齐报告？ |
-| T09 | 医学世界模型 · Medical World Models | 预测疾病演变和纵向影像时有哪些数据、验证与边界？ |
-| T10 | 遥感基础模型 · Remote Sensing Foundation Models | 空间、光谱、尺度和不同传感器信息如何共同学习？ |
-| T11 | 高光谱智能 · Hyperspectral Intelligence | 小样本、光谱空间建模与严格空间隔离下的表现如何？ |
-| T12 | 地球观测世界模型 · Earth Observation World Models | 地球状态建模和长期预测如何验证跨区域与时空一致性？ |
+| T01 | Vision Foundation Models | How do general-purpose visual features transfer to segmentation, detection, and cross-domain tasks? |
+| T02 | Self-supervised Visual Learning | Under what conditions are masking, contrastive learning, distillation, and prediction objectives effective? |
+| T03 | Multimodal Large Language Models | How does visual information contribute to alignment, reasoning, and generation, and which tests can verify this? |
+| T04 | World Models | How can we move from passive observation to controllable prediction, simulation, and decision-making? |
+| T05 | Spatial Intelligence | How do models represent geometry, multiview relationships, and dynamic scenes? |
+| T06 | Efficient Visual Representation | How can token compression and efficient encoding balance detail, speed, and memory usage? |
+| T07 | Medical Foundation Models | What evidence is there for generalization across organs, modalities, and institutions? |
+| T08 | 3D Medical Vision-Language Models | How can volumetric data be encoded, lesions localized, and reports aligned? |
+| T09 | Medical World Models | What data, validation, and limitations apply when predicting disease progression and longitudinal imaging? |
+| T10 | Remote Sensing Foundation Models | How can spatial, spectral, scale, and different sensor information be jointly learned? |
+| T11 | Hyperspectral Intelligence | How does performance hold up under few-shot learning, spectral-spatial modeling, and strict spatial separation? |
+| T12 | Earth Observation World Models | How can Earth state modeling and long-term forecasting be validated for cross-region and spatiotemporal consistency? |
 
-各专题可配置主检索词、相邻术语、误收反例、代表作、常用模型、数据集、近期论文、正式发表和开源时间线。用户也可将高级检索保存为私有专题。专题规则改变时说明是规则变化还是新增研究。
+Each topic can be configured with primary search terms, related terms, false-positive examples, representative works, common models, datasets, recent papers, and timelines for formal publication and open-source releases. Users can also save advanced searches as private topics. When topic rules change, indicate whether the change is to the rules or the addition of research.
 
 <a id="pf-d"></a>
 
-## 附录 D　验收场景与决策样例
+## Appendix D　Acceptance Scenarios and Decision Examples
 
-以下为待执行的验收设计。场景只约定预期行为，未运行真实检索、模型评测或正式验收。
+The following are acceptance-test designs to be carried out. Scenarios specify expected behavior only; no actual searches, model evaluations, or formal acceptance tests have been run.
 
-| 编号 | 输入或操作 | 预期结果 |
+| ID | Input or operation | Expected result |
 |---|---|---|
-| D01 | 同一篇预印本在 arXiv、HF 和学术索引先后出现 | 一个研究、多个来源；社区上榜日不替代首次公开日 |
-| D02 | 昨天已经收录，今天发布 v2 | 研究总量不变，有内容变化时标记更新并保留 v1 证据 |
-| D03 | 已有论文与今日记录同名，作者及研究对象不同 | 不自动合并，待核对或独立展示 |
-| D04 | 公开投稿页存在但尚未发现接收决定 | 展示投稿或公开评审状态，不进入已接收列表 |
-| D05 | 会议论文之后出现有新增实验的期刊扩展版 | 独立引用和详情页，建立扩展关系 |
-| D06 | 今年补录三年前发表的一篇重要工作 | 出现在历史补录，按原年份检索，不挤入当日新作 |
-| D07 | 论文摘要仅报告 MAE 这个误差指标 | 不自动归类为掩码自编码器研究 |
-| D08 | 医学论文使用高光谱显微图像 | 医学应用与高光谱模态同时保留，不因 HSI 自动认定遥感 |
-| D09 | 普通视频生成论文只呈现画面质量 | 可入视频或生成方向，避免误入世界模型核心榜 |
-| D10 | 只获得题录或摘要，模型试图生成未给出的实验数值 | 拒绝无出处数字，保留材料范围内的内容，不发完整学术分 |
-| D11 | 同一模型用于不同数据划分，指标名称相同 | 并列展示，提示不可直接比较，不据此判定优胜 |
-| D12 | 第三方只提供推理脚本 | 标示第三方推理代码，不标官方、训练齐备或复现成功 |
-| D13 | 普通论文获得大量点赞，学术证据不变 | 更新热度快照，学术分和今日新增数量不变 |
-| D14 | 可检索到重点论文的撤稿通知 | 核实目标后展示警示、移出推荐、检查历史页面 |
-| D15 | 来源限流、分页中断或某时间片未完成 | 不丢弃未处理区间，显示缺口，恢复后不重复入库 |
-| D16 | 模型完全不可用或预算耗尽 | 题录、正常检索和已核实内容保留，待解读有明确标志 |
-| D17 | 上一轮快照损坏或发布校验失败 | 旧站保留，不生成空库成功报告，能够按清单恢复 |
-| D18 | 读者保存“多模态＋3D CT＋已开源”并导出引用 | 筛选与分享条件可复现，导出只含真实字段，私有标记不外传 |
-| D19 | 新增公开来源导致某专题入库量激增 | 趋势图标注覆盖变化与历史补录，避免误报当期增长 |
-| D20 | 同一数据包移至另一项目根目录后恢复 | 无需改写记录中的文件位置，清单、题录、链接与归档关系保持有效 |
-| D21 | 发现公开产物含凭据、绝对路径或未授权材料 | 发布检查失败，保留上一版，修正后重新审查 |
-| D22 | 通用视觉方法在医学领域仅有推测性价值 | 标为迁移设想，不作为医学实验或临床证据推荐 |
-| D23 | 一则官方公告被不同语言的十家媒体转述 | 主列表一件事，来源链合并，保留可追溯出处，转载不加热度分 |
-| D24 | 两个同名模型由不同团队在同一天发布 | 按主体和版本核查，分开记录或待核实，不依标题强合并 |
-| D25 | 官方昨天预告开放权重，今天才有可核验下载入口 | 昨天为预告，今天新增资源与实质进展，相关论文不重复计入新作 |
-| D26 | 正式机构发布科研数据，但尚无对应论文 | 可按官方证据形成独立事件与资源，不生成虚拟论文或 DOI |
-| D27 | 固定 24 小时窗口，距关键进展 12 小时，独立来源链两条，材料已开放且证据完整 | 8.9 试算为 70 分。同源转载不改变分数，论文学术分不受影响 |
-| D28 | 来源撤回性能结论，多个日报和推荐卡曾引用 | 暂停相关推荐，事件标注撤回，历史入口和新导出提示更正，保留修订记录 |
-| D29 | 同一成果同时符合今日头条、领域精选与最新开源 | 主要事实在一处展开，其他栏目跳转。研究、资源、事件各按自己的稳定身份计数 |
-| D30 | 同一天重复编发后下午出现新的实质进展 | 相同输入保持期号和修订号不变。新增事实使修订号递增，RSS 条目标识保持稳定 |
-| D31 | 当日所有关键来源失败，次日恢复 | 保留最近有效版本和真实日期，显示故障，补发时记录实际时间，不伪造当日成功 |
-| D32 | 当日已完整检索但没有合格日报材料 | 显示暂无合格内容，不误报采集失败，不生成空期或虚构头条 |
-| D33 | 同篇论文在医学与遥感均有真实实验，另有一篇只提出迁移设想 | 前者可出现于两格且合计去重，后者不计入直接应用。点击格子与统计一致 |
-| D34 | 手机使用侧栏和键盘依次进入各页面 | 主导航恰有七项，底部四个入口独立可达，语言、外观与二级页面不增加导航数 |
-| D35 | 尚无公开仓库、邮件服务或反馈渠道 | 页面清楚说明状态，可使用已生成的 RSS 和本地复制，不收邮箱，不假装已提交 |
-| D36 | 读者已退订，当期稍后重新编发 | 在启用真实邮件的版本验证，退出者不再接收，未确认地址不投递，同一期避免重复发信 |
-| D37 | 收藏导出后换设备，原事件已合并到新 ID | 经确认导入并解析旧 ID，保留个人进度，未解析项可恢复，公开链接不含私人数据 |
-| D38 | 真实来源限流，离线固定样本解析通过 | 分开登记真实覆盖与离线测试。试点关键来源仍未通过时不能登记全部完成 |
-| D39 | 静态发布命令在没有远端配置时运行 | 仅生成合规本地产物。不会自动建远端、推送、发送邮件或开通付费服务 |
-| D40 | 运行摘要、数据库字段、构建产物或标签草稿出现本机文件定位 | 拦截违规记录，改为相对路径或逻辑 ID 后复核，不将敏感原文复制进检查报告 |
+| D01 | The same preprint appears in sequence on arXiv, HF, and an academic index | One study, multiple sources; the date it appeared on the community feed does not replace its first public date |
+| D02 | A record already included yesterday publishes v2 today | The total number of studies remains unchanged; if content changes, mark it as updated and retain v1 evidence |
+| D03 | A paper already in the system has the same title as today's record, but different authors and research subject | Do not merge automatically; flag for review or display separately |
+| D04 | A public submission page exists, but no acceptance decision has been found | Display the submission or public review status; do not include it in the accepted list |
+| D05 | A journal extended version with additional experiments appears after a conference paper | Provide a separate citation and detail page, and establish an extension relationship |
+| D06 | An important work published three years ago is added today | Include it in historical additions and retrieve it under its original year; do not place it among today's new works |
+| D07 | A paper abstract reports only the error metric MAE | Do not automatically classify it as research on masked autoencoders |
+| D08 | A medical paper uses hyperspectral microscopy images | Retain both the medical application and hyperspectral modality; do not classify it as remote sensing solely because it uses HSI |
+| D09 | An ordinary video generation paper presents only visual quality | It may be included under video or generation, but avoid placing it on the core world models list |
+| D10 | Only bibliographic metadata or an abstract is available, and a model tries to generate unreported experimental values | Reject numbers without sources, retain content within the scope of available materials, and do not award a full academic score |
+| D11 | The same model is used with different data splits, but the metric name is the same | Display them side by side, warn that they are not directly comparable, and do not determine a winner on this basis |
+| D12 | A third party provides only an inference script | Label it as third-party inference code; do not label it official, training-complete, or successfully reproduced |
+| D13 | An ordinary paper receives many likes, but its academic evidence is unchanged | Update the popularity snapshot; the academic score and today's new-item count remain unchanged |
+| D14 | A retraction notice for a key paper is searchable | Verify the target, display a warning, remove it from recommendations, and check historical pages |
+| D15 | A source is rate-limited, pagination is interrupted, or a time slice is incomplete | Do not discard the unprocessed interval; show the gap and avoid duplicate ingestion after recovery |
+| D16 | The model is completely unavailable or the budget is exhausted | Retain bibliographic metadata, normal search, and verified content; clearly mark pending analysis |
+| D17 | The previous snapshot is corrupted or release validation fails | Keep the old site online, do not generate a success report for an empty database, and allow recovery from the manifest |
+| D18 | A reader saves “multimodal + 3D CT + open-sourced” and exports a citation | Filters and sharing conditions are reproducible; the export contains only real fields, and private labels are not shared |
+| D19 | A new public source causes a sharp increase in records for a topic | The trend chart notes coverage changes and historical backfills to avoid falsely reporting current growth |
+| D20 | The same data package is moved to another project root directory and still works | No need to rewrite file locations in records; manifests, citations, links, and archive relationships remain valid |
+| D21 | A public artifact is found to contain credentials, absolute paths, or unauthorized material | The release check fails; the previous version is retained and the material is reviewed again after correction |
+| D22 | A general visual method has only speculative value in medicine | Label it as a transfer hypothesis; do not recommend it as medical experimentation or clinical evidence |
+| D23 | An official announcement is reported by ten media outlets in different languages | One item in the main list; merge the source chain, retain traceable attribution, and do not award popularity points for reposts |
+| D24 | Two identically named models are released by different teams on the same day | Verify by entity and version; record separately or mark for verification, and do not merge based on title alone |
+| D25 | Yesterday, an official source announced open weights; today, a verifiable download link becomes available | Yesterday is an announcement; today adds a resource and substantive progress. Related papers are not counted again as new work |
+| D26 | An official organization releases research data, but no corresponding paper exists yet | An independent event and resource may be created from official evidence; do not generate a fictitious paper or DOI |
+| D27 | Fixed 24-hour window; 12 hours since key progress; two independent source chains; materials are available and evidence is complete | 8.9 calculates to 70 points. Reposts from the same source do not change the score, and the paper’s academic score is unaffected |
+| D28 | A source retracts a performance claim that appeared in multiple daily briefs and recommendation cards | Pause related recommendations, mark the event as retracted, flag the correction in historical entries and new exports, and retain the revision history |
+| D29 | The same result qualifies for Today’s Top Stories, a field selection, and Latest Open Source | Present the main facts in one place and link to them from other sections. Count research, resources, and events by their own stable identities |
+| D30 | After the same issue is published again that day, new substantive progress appears in the afternoon | Identical inputs leave the issue and revision numbers unchanged. New facts increment the revision number, while the RSS item identifier remains stable |
+| D31 | All key sources fail for the day and recover the next day | Retain the most recent valid version and its actual date, show the outage, and record the actual time when republishing; do not fabricate a successful run for that day |
+| D32 | The day’s search is complete, but there is no qualifying material for the daily brief | Show that there is no qualifying content; do not falsely report a collection failure or generate an empty issue or fictitious headline |
+| D33 | The same paper has genuine experiments in both medicine and remote sensing, while another paper only proposes a transfer hypothesis | The former may appear in both categories and is deduplicated in totals; the latter does not count as a direct application. Category clicks and statistics agree |
+| D34 | On mobile, users navigate each page in turn using the sidebar and keyboard | The main navigation has exactly seven items; the four footer links are independently accessible, and language, appearance, and secondary pages do not increase the navigation count |
+| D35 | There is no public repository, email service, or feedback channel yet | Clearly state the status; provide the generated RSS and local copying, collect no email addresses, and do not pretend anything has been submitted |
+| D36 | A reader unsubscribes, then the current issue is republished later | Verify in a version with real email enabled that unsubscribed readers receive no further messages, unconfirmed addresses are not sent to, and duplicate messages for the same issue are avoided |
+| D37 | A reader exports saved items, switches devices, and an original event has since been merged into a new ID | Import only after confirmation and resolve old IDs; preserve personal progress, allow unresolved items to be recovered, and keep private data out of public links |
+| D38 | A real source is rate-limited, while parsing a fixed offline sample succeeds | Register real coverage and offline testing separately. Do not mark the pilot fully complete while key sources remain unverified |
+| D39 | The static publishing command runs without remote configuration | Generate only compliant local artifacts. Do not automatically create remote resources, push, send email, or enable paid services |
+| D40 | A local file path appears in a run summary, database field, build artifact, or tag draft | Block the noncompliant record; replace it with a relative path or logical ID and review again. Do not copy sensitive original text into the inspection report |
 
-### 文档使用说明
+### Document Usage Guide
 
-本文件是 PaperFathom 规划的统一阅读入口。后续讨论可用章节、来源编号、方向编号、专题编号和验收场景编号定位。每次修订记录版本、日期、改变的假设、涉及的章节及是否已有验证证据。
+This document is the unified reading entry point for PaperFathom planning. Subsequent discussions can refer to sections, source numbers, direction numbers, topic numbers, and acceptance-scenario numbers. Each revision records the version, date, changed assumptions, affected sections, and whether verification evidence exists.
 
-**当前结论**　V0.0.0 修订 01 确定了研海的阅读入口、内容与证据规则、轻量工程结构及首轮检索验收范围。本次仅更新项目规划文档。后续工程、真实检索、质量评测、自动化和外部发布的完成情况，以独立工作区的实际记录为准。
+**Current conclusion**　V0.0.0 revision 01 establishes Yanhai’s reading entry point, content and evidence rules, lightweight engineering structure, and initial search acceptance scope. This update applies only to the project planning document. Completion of subsequent engineering, real searches, quality evaluation, automation, and external publishing is determined by actual records in the independent workspace.
 
-### V2.3.0 出版归属、阅读与独立反馈 · 2026-12-28
+### V2.3.0 Publication Attribution, Reading, and Independent Feedback · 2026-12-28
 
-学术论文依次为发现、最新、预印、会议、期刊、探索。最新按北京时间，发现按稳定研究 ID。题录类型、发表状态、轨道、平台、相关性、学术评价和收录资格分别记录。按 DOI 与规范化题名保存最小核验凭据，核对官方终稿、作者、卷号及连续出版物标识。会议轨道不明时不默认主会。明确排除 MDPI，期刊需经相关学科 JIF Q1 或 Q2 核验。历史记录不删除，发布前检查三组互斥且覆盖发现。继续按日滚动采集预印并核验后续正式出版关系。
+Academic papers are organized as Discover, Latest, Preprints, Conferences, Journals, Explore. Latest uses Beijing time; Discover uses stable research IDs. Citation type, publication status, track, platform, relevance, academic evaluation, and inclusion eligibility are recorded separately. Keep minimal verification evidence by DOI and normalized title, and check the official final version, authors, volume number, and serial publication identifier. Do not assume a conference track is a main conference when unclear. Explicitly exclude MDPI; journals must be verified as JIF Q1 or Q2 in a relevant discipline. Do not delete historical records; before publication, check that the three groups are mutually exclusive and cover Discover. Continue daily rolling collection of preprints and verify subsequent formal publication relationships.
 
-留言与站内 Issues 从科研数据和 GitHub Issues 完全分离。Worker 与 D1 提供审核、官方回复、独立编号、状态变更和限频。未授权阶段显示断开状态，保留本地测试、部署说明与配置。后续核实生产人机验证、D1 备份及自然日调度。既定模型预算和旧版永久链接保持有效。
+Comments and site Issues are completely separate from research data and GitHub Issues. Worker and D1 provide moderation, official replies, independent IDs, status changes, and rate limiting. Before authorization, show a disconnected status while retaining local testing, deployment instructions, and configuration. Later verify production human verification, D1 backups, and natural-day scheduling. The established model budget and old permanent links remain valid.
 
-### V2.3.1 独立反馈管理 · 2026-12-28
+### V2.3.1 Independent Feedback Management · 2026-12-28
 
-已核实 OAuth 权限、免费子域名、D1 迁移、Turnstile 主机和站点变量。管理员可从受保护的本地环境审核、回复、改变状态并生成带一致性检查的备份。隔离 D1 实测并发编号、审核历史和独立恢复。Worker 首次上传另有账户邮箱验证要求。完成生产 Worker、真实绑定、公开变量、站点连通和人机验证后再验收 V2.4.0。保留论文调度与归档数据边界。
+OAuth permissions, free subdomains, D1 migration, Turnstile hosts, and site variables have been verified. Administrators can moderate, reply, change status, and generate backups with consistency checks from a protected local environment. Test concurrent ID allocation, moderation history, and independent recovery against an isolated D1 instance. The first Worker upload also requires account email verification. Accept V2.4.0 only after completing the production Worker, real bindings, public variables, site connectivity, and human verification. Preserve the paper scheduling and archival data boundaries.

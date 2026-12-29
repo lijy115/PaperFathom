@@ -3,7 +3,7 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const channel=process.env.PF_BROWSER||'chrome',port=Number(process.env.PF_TEST_PORT)
-const base='http://127.0.0.1:'+port+'/',dir='data/live/v240/regression/'
+const base='http://127.0.0.1:'+port+'/',dir='data/live/v250/regression/'
 const widths=[320,375,390,430,768,1024,1280,1366,1440,1536,1920,2048,2560,3440]
 let stage='initialization'
 

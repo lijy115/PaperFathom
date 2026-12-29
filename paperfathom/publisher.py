@@ -574,11 +574,16 @@ def views(site,catalog):
             wire.append(story)
     if news:
         shell["wire"]=write("wire",dict(news=wire,pulse=pulse))
-    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=headlines,pulse=pulse,directory=shell.pop("directory",{}))),
-                 search=[write("search-"+str(i//1000),index[i:i+1000]) for i in range(0,len(index),1000)])
+    directory=shell.pop("directory",{})
+    shell.update(reading=write("reading",dict(issues=catalog["issues"],news=headlines,pulse=pulse,directory=directory)),
+                 search=[write("search-"+str(i//160),index[i:i+160]) for i in range(0,len(index),160)])
+    # Paper filters need the venue directory and issue statistics, never the news archive.
+    shell["library"]=write("library",dict(directory=directory,
+        positions={r["id"]:i//160 for i,r in enumerate(index)},
+        issues=[{k:i[k] for k in ("day","number","stats","groups") if k in i} for i in catalog["issues"]]))
     for file in chunks.iterdir():
         if file.name not in allowed:
-            if file.is_symlink() or not re.fullmatch(r"(?:reading|wire|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json",file.name):
+            if file.is_symlink() or not re.fullmatch(r"(?:reading|library|wire|search-\d+|(?:unknown|\d{4}-\d{2})-\d+)-[a-f0-9]{16}\.json",file.name):
                 raise ValueError("unexpected deployment payload")
             # Only generated, content-addressed public projections. Never touch the archive.
             file.unlink()
@@ -591,6 +596,7 @@ def views(site,catalog):
         if "depth" in info:
             item["quality"]={"depth":info["depth"],"P":info["P"]}
     shell["issues"] = [dict(day=x["day"],number=x["number"],stats=x.get("stats")) for x in catalog["issues"][:1]]
+    shell["revision"] = hashlib.sha256(encode(shell)).hexdigest()[:16]
     (site/"start.json").write_bytes(encode(shell))
 
 

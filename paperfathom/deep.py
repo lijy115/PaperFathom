@@ -429,7 +429,7 @@ def process(daily=False,root=ai.ROOT):
             batch.append(b)
         entries.extend(batch)
         ai.save(path,entries)
-        persist("按正文版本预留独立评阅额度")
+        persist("chore: reserve review capacity by article revision")
         verdict="accepted"
         for job,b in zip(jobs,batch):
             if any(x["failed"] for x in batch) or ai.now()[:10]!=day or ai.now()[11:16]>="23:56":
@@ -448,11 +448,11 @@ def process(daily=False,root=ai.ROOT):
         cache[k]=dict(day=day,state=status,study=study)
         ai.save(path,entries)
         ai.write_checked(state,cache)
-        persist("结算全文评阅并保存章节证据位置")
+        persist("chore: record review costs and section evidence")
         print("Reading",attempted,pairs,status)
         if verdict=="stop":
             break
     if cache!=ai.read_checked(state):
         ai.write_checked(state,cache)
-        persist("保存待补查正文状态")
+        persist("chore: record pending full text checks")
     print("Full text queue",attempted,"paired",pairs)

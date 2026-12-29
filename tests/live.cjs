@@ -6,7 +6,7 @@ const [target='site',channel='chrome',label]=process.argv.slice(2)
 const local=!target.startsWith('https://')
 if(local)assert.match(target,/^[\w-]+(?:\/[\w-]+)*$/)
 const base=local?'http://127.0.0.1:8765/PaperFathom/':target
-const dir=label&&'data/live/v241/'+label
+const dir=label&&'data/live/v250/'+label
 const widths=[320,375,390,430,768,1024,1280,1366,1440,1536,1920,2560]
 if(dir){
  assert.match(label,/^[\w-]+$/)
@@ -81,7 +81,8 @@ async function run(){
   if(selector)return $(selector).screenshot({path})
   await page.screenshot({path})
  }
- const click=async s=>$(s).first().click()
+ const settle=()=>page.waitForSelector('body[data-ready]:not([aria-busy])')
+ const click=async s=>{await $(s).first().click();await settle()}
  async function layout(route){
   for(const width of widths){
    await page.setViewportSize({width,height:width<600?855:980})
@@ -157,9 +158,9 @@ async function run(){
   await $(dialog+'.event-tabs').evaluate(e=>e.scrollIntoView({block:'center'}))
   await shot('event-'+tab)
  }
- await page.goBack()
+ await page.goBack();await settle()
  await $('.event-reader').waitFor({state:'detached'})
- await page.goForward()
+ await page.goForward();await settle()
  await $(dialog+'.evnote').waitFor()
  await page.keyboard.press('Escape')
  await $('.event-reader').waitFor({state:'detached'})
@@ -191,7 +192,7 @@ async function run(){
  const bar=await $('.hourly a').evaluateAll(nodes=>nodes.findIndex(n=>n.querySelector('rect').getAttribute('height')>2))
  const chosen=$('.hourly a').nth(bar<0?0:bar)
  const tip=await chosen.getAttribute('aria-label')
- await chosen.click()
+ await chosen.click();await settle()
  const count=Number(tip.match(/· (\d+) /)[1])
  assert.equal(await $('.newsfeed .story').count(),Math.min(count,20))
  await click('.feed-count a')
@@ -214,7 +215,7 @@ async function run(){
  await click('.modes a:nth-child(3)')
  const search=$('#flash-filters input')
  for(const word of ['OpenAI','DeepMind','NVIDIA','机器之心','量子位','GitHub','世界模型','具身智能','医学影像','芯片','英伟达','NVDA','上证指数']){
-  await search.fill(word);await search.press('Enter')
+  await search.fill(word);await search.press('Enter');await settle()
   assert.equal(new URL(page.url()).searchParams.get('mode'),'timeline')
   assert.equal(new URL(page.url()).searchParams.get('q'),word)
   const count=await $('.story').count()
@@ -223,9 +224,9 @@ async function run(){
   }
   console.log(word,await $('.feed-count').innerText())
  }
- await page.goBack()
+ await page.goBack();await settle()
  assert.equal(await search.inputValue(),'NVDA')
- await page.goForward()
+ await page.goForward();await settle()
  assert.equal(await search.inputValue(),'上证指数')
  await click('.clear-query')
  assert.equal(await search.inputValue(),'')

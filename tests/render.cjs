@@ -7,6 +7,24 @@ function json(name){
  return JSON.parse(read(name))
 }
 const shell=json('start.json'),reading=json(shell.reading)
+const library=json(shell.library)
+assert.ok(library.positions&&!library.news&&shell.revision)
+for(const section of ['','news/','trending/','daily/','daily/archive/','code/','saved/','mail/','thanks/','feedback/',
+ 'papers/','papers/latest/','papers/preprints/','papers/conferences/','papers/journals/','papers/explore/']){
+ const html=read(section+'index.html')
+ const data=JSON.parse(html.match(/id="snapshot">([^<]+)<\/script>/)[1])
+ assert.equal(data.lite.revision,shell.revision)
+ assert.equal(data.lite.schema,1)
+ assert.equal(data.lite.version,shell.version)
+ assert.ok(data.english.includes('<h1'))
+ assert.ok(html.includes('<form id="find">'))
+ assert.equal(html.includes('class="prebuilt"'),false)
+ if(section==='papers/'){
+  assert.equal(data.lite.order.length,shell.summary.papers)
+  assert.ok(data.lite.rows.length<=12)
+  for(const [id,,,,page] of data.lite.order)assert.equal(library.positions[id],page)
+ }
+}
 const noop=()=>{}
 const ctx=vm.createContext({
  URL,URLSearchParams,location:new URL(base),history:{},addEventListener:noop,

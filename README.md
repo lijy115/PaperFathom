@@ -72,6 +72,8 @@ Click the logo to return to the [overview](https://lijy115.github.io/PaperFathom
 
 ## Screenshots
 
+Captured with real browsers. Overview, research, news and reader screenshots use the same public archive for comparison. Collection times and the live ranking change with each update.
+
 | Overview | Live Feed |
 | --- | --- |
 | ![Desktop dashboard](web/previews/home.png) | ![Bilingual technology news](web/previews/trending.png) |
@@ -151,7 +153,7 @@ The Worker verifies a private, high-entropy browser credential against a server-
 
 ### Running the local admin dashboard
 
-On the provisioned Windows operator account, double-click the [Windows launcher](%E5%90%AF%E5%8A%A8%E7%AE%A1%E7%90%86%E5%90%8E%E5%8F%B0.cmd) in the project directory or run the following command.
+On the provisioned Windows operator account, double-click the [Windows launcher](start-admin.cmd) in the project directory or run the following command.
 
 ```sh
 python -m paperfathom board serve
@@ -183,11 +185,17 @@ Run `node tests/board.mjs` with Node 24 to exercise the Worker against SQLite wi
 
 ## Architecture
 
-Python 3.10+ and SQLite handle collection, screening, version tracking and publication. There are no third-party Python runtime dependencies. The static generator builds HTML, JSON shards, structured metadata, RSS and a sitemap. Native JavaScript adds search and local reading controls. The initial page uses a small selection. Recent news pages load a content-addressed 30-day index, and open individual event records on demand. Full archive searches load a separate index. Generated pages live in the ignored `site/` directory.
+Python 3.10+ and SQLite handle collection, screening, version tracking and publication. There are no third-party Python runtime dependencies. The static generator builds HTML, JSON shards, structured metadata, RSS and a sitemap. Native JavaScript adds search and local reading controls. A build-only Node.js process uses built-in modules to render the same publication cards, navigation controls and news summaries as the browser. No JavaScript framework, package installation or production application server is required. Generated pages live in the ignored `site/` directory.
 
-## Installation and local preview
+## Performance
 
-From a fresh source checkout with Python and Git available, restore the public catalog in an empty workspace.
+Sixteen entry points include complete initial views in the HTML. At startup the browser binds controls and resolves saved preferences using a section-specific payload. Publication tabs carry the visible records and a compact result order. Filtering loads publication indexes and a separate venue and issue directory. Global search still covers the entire catalog. Opening a reading dialog loads its identified paper shard or event evidence.
+
+Internal links retain normal hrefs. The browser keeps the navigation and search controls mounted on supported transitions, merges duplicate requests and drops late responses. A bounded in-memory cache holds up to 16 documents and 24 parsed records or shards. Stable data filenames include their content hash. Revalidation and version checks keep public caches separate from browser-owned data. Feedback retains its own document and security policy. Ordinary links work when navigation enhancement fails.
+
+## Installation and local development
+
+From a fresh source checkout with Python 3.10+, Git and Node.js 22+ available, restore the public catalog in an empty workspace.
 
 ```sh
 git clone --depth 1 --branch public-data https://github.com/lijy115/PaperFathom.git data/public
@@ -197,6 +205,8 @@ python -m paperfathom serve
 ```
 
 Open [the local preview](http://127.0.0.1:8765/). Stop preview with Ctrl+C. Restoration refuses to overwrite an existing database. Run `python -m paperfathom snapshot` before changes. Use `python -m paperfathom recover BATCH` with the returned batch name to verify a separate recovery copy.
+
+For a browser regression against the generated site, use a development environment with Playwright and an installed Chrome or Edge browser. Run `node tests/performance.cjs site chrome` and `node tests/navigation.cjs site msedge`. The tests use isolated browser sessions and make no live board writes.
 
 ## Configuration
 
@@ -237,8 +247,10 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## Release notes
 
+V2.5.0 ships complete first views, fast internal navigation and scoped data loading. Every new public engineering document, filename, release note and Conventional Commit uses English. Bilingual interface labels and original source languages are retained. See [the project guidelines](AGENTS.md) and the [version history](CHANGELOG.md).
+
 [V2.4.0](https://github.com/lijy115/PaperFathom/releases/tag/V2.4.0) adds a bilingual news feed, ranked event cards, hourly filters and local event tracking. Old URLs and per-report source links remain available. A new feed snapshot offers a refresh without interrupting reading.
 
 ## License
 
-Version **V2.4.2** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.5.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

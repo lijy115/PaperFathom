@@ -1,26 +1,42 @@
-# PaperFathom 开发约定
+# PaperFathom engineering guidelines
 
-公开品牌统一为 PaperFathom，README、仓库说明和新增发布说明使用英文。一级导航依次为总览、今日日报、热点新闻、实时快讯、学术论文、开源资源、我的收藏。顶会顶刊保留原网址并归入学术论文。保留七个一级导航、四个辅助入口和原论文及日报永久链接。热点采样只取公开字段，每个平台独立归一化，增长依赖可比较的观测。高频自动任务不得加载模型凭据或执行全文处理。
+These rules apply to this independent repository. Follow the latest authorized project instructions. Work only with project material, preserve unrelated changes, and leave unverified facts unknown.
 
-固定历史队列按公开快照身份核验。收录决策、评分版本、轨道和发表状态独立管理。不得将题录补查、AI 辅助标签或单次自动评审当作全文质量结论。恢复时核对公开数据分支的题录、费用账本、语义缓存和来源凭据。原始摘要与模型输入不得进入公开分片。
+## Language and version policy
 
-网站发布遵循永久网址契约。核验稳定 ID、旧地址、既有 RSS GUID 和 pf1 浏览数据。只从公开白名单字段生成 HTML，正文无需脚本即可阅读。每次变更检查目录级链接、结构化数据、Sitemap、错误状态和 Pages 子路径。构建产物不得进入源码分支。网站专项手动验收使用 collect=false 和 analysis=off_mode，保留原定自然日更与费用保护。
+- Use English Conventional Commits, including automated public-data checkpoints. Keep the [manual-refresh] marker where the publication workflow requires it.
+- Use English for new directory and file names, public documentation, source comments, workflow titles, job and step names, repository metadata, tag annotations and release notes.
+- Keep the bilingual website, source-language titles, Chinese analysis, translation dictionaries and bilingual fixtures. Store private acceptance reports under the ignored data directory, outside published artifacts.
+- VERSION is the software release authority. Increment patch, minor and major components for fixes, compatible features and breaking changes respectively. Retain the original V0 milestones. Update the changelog, README, development plan and affected rules with dates, checks, limitations and follow-up work. Data, prompts, scoring, vocabularies, classification, paper revisions and editions have independent versions.
+- Keep existing commit IDs, annotations, tags, copyright and license text. Translate historical records without rewriting Git history.
 
-本文件适用于本仓库全部子目录。独立工程，只访问本项目授权内容。优先遵守用户最新要求。未知信息保留为空，有出处才给出事实和判断。
+## Workspace and publication
 
-1. 开发前先检查 git status --short --branch、根目录、分支、HEAD、标签和暂存区。保护用户修改、未提交内容与数据。检查原规划来源，禁止假造遗失内容。
-2. 保持轻量。优先复用已有模块，按实际需要增加 paperfathom、rules、tests、web、data、.github 下的内容。Python 3.10+、独立 .venv、pyproject.toml，站点优先原生 HTML/CSS/JS。不要引入空模块、假按钮或返回成功的空命令。
-3. 只用项目相对路径、正斜杠和稳定 ID。运行时动态定位根。严禁将机器路径、个人目录、主机名、本地文件 URL、环境位置写入任何项目文件、数据库、缓存索引、报告、日志、异常、提交信息、构建、导出和备份。临时工具和环境隔离。每次开发后、提交前和构建前扫描路径与敏感信息，验证跨目录迁移。
-4. 独立设计采集、数据、评分、提示、视觉和测试。注明启发及依赖许可，不复制参考站源码、模板、标识、内容和运营数据。原始题录和新闻须可追溯，区分证据、归纳、设想和待核信息。独立管理学术价值和新闻热度，缺材料不打完整分。禁止伪造计数、论文、用户及验证。
-5. 遵守来源的访问与内容限制，限制请求并报告遗漏。数据库、第三方响应与个人数据隔离，公开输出需另行审查。采用可验证的一致性快照、校验和、恢复演练保护数据，代码通过本地 Git 单独保护。后续网站可从持久库重建。
-6. 阶段完成后执行相关回归、迁移与验收，区分静态、离线、联网、端到端与未验证项。检查差异和暂存清单，仅提交本次审查的文件。通过后在 main 自动中文提交，正式里程碑加同版中文附注标签，不改动旧标签。失败保留现场，修复复测后再宣布完成。
-7. VERSION 为唯一版本依据，格式 V主.次.补丁。修复、兼容功能、不兼容变化分别递增补丁、次、主版本，低位归零。V0 按规划路线。同步 CHANGELOG、README、规划和受影响规则，记录日期、测试、限制和下一步。数据、词库、分类、评分、提示词、期次、论文版次独立于软件版本。
-8. 未获另行授权只在本地开发和验证，不创建远端、不推送、不部署、不购买服务、不调用付费模型、不注册账号、不收集订阅、不发邮件、不启用系统调度或常驻服务。每阶段报告实际成果、版本、提交、测试、备份状态与限制。
-9. 初始开发库的私有历史保留在本地 main。其公开镜像 public-main 只含已审核文件树与 GitHub 隐私邮箱，新版附注标签落在该公开历史上。初始库只按明确引用将 public-main 发布到远端 main，不推全部分支或旧标签。普通公开克隆直接使用公开 main。数据分支仅含公开元数据与校验清单，改动需验证旧 ID 和修订连续性。
-10. 正式论文按稳定 ID 交叉核验预印、会议、期刊三类并集。不凭题名合并，不凭期刊分区评分。保留被排除题录、已有解读与历史版本。
-11. 留言与站内 Issues 只使用独立后端。禁止读取或转发 GitHub Issues，禁止将访客内容、审核材料和后端密钥写入公开分支、科研库或模型任务。未连接时禁用提交。
-12. 生产 D1 与验收库必须核实名称和不同的绑定身份。只在隔离环境写测试内容。管理员密钥及留言备份使用系统用户保护，严禁提交私有配置。上线前分别核实 Worker、D1、Turnstile 及浏览器真实结果。
-13. 本机管理中心只监听 127.0.0.1，仅由 Python 使用长期凭据。不得把管理资源打包至 Pages、添加公开管理入口或在生产执行写入验收。按真实记录 ID 管理，变更前核对修订，永久删除必须先确认并完成加密备份验证。公开侧栏辅助入口紧随我的收藏，自然滚动。
-14. 匿名作者归属由服务端凭证校验，旧数据禁止推断认领。每条正文仅允许一次生效修改，审核保持原文。作者删除主帖时由数据库原子保护所有回复，禁止复用管理员级联删除。凭据、待审正文、受保护备份禁止进入公开数据或收藏导出。使用隔离访客和独立验收库验证写入。
+1. Check repository identity, status, branch, HEAD, tags and index before work. Protect user edits and private data. Check historical sources before reconstructing planning details.
+2. Keep Python 3.10+, an isolated project environment, SQLite and native HTML, CSS, SVG and JavaScript. Reuse modules. The build uses the Node.js standard library for shared rendering. Avoid placeholder modules, empty commands and simulated features.
+3. Use repository-relative paths with forward slashes and stable IDs. Resolve local roots at runtime. Keep machine paths, local file URLs, usernames, private locations, hostnames and credentials out of code, databases, logs, exceptions, reports, exports, manifests and backups. Isolate tools and caches. Scan changes and staged files, then test relocation, recovery and generated output.
+4. Review source permissions, limit requests and document gaps. Separate databases, external responses and personal information from public output. Maintain verified snapshots, checksums and restore drills. Protect code separately with Git. Rebuild the site from the persistent catalog.
+5. Run appropriate static, offline, connected, browser and migration checks before committing. Review the exact staged diff. Report the actual version, commits, coverage, backups, limitations and unverified steps. Diagnose failures before announcing success.
+6. Work locally unless authorized to publish, deploy, make paid requests, create accounts, send mail, collect subscriptions or enable scheduling. Never add a standing service without authorization.
+7. In the original development checkout, main contains private history. Its reviewed public-main tree uses a GitHub privacy email and a separate public parent. Publish only that explicit ref to remote main and annotate public milestones there. Never push all branches or prior private tags. A normal public clone uses main. The data branch contains only reviewed public metadata and checksummed receipts. Verify historical IDs and revision continuity.
 
-15. 新闻采集与模型凭据隔离。E0 禁入主榜与主要快讯。不得将转载算作独立进展。变更事件归属时核对旧永久地址，报道来源、有效材料、模型判断与独立评测分别留证。
+## Research and news
+
+- Use the PaperFathom brand. Design independent collection, scoring, analysis, prompts, visuals and tests. Credit inspiration and licenses. Never copy another project's implementation, templates, branding, operating data or editorial content. Keep evidence, synthesis, hypotheses and missing checks distinguishable.
+- Preserve the fixed historical review population by snapshot identity. Track admission, score revision, track and publication status separately. Bibliographic enrichment, assisted classification and one automatic review cannot establish full-text quality. Retain excluded records, previous analyses and historical versions.
+- Check Discover against the disjoint union of Preprints, Conferences and Journals by stable ID. Do not merge by title alone or infer quality from journal rank.
+- Verify bibliographic records, semantic cache, source receipts and the usage ledger during recovery. Keep original abstracts and model inputs out of public views. Preserve cost limits and fail closed on unidentified charges.
+- Collect public platform fields only. Normalize platforms separately and require comparable observations for growth. High-frequency runs cannot use model credentials or process full text. Separate ingestion from model access. E0 leads stay off the principal feeds. Reprints cannot create new developments. Preserve old event URLs and distinguish source reports, evidence, model judgments and independent reviews.
+
+## Website contract
+
+- Retain Overview, Daily Digest, Top Stories, Live Feed, Papers, Open Source and My Library in order. Keep the four auxiliary entries directly below the library with natural scrolling. Preserve venue, paper, daily and event permalinks, RSS GUIDs, aliases and pf1 data. Papers opens Latest. Discover stays at its original address.
+- Render readable standalone pages from approved public fields. Preserve the existing layout. Validate directory links, structured metadata, sitemap, error responses and the Pages subpath. Never commit builds. Keep data caches separate from visitor state. Test cold visits, navigation races, fallback and recovery with real browser paints.
+- Use collect=false and analysis=off_mode for site-only deployments. Retain natural schedules, cost controls and separate versioned public-data recovery.
+
+## Community and administration
+
+- Use the separate backend for messages and on-site issues. Never read or relay GitHub Issues. Exclude visitor submissions, moderation data and secrets from public branches, research storage, exports and model jobs. Disable posting while disconnected.
+- Verify different D1 names and binding identities for production and tests. Use isolated visitors and databases for writes. Verify Worker, D1, Turnstile and browser behavior separately. Protect credentials and backups with operating-system user protection.
+- Keep administration on IPv4 loopback. Only Python handles long-lived credentials. Exclude administration assets and links from Pages. Use real record IDs, check revisions and require confirmation plus a verified encrypted backup before permanent administrative deletion.
+- Validate author credentials server-side. Never infer legacy ownership. Allow one effective edit per body. Retain originals during review. Author deletion must protect every reply atomically, independently of administrative cascade operations. Keep credentials, pending bodies and protected backups out of public data and library exports.
