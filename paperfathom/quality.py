@@ -422,7 +422,7 @@ def report(rows, health, gaps):
              states=Counter(x["quality"]["state"] for x in papers),axes=Counter(k for x in active for k in x["directions"]),
              evidence=Counter(x["evidence"] for x in papers),published=sum(x.get("status")=="published" for x in papers),
              venues=sum(bool(x.get("venue_kind")) for x in papers),reviewed=sum(bool(x["quality"]["model"]) for x in papers),
-             failures=sum(not h["statuses"].get("ok") for h in health.values()),gaps=gaps,warnings=[])
+             failures=sum(not (h["statuses"].get("ok") or h["statuses"].get("unchanged")) for h in health.values()),gaps=gaps,warnings=[])
     q["partial_failures"]=sorted(k for k,h in health.items() if h["statuses"].get("ok") and h["statuses"].get("failed"))
     q.update(secondary=sum(bool(x["quality"].get("second")) for x in papers),
              evidence_rate=round(1-q["evidence"]["E0"]/len(papers),4),

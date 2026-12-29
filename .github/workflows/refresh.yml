@@ -47,8 +47,9 @@ on:
     # UTC. Beijing 06:17 primary, 10:17 retry, 15:17 and 21:17 deltas.
     - cron: '17 22 * * *'
     - cron: '17 2,7,13 * * *'
-    - cron: '41 */2 * * *'
-    - cron: '41 1-23/2 * * *'
+    # The priority pass has no AI credentials. Full feeds share the hourly community slot.
+    - cron: '11 * * * *'
+    - cron: '41 * * * *'
   push:
     branches: [main]
     paths: ['web/**', 'paperfathom/**', 'rules/**', 'VERSION']
@@ -70,6 +71,7 @@ jobs:
     outputs:
       stamp: ${{ steps.check.outputs.stamp }}
       checksum: ${{ steps.check.outputs.checksum }}
+      unchanged: ${{ steps.delta.outputs.unchanged }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -120,9 +122,9 @@ jobs:
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.papers_only == true
         run: python -m paperfathom papers
       - name: Retry the news feeds without repeating paper searches
-        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.news_only == true || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.news_only == true || github.event.schedule == '11 * * * *' || github.event.schedule == '41 * * * *')
         env:
-          PF_NEWS_LIGHT: ${{ github.event.schedule == '41 1-23/2 * * *' && '1' || '0' }}
+          PF_NEWS_LIGHT: ${{ github.event.schedule == '11 * * * *' && '1' || '0' }}
         run: python -m paperfathom news
       - name: Bounded targeted catch-up only
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.analysis == 'sources' && !inputs.collect && !inputs.news_only && !inputs.papers_only
@@ -147,7 +149,7 @@ jobs:
         run: python -m paperfathom.collector
       - name: Reserve shared quota before any request
         id: meter
-        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'news' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -182,21 +184,50 @@ jobs:
           git -C data/public commit -m '结算 PaperFathom 日常译读费用'
           git -C data/public push origin HEAD:public-data
       - name: Observe public community signals without model credentials
-        if: inputs.restore_revision == '' && (inputs.trending_only == true || inputs.compensate || github.event.schedule == '41 */2 * * *' || github.event.schedule == '41 1-23/2 * * *')
+        if: inputs.restore_revision == '' && (inputs.trending_only == true || inputs.compensate || github.event.schedule == '41 * * * *')
         run: python -m paperfathom.pulse
+      - name: Recover bounded publisher evidence without credentials
+        id: evidence
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.analysis == 'news' || github.event.schedule == '41 * * * *' || github.event.schedule == '17 22 * * *')
+        continue-on-error: true
+        env:
+          RANGE: ${{ inputs.analysis == 'news' && 'history' || 'delta' }}
+        run: python -m paperfathom.bulletin evidence "$RANGE"
       - name: Edit the digest and run only explicitly selected analysis
-        if: inputs.restore_revision == '' && !inputs.trending_only && !inputs.news_only && (inputs.compose || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill') && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        if: inputs.restore_revision == '' && !inputs.trending_only && (steps.evidence.outcome == 'success' || (!inputs.news_only && (inputs.compose || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill'))) && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          EVIDENCE: ${{ steps.evidence.outcome }}
+          RANGE: ${{ inputs.analysis == 'news' && 'history' || 'delta' }}
           MODE: ${{ (inputs.compose || github.event.schedule == '17 2,7,13 * * *') && 'briefing' || ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
+          if [ "$EVIDENCE" = "success" ]; then
+            python -u -m paperfathom.bulletin edit "$RANGE" || echo "::warning::Using checked news receipts only"
+          fi
+          if [[ -z "$MODE" || "$MODE" = news || "$MODE" = off_mode ]]; then exit 0; fi
           python -m paperfathom.ai "$MODE"
           if [ "$MODE" = "scope-daily" ]; then python -m paperfathom.ai challenge-daily; fi
           if [ "$MODE" = "scope-daily" ]; then
             python -m paperfathom.ai deep-daily
             python -m paperfathom.ai briefing
           fi
+      - name: Skip an unchanged priority tick after a verified deployment
+        id: delta
+        if: github.event.schedule == '11 * * * *'
+        run: |
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import sqlite3, json, os
+          from pathlib import Path
+          previous=json.loads(Path("data/public/coverage.json").read_bytes())["meta"]
+          stamp,raw=sqlite3.connect("data/paperfathom.sqlite3").execute("SELECT stamp,health FROM runs ORDER BY stamp DESC,rowid DESC LIMIT 1").fetchone()
+          health=json.loads(raw)
+          if (os.environ.get("PF_VERIFIED") and Path("data/public/usage.json").exists() and
+              stamp[:10]==previous["stamp"][:10] and health and
+              all(h["statuses"].get("unchanged") for h in health.values())):
+              print("unchanged=true")
+          PY
       - name: Generate public site and validate before persistence
+        if: steps.delta.outputs.unchanged != 'true'
         id: check
         env:
           PF_BOARD_API: ${{ vars.PF_BOARD_API }}
@@ -238,13 +269,14 @@ jobs:
           python -c "import json; print('stamp='+json.load(open('site/catalog.json'))['meta']['stamp'])" >> "$GITHUB_OUTPUT"
           echo "checksum=$(sha256sum site/catalog.json | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Commit public shards only
-        if: inputs.restore_revision == ''
+        if: inputs.restore_revision == '' && steps.delta.outputs.unchanged != 'true'
         working-directory: data/public
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if [ -f usage.json ]; then git add -- usage.json; fi
           test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/public-data | cut -f1)"
+          if [ -f newsroom.json ]; then git add -- newsroom.json; fi
           if [ -f pulse.json ]; then git add -- pulse.json; fi
           if [ -f editions.json ]; then git add -- editions.json; fi
           git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
@@ -253,10 +285,12 @@ jobs:
             git push origin HEAD:public-data
           fi
       - uses: actions/upload-pages-artifact@v5
+        if: steps.delta.outputs.unchanged != 'true'
         with:
           path: site
   deploy:
     needs: build
+    if: needs.build.outputs.unchanged != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -294,6 +328,14 @@ jobs:
                   for url in (shell['reading'],shell['search'][0]):
                       assert url.startswith('./records/') and '..' not in url
                       assert hashlib.sha256(fetch(url[2:])).hexdigest().startswith(url[-21:-5])
+                  manifest=json.loads(fetch('flashes.json'))
+                  leads=[x for x in data['rows'] if x.get('eligible') and x['id']==x['reports'][0]]
+                  assert manifest['events']=={x['event']:x['event_at'] for x in leads}
+                  if leads:
+                      sample=leads[0]
+                      assert json.loads(fetch('chunks/'+sample['event']+'.json'))[0]['id']==sample['id']
+                      assert b'<h1>' in fetch('events/'+sample['event']+'/')
+                  print('Verified sourced live events',len(leads))
                   home = fetch('')
                   assert b'PaperFathom' in home and b'rel="canonical"' in home
                   assert b'application/ld+json' in home and b'<h1>' in home

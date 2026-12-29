@@ -1,5 +1,5 @@
 {
-  "version":"1.4",
+  "version":"1.5",
   "quality":{
     "version":"RQ-2.1",
     "R":{"theme":25,"objective":25,"method":20,"task":15,"domain":10,"topic":5},
@@ -29,7 +29,7 @@
   "evidence":{"E0":"仅题录","E1":"原文摘要","E2":"可使用的全文","E3":"全文与补充材料","E4":"全文与核对过的官方实现"},
   "eligibility":{"minimum":"E2","require_all_dimensions":true,"independent_reviews":2,"review_gap":10},
   "relevance":{"title":2,"abstract":1,"minimum_per_group":1},
-  "event_attention":{"revision":"13.0-1","periods":[1,6,12,24,72,168,720],"balance":{"coverage":25,"velocity":20,"growth":15,"community":15,"freshness":15,"progress":10},"bindings":{
+  "event_attention":{"revision":"24.0-1","periods":[1,6,12,24,72,168,720],"balance":{"coverage":25,"velocity":20,"authority":15,"progress":15,"community":10,"research":10,"platforms":5},"bindings":{
     "news-5053c2ff0f1e3d2235fb1527":{"key":"us-chip-export-bill-dec-26"},
     "news-a7f89ed0c22ea9470bed4eeb":{"key":"us-chip-export-bill-dec-26"},
     "news-7ad236ef6ec96417a3f25331":{"key":"us-chip-export-bill-dec-26"},

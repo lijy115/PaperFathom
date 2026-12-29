@@ -112,9 +112,13 @@ def main():
     if dest is None:
         return 0
     print(dest.relative_to(ROOT).as_posix())
-    print(json.dumps(meta["health"], ensure_ascii=False))
+    if args.action=="news":
+        from collections import Counter
+        print("Feed outcomes",dict(Counter(a["status"] for a in meta["audits"])))
+    else:
+        print(json.dumps(meta["health"], ensure_ascii=False))
     print(json.dumps(meta["totals"], ensure_ascii=False))
-    if args.action in ("news","supplement") and not any(a["status"]=="ok" for a in meta["audits"]):
+    if args.action in ("news","supplement") and not any(a["status"] in ("ok","unchanged") for a in meta["audits"]):
         from .pipeline import isolated_failure
         from .publisher import read_archive
         folder=ROOT/"data"/"public"
@@ -122,7 +126,7 @@ def main():
             print("No successful new pages. Retaining the last verified archive and pending windows.")
             return 0
     if args.action in ("news","papers","targets","supplement"):
-        return 0 if any(a["status"]=="ok" for a in meta["audits"]) else 1
+        return 0 if any(a["status"] in ("ok","unchanged") for a in meta["audits"]) else 1
     if args.action == "update":
         from contextlib import closing
         from .catalog import connect

@@ -51,7 +51,12 @@ class Publish(unittest.TestCase):
             return [(None,[],dict(source=args[0],start="2026-01-01",end="2026-01-02",
                                   query=None,calls=[],warnings=[],limited=False,status="ok",returned=0))]
         _, news=run(root=self.root,fetch=feed_only,news_only=True)
-        self.assertEqual(set(news["health"]),{"msr","hf_blog","nasa","google","deepmind",
+        from paperfathom.classifier import load_rules
+        feeds=load_rules(self.root)["sources"]
+        expected={k for group in ("sources","daily_feeds","extensions") for k,v in feeds[group].items()
+                  if v["kind"]=="news" and v.get("enabled",True)}
+        self.assertEqual(set(news["health"]),expected)
+        self.assertGreaterEqual(set(news["health"]),{"msr","hf_blog","nasa","google","deepmind",
                                               "openai","spectrum","nvidia","aws","github_blog","mit","pytorch",
                                               "techcrunch","verge","wired","ars","unite","mitreview","tom","sth","amd","appleml",
                                               "amazon","berkeley","robotics","phys","techx","quantum","ithome","leiphone","science","aiblog",

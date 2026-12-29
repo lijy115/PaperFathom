@@ -115,12 +115,14 @@ class Community(unittest.TestCase):
 
     def test_brand_schedule_and_sections(self):
         self.assertEqual(list(NAV),["","daily","news","trending","papers","code","saved"])
-        self.assertEqual(list(NAV.values()),["总览","今日日报","热点新闻","实时动态","学术论文","开源资源","我的收藏"])
+        self.assertEqual(list(NAV.values()),["总览","今日日报","热点新闻","实时快讯","学术论文","开源资源","我的收藏"])
         self.assertEqual(list(AUX),["mail","thanks","feedback"])
         y=(p.ROOT/".github/workflows/refresh.yml").read_text("utf8")
         self.assertIn("17 22 * * *",y)
-        self.assertIn("41 */2 * * *",y)
-        self.assertIn("41 1-23/2 * * *",y)
+        self.assertIn("cron: '11 * * * *'",y)
+        self.assertIn("cron: '41 * * * *'",y)
+        self.assertIn("PF_NEWS_LIGHT:",y)
+        self.assertIn("paperfathom.bulletin evidence",y)
         self.assertNotIn("github.event_name == 'schedule' ||",y)
         self.assertIn("python -m paperfathom.pulse",y)
         for f in ("web/app.js","web/index.html","paperfathom/static.py","paperfathom/digest.py"):

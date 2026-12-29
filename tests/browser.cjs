@@ -377,6 +377,10 @@ async function go(){
   }
   await visit('trending')
   assert.equal(await page.locator('.periods a').count(),7)
+  assert.equal(await page.locator('.hourly a').count(),24)
+  assert.equal(await page.locator('.flash-filter .modes a').count(),4)
+  await visit('trending?mode=hot')
+  assert.equal(await page.locator('.periods a').count(),7)
   if(await page.locator('.signal').count()){
    const a=page.locator('.signal h3 a').first()
    const href=await a.getAttribute('href')
@@ -465,8 +469,19 @@ async function go(){
   await page.locator('.toc button').last().click()
   assert.ok(await page.evaluate(()=>scrollY>50))
   await visit('news')
+  async function chooseRankedOrArchive(){
+   const ranked=page.locator('.story')
+   if(await ranked.count()){
+    assert.equal(await ranked.locator('.story-blurb').count(),await ranked.count())
+    return ranked.first()
+   }
+   await page.getByText('本窗口暂无合格事件',{exact:true}).waitFor()
+   await page.locator('.title a[href*="mode=archive"]').click()
+   await page.waitForSelector('.report')
+   return page.locator('.report').first()
+  }
+  const firstStory=await chooseRankedOrArchive()
   const currentNews=page.url()
-  const firstStory=page.locator('.story').first()
   await firstStory.locator('[data-act=quick]').click()
   const popup=page.locator('dialog.event-reader')
   await popup.locator('.event-tabs a[href*="tab=timeline"]').click()
@@ -513,7 +528,7 @@ async function go(){
   await checkShortRail()
   assert.equal(await page.locator('nav:first-of-type a').count(),7)
   assert.equal(await page.locator('nav.bottom a').count(),4)
-  assert.deepEqual(await page.locator('aside nav:first-of-type a').allTextContents(),['总览','今日日报','热点新闻','实时动态','学术论文','开源资源','我的收藏'])
+  assert.deepEqual(await page.locator('aside nav:first-of-type a').allTextContents(),['总览','今日日报','热点新闻','实时快讯','学术论文','开源资源','我的收藏'])
   await page.locator('nav a[href$="/daily/"]').click()
   await page.waitForSelector('.discovery a[href$="/daily/archive/"]')
   assert.equal(await page.locator('.discovery a').count(),2)
@@ -814,6 +829,7 @@ async function go(){
   await page.locator('.logbook details').filter({hasText:'V1.10.0'}).locator('summary').click()
   await page.waitForSelector('.logbook a[href*="/releases/tag/V1.10.0"]')
   await visit('news?mode=hot&hours=720')
+  await chooseRankedOrArchive()
   await page.waitForSelector('article')
   await page.locator('article h3 a').first().click()
   await page.waitForSelector('body[data-ready] section.detail')

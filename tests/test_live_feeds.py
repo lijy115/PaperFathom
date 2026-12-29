@@ -1,0 +1,188 @@
+"""Offline checks for the live-feed adapters and per-source state transitions."""
+import json
+import sqlite3
+import unittest
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
+
+from paperfathom import collector, tracker
+from paperfathom.classifier import load_rules
+
+
+NOW = datetime(2026, 1, 1, 12, tzinfo=timezone.utc)
+DAY = NOW.date()
+VALIDATORS = {"ETag": 'W/"bc-75"', "Last-Modified": "Thu, 01 Jan 2026 09:00:00 GMT"}
+RSS = b"""<rss><channel><item><title>Robotics platform</title>
+    <link>https://example.org/page?utm_source=rss</link>
+    <description>Data &amp; code for &lt;b&gt;robots&lt;/b&gt;.</description>
+    <pubDate>Thu, 01 Jan 2026 08:00:00 +0800</pubDate></item></channel></rss>"""
+
+
+def policy(*names):
+    data = load_rules()["sources"]
+    specs = {**data["sources"], **data["daily_feeds"], **data["extensions"]}
+    data["sources"] = {k: specs[k] for k in names}
+    return data
+
+
+def scan(content):
+    client = collector.Client(policy("techcrunch"))
+    with patch.object(client, "get", return_value=content):
+        return collector.collect(client, "techcrunch", DAY, DAY)
+
+
+class LiveFeeds(unittest.TestCase):
+    def test_channels_keep_unique_ids_and_group_same_owner(self):
+        data = load_rules()["sources"]
+        rows = [k for group in ("sources", "daily_feeds", "extensions")
+                for k, s in data[group].items() if s["kind"] == "news"]
+        specs = policy(*rows)["sources"]
+        self.assertEqual(len(rows), len(specs))
+        self.assertEqual(len({s["url"] for s in specs.values()}), len(rows))
+        self.assertGreaterEqual(len({s["org"] for s in specs.values()}), 60)
+        self.assertEqual(specs["ars"]["org"], specs["wired"]["org"])
+        self.assertEqual(specs["deepmind"]["org"], specs["google"]["org"])
+        for spec in specs.values():
+            for key in ("org", "homepage", "source_type", "category", "language", "priority", "enabled"):
+                self.assertTrue(spec[key])
+
+    def test_rss_evidence_and_link_cleaning(self):
+        rows, audit = scan(RSS)
+        self.assertEqual(audit["status"], "ok")
+        self.assertEqual(rows[0]["url"], "https://example.org/page")
+        self.assertIn("Data & code", rows[0]["abstract"])
+        self.assertNotIn("<", rows[0]["abstract"])
+        real = "https://example.org/article?id=73"
+        self.assertEqual(collector.feed_link(real), real)
+        self.assertEqual(collector.feed_link("https://example.org/news?at_campaign=feed&at_medium=rss"),
+                         "https://example.org/news")
+        self.assertIsNone(collector.feed_link("https://user@example.org/article"))
+
+    def test_mixed_languages_and_no_summary(self):
+        first = RSS.split(b"<item>")[1].split(b"</item>")[0]
+        zh = first.replace(b"Robotics platform", "机器人开源计划".encode())
+        zh = zh.split(b"<description>")[0] + zh.split(b"</description>")[1]
+        rows, audit = scan(RSS.replace(b"</channel>", b"<item>" + zh + b"</item></channel>"))
+        self.assertEqual(audit["total"], 2)
+        self.assertEqual([r["title"] for r in rows], ["Robotics platform", "机器人开源计划"])
+        self.assertEqual(rows[1]["abstract"], "")
+
+    def test_contact_details_not_forwarded_for_reading(self):
+        contact = b"reader" + b"@" + b"example.org"
+        rows, _ = scan(RSS.replace(b"Data", contact))
+        self.assertEqual(rows[0]["abstract"], "")
+        rows, _ = scan(RSS.replace(b"Robotics", contact))
+        self.assertFalse(rows)
+
+    def test_updated_is_not_published(self):
+        item = b"""<feed xmlns="urn:atom"><entry><title>Change</title>
+            <updated>2026-01-01T10:00:00Z</updated>
+            <link href="https://example.org/a"/><content>Summary</content></entry></feed>"""
+        row = next(collector.parse_rss(item))
+        self.assertIsNone(row["published_at"])
+        self.assertEqual(row["source_updated_at"], "2026-01-01T10:00:00+00:00")
+        self.assertEqual(row["abstract"], "Summary")
+        self.assertEqual(scan(item)[1]["status"], "failed")
+
+    def test_rdf_utc_and_untrusted_dates(self):
+        item = b"""<rdf:RDF xmlns:rdf="urn:rdf" xmlns:dc="urn:dc" xmlns="urn:rss">
+            <channel/><item><dc:date>2025-12-31\nT20:00:00\nZ</dc:date></item></rdf:RDF>"""
+        self.assertEqual(next(collector.parse_rss(item))["published_at"], "2025-12-31T20:00:00+00:00")
+        self.assertEqual(collector.feed_time("2026-01-01 08:00:00+08:00"), "2026-01-01T00:00:00+00:00")
+        self.assertIsNone(collector.feed_time("2026-01-01 08:00:00"))
+        self.assertIsNone(collector.feed_time("2026-02-30T08:00:00Z"))
+        self.assertIsNone(collector.feed_time("Thu, 01 Jan 2026 08:00:00"))
+
+    def test_releases_publication_and_scope(self):
+        sample = dict(name="OpenCV", tag_name="v1", published_at="2026-01-01T01:00:00Z",
+                      created_at="2025-01-04T01:00:00Z", body="Release notes",
+                      html_url="https://github.com/opencv/opencv/releases/tag/v1")
+        payload = json.dumps([sample, dict(sample, draft=True), dict(sample, prerelease=True),
+                              dict(sample, html_url="https://github.com/other/app/releases/tag/v1")])
+        spec = policy("cvlib")["sources"]["cvlib"]
+        rows = list(collector.parse_releases(payload, spec["url"]))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["published_at"][:10], str(DAY))
+        self.assertEqual(rows[0]["abstract"], "Release notes")
+
+    def test_empty_window_distinct_from_invalid_feed(self):
+        stale = RSS.replace(b"01 Jan 2026", b"01 Jan 2015")
+        rows, state = scan(stale)
+        self.assertEqual((rows, state["status"], state["total"]), ([], "ok", 1))
+        for broken in (b"<rss><channel/></rss>", b"<html/>", b"", RSS.replace(b"2026", b"9999")):
+            self.assertEqual(scan(broken)[1]["status"], "failed")
+
+    def test_priority_backoff_recovery_and_endpoint_change(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(tracker.DDL)
+            # A broken source does not pause other sources or inhibit the paper jobs.
+            previous = dict(next_retry=(NOW + timedelta(hours=1)).isoformat(), failures=5)
+            db.execute("INSERT INTO runs VALUES (?,?,?)", ("a", str(NOW), json.dumps({"ars": previous})))
+            data = policy("ars", "openai", "verge", "appleml", "arxiv")
+            data["sources"]["verge"]["enabled"] = False
+            collector.prepare_feeds(data, db, NOW, light=True)
+            self.assertEqual(set(data["sources"]), {"openai", "arxiv"})
+            data = policy("ars")
+            collector.prepare_feeds(data, db, NOW + timedelta(hours=1), light=True)
+            self.assertIn("ars", data["sources"])
+            self.assertNotIn("validators", data["sources"]["ars"])
+            self.assertEqual(data["sources"]["ars"].get("window", data["feed_days"]), data["feed_days"])
+            previous.update(feed_url="https://example.org/old", validators=VALIDATORS)
+            db.execute("INSERT INTO runs VALUES (?,?,?)", ("b", str(NOW), json.dumps({"ars": previous})))
+            collector.prepare_feeds(data, db, NOW)
+            self.assertIn("ars", data["sources"])
+            self.assertNotIn("validators", data["sources"]["ars"])
+
+    def test_conditional_headers_and_daily_recheck(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(tracker.DDL)
+            client = collector.Client(policy("ars"))
+            response = MagicMock(status=200, headers=dict(VALIDATORS, Cookie="not retained"))
+            response.read.return_value = RSS
+            with patch("paperfathom.collector.urlopen") as get:
+                get.return_value.__enter__.return_value = response
+                _, audit = collector.collect(client, "ars", DAY, DAY)
+            state = dict(last_success=NOW.isoformat(), last_parsed=NOW.isoformat(), checked_at=NOW.isoformat())
+            collector.feed_health(client.policy, "ars", [dict(audit, kept=1)], NOW.isoformat(), state)
+            self.assertEqual(state["validators"], VALIDATORS)
+            self.assertEqual((state["parsed_count"], state["relevant_count"]), (1, 1))
+            db.execute("INSERT INTO runs VALUES (?,?,?)", ("a", str(NOW), json.dumps({"ars": state})))
+            data = policy("ars")
+            collector.prepare_feeds(data, db, NOW + timedelta(hours=1))
+            self.assertEqual(data["sources"]["ars"]["window"], 3)
+            with patch("paperfathom.collector.urlopen", side_effect=HTTPError("https://example.org",304,"",{},None)) as get:
+                rows, audit = collector.collect(collector.Client(data), "ars", DAY, DAY)
+                headers = dict(get.call_args.args[0].header_items())
+                self.assertEqual(headers["If-none-match"], VALIDATORS["ETag"])
+                self.assertEqual(headers["If-modified-since"], VALIDATORS["Last-Modified"])
+            self.assertEqual((rows, audit["status"]), ([], "unchanged"))
+            collector.feed_health(data, "ars", [audit], NOW.isoformat(), state)
+            self.assertEqual(state["state"], "unchanged")
+            self.assertEqual(state["validators"], VALIDATORS)
+            collector.prepare_feeds(data, db, NOW + timedelta(days=1))
+            self.assertNotIn("validators", data["sources"]["ars"])
+
+    def test_invalid_validators_not_forwarded(self):
+        self.assertEqual(collector.feed_validators({"ETag": '"a"\r\nOther: 1', "Last-Modified": "future"}), {})
+        self.assertEqual(collector.feed_validators({"ETag": '"' + "a"*97 + '"'}), {})
+
+    def test_throttle_defers_instead_of_repeated_requests(self):
+        client = collector.Client(policy("ars"))
+        error = HTTPError("https://example.org", 429, "", {"Retry-After": "120"}, None)
+        with patch("paperfathom.collector.urlopen", side_effect=error) as request:
+            _, audit = collector.collect(client, "ars", DAY, DAY)
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(audit["error"], "throttled")
+        self.assertEqual(audit["calls"][0]["retry_after"], 120)
+
+    def test_timeout_retries_and_recovers(self):
+        client = collector.Client(policy("ars"))
+        response = MagicMock()
+        response.__enter__.return_value.read.return_value = RSS
+        with patch("paperfathom.collector.time.sleep"), patch(
+                "paperfathom.collector.urlopen", side_effect=[TimeoutError(), response]) as request:
+            rows, audit = collector.collect(client, "ars", DAY, DAY)
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual((len(rows), audit["status"]), (1, "ok"))

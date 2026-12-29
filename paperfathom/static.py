@@ -17,7 +17,7 @@ from .catalog import identity, digest
 from .digest import BASE, feed, ordered_groups
 from .pipeline import inspect_file
 
-NAV = {"":"总览","daily":"今日日报","news":"热点新闻","trending":"实时动态","papers":"学术论文",
+NAV = {"":"总览","daily":"今日日报","news":"热点新闻","trending":"实时快讯","papers":"学术论文",
        "code":"开源资源","saved":"我的收藏"}
 AUX = {"mail": "邮件订阅", "thanks": "致谢", "feedback": "反馈"}
 LABEL = {"events":"事件档案","venues":"顶会顶刊",**NAV, **AUX, "search": "站内搜索", "daily/archive": "历史日报"}
@@ -531,6 +531,10 @@ class Site:
                 entity["datePublished"] = x["published_at"]
             body += fields([("类别",x.get("category")),("发布时间",x.get("published_at")),
                             ("最近进展",x.get("event_at")),("独立来源链",x.get("chains"))])
+            if x.get("eligible"):
+                body+="<p>"+e(x["news_level"]+" · "+x["nature"]+" · "+x["brief"])+"</p>"
+            elif x.get("news_level")=="E0":
+                body+="<p>仅有题名线索，待补查</p>"
             body += "<h2>事件时间线</h2>"
             for k in x.get("reports",[]):
                 r = self.rows[k]
@@ -547,7 +551,7 @@ class Site:
                 "level","authors","status","focus","brief","ai_state","repository","venue_code","version")
         others = [{k:y[k] for k in keys if k in y} for y in siblings]
         if not p:
-            others.extend({k:self.rows[u][k] for k in keys if k in self.rows[u]} for u in x.get("reports",[]) if u!=uid and u in self.rows)
+            others.extend(self.rows[u] for u in x.get("reports",[]) if u!=uid and u in self.rows)
         if not p and x.get("event"):
             body += "<p>"+a("./events/"+x["event"]+"/","查看事件时间线")+"</p>"
         context = dict(rows=[x,*others],issues=issues)
@@ -680,7 +684,7 @@ class Site:
             body += "</article>" if i.get("digest") else a("./papers/","完整论文库")+"</article>"
             desc = f'{day} 第 {i["number"]} 期 · '+"、".join(names.get(k,k) for k in i["groups"])
             if i.get("digest"):
-                desc=day+" 科技新闻、实时动态、学术论文与开源资源 · 第 "+str(i["number"])+" 期"
+                desc=day+" 科技新闻、实时快讯、学术论文与开源资源 · 第 "+str(i["number"])+" 期"
             entity = {"@type":"Article","headline":name,"datePublished":i["published"],"dateModified":i["updated"]}
             keys = ("id","kind","title","url","sources","date","repository","question","status","event_notice","action","evidence","directions","domains","topics","alerts","first_indexed_at")
             picked = dict.fromkeys(x["id"] for key in sorted(i.get("digest",{}).get("columns",{})) for x in i["digest"]["columns"][key]
@@ -784,9 +788,13 @@ class Site:
                     self.page(target,x["title"]+" · 开源资源",desc,body+a("./"+route(key),"查看社区观测")+"</section>",
                               modified=x["updated"][:10])
                 body+=a("./"+route(target),"查看资源")
-            self.page(key,x["title"]+" · 实时动态",desc,body+"</section>",modified=x["seen"][:10])
-        self.page("trending","实时动态","公开开发项目、模型、数据与技术讨论的定时采样。",
-                  '<h1>实时动态</h1><p>定时采集 · 最近观测 '+e(pulse.get("stamp") or "暂无数据")+'</p><section>'+"".join(cards)+'</section>',
+            self.page(key,x["title"]+" · 实时快讯",desc,body+"</section>",modified=x["seen"][:10])
+        wire=sorted((r for r in self.news if r.get("eligible") and r["reports"][0]==r["id"]),
+                    key=lambda x:x["event_at"],reverse=True)
+        feed="".join("<article><small>"+e(x["event_at"])+" · "+e(x["nature"])+"</small><h2>"+
+                     a("./events/"+x["event"]+"/",title(x))+"</h2><p>"+e(x["brief"])+"</p></article>" for x in wire[:24])
+        self.page("trending","实时快讯","按事件进展时间阅读科技快讯、公开开发项目、模型和技术讨论。",
+                  '<h1>实时快讯</h1>'+feed+'<h2>社区与开源</h2><p>定时采集 · 最近观测 '+e(pulse.get("stamp") or "暂无数据")+'</p><section>'+"".join(cards)+'</section>',
                   entity={"@type":"CollectionPage"})
         return "".join(cards[:4]),"".join(projects)
 
@@ -805,8 +813,8 @@ class Site:
             n=str(len(admitted)) if admitted or recent["stats"]["status"]=="success" else "—"
             lead+="<p>"+a("./papers/?issue="+recent["day"]+"&metric=indexed",recent["day"]+" · 新增收录 "+n)+"</p>"
         lead += '<div class="cols"><section><h2>论文选读</h2>'+self.listing(ranked[:6])+'</section>'
-        lead += '<section><h2>科研动态</h2>'+self.listing(news[:4])+'</section></div>'
-        lead+='<section><h2>'+a("./trending/","实时动态")+'</h2>'+trending+'</section>'
+        lead += '<section><h2>科研动态</h2>'+self.listing([r for r in news if r.get("eligible") and r["reports"][0]==r["id"]][:4])+'</section></div>'
+        lead+='<section><h2>'+a("./trending/","实时快讯")+'</h2>'+trending+'</section>'
         lead+='<section><h2>'+a("./code/","开源项目与模型")+'</h2>'+projects.split("</article>")[0]+("</article>" if projects else "")+'</section>'
         lead+='<p>'+a("./papers/","全部论文")+' · '+a("./venues/","重点会刊")+'</p>'
         self.page("",BRAND,"探索学术之海，洞见科研前沿。每日追踪计算机视觉、多模态、世界模型、医学影像和遥感影像论文。",lead)
@@ -819,10 +827,10 @@ class Site:
                 name = LABEL[section]+(f" · 第 {n} 页" if n>1 else "")
                 content = '<h1>'+name+'</h1><section>'+self.listing(rows[(n-1)*12:n*12])+'</section><div class="pager">'
                 if section=="news" and n==1:
-                    chart=[r for r in rows if r.get("reports",[r["id"]])[0]==r["id"] and r.get("heat",{}).get("72") is not None
-                           and not re.search(r"financial (services|management)|customer story|procurement|smartphone|gaming|rtx 50|财务管理|轻薄|手机|预约|预热|争议言论|优惠|限时|补贴|员工偷|获刑|小方块|sales figures",r["title"],re.I)]
-                    chart.sort(key=lambda r:(r["heat"]["72"],r["latest_report"]),reverse=True)
-                    top="".join("<li>"+a("./events/"+r["event"]+"/",title(r))+"</li>" for r in chart[:10])
+                    chart=[r for r in rows if r.get("eligible") and r["reports"][0]==r["id"] and r["heat"].get("72") is not None]
+                    chart.sort(key=lambda r:r["id"])
+                    chart.sort(key=lambda r:(r["heat"]["72"],r["event_at"]),reverse=True)
+                    top="".join("<li>"+a("./events/"+r["event"]+"/",title(r))+"<p>"+e(r["brief"])+"</p></li>" for r in chart[:10])
                     content=content.replace("</h1>","</h1>"+a("./events/","事件档案")+"<h2>近 72 小时</h2><ol>"+top+"</ol>",1)
                 if section=="papers" and n==1:
                     content=content.replace("</h1>","</h1>"+menus["papers"],1)
@@ -880,6 +888,10 @@ class Site:
             if x.get("level",2)<2:
                 self.document(x,len(self.papers))
         leads=[]
+        known={x["event"] for x in self.news if x.get("event")}
+        flashes={x["event"]:x["event_at"] for x in self.news if x.get("eligible") and x["reports"][0]==x["id"]}
+        self.write("flashes.json",json.dumps(dict(stamp=self.data["meta"]["stamp"],events=flashes),
+                   sort_keys=True,separators=(",",":")).encode())
         for x in self.news:
             self.document(x)
             if not x.get("event") or x["reports"][0]!=x["id"]:
@@ -887,9 +899,18 @@ class Site:
             key="events/"+x["event"]
             leads.append("<p>"+a("./"+key+"/",title(x))+"</p>")
             reports=[self.rows[k] for k in x["reports"]]
+            for report in reports:
+                for alias in report.get("event_aliases",[]):
+                    if alias not in known:
+                        known.add(alias)
+                        self.page("events/"+alias,title(x),x["title"],"<h1>"+e(title(x))+"</h1>"+a("./"+key+"/",title(x)),forward=key)
             body='<section class="detail"><h1>'+e(title(x))+'</h1>'
             if x.get("brief"):
-                body+='<p>题名级导读 · '+e(x["brief"])+'</p>'
+                body+='<p>'+e(x.get("news_level","")+" · "+x["brief"])+'</p>'
+                story=self.rows[x.get("summary_from",x["id"])].get("story",{})
+                for k,h in (("overview","事件概览"),("highlights","核心看点"),("reason","关注理由"),("impact","可能影响")):
+                    if story.get(k):
+                        body+="<h2>"+h+"</h2><p>"+e(story[k])+"</p>"
             body+="<h2>报道时间线</h2>"
             for item in reports:
                 body+='<p>'+e(item["published_at"])+" · "+self.item(item)+" · "+a(item["url"],"原文")+"</p>"
@@ -899,6 +920,7 @@ class Site:
             connected={l["id"] for item in reports for l in item.get("links",[]) if l["id"] in self.rows}
             mini=[{k:self.rows[uid][k] for k in ("title","id","date","kind","level","sources","title_zh") if k in self.rows[uid]}
                   for uid in sorted(connected)]
+            self.write("chunks/"+x["event"]+".json",json.dumps(reports+mini,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode())
             self.page(key,title(x)+" · 事件",x.get("brief") or x["title"],body+"</section>",
                       modified=reports[-1]["date"],context=dict(rows=reports+mini,issues=[]))
         self.page("events","事件档案","按新闻报道追溯事件与来源。","<h1>事件档案</h1>"+"".join(leads))
@@ -937,7 +959,7 @@ class Site:
 def permitted(name):
     if name in (*ASSETS,"catalog.json","start.json","rss.xml","404.html"):
         return True
-    if CHUNK.fullmatch(name) or re.fullmatch(r"sitemap(?:-\d{3,})?\.xml",name):
+    if name=="flashes.json" or re.fullmatch(r"chunks/event-[a-f0-9]{24}\.json",name) or CHUNK.fullmatch(name) or re.fullmatch(r"sitemap(?:-\d{3,})?\.xml",name):
         return True
     if name=="index.html":
         return True

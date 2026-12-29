@@ -65,7 +65,7 @@ def revisit(rows,day,excluded):
 
 
 COLUMNS = {
-    "lead":"今日头条", "hot":"热点新闻", "live":"实时动态精选", "front":"前沿科研",
+    "lead":"今日头条", "hot":"热点新闻", "live":"实时快讯精选", "front":"前沿科研",
     "selected":"学术论文精选", "open":"开源模型与资源", "watch":"值得继续关注",
 }
 
@@ -97,7 +97,9 @@ def compose(day, rows, stats, pulse, projects, work, sources):
     candidates=sorted(roots,key=lambda x:(x.get("chains",1),bool(x.get("advances")),
                       (x.get("heat",{}).get("72") or 0),x["id"]),reverse=True)
     for r in candidates:
-        x=groups[r["event"]][0]
+        x=next((item for item in groups[r["event"]] if item.get("eligible",True)),None)
+        if not x:
+            continue
         if re.search("优惠|限时|补贴|预约|预热|轻薄|手机|获刑|招聘|突发！|震惊|financial management|customer story",x["title"],re.I):
             continue
         if not columns["lead"]:
@@ -306,7 +308,7 @@ def feed(issues, by_id, base=BASE):
     channel = ET.SubElement(root,"channel")
     ET.SubElement(channel,"title").text = "PaperFathom 今日日报"
     ET.SubElement(channel,"link").text = base+"daily/"
-    ET.SubElement(channel,"description").text = "PaperFathom Daily Digest · 科技新闻、实时动态、学术论文与开源资源"
+    ET.SubElement(channel,"description").text = "PaperFathom Daily Digest · 科技新闻、实时快讯、学术论文与开源资源"
     def summary(item,key):
         row=by_id[key]
         title=item.get("headlines",{}).get(key,row["title"])

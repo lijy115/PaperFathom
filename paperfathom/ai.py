@@ -261,6 +261,8 @@ def parse(r, job, response):
     if len(msgs)!=1 or len(msgs[0]["content"])!=1 or msgs[0]["content"][0]["type"]!="output_text":
         raise ValueError("refusal")
     obj = json.loads(msgs[0]["content"][0]["text"])
+    if job["revision"].startswith("desk-"):
+        return obj
     if job["revision"]=="digest-3":
         return digest_sentences(obj,job)
     if job["revision"]=="digest-1":
@@ -338,7 +340,7 @@ def load_ledger(path, *, audit_only=False):
             raise ValueError("quota mismatch")
         if (entry["price"]!=PRICE or entry["model"] not in PRICES or
                 any(type(v)!=int or v<0 for k,v in entry.items() if k not in ("day","model","price","task"))
-                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study","study_tables","scope","challenge","qreview","deep","insights","digest")
+                or entry["task"] not in ("pilot","expand","history","new","news","titles","details","daily","repair","precision","study","study_tables","scope","challenge","qreview","deep","insights","digest","wire","synthesis","matching")
                 or entry["history"]>entry["amount"] or entry["pilot"]>entry["amount"]
                 or entry["day"]>now()[:10] or (entry["open"] and (not audit_only or entry["calls"] or entry["amount"]))):
             raise ValueError("unsettled or invalid ledger")
@@ -413,6 +415,8 @@ def select(rows, entries, task, day):
         isnews = r["kind"]=="news"
         if isnews!=(task=="news") and not (task in ("new","daily") and isnews):
             continue
+        if isnews and task in ("new","daily"):
+            continue  # News is handled by the evidence-bound wire stage.
         if task=="history" and not r.get("baseline") or task=="new" and r.get("baseline"):
             continue
         if task=="details" and not r.get("_licensed"):
@@ -526,7 +530,7 @@ def call(raw,key):
 
 
 def reserve(jobs, task, day):
-    which="gpt-6.1-terra" if task in ("precision","challenge") else MODEL
+    which="gpt-6.1-terra" if task in ("precision","challenge","synthesis") else MODEL
     if task not in ("study","study_tables","qreview","deep") and any(job["model"]!=which for _,job in jobs):
         raise ValueError("mixed models")
     return dict(day=day,model=which,price=PRICE,task=task,**({"notes":0} if task in ("insights","digest") else {}),open=sum(j["upper"] for r,j in jobs),
@@ -578,7 +582,11 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
                     bucket[k]+=v
                 try:
                     parsed=parse(r,job,reply)
-                    if aid:
+                    if bucket["task"] in ("wire","synthesis","matching"):
+                        from .bulletin import accept
+                        accept(job,parsed)
+                        bucket["abstracts"]+=1
+                    elif aid:
                         r["signals"]["note"]=parsed
                         bucket["notes"]+=1
                     else:

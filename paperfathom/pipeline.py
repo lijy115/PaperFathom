@@ -31,6 +31,20 @@ def inspect_text(text):
 
 
 def inspect_file(name, data):
+    if re.fullmatch(r"data/private/v\d+/[a-f0-9]{40}\.zip",name):
+        import io
+        from zipfile import ZipFile
+        with ZipFile(io.BytesIO(data)) as z:
+            if sum(i.file_size for i in z.infolist())>250_000_000:
+                raise ValueError("oversized backup")
+            for item in z.infolist():
+                key=item.filename
+                if "\\" in key or ".." in key.split("/") or key.startswith("/") or key.endswith(".zip"):
+                    raise ValueError("invalid backup entry")
+                inspect_text(key)
+                if not item.is_dir():
+                    inspect_file(key,z.read(item))
+        return
     if name.endswith(".png") and (name in {"web/share.png","site/share.png"} or name.startswith(("data/screens/", "data/live/", "web/previews/"))):
         if not data.startswith(b"\x89PNG\r\n\x1a\n"):
             raise ValueError("unexpected screenshot")
@@ -225,7 +239,7 @@ def by_source(args):
                 result.append((None, *collect(client,name,d,date.fromisoformat(right),None,offset,True)))
         return result
     if kind == "news":
-        width = policy["feed_days"] if kind == "news" else policy["daily_days"]
+        width = policy["sources"][name].get("window",policy["feed_days"])
         return [(None, *collect(client, name, end-timedelta(days=width-1), end))]
     if policy.get("targets_only") and name=="pubmed":
         queries=[]
@@ -315,7 +329,7 @@ def screen(groups, rules):
                 continue
             if item.get("kind") == "news":
                 cat = news_category(item, rules)
-                outlet = rules["sources"].get("daily_feeds",{}).get(item["source"],{})
+                outlet = rules["sources"]["sources"].get(item["source"],{})
                 if outlet.get("editorial"):
                     from .pulse import industry
                     from .publisher import link
@@ -323,7 +337,7 @@ def screen(groups, rules):
                     if not cat or not link(item["url"]):
                         audit["rejected"]["out_of_scope"] += 1
                         continue
-                    item["abstract"] = ""
+                    # Feed summaries stay in the local evidence store, outside the public projection.
                 elif item["source"] in rules["sources"].get("daily_feeds",{}) or item["source"]=="mit":
                     title = item["title"].lower()
                     signal = re.search(r"image|vision|video|multimodal|world model|robot|satellite|"
@@ -467,10 +481,6 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         policy["sources"].update(policy.get("extensions",{}))
     if news_only:
         policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="news"}
-        if os.getenv("PF_NEWS_LIGHT")=="1":
-            policy["sources"]={k:v for k,v in policy["sources"].items()
-                               if v.get("editorial")=="media" or k in ("openai","nvidia","github_blog","deepmind","aiblog")}
-            policy["feed_days"]=3
     if paper_only:
         policy["sources"] = {k:v for k,v in policy["sources"].items() if v["kind"]=="paper"}
     if pages is not None:
@@ -525,6 +535,12 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         medical=[k for k in ("TMI","MedIA","JBHI","Radiology","Medical Physics") if k in rules["watchlist"]["issn"]]
         name=medical[end.toordinal()%len(medical)]
         policy["clinical"]=("target/"+name,"ISSN "+rules["watchlist"]["issn"][name][0])
+    from .collector import prepare_feeds, feed_health
+    if daily or news_only:
+        with closing(connect(path)) as old:
+            prepare_feeds(policy,old,now,light=os.getenv("PF_NEWS_LIGHT")=="1")
+    if not policy["sources"]:
+        return None,None
     config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
     with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
         # Keep release feeds on the same GitHub host sequential.
@@ -555,6 +571,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
                                   warning_counts=Counter(w for x in scans for w in x.get("warnings",[])
                                                         if w in ("short page","missing title or link","unknown publication date")),
                                   quarantined=sum(x["rejected"].get("unsafe_metadata",0) for x in scans))
+            feed_health(policy,source,scans,stamp,health[source])
         meta = dict(version=(root / "VERSION").read_text().strip(), schema=1, collected_at=stamp,
                     started_at=now.isoformat(timespec="seconds"), batch=dest.name,
                     rule_versions={k: v["version"] for k,v in rules.items()},

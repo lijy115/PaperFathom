@@ -40,7 +40,7 @@ def link(value):
     if not u.hostname or u.username or u.password or u.query or not re.fullmatch(
             r"[a-z0-9.-]+\.[a-z]{2,}", u.hostname):
         return None
-    if u.hostname == "github.com" and not re.fullmatch(r"/[\w.-]+/[\w.-]+/?",u.path):
+    if u.hostname == "github.com" and not re.fullmatch(r"/[\w.-]+/[\w.-]+(?:/releases/tag/[\w.+-]+)?/?",u.path):
         return None
     return "https://"+u.hostname+u.path
 
@@ -48,14 +48,14 @@ def link(value):
 def public_row(raw, rules):
     if raw.get("_restored"):
         row = dict(raw["_restored"])
-        for key in ("signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
+        for key in ("story","check","verdicts","event_aliases","source_updated_at","signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
             if key in raw:
                 row[key] = raw[key]
         if raw.get("connections"):
             row["connections"]=raw["connections"]
         return row
     row = {k:raw[k] for k in FIELDS if raw.get(k) is not None}
-    for key in ("signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
+    for key in ("story","check","verdicts","event_aliases","source_updated_at","signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
         if key in raw:
             row[key]=raw[key]
     row["url"] = link(raw["url"])
@@ -120,8 +120,8 @@ def apply_edit(row,edits):
 
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""publisher_rule quartiles promoted url sources added date changed signals body_check quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
-        grade venue_code status versions event event_notice reports chains event_at action signal heat_parts progress heat heat_history beats samples attribution advances evidence_chains discussions latest_report publishers assessment
-        question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
+        grade venue_code status versions event event_aliases source_updated_at event_notice reports chains event_at action signal heat_parts progress heat heat_history beats samples attribution advances evidence_chains discussions latest_report publishers assessment
+        story check verdicts desk nature news_level eligible title_en brief_en source_type summary_from question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
         for k in ("first_indexed_at","first_fulltext_at","first_abstract_at"):
@@ -185,10 +185,14 @@ def validate_rows(rows):
                     or not isinstance(proposal["question"],str) or len(proposal["question"])>420):
                 raise ValueError("invalid hypothesis")
         for relation in row.get("links",[]):
-            if (set(relation)!={"id","by"} or relation["by"] not in ("arxiv_id","doi","repository","mention")
+            if (set(relation)!={"id","by"} or relation["by"] not in ("arxiv_id","doi","repository","mention","card")
                     or not re.fullmatch(r"(paper|news)-[a-f0-9]{24}",relation["id"])):
                 raise ValueError("invalid relation")
         if row.get("kind")=="news":
+            from .bulletin import metadata
+            metadata(row)
+            if any(not re.fullmatch("event-[0-9a-f]{24}",v) for v in row.get("event_aliases",[])):
+                raise ValueError("event aliases")
             record=row.get("attribution",{})
             if "event" in row and not re.fullmatch("event-[0-9a-f]{24}",row["event"]):
                 raise ValueError("event identity")
@@ -442,10 +446,13 @@ def views(site,catalog):
     events = [r for r in news if r["id"]==r["reports"][0]]
     sources = {}
     for r in events:
+        if not r.get("eligible"):
+            continue
         sources.setdefault(r["sources"][0],r)
-    picks=sorted(events,key=lambda r:r.get("heat",{}).get("72") or 0,reverse=True)[:2]
+    available=[r for r in events if r.get("eligible")]
+    picks=sorted(available,key=lambda r:r.get("heat",{}).get("72") or 0,reverse=True)[:2]
     picks.extend(r for r in list(sources.values())[:5] if r not in picks)
-    picks.extend(r for r in events[:5] if r not in picks)
+    picks.extend(r for r in available[:5] if r not in picks)
     focus = sorted((r for r in papers if r.get('focus') or r.get('level',0)>=3),key=lambda r:r.get('level',0),reverse=True)
     picks_today=set(catalog["issues"][0].get("stats",{}).get("picks",[])) if catalog["issues"] else set()
     focus.sort(key=lambda r:r["id"] not in picks_today)
@@ -465,7 +472,7 @@ def views(site,catalog):
     featured = {r["id"]:r for r in papers[:6]+focus[:4]+picks[:5]+projects[:4]}
     shell = {k:v for k,v in catalog.items() if k not in ("rows","issues","meta","pulse")}
     meta = catalog["meta"]
-    health = {k:{n:x for n,x in h.items() if n not in ("queue","identified")} for k,h in meta["health"].items()}
+    health = {k:{n:x for n,x in h.items() if n not in ("queue","identified","validators","feed_url","homepage","display_name","source_id","organization","last_attempt_at","last_success_at","last_content_at","failure_count","next_retry_at")} for k,h in meta["health"].items()}
     meta={**meta,"counts":{k:v for k,v in meta.get("counts",{}).items() if k not in ("matches","observations")}}
     entries = resources(rows)
     from .static import collections
@@ -539,10 +546,10 @@ def views(site,catalog):
     # Full series and provenance are scoped to the standalone event document.
     headlines=[]
     for item in news:
-        lean={k:v for k,v in item.items() if k not in ("heat_history","heat_parts","samples","ai")}
+        lean={k:v for k,v in item.items() if k not in ("heat_history","heat_parts","samples","ai","story","check","verdicts")}
         if item.get("ai"):
             lean["ai"]={"prompt":item["ai"]["prompt"],"basis":item["ai"]["basis"]}
-        lean["samples"]=item.get("samples",[])[-24:]
+        lean["samples"]=item.get("samples",[])[-2:]
         lean["heat_parts"]={k:v for k,v in item.get("heat_parts",{}).items() if k in ("24","72")}
         headlines.append(lean)
     shell.update(reading=write("reading",dict(issues=catalog["issues"],news=headlines,pulse=pulse,directory=shell.pop("directory",{}))),
@@ -556,7 +563,7 @@ def views(site,catalog):
     shell["rows"] = [{k:v for k,v in item.items() if k in (
         "id","kind","date","title","title_zh","sources","status","directions","domains","topics","authors",
         "repository","cards","reports","event_notice","venue_code","added","changed","version","focus",
-        "display_title","level","brief","ai_state","url","action","category","event")} for item in featured.values()]
+        "display_title","level","desk","nature","news_level","source_type","title_en","brief_en","eligible","event_at","latest_report","heat","chains","advances","brief","ai_state","url","action","category","event")} for item in featured.values()]
     for item in shell["rows"]:
         info=featured[item["id"]].get("quality",{})
         if "depth" in info:
@@ -598,7 +605,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
         if not latest:
             raise ValueError("run update before publishing")
         stamp, health = latest[0], json.loads(latest[1])
-        if not any(h["statuses"].get("ok") for h in health.values()):
+        if not any(h["statuses"].get("ok") or h["statuses"].get("unchanged") for h in health.values()):
             from .pipeline import isolated_failure
             source=folder/"public"
             if not (source/"manifest.json").is_file() or not isolated_failure(health,read_archive(source)[2]["meta"]["health"]):
@@ -663,7 +670,12 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                 r.setdefault("event","event-"+r["id"].split("-")[-1])
         community=project(folder/"public"/"pulse.json",rows)["events"]
         policy=dict(rules["scoring"]["event_attention"],sources=rules["sources"]["sources"])
-        reports = group([r for r in rows if r["kind"] == "news"],stamp,policy,community)
+        from .bulletin import merge_cache, prepare, promote
+        reports=[r for r in rows if r["kind"]=="news"]
+        merge_cache(reports,read_checked(folder/"public"/"newsroom.json"))
+        prepare(reports,policy)
+        group(reports,stamp,policy,community)
+        promote(reports)
         related(rows)
         for report in reports:
             db.execute("INSERT OR IGNORE INTO heat VALUES(?,?,?)",
@@ -744,6 +756,13 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
+        # Successful collection receipts only. Never backfill missing polling windows.
+        from .news import instant
+        hours=set(prior_meta.get("news_hours",[]))
+        for key,h in health.items():
+            if rules["sources"]["sources"].get(key,{}).get("kind")=="news" and h.get("last_success"):
+                hours.add(h["last_success"])
+        meta["news_hours"]=sorted(x for x in hours if 0<=(instant(stamp)-instant(x)).total_seconds()<90000)
         meta["tasks"]=tasks(health,old_tasks,rows,pulse,issues,rules["sources"]["sources"])
         from .health import freshness
         meta.update(counts=counts,metrics_version=2,resource_dates=dates,
@@ -781,4 +800,12 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                         raise ValueError("archive regression")
                 archive(target, rows, revisions, checks, meta)
                 read_archive(target)
+                # The archive owns final results. Keep only not-yet-ingested cache records.
+                pending=target/"newsroom.json"
+                if pending.exists():
+                    from .ai import write_checked
+                    missing=read_checked(pending)
+                    for r in reports:
+                        missing.pop(r["id"],None)
+                    write_checked(pending,missing)
     print("published", len(rows), "records", len(issues), "issues", len(revisions), "revisions",meta["gaps"],"gaps")

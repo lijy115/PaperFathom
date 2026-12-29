@@ -14,7 +14,7 @@ from http.client import HTTPException
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urljoin
+from urllib.parse import urlencode, urljoin, urlsplit, parse_qsl
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 
@@ -136,31 +136,160 @@ def parse_hf(data):
                    repository=x.get("githubRepo"))
 
 
+def feed_time(raw):
+    """Reject naive times. Never infer publication from fetch time or an Atom edit."""
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        if re.match(r"\s*\d{4}-", raw):
+            value = re.sub(r"\s*([TZ])\s*", r"\1", raw.strip())
+            stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        else:
+            stamp = parsedate_to_datetime(raw)
+        if stamp.tzinfo:
+            return stamp.astimezone(timezone.utc).isoformat()
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return None
+
+
+def feed_link(value):
+    value = clean(value)
+    if not value:
+        return None
+    try:
+        p = urlsplit(value)
+        if p.scheme not in ("https", "http") or not p.hostname or p.username or p.password:
+            return None
+        if p.query and all(k.lower().startswith(("utm_", "mc_")) or k in ("at_campaign", "at_medium") or
+                           (k in ("f", "src") and v == "rss") for k, v in
+                           parse_qsl(html.unescape(p.query), keep_blank_values=True, max_num_fields=20)):
+            value = p._replace(query="").geturl()
+        return value
+    except ValueError:
+        return None
+
+
 def parse_rss(data):
+    """Bound transient evidence. Public archives must never contain these source excerpts."""
     root = ET.fromstring(data)
-    if root.tag.rsplit("}",1)[-1]=="feed":
-        for item in root.findall("{*}entry"):
-            raw=item.findtext("{*}published") or item.findtext("{*}updated")
-            try:
-                parsed=datetime.fromisoformat((raw or "").replace("Z","+00:00"))
-                when=parsed.astimezone(timezone.utc).isoformat() if parsed.tzinfo else None
-            except (ValueError, OverflowError):
-                when=None
-            url=next((a.get("href") for a in item.findall("{*}link") if a.get("rel","alternate")=="alternate"),None)
-            yield dict(title=plaintext(item.findtext("{*}title")),url=clean(url),
-                       abstract=plaintext(item.findtext("{*}summary")),published_at=when,kind="news")
-        return
-    if root.find("channel") is None:
+    atom = root.tag.rsplit("}", 1)[-1] == "feed"
+    if atom:
+        items = root.findall("{*}entry")
+    elif root.find("{*}channel") is not None:
+        items = root.findall("{*}channel/{*}item") or root.findall("{*}item")
+    else:
         raise ValueError("RSS channel")
-    for item in root.findall("channel/item"):
-        raw = item.findtext("pubDate")
-        try:
-            stamp = parsedate_to_datetime(raw) if raw else None
-            when = stamp.astimezone(timezone.utc).isoformat() if stamp and stamp.tzinfo else None
-        except (ValueError, TypeError, OverflowError):
-            when = None
-        yield dict(title=plaintext(item.findtext("title")), url=clean(item.findtext("link")),
-                   abstract=plaintext(item.findtext("description")), published_at=when, kind="news")
+    for item in items:
+        if atom:
+            url = next((a.get("href") for a in item.findall("{*}link")
+                        if a.get("rel", "alternate") == "alternate"), None)
+            raw = item.findtext("{*}published")
+            updated = feed_time(item.findtext("{*}updated"))
+            summary = item.findtext("{*}summary") or item.findtext("{*}content")
+        else:
+            url = item.findtext("{*}link")
+            raw = item.findtext("{*}pubDate") or item.findtext("{*}date")
+            updated = None
+            summary = item.findtext("{*}description")
+        stamp = feed_time(raw)
+        row = dict(title=plaintext(item.findtext("{*}title")), url=feed_link(url),
+                   abstract=(plaintext((summary or "")[:8192]) or "")[:800],
+                   published_at=stamp, kind="news")
+        if updated and updated != stamp:
+            row["source_updated_at"] = updated
+        yield row
+
+
+def parse_releases(data, url):
+    """GitHub's Atom feed reports update time only. Require a public release timestamp."""
+    releases = json.loads(data)
+    if not isinstance(releases, list):
+        raise ValueError("release list")
+    project = urlsplit(url).path.split("/")[2:4]
+    prefix = "https://github.com/" + "/".join(project) + "/releases/tag/"
+    for item in releases:
+        link = feed_link(item.get("html_url"))
+        if item.get("draft") or item.get("prerelease") or not link or not link.lower().startswith(prefix.lower()):
+            continue
+        yield dict(title=clean(item.get("name") or item.get("tag_name")), url=link,
+                   abstract=(plaintext((item.get("body") or "")[:8192]) or "")[:800],
+                   published_at=feed_time(item.get("published_at")), kind="news")
+
+
+def feed_validators(headers):
+    """Only cache a short, syntactically valid HTTP validator. Never store cookies."""
+    values = {}
+    tag = headers.get("ETag", "")
+    if (isinstance(tag, str) and re.fullmatch(r'(?:W/)?"[a-zA-Z0-9._=:-]{1,96}"', tag)
+            and not re.search(r"sk-|gh[pousr]_|github_pat_", tag, re.I)):
+        values["ETag"] = tag
+    modified = headers.get("Last-Modified", "")
+    if (isinstance(modified, str) and re.fullmatch(r"[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} "
+                                                   r"\d{2}:\d{2}:\d{2} GMT", modified)
+            and feed_time(modified)):
+        values["Last-Modified"] = modified
+    return values
+
+
+def prepare_feeds(policy, db, now, light=False):
+    """Restore per-endpoint validators from the last accepted snapshot and respect backoff."""
+    sources = policy["sources"]
+    wanted = {name for name, spec in sources.items() if spec["kind"] == "news"}
+    history = {}
+    if wanted and db is not None:
+        for payload, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
+            for name, state in json.loads(payload).items():
+                if name in wanted:
+                    history.setdefault(name, state)
+            if history.keys() >= wanted:
+                break
+    for name in wanted:
+        spec = sources[name]
+        old = history.get(name, {})
+        if old.get("feed_url", spec["url"]) != spec["url"]:
+            old = {}
+        retry = old.get("next_retry")
+        if (not spec.get("enabled", True) or (light and spec.get("priority", 2) != 1)
+                or (retry and datetime.fromisoformat(retry) > now)):
+            del sources[name]
+            continue
+        spec = sources[name] = dict(spec)
+        spec.pop("window", None)
+        spec.pop("validators", None)
+        if old.get("last_success") and not old.get("failures"):
+            last = datetime.fromisoformat(old["last_success"])
+            spec["window"] = min(policy["feed_days"], max(3, (now.date() - last.date()).days + 2))
+        elif light and not old.get("failures"):
+            spec["window"] = min(policy["feed_days"], 3)
+        # Force a full refresh daily, on window expansion or after any failure.
+        parsed = old.get("last_parsed")
+        if (parsed and not old.get("failures") and old.get("feed_url") and
+                old.get("feed_days", 0) >= spec.get("window", policy["feed_days"]) and
+                now - datetime.fromisoformat(parsed) < timedelta(hours=24)):
+            spec["validators"] = feed_validators(old.get("validators", {}))
+
+
+def feed_health(policy, name, scans, stamp, state):
+    """Keep collection, relevant records, newly indexed items and unchanged feeds distinct."""
+    spec = policy["sources"][name]
+    if spec["kind"] != "news":
+        return
+    state.update(source_id=name, display_name=spec["label"], homepage=spec.get("homepage"),
+                 feed_url=spec["url"], source_type=spec.get("source_type", "official"),
+                 language=spec.get("language", "en"), organization=spec.get("org", spec["label"]),
+                 category=spec.get("category"), priority=spec.get("priority", 2), enabled=True,
+                 last_attempt_at=state.get("checked_at", stamp), last_success_at=state.get("last_success"),
+                 last_content_at=state.get("latest_content"), failure_count=state.get("failures", 0),
+                 last_error=next(iter(state.get("errors", {})), None), next_retry_at=state.get("next_retry"),
+                 parsed_count=sum(s.get("total") or 0 for s in scans),
+                 relevant_count=sum(s.get("kept", 0) for s in scans),
+                 feed_days=spec.get("window", policy["feed_days"]))
+    for scan in scans:
+        if scan["status"] == "unchanged":
+            state.update(state="unchanged", validators=spec.get("validators", {}))
+        elif scan["status"] == "ok" and scan.get("calls"):
+            state["validators"] = scan["calls"][-1].get("validators", {})
 
 
 class BudgetError(Exception):
@@ -245,6 +374,9 @@ class Client:
         if params:
             url += "?" + urlencode(params)
         req = Request(url, headers={"User-Agent": "PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
+        if spec["kind"] == "news" and url == spec["url"]:
+            for key, value in feed_validators(spec.get("validators", {})).items():
+                req.add_header("If-None-Match" if key == "ETag" else "If-Modified-Since", value)
         retries = spec.get("retries",self.policy["retries"])
         for attempt in range(1 + retries):
             if (len(self.calls) >= self.policy.get("request_budget", 100)
@@ -258,6 +390,8 @@ class Client:
             try:
                 with urlopen(req, timeout=spec.get("timeout",self.policy["timeout"])) as response:
                     call["status"] = response.status
+                    if spec["kind"] == "news":
+                        call["validators"] = feed_validators(response.headers)
                     return decode_body(response.read(12_000_001))
             except (OSError, HTTPError, HTTPException) as exc:
                 call["error"] = error_code(exc)
@@ -269,7 +403,8 @@ class Client:
                     if name == "hf" and exc.code == 400 and b"must be less than or equal to" in exc.read(512):
                         call["date_unavailable"] = True
                     exc.close()
-                    if wait > 60 or (name=="arxiv" and exc.code==429 and self.policy.get("incremental")):
+                    if wait > 60 or (exc.code == 429 and (spec["kind"] == "news" or
+                                                         (name == "arxiv" and self.policy.get("incremental")))):
                         self.blocked[name] = exc
                         raise
                     retry = max(retry, wait)
@@ -400,18 +535,34 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
     page_size = client.policy["page_size"]
     try:
         if spec["kind"] == "news":
-            data = list(parse_rss(client.get(name)))
+            if spec.get("window"):
+                start = end - timedelta(days=spec["window"] - 1)
+                audit["start"] = str(start)
+            payload = client.get(name)
+            data = list(parse_releases(payload, spec["url"]) if spec.get("release") else parse_rss(payload))
             audit["total"] = len(data)
-            audit["latest"]=max((x["published_at"] for x in data if x["published_at"]),default=None)
+            if not data and not spec.get("release"):
+                raise ValueError("empty feed")
+            now = datetime.now(timezone.utc)
+            dated = []
             for row in data:
                 if spec.get("release") and not re.search(r"github\.com/[^/]+/[^/]+/releases/tag/",row["url"] or ""):
                     continue
-                if spec.get("editorial"):
-                    row["abstract"]=""
                 if not row["published_at"]:
                     audit["warnings"].append("unknown publication date")
-                elif start <= date.fromisoformat(row["published_at"][:10]) <= end:
-                    append([row], 1)
+                elif datetime.fromisoformat(row["published_at"]) > now:
+                    audit["warnings"].append("future publication date")
+                elif row["title"] and row["url"] and not contains_contact(row["title"] + " " + row["url"]):
+                    dated.append(row["published_at"])
+                    if start <= date.fromisoformat(row["published_at"][:10]) <= end:
+                        if contains_contact(row["abstract"]):
+                            row["abstract"] = ""
+                        append([row], 1)
+                else:
+                    audit["warnings"].append("missing title or link")
+            if not dated and data:
+                raise ValueError("invalid feed")
+            audit["latest"] = max(dated, default=None)
         elif name == "hf":
             for i in range((end-start).days+1):
                 day = end - timedelta(days=i)

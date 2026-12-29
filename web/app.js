@@ -21,6 +21,7 @@ function toast(s,duration=2400){
 function persist(){try{localStorage.setItem('pf1',JSON.stringify(prefs))}catch{toast(t('无法写入浏览器存储','Browser storage unavailable'))}}
 const paused=()=>prefs.pause||globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches||globalThis.navigator?.hardwareConcurrency<=2
 const icons={
+expand:'M5 9l7 7 7-7',
 info:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M11 11h1v6h1 M12 7v.5',
 bell:'M4 17h16l-2-4V9A6 6 0 0 0 6 9v4z M10 20q2 3 4 0 M12 3V2',
 options:'M5 12h.2m6.7 0h.2m6.7 0h.2',
@@ -155,7 +156,7 @@ const stamp=s=>s?new Date(s).toLocaleString(t('zh-CN','en-GB'),{timeZone:'Asia/S
 const axes={A01:'Computer vision',A02:'Multimodal AI',A03:'World models',A04:'Vision foundation models',A05:'Generative AI',A06:'Spatial intelligence',A07:'Video understanding',A08:'Embodied AI',A09:'Efficient models',A10:'Trustworthy vision',B01:'General',B02:'Medical imaging',B03:'Remote sensing',B04:'Vertical applications',B05:'Cross-domain',B00:'Unresolved'}
 const label=k=>en()?axes[k]||term(k):({B02:'医学影像',B03:'遥感影像'}[k]||db.axes.A[k]||db.axes.B[k]||k)
 const status=k=>({accepted:t('已接收','Accepted'),published:t('正式发表','Published'),preprint:t('预印本','Preprint'),notice:t('更正或撤回通知','Editorial notice'),unknown:t('状态待核','Unverified')})[k]
-const nav=()=>({home:t('总览','Overview'),daily:t('今日日报','Daily Digest'),news:t('热点新闻','Top Stories'),trending:t('实时动态','Live Feed'),papers:t('学术论文','Papers'),code:t('开源资源','Open Source'),saved:t('我的收藏','My Library')})
+const nav=()=>({home:t('总览','Overview'),daily:t('今日日报','Daily Digest'),news:t('热点新闻','Top Stories'),trending:t('实时快讯','Live Feed'),papers:t('学术论文','Papers'),code:t('开源资源','Open Source'),saved:t('我的收藏','My Library')})
 const sub=()=>({git:'GitHub',mail:t('邮件订阅','Subscribe'),thanks:t('致谢','Credits'),feedback:t('反馈','Feedback')})
 // Derived work such as Crossref reference expansion cannot compensate for an unavailable source.
 function healthySources(sources,health={}){
@@ -187,12 +188,13 @@ function save(x){let on=prefs.saved.includes(x.id);return button('save',icon('sa
 const tags=x=>'<div class="tags">'+[...x.directions.slice(0,2),...x.domains.filter(k=>k!=='B01')].map(k=>link(url('papers',{[k[0]]:k}),esc(label(k)),k[0])).join('')+
 (x.repository?link(x.repository,icon('git')+' GitHub','git'):'')+'</div>'
 const heat=x=>x.heat?.[q.hours||'720']
-const newsInfo=x=>'<p class="guide">'+esc(term(x.category))+(x.action?' · '+esc(x.action):'')+(x.event_at!==x.published_at?t(' · 进展 ',' · Progress ')+stamp(x.event_at):'')+' · '+(x.evidence_chains||x.chains)+t(' 条来源链',' source chains')+(heat(x)!=null?' · '+t('关注度 ','Attention ')+heat(x)+' / '+(q.hours||720)+' h':'')+'</p>'
+const newsInfo=x=>'<p class="guide">'+esc(deskName(deskOf(x)))+(x.action?' · '+esc(x.action):'')+(x.event_at!==x.published_at?t(' · 进展 ',' · Progress ')+stamp(x.event_at):'')+' · '+(x.evidence_chains||x.chains)+t(' 条来源链',' source chains')+(heat(x)!=null?' · '+t('关注度 ','Attention ')+heat(x)+' / '+(q.hours||720)+' h':'')+'</p>'
 const levels=()=>t(['范围外','候选复核','正式收录','重点推荐','优先阅读'],['Outside scope','Under review','Indexed','Recommended','Priority read'])
 const priority=x=>(x.level||0)+0.7*[...(x.domains||[]),...(x.directions||[]),...(x.topics||[])].some(k=>prefs.interests.includes(k))
 const warned=x=>x.status==='notice'||x.event_notice||['withdrawal','correction'].includes(x.action)
 function quick(x){
  if(x.event_notice)return '<p class="why">'+link(url('news/'+x.event_notice),t('发布方已更新说明，查看原始通知','Read the publisher update'))+'</p>'
+ if(x.kind==='news')return x.news_level!=='E0'&&briefOf(x)?'<p class="reading">'+esc(briefOf(x))+'</p>':''
  if(en()||!x.brief)return ''
  return '<p class="reading"><span>AI · '+(x.ai_state==='completed'?'摘要':'题名')+'</span>'+esc(x.brief.replaceAll('\\%','%'))+'</p>'
 }
@@ -212,9 +214,9 @@ function card(x,mini=false){
  const paper=x.kind==='paper',res=x.kind==='resource',isNews=x.kind==='news'
  const issuePick=paper&&!x.publisher_rule&&db.issues[0]?.stats?.picks?.includes(x.id)
  let info=paper?[x.publisher_rule?t(x.publisher_rule==='pending'?'出版待核':'已排除 · MDPI',x.publisher_rule==='pending'?'Publisher pending':'Excluded · MDPI'):issuePick?t('本期精选','Issue pick'):levels()[x.level],depthName(x),x.venue_code||source(x),status(x.status),x.date,x.version,x.track&&x.track!=='unknown'?x.track:null]:[res?(x.hub?'Hugging Face · '+x.hub.kind:'GitHub'):source(x),res?t('观测 ','Observed ')+(x.added||'—'):x.date]
- return '<article class="'+(mini?'mini':isNews?'report':paper?'study':'resource')+'">'+save(x)+'<div class="meta">'+(isNews&&q.mode==='hot'?'<b class="number">'+String(last.indexOf(x)+1+12*((+q.page||1)-1)).padStart(2,'0')+'</b>':'')+info.filter(Boolean).map(s=>'<span>'+esc(s)+'</span>').join('')+(prefs.read.includes(x.id)?icon('check'):'')+'</div><h3>'+link(path(x),esc(en()||res?x.title:x.title_zh||x.title))+'</h3>'+(!en()&&x.title_zh&&!res?'<p>'+esc(x.title)+'</p>':'')+
+ return '<article class="'+(mini?'mini':isNews?'report':paper?'study':'resource')+'">'+save(x)+'<div class="meta">'+(isNews&&q.mode==='hot'?'<b class="number">'+String(last.indexOf(x)+1+12*((+q.page||1)-1)).padStart(2,'0')+'</b>':'')+info.filter(Boolean).map(s=>'<span>'+esc(s)+'</span>').join('')+(prefs.read.includes(x.id)?icon('check'):'')+'</div><h3>'+link(path(x),(res?esc(x.title):titleOf(x)))+'</h3>'+(!en()&&x.title_zh&&!res?'<p>'+esc(x.title)+'</p>':'')+
  (res?'<p>'+esc(x.paper.title)+'</p><p class="guide">'+repoInfo(x)+'</p>':paper&&x.authors.length?'<p>'+esc(x.authors.slice(0,3).join(', '))+(x.authors.length>3?' et al.':'')+'</p>':'')+
- (!res?quick(x):'')+(!mini&&paper?(!en()&&x.level>=3&&x.reason!==x.brief?'<p class="why">'+esc(x.reason)+'</p>':'')+(!x.brief?guide(x):''):isNews?newsInfo(x):'')+tags(x)+(!mini?'<div class="actions">'+link(x.url,t('原文','Source')+icon('up'))+(x.pdf?link(x.pdf,'PDF'+icon('up')):'')+materials(x)+link(path(x),x.ai_state==='completed'?t('AI 解读','AI analysis'):t('查看详情','Details'))+button('read',prefs.read.includes(x.id)?t('标为未读','Mark unread'):t('标为已读','Mark read'),x.id)+button('queue',prefs.queue.includes(x.id)?t('移出待读','Remove from queue'):t('待读','Read later'),x.id)+(paper?'<details class="cite"><summary>'+t('引用','Cite')+'</summary>'+button('bib','BibTeX',x.id)+button('ris','RIS',x.id)+'</details>':'')+'</div>':'')+'</article>'
+ (!res?quick(x):'')+(!mini&&paper?(!en()&&x.level>=3&&x.reason!==x.brief?'<p class="why">'+esc(x.reason)+'</p>':'')+(!x.brief?guide(x):''):isNews?newsInfo(x):'')+tags(x)+(!mini?'<div class="actions">'+link(x.url,t('原文','Source')+icon('up'))+(x.pdf?link(x.pdf,'PDF'+icon('up')):'')+materials(x)+(isNews&&x.event?button('quick',t('速读','Preview'),x.reports[0]):'')+link(path(x),!isNews&&x.ai_state==='completed'?t('AI 解读','AI analysis'):t('查看详情','Details'))+button('read',prefs.read.includes(x.id)?t('标为未读','Mark unread'):t('标为已读','Mark read'),x.id)+button('queue',prefs.queue.includes(x.id)?t('移出待读','Remove from queue'):t('待读','Read later'),x.id)+(paper?'<details class="cite"><summary>'+t('引用','Cite')+'</summary>'+button('bib','BibTeX',x.id)+button('ris','RIS',x.id)+'</details>':'')+'</div>':'')+'</article>'
 }
 function reading(x){
  const s=x.deep,u=s.doi?'https://pmc.ncbi.nlm.nih.gov/articles/'+encodeURIComponent(s.code.split('.')[0])+'/':'https://arxiv.org/html/'+encodeURIComponent(s.code)
@@ -309,12 +311,62 @@ function pulseDetail(x){
  [...x.papers,x.news].filter(k=>k&&map[k]).map(k=>'<p>'+link(map[k].kind==="news"&&map[k].event?eventUrl(map[k]):path(map[k]),esc(map[k].title))+'</p>').join('')+'</section>'
 }
 const eventUrl=(x,opt={})=>url('events/'+x.event,route==='trending'||q.via==='live'?{...opt,via:'live'}:opt)
-const titleOf=x=>esc(en()?x.title:x.title_zh||x.title)
-const lowValue=x=>/financial (services|management)|customer story|procurement|smartphone|gaming|rtx 50|财务管理|轻薄|手机|预约|预热|争议言论|优惠|限时|补贴|员工偷|获刑|小方块|sales figures/i.test(x.title)
+const desks={'人工智能':'AI','机器人与具身智能':'Robotics','芯片与算力':'Computing','工业科技':'Industry','医学科技':'Health','遥感与航天':'Space','开源与开发':'Open source','世界模型':'World models','计算机视觉':'Computer vision','科研前沿':'Research','企业动态':'Business','政策与产业':'Policy'}
+const natures={'官方发布':'Official','媒体报道':'Media','科研成果':'Research','产品发布':'Product','开源发布':'Open release','社区讨论':'Community','产业动态':'Industry','未证实消息':'Unconfirmed'}
+const sourceTypes=()=>({official:t('官方发布','Official'),media:t('科技媒体','Media'),research:t('研究机构','Research'),community:t('社交社区','Community'),opensource:t('开源平台','Open platforms')})
+const deskOf=x=>x.desk||x.category
+const deskName=d=>en()?(desks[d]||term(d)):d
+const titleOf=x=>esc(en()?x.title_en||x.title:x.title_zh||x.title)
+const briefOf=x=>en()?x.brief_en||x.brief:x.brief||x.brief_en
+const eligible=x=>!!(x?.eligible&&x.news_level!=='E0'&&x.reports?.[0]===x.id&&briefOf(x)?.trim())
 const reportsOf=x=>(x.reports||[x.id]).map(k=>map[k]).filter(Boolean)
+const when=x=>x.event_at||x.published_at
+const newest=(a,b)=>Date.parse(when(b))-Date.parse(when(a))||a.id.localeCompare(b.id)
+const groupOf=x=>x.attribution?.org||source(x)
+const outletsOf=rows=>new Set(rows.filter(r=>!r.attribution?.copy).map(groupOf))
+const hasEvent=(x,key)=>x.event===key||x.event_aliases?.includes(key)
+const deskLabel=x=>'<span class="desk">'+esc(deskName(deskOf(x)))+'</span>'+(x.nature?'<span class="nature '+(x.nature==='未证实消息'?'rumor':x.nature==='官方发布'?'official':'')+'">'+esc(en()?natures[x.nature]||x.nature:x.nature)+'</span>':'')
 function mediaStack(x){
- const names=[...new Set(reportsOf(x).map(source))]
- return '<a class="outlets" href="'+eventUrl(x,{tab:'timeline'})+'">'+names.slice(0,4).map(n=>'<i title="'+esc(n)+'">'+esc(n.slice(0,2))+'</i>').join('')+(names.length>4?'+'+(names.length-4):'')+'<span>'+names.length+t(' 来源',' outlets')+' · '+x.reports.length+t(' 报道',' reports')+' · '+(x.advances?.length||0)+t(' 进展',' updates')+'</span></a>'
+ const rows=reportsOf(x),names=[...new Set(rows.flatMap(y=>y.sources).map(k=>db.sources[k]||k))]
+ const count=x.chains??outletsOf(rows).size,updates=x.advances?.length
+ const total=x.reports.length
+ const stats=[count?count+t(' 独立来源',count===1?' independent source':' independent sources'):'',total+t(' 篇报道',total===1?' report':' reports'),updates?updates+t(' 次进展',updates===1?' update':' updates'):''].filter(Boolean)
+ const badges=names.slice(0,4).map(n=>'<i title="'+esc(n)+'">'+esc(Array.from(n).slice(0,2).join(''))+'</i>').join('')
+ return '<a class="outlets" href="'+esc(eventUrl(x,{tab:'timeline'}))+'">'+badges+(names.length>4?'+'+(names.length-4):'')+'<span>'+stats.join(' · ')+'</span></a>'
+}
+// Only independent reports and genuine developments change an event's read state.
+function markers(x,rows=reportsOf(x)){
+ const seen=new Set(),updates=[]
+ for(const r of rows.sort((a,b)=>Date.parse(a.published_at)-Date.parse(b.published_at))){
+  const org=groupOf(r)
+  if(x.advances?.includes(r.id)||!r.attribution?.copy&&!seen.has(org))updates.push(r.id)
+  if(!r.attribution?.copy)seen.add(org)
+ }
+ return updates
+}
+function validWatch(v){
+ return v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).filter(([k,a])=>/^[\w-]{2,96}$/.test(k)&&Array.isArray(a)&&a.every(s=>typeof s==='string'&&/^news-[a-f0-9]{24}$/.test(s)))):{}
+}
+prefs.watch=validWatch(prefs.watch)
+const watchKey=x=>[x.event,...x.event_aliases||[]].find(k=>Object.hasOwn(prefs.watch,k))
+const unreadEvent=(x,rows)=>markers(x,rows).filter(id=>!(prefs.watch[watchKey(x)]||[]).includes(id)).length
+function recordWatch(x,on=true){
+ for(const key of [x.event,...x.event_aliases||[]])delete prefs.watch[key]
+ if(on)prefs.watch[x.event]=markers(x)
+ persist()
+}
+function watchButton(x){
+ const active=watchKey(x),name=active?t('取消关注','Unfollow'):t('关注事件','Follow')
+ return button('watch',icon(active?'check':'bell')+name,x.id,active?'following':'',name)
+}
+function watchList(){
+ const rows=news.filter(watchKey).sort((a,b)=>unreadEvent(b)-unreadEvent(a)||newest(a,b))
+ last=rows
+ return '<section class="watch-list">'+(rows.map(x=>{
+  const n=unreadEvent(x)
+  return '<article>'+save(x)+'<small>'+esc(deskName(deskOf(x)))+' · '+t('最近报道 ','Latest report ')+stamp(x.latest_report)+'</small><h3>'+link(eventUrl(x),titleOf(x))+'</h3>'+
+   '<div class="actions">'+(n?'<b class="unseen">'+n+t(' 条未读进展',' unread updates')+'</b>':'<small>'+t('已读','Up to date')+'</small>')+link(eventUrl(x,{tab:'timeline',latest:'1'}),t('最新进展','Latest update')+icon('arr'))+watchButton(x)+'</div></article>'
+ }).join('')||'<p>'+t('关注事件后，新进展会出现在这里。','Follow an event to see its updates here.')+' '+link(url('news'),nav().news+' ↗')+'</p>')+'</section>'
 }
 function samples(x,h,col=1,large=false){
  const pts=(x.samples||[]).filter(p=>Date.parse(db.meta.stamp)-Date.parse(p[0])<=h*36e5)
@@ -333,105 +385,252 @@ function samples(x,h,col=1,large=false){
  return '<div class="tide '+(large?'full':'')+'"><svg viewBox="0 0 300 80" role="img" aria-label="'+t('观测序列','Samples')+'">'+chart+'</svg><small>'+(diff>0?'↑ +':diff<0?'↓ ':'― ')+(+diff.toFixed(2))+(large?'':t(' · 30天口径',' · 30d score'))+(large?' · '+t('峰值 ','Peak ')+Math.max(...pts.map(p=>p[col]))+' · '+stamp(pts[0][0])+' — '+stamp(pts.at(-1)[0])+(gap?t(' · 采样缺口',' · Gaps'):''):'')+'</small></div>'
 }
 function overviewNote(x){
- const r=reportsOf(x),multi=x.ai?.prompt==='zh-6'&&r.length>1
- return '<div class="evnote"><b>'+(multi?t('AI 多来源题名归纳','AI · combined headlines'):x.ai?t('AI 题名简讯','AI · headline'):t('题名线索','Headline only'))+'</b><p>'+esc(x.brief||x.title)+'</p><small>'+t('报道说法待原始材料核验。','Reported claims require verification.')+'</small><div class="actions">'+r.map((y,i)=>link(y.url,'['+(i+1)+'] '+esc(source(y)))).join('')+'</div></div>'
+ const r=reportsOf(x),s=map[x.summary_from]?.story||x.story||{}
+ const entry=k=>en()?s[k+'_en']||s[k]:s[k]||s[k+'_en']
+ const notes=[['overview','事件概览','Summary'],['highlights','核心看点','Key points'],['reason','为什么值得关注','Why it matters'],['impact','可能影响 · 研判','Possible implications']].filter(([k])=>entry(k))
+ const level=x.news_level||'E0'
+ const basis={E0:t('材料待补查','Awaiting evidence'),E1:t('来源简讯','Source brief'),E2:t('有据摘要','Documented summary'),E3:t('多源解读','Multi-source reading')}
+ const refs=(s.refs||[]).map(k=>map[k]).filter(a=>a&&r.includes(a))
+ const note=notes.length?notes.map(([k,z,e])=>'<h3>'+t(z,e)+'</h3><p>'+esc(entry(k))+'</p>').join(''):
+  level!=='E0'&&briefOf(x)?'<p>'+esc(briefOf(x))+'</p>':'<p>'+t('目前仅有题名，等待补充可核实的材料。','Headline only. More evidence is needed.')+'</p>'
+ const uncertain=x.nature==='未证实消息'?'<p class="alert">'+t('尚未获得独立确认。','Not independently confirmed.')+'</p>':''
+ return '<div id="news-reading" class="evnote"><b>'+(s.model&&notes.length?t('AI 解读','AI analysis')+' · ':'')+esc(level)+' · '+esc(basis[level])+'</b>'+uncertain+note+
+  (s.model&&notes.length?'<small>'+esc(s.model)+' · '+stamp(s.at)+'</small>':'')+'</div>'+
+  '<h2>'+t('信息来源与参考材料','Sources & references')+'</h2><ol class="evidence-links">'+(refs.length?refs:r).map(y=>'<li>'+link(y.url,esc(source(y))+' · '+esc(y.title)+icon('up'))+'</li>').join('')+'</ol>'
 }
 function boardCard(x,i,h,live=false){
- const points=x.heat?.[h],latest=map[x.advances?.at(-1)]||x
- return '<article class="story s'+i+'" tabindex="0"><div class="place">'+(live?stamp(x.latest_report).slice(-5):'No.'+String(i+1).padStart(2,'0'))+'</div><div class="storycopy"><div class="eyebrow"> '+esc(en()?source(x):x.category)+' · '+stamp(x.latest_report)+' UTC+8</div><h3>'+link(eventUrl(x),titleOf(latest))+'</h3>'+
- (x.brief&&!en()&&(live||i<3)?'<p class="story-blurb">'+esc(x.brief)+'</p>':'')+mediaStack(x)+
- '<div class="actions"><details><summary>'+t('解读与出处','Reading & sources')+'</summary>'+overviewNote(x)+'</details>'+link(eventUrl(x),t('事件详情','Event'))+button('quick',t('速读','Preview'),x.id)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'</div></div>'+
- '<div class="scorebox"><strong>'+(points??'—')+'</strong><small>'+t('关注度','Attention')+'</small>'+samples(x,h)+'<small>'+t('24h 新来源 ','New · 24h ')+(x.heat_parts?.[24]?.added??'—')+'</small></div></article>'
+ const points=x.heat?.[h]
+ const date=when(x),clock=stamp(date).slice(-5)
+ const time='<time datetime="'+esc(date)+'" title="'+esc(date)+'">'+(live?clock:stamp(date))+'</time>'
+ const score=points==null?'':'<div class="scorebox"><small>'+t('关注度','Attention')+'</small><strong>'+points+'</strong>'+(!live?samples(x,h):'')+'</div>'
+ const ai=t('AI 解读','AI analysis')
+ return '<article class="story s'+i+'" tabindex="0" data-event="'+esc(x.event)+'"><div class="place">'+(live?time:'No.'+String(i+1).padStart(2,'0'))+'</div><div class="eyebrow">'+deskLabel(x)+(live?'':time)+'</div>'+score+
+ '<div class="storycopy"><h3>'+link(eventUrl(x),titleOf(x))+'</h3><p class="story-blurb">'+esc(briefOf(x))+'</p></div>'+
+ '<div class="storyfoot">'+mediaStack(x)+'<div class="actions">'+button('analysis',ai,x.id,'read-news')+link(eventUrl(x),t('事件详情','Details'))+
+ (live?link(x.url,t('原文','Source')+icon('up')):'')+button('quick',t('速读','Preview'),x.id)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'</div></div></article>'
 }
 function windowLinks(name,range,h,params=q){
  return '<div class="tabs periods">'+range.map(n=>link(url(name,{...params,hours:n,page:1}),n>24?n/24+' d':n+' h',n===h?'selected':'')).join('')+'</div>'
 }
 function headlines(){
  const h=[24,72,168,720].includes(+q.hours)?+q.hours:72
- const picks=news.filter(x=>!lowValue(x)&&x.heat?.[h]!=null).sort((a,b)=>b.heat[h]-a.heat[h]||b.latest_report.localeCompare(a.latest_report)).slice(0,10)
+ const picks=news.filter(x=>eligible(x)&&x.heat?.[h]!=null).sort((a,b)=>b.heat[h]-a.heat[h]||newest(a,b)).slice(0,10)
  const reports=picks.flatMap(reportsOf)
- return head(t('热点新闻','Top stories')+' · TOP 10',stamp(db.meta.stamp)+' UTC+8 · '+new Set(reports.map(source)).size+t(' 媒体与机构',' outlets')+' · '+reports.length+t(' 报道',' reports')+' · '+picks.flatMap(x=>x.discussions||[]).length+t(' 讨论',' discussions'),link(url('news',{mode:'archive'}),t('事件归档','Archive')))+
- windowLinks('news',[24,72,168],h)+'<div class="ranking">'+(picks.map((x,i)=>boardCard(x,i,h)).join('')||'<p>'+t('本窗口暂无合格事件','No eligible events')+'</p>')+'</div>'
+ const more=news.filter(x=>eligible(x)&&!picks.includes(x)).sort(newest).slice(0,3)
+ const archive=link(url('news',{mode:'archive'}),t('事件归档','Event archive')+icon('arr'),'more')
+ const end=picks.length%2===0&&picks.length?'<div class="archive-cell">'+archive+more.map(x=>link(eventUrl(x),'<small>'+stamp(when(x))+'</small> '+titleOf(x))).join('')+'</div>':''
+ return head(nav().news+' · TOP 10',stamp(db.meta.stamp)+' UTC+8 · '+outletsOf(reports).size+t(' 独立机构',' organizations')+' · '+reports.length+t(' 报道',' reports'),archive)+
+ windowLinks('news',[24,72,168],h)+'<div class="ranking">'+(picks.map((x,i)=>boardCard(x,i,h)).join('')||'<p>'+t('本窗口暂无合格事件','No eligible events')+'</p>')+end+'</div>'
 }
 function streamTabs(){
- return '<div class="tabs">'+[['',t('全部动态','All updates')],['live',t('实时新闻','Live news')],...['GitHub','Hugging Face','Hacker News'].map(s=>[s,s])].map(([k,v])=>link(url('trending',k==='live'?{mode:k}:k?{platform:k}:{}),v,k===(q.mode==='live'?'live':q.platform||'')?'selected':'')).join('')+'</div>'
+ return '<div class="tabs">'+[['',nav().trending],['hot',t('平台热门','Platform charts')],...['GitHub','Hugging Face','Hacker News'].map(s=>[s,s])].map(([k,v])=>link(url('trending',k==='hot'?{mode:k}:k?{platform:k}:{}),v,k===(q.platform||'hot')?'selected':'')).join('')+'</div>'
+}
+const feedURL=opts=>url('trending',Object.fromEntries(Object.entries({...q,page:'',bucket:'',...opts}).filter(([,v])=>v)))
+function pulseHours(rows,asOf){
+ const H=36e5,start=Math.floor(asOf/H)*H-23*H
+ const periods=Array.from({length:24},(_,i)=>({start:start+i*H,total:0}))
+ const samples=new Set((db.meta.news_hours||[]).map(at=>Math.floor(Date.parse(at)/H)))
+ let total=0
+ for(const x of rows){
+  const ms=Date.parse(when(x))
+  if(!when(x).includes('T')||ms<start||ms>asOf||!Number.isFinite(ms))continue
+  periods[Math.floor((ms-start)/H)].total++;total++
+ }
+ const peak=Math.max(...periods.map(p=>p.total),1)
+ const bars=periods.map(({start:at,total:n},i)=>{
+  const iso=new Date(at).toISOString(),label=stamp(iso).slice(-5)
+  const selected=+q.bucket===at,sampled=samples.has(at/H)
+  const tip=stamp(iso)+' · '+n+t(' 条',' events')+(sampled?'':t(' · 采样缺口',' · Sampling gap'))
+  const cl=(selected?'chosen ':'')+(sampled?'':'absent ')+(i===23?'now':'')
+  return '<a href="'+esc(feedURL({bucket:selected?'':at,on:'',hours:''}))+'" aria-label="'+esc(tip)+'" class="'+cl+'"><b>'+tip+'</b>'+
+   '<svg viewBox="0 0 30 48" preserveAspectRatio="none" aria-hidden="true"><rect x="0" width="30" y="'+(46-n/peak*45)+'" height="'+(2+n/peak*45)+'" rx="2"/></svg><small>'+(i%6?'':label)+'</small></a>'
+ }).join('')
+ return '<div class="rhythm"><div><strong>'+t('过去 24 小时','Last 24 hours')+'</strong> · '+total+t(' 条快讯',' events')+'<small>'+t('整点分组 · 含当前小时 · 虚线为采样缺口','Hourly incl. current hour · dashed = sampling gap')+'</small></div><div class="hourly">'+bars+'</div></div>'
 }
 function feedView(){
+ const mode=q.mode||'live',asOf=Date.parse(db.meta.stamp)
+ const published=news.filter(x=>eligible(x)&&Date.parse(when(x))<=asOf)
+ const today=published.filter(x=>beijingDay(when(x))===day())
+ const sources=opts(published.flatMap(x=>reportsOf(x).flatMap(y=>y.sources)))
+ const choices=(key,items,selected)=>items.map(([k,v])=>link(feedURL({[key]:k,...(key==='mode'?{order:''}:{}),...(key==='channel'?{outlet:''}:{})}),esc(v),k===selected?'selected':'')).join('')
+ const modes=choices('mode',[['live',t('全部','All')],['priority',t('重点','Highlights')],['timeline',t('时间线','Timeline')],['attention',t('高关注','Top attention')]],mode)
+ const channels=choices('channel',[['',t('全部来源','All sources')],...Object.entries(sourceTypes())],q.channel||'')
+ const categories=Object.keys(desks).map(k=>[k,deskName(k)])
+ const desk=choices('desk',[['',t('全部','All')],...categories.slice(0,7).map(([k,v],i)=>[k,t(['人工智能','机器人','芯片','工业','医学','遥感','开源'][i],v)])],q.desk||'')
+ const extra=choices('desk',categories.slice(7),q.desk)
  const h=[1,6,12,24,72,168,720].includes(+q.hours)?+q.hours:72
+ const calendar=isoDate(q.on)&&q.on? q.on:''
+ const bucket=Number(q.bucket)>0&&Number.isFinite(new Date(+q.bucket).valueOf())?+q.bucket:0
  const delta=x=>x.samples?.length>=2?x.samples.at(-1)[1]-x.samples.at(-2)[1]:null
- const by=x=>q.order==='time'?Date.parse(x.latest_report):q.order==='progress'?Date.parse(x.event_at):q.order==='growth'?delta(x):(x.heat?.[h]||0)-(q.order||!lowValue(x)?0:40)
- const rows=news.filter(x=>{let age=(Date.parse(db.meta.stamp)-Date.parse(x.latest_report))/36e5;return age>=0&&age<=h&&(!q.topic||x.beats?.includes(q.topic))&&(!q.q||match(x))&&(q.order!=='growth'||delta(x)!=null)})
- rows.sort((a,b)=>by(b)-by(a)||b.latest_report.localeCompare(a.latest_report))
- const days=new Map()
- for(const r of rows){
-  let d=new Date(Date.parse(r.latest_report)+8*36e5).toISOString().slice(0,10)
-  if(!days.has(d))days.set(d,[])
-  days.get(d).push(r)
+ const filtered=published.filter(x=>{
+  if(q.desk&&deskOf(x)!==q.desk||q.topic&&!x.beats?.includes(q.topic))return false
+  if((q.outlet||q.channel)&&!reportsOf(x).some(y=>(!q.outlet||y.sources.includes(q.outlet))&&(!q.channel||y.source_type===q.channel)))return false
+  if(mode==='priority'&&!(x.advances?.length||x.evidence_chains>1||(['E2','E3'].includes(x.news_level)&&['科研成果','官方发布','开源发布'].includes(x.nature))))return false
+  if(q.order==='growth'&&delta(x)==null)return false
+  return !q.q||[x.title,x.brief,x.title_zh,x.title_en,x.brief_en,source(x)].join(' ').toLowerCase().includes(q.q.trim().toLowerCase())
+ })
+ const rows=filtered.filter(x=>{
+  const at=Date.parse(when(x))
+  if(bucket)return at>=bucket&&at<bucket+36e5
+  if(calendar)return beijingDay(when(x))===calendar
+  return asOf-at<=h*36e5
+ })
+ const scoreFirst=mode==='attention'||q.order==='heat',by=x=>q.order==='growth'?delta(x):scoreFirst?(x.heat?.[h]??-1):Date.parse(when(x))
+ rows.sort((a,b)=>by(b)-by(a)||newest(a,b))
+ const pages=Math.ceil(rows.length/20),page=Math.max(1,Math.min(pages,parseInt(q.page)||1))
+ last=rows.slice((page-1)*20,page*20)
+ let heading='',cards=''
+ for(const r of last){
+  const ms=Date.parse(when(r)),recent=Date.now()>=ms&&Date.now()-ms<600000
+  const d=beijingDay(when(r)),period=mode==='timeline'?' · '+stamp(when(r)).slice(-5,-2)+':00':''
+  const label=(recent?t('刚刚','Just in'):d===day()?t('今天','Today'):d===offsetDay(day(),-1)?t('昨天','Yesterday'):t('更早','Earlier'))+' · '+d+period
+  if(label!==heading&&!scoreFirst&&q.order!=='growth'){heading=label;cards+='<h2>'+esc(label)+'</h2>'}
+  cards+=boardCard(r,4,h,true)
  }
- const f='<form id="filters"><input name="q" value="'+esc(q.q)+'" placeholder="'+t('新闻关键词','Keywords')+'">'+select('topic',t('所有方向','All topics'),Object.keys(db.pulse.topics).map(k=>[k,interestText(k)]))+select('order',t('重点优先','Highlights'),[['time',t('时间线','Timeline')],['heat',t('关注度','Attention')],['growth',t('增长最快','Growth')],['progress',t('最新进展','Developments')]])+'<input type="hidden" name="hours" value="'+h+'"><button>'+icon('search')+'</button></form>'
- return head(t('实时动态','Live Feed'),'UTC+8 · J / K · Enter · X · /')+streamTabs()+f+windowLinks('trending',[1,6,12,24,72,168,720],h)+
- '<div class="newsfeed">\n'+([...days.keys()].sort().reverse().map(d=>'<h2>'+d+'</h2>'+days.get(d).map(x=>boardCard(x,4,h,true)).join('')).join('')||'<p>'+t('没有可比较的记录','No matching observations')+'</p>')+'</div>'
+ const f='<form id="flash-filters">'+select('outlet',t('具体来源','Publisher'),sources.map(k=>[k,db.sources[k]||k]))+
+ '<input type="date" aria-label="'+t('指定日期','Date')+'" name="on" value="'+calendar+'">'+
+ '<label>'+icon('search')+'<input name="q" aria-label="'+t('搜索快讯','Search feed')+'" value="'+esc(q.q)+'" placeholder="'+t('关键词','Keyword')+'"></label><button>'+t('检索','Find')+'</button></form>'
+ const ranges='<div class="tabs periods">'+[1,6,12,24,72,168,720].map(n=>link(feedURL({hours:n,on:''}),n>24?n/24+' d':n+' h',n===h&&!calendar&&!bucket?'selected':'')).join('')+'</div>'
+ const detail=bucket?stamp(new Date(bucket).toISOString())+' — '+stamp(new Date(bucket+36e5).toISOString()).slice(-5):calendar
+ const count='<div class="feed-count">'+esc(detail)+' '+rows.length+t(' 条快讯',' results')+' '+link(url('trending'),t('重置','Reset'))+'</div>'
+ const latest=db.meta.tasks?.news?.finished_at||db.meta.tasks?.news?.last_success_at
+ return head(nav().trending,t('今天 ','Today ')+today.length+t(' 条 · ',' events · ')+outletsOf(today.flatMap(reportsOf)).size+t(' 家机构 · 最近采集 ',' organizations · Last collection ')+stamp(latest)+' UTC+8',link(url('trending',{mode:'hot'}),t('平台热门','Platform charts')+icon('arr'),'more'))+
+ '<div class="flash-filter"><div class="modes">'+modes+'</div><div class="desk-filter"><span>'+desk+'</span>'+button('desks',icon('expand'),'','',t('更多分类','More topics'))+'</div>'+
+ '<div id="other-desks" '+(categories.slice(7).some(([k])=>k===q.desk)?'':'hidden')+'>'+extra+'</div>'+
+ '<div class="channels">'+channels+'<span>'+['GitHub','Hugging Face','Hacker News'].map(k=>link(url('trending',{platform:k}),k)).join('')+'</span></div><div class="feed-range">'+ranges+f+'</div></div>'+
+ pulseHours(filtered,asOf)+'<div class="flash-alert" aria-live="polite"></div><div class="newsfeed">'+count+(cards||'<p class="empty">'+t('当前筛选下未发现匹配的快讯。','No matching events in this view.')+'</p>')+'</div>'+
+ (pages>1?'<div class="pager">'+(page>1?link(feedURL({page:page-1,bucket}),t('上一页','Previous')):'')+page+' / '+pages+(page<pages?link(feedURL({page:page+1,bucket}),t('下一页','Next')):'')+'</div>':'')
 }
 function reportKind(y){
  if(y.attribution?.copy)return 'repeat'
  if(warned(y))return 'notice'
- return y.attribution?.step?'progress':y.attribution?.role==='media'?'media':'official'
+ return y.attribution?.step?'progress':y.source_type||y.attribution?.role||'media'
 }
 function chronology(x,r,opts){
- const kinds={repeat:t('重复报道','Repeat'),notice:t('更正或撤回','Correction or withdrawal'),progress:t('进展','Development'),media:t('媒体','Media'),official:t('官方','Official')}
+ const kinds={repeat:t('重复报道','Repeat'),notice:t('更正或撤回','Correction or withdrawal'),progress:t('进展','Development'),...sourceTypes(),unknown:t('其他','Other')}
  const filter=(key,values,label,all)=>'<div class="tabs by-'+(key==='by'?'source':key)+'">'+[...new Set(['',...values])].map(value=>{
-  const args={tab:'timeline',by:opts.by||'',kind:opts.kind||'',[key]:value}
+  const args={tab:'timeline',by:opts.by||'',kind:opts.kind||'',...(opts.latest?{latest:'1'}:{}),[key]:value}
   return link(eventUrl(x,args),esc(value?label(value):all),value===(opts[key]||'')?'selected':'')
  }).join('')+'</div>'
  const rows=r.filter(y=>(!opts.by||opts.by===source(y))&&(!opts.kind||opts.kind===reportKind(y)))
  return filter('by',r.map(source),s=>s,t('全部来源','All sources'))+
   filter('kind',r.map(reportKind),k=>kinds[k],t('全部类型','All types'))+
   (rows.length?'<ol class="chron">'+rows.map(y=>'<li><time>'+stamp(y.published_at)+'</time><small>'+esc(source(y))+' · '+kinds[reportKind(y)]+'</small><p>'+
-    link(path(y),titleOf(y))+' '+link(y.url,icon('up'))+'</p></li>').join('')+'</ol>':
+    link(path(y),esc(y.title))+' '+link(y.url,t('原文','Original')+icon('up'))+(y.eligible&&briefOf(y)?'<small> · '+esc(briefOf(y))+'</small>':'')+'</p></li>').join('')+'</ol>':
     '<p>'+t('没有匹配的报道。','No matching reports.')+' '+link(eventUrl(x,{tab:'timeline'}),t('清空筛选','Clear filters'))+'</p>')
 }
 function eventView(x,opts=q,dialog=false){
  if(!x)return '<p>'+link(url('news'),t('返回热点','Back to news'))+'</p>'
- const tab=opts.tab||'summary',r=reportsOf(x),h=+opts.hours||72,latest=map[x.advances?.at(-1)]||x
+ const tab=opts.tab||'summary',r=reportsOf(x),h=+opts.hours||72
  const tabs={summary:t('事件概览','Overview'),timeline:t('后续时间线','Timeline'),threads:t('相关讨论','Discussion'),history:t('关注度走势','History')}
- const related=[...new Set(r.flatMap(y=>y.links||[]).map(l=>l.id))].map(k=>map[k]).filter(Boolean)
+ const linked=new Set(r.flatMap(y=>(y.links||[]).filter(l=>l.by!=="mention").map(l=>l.id)))
+ const related=[...linked].map(k=>map[k]).filter(Boolean)
  const fallback=t('尚无可核验的关联','No verified links yet')
- const cited=r.flatMap((y,i)=>(y.attribution?.cited||[]).map(u=>
-  '<p>'+link(u,esc(u.slice(8))+' ↗')+' · '+link(y.url,t('报道 ','Report ')+(i+1))+'</p>')).join('')
- const refs=[...new Set(r.map(y=>y.attribution?.reference).filter(u=>u?.startsWith('https://')))]
- const labels={coverage:t('机构覆盖','Outlets'),velocity:t('新增来源','New sources'),growth:t('近期报道','Recent coverage'),community:t('社区变化','Community'),freshness:t('时效','Recency'),progress:t('进展','Developments')}
- let html=overviewNote(x)+'<div class="actions">'+refs.map((u,i)=>link(u,t('原始资料 ','Reference ')+(i+1)+icon('up'))).join('')+'</div>'+
-  '<h2>'+t('评分依据','Score breakdown')+'</h2><p>'+Object.entries(x.heat_parts?.[72]?.points||{}).map(([k,v])=>esc(labels[k]||k)+' '+v).join(' · ')+'</p><small>'+
-  (x.chains<=1?t('单一机构样本，最高 40 分。','Single organization, capped at 40. '):'')+
-  t('关注度衡量传播量，不代表真实性或学术价值。','Attention measures reach, not accuracy or quality.')+'</small>'
- if(tab==='timeline')html=chronology(x,r,opts)
- if(tab==='threads')html=x.discussions?.map(s=>link(s,'Hacker News ↗')).join(' ')||fallback
- if(tab==='history')html=windowLinks('events/'+x.event,[1,6,12,24,72,168,720],h,{tab})+[t('30 天口径关注度','30-day score'),t('来源','Sources'),t('报道','Reports'),t('进展','Updates'),t('讨论','Discussion')].map((v,i)=>'<h3>'+v+'</h3>'+samples(x,h,i+1,true)).join('')
- const back=dialog?link(eventUrl(x),t('完整事件详情 ↗','Open full event ↗')):q.via==='live'?link(url('trending',{mode:'live'}),'← '+nav().trending):link(url('news'),'← '+t('热点新闻','News'))
- return '<section class="detail eventpage">'+back+feedbackFor(x,'events/'+x.event)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'<h1>'+titleOf(latest)+'</h1>'+mediaStack(x)+
-  '<p>'+t('首次报道 ','First report ')+stamp(x.published_at)+' · '+t('最新报道 ','Latest report ')+stamp(x.latest_report)+
-  (x.advances?.length?' · '+t('最近进展 ','Last development ')+stamp(x.event_at):'')+' · '+t('证据链 ','Evidence chains ')+x.evidence_chains+' · '+t('讨论 ','Discussions ')+(x.discussions?.length||0)+' · '+t('72h 关注度 ','72h score ')+(x.heat?.[72]??'—')+'</p>'+
-  '<div class="tabs event-tabs">'+Object.entries(tabs).map(([k,v])=>link(eventUrl(x,{tab:k}),v,k===tab?'selected':'')).join('')+'</div>'+html+'<h2>'+t('相关研究线索','Research leads')+'</h2>'+(cited?'<small>'+t('以下链接由报道引用，开放条件以原站为准。','Cited in reporting. Check the source for access terms.')+'</small>'+cited:'')+(related.map(y=>link(path(y),titleOf(y))).join('<br>')||(cited?'':fallback))+'</section>'
+ const references=new Set(r.flatMap(y=>[...y.attribution?.cited||[],y.attribution?.reference]).filter(u=>u?.startsWith('https://')))
+ const labels={coverage:t('机构覆盖','Outlets'),velocity:t('新增来源','New sources'),growth:t('近期报道','Recent coverage'),community:t('社区变化','Community'),freshness:t('时效','Recency'),progress:t('进展','Developments'),authority:t('一手来源','First-hand'),research:t('科研价值','Research'),platforms:t('跨平台','Platforms')}
+ const points=x.heat_parts?.[72]?.points
+ const score=points?'<details class="score-explainer"><summary>'+t('72 小时评分依据','72-hour breakdown')+'</summary><p>'+Object.entries(points).map(([k,v])=>esc(labels[k]||k)+' '+esc(v)).join(' · ')+'</p><small>'+
+  (x.chains<=1?t('样本仅涉及一家机构。','Single organization sample. '):'')+t('关注度衡量传播量，不代表真实性或学术质量。','Attention measures reach, not accuracy or academic quality.')+'</small></details>':''
+ const materials=[...references].map(u=>{
+  const domain=new URL(u).hostname
+  const type=domain==='github.com'?t('代码与发布','Code & releases'):domain==='huggingface.co'?u.includes('/datasets/')?t('数据集','Dataset'):t('模型与项目','Model or project'):['arxiv.org','doi.org'].includes(domain)?t('相关论文','Paper'):t('原始材料','Reference')
+  return '<p>'+link(u,esc(type+' · '+u.slice(8))+' '+icon('up'))+'</p>'
+ }).join('')
+ const additional=related.map(y=>'<p>'+link(y.kind==='news'?eventUrl(y):path(y),titleOf(y))+'</p>').join('')
+ let html=overviewNote(x)+(additional||materials?'<h2>'+t('相关研究与开源资源','Research & open resources')+'</h2>'+additional+materials:'')+score
+ if(tab==='timeline')html=chronology(x,opts.latest?[...r].reverse():r,opts)
+ if(tab==='threads')html=x.discussions?.map(s=>'<p>'+link(s,esc(new URL(s).hostname)+' ↗')+'</p>').join('')||'<p>'+fallback+'</p>'
+ if(tab==='history')html=windowLinks('events/'+x.event,[1,6,12,24,72,168,720],h,{tab,...(q.via==='live'?{via:'live'}:{})})+[t('30 天口径关注度','30-day score'),t('独立来源','Independent sources'),t('报道','Reports'),t('进展','Updates'),t('讨论','Discussion')].map((v,i)=>'<h3>'+v+'</h3>'+samples(x,h,i+1,true)).join('')+score
+ const back=dialog?link(eventUrl(x),t('完整事件详情 ↗','Open full event ↗')):q.via==='live'?link(url('trending'),'← '+nav().trending):link(url('news'),'← '+nav().news)
+ const meta=[t('首次报道 ','First report ')+stamp(x.published_at),t('最新报道 ','Latest report ')+stamp(x.latest_report)]
+ if(x.advances?.length)meta.push(t('最近进展 ','Last development ')+stamp(x.event_at))
+ if(x.discussions?.length)meta.push(t('讨论 ','Discussions ')+x.discussions.length)
+ if(x.heat?.[72]!=null)meta.push(t('72h 关注度 ','72h score ')+x.heat[72])
+ return '<section class="detail eventpage"><div class="event-tools">'+back+feedbackFor(x,'events/'+x.event)+watchButton(x)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'</div>'+
+  '<div class="eyebrow">'+deskLabel(x)+'</div><h1>'+titleOf(x)+'</h1>'+mediaStack(x)+'<p class="dates">'+meta.join(' · ')+' UTC+8</p>'+
+  '<div class="tabs event-tabs">'+Object.entries(tabs).map(([k,v])=>link(eventUrl(x,{tab:k}),v,k===tab?'selected':'')).join('')+'</div>'+html+'</section>'
 }
-function previewNews(x){
+let activeEvent
+function closeEvent(){
+ if(!activeEvent)return
+ const {d,focus,y}=activeEvent
+ activeEvent=null
+ d.close();d.remove()
+ focus?.focus({preventScroll:true})
+ scrollTo(0,y)
+}
+async function previewNews(x,analysis=false,fromHistory=false){
+ if(!x||activeEvent)return
  const d=document.createElement('dialog')
+ const y=scrollY
+ activeEvent={d,focus:document.activeElement,y}
+ if(!fromHistory)history.pushState({eventReader:x.id,analysis},'',location.href)
  d.className='reader event-reader'
  d.setAttribute('aria-label',t('新闻速读','Event preview'))
- d.innerHTML='<form method="dialog"><button>× '+t('关闭','Close')+'</button></form>'+eventView(x,{},true)
+ d.innerHTML='<form><button type="button" data-act="dismiss" aria-label="'+t('关闭','Close')+'">× '+t('关闭','Close')+'</button></form><div role="status">'+t('正在载入事件…','Loading event…')+'</div>'
+ d.oncancel=e=>{e.preventDefault();history.back()}
  d.addEventListener('click',e=>{
   const a=e.target.closest('a[href]')
   if(!a||a.origin!==location.origin||a.pathname!==url('events/'+x.event)||!a.search||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
+  if(a.closest('.event-tools'))return
   e.preventDefault()
   const group=a.closest('.by-kind,.by-source,.periods')?.classList[1]||'event-tabs'
   d.querySelector('.eventpage').outerHTML=eventView(x,Object.fromEntries(new URL(a.href).searchParams),true)
   d.querySelector('.'+group+' .selected')?.focus({preventScroll:true})
  })
  document.body.append(d)
- d.onclose=()=>d.remove()
  d.showModal()
+ let error=''
+ try{
+  const rows=await readJSON('./chunks/'+x.event+'.json')
+  if(activeEvent?.d!==d)return
+  if(!Array.isArray(rows)||!rows.some(r=>r.id===x.id))throw Error('unavailable')
+  for(const row of rows)map[row.id]=Object.assign(map[row.id]||{},row)
+ }catch{
+  if(activeEvent?.d!==d)return
+  error='<p class="alert">'+t('详细材料暂不可用，请查看原文或完整事件。','Detailed sources unavailable. Try the full event or original.')+'</p>'
+ }
+ if(!error&&watchKey(x))recordWatch(x)
+ d.querySelector('[role=status]').outerHTML=error+eventView(x,{},true)
+ if(analysis)d.querySelector('.evnote')?.scrollIntoView({block:'start'})
+}
+// Poll a small manifest only in foreground. Loading the next observation is always explicit.
+let nextCheck=0
+async function checkFlashes(){
+ if(!$('.flash-alert')||document.hidden||activeEvent||Date.now()<nextCheck)return
+ nextCheck=Date.now()+180000
+ const currentStamp=Date.parse(db.meta.stamp)
+ try{
+  const manifest=await readJSON('./flashes.json')
+  if(!$('.flash-alert')||Date.parse(db.meta.stamp)!==currentStamp||Date.parse(manifest.stamp)<=currentStamp)return
+  const known=new Map(news.map(x=>[x.event,Date.parse(when(x))]))
+  const n=Object.entries(manifest.events).filter(([k,v])=>Date.parse(v)>(known.get(k)??currentStamp)).length
+  if(n)$('.flash-alert').innerHTML=button('load-flashes',t('↑ 有 '+n+' 条新快讯，点击查看','↑ View '+n+' new updates'),'','primary')
+ }catch{/* Keep the current issue visible on a transient network failure. */}
+}
+async function refreshFlashes(btn){
+ btn.disabled=true
+ try{
+  const fresh=await readJSON('./start.json'),reading=await readJSON(fresh.reading)
+  if(!$('.flash-alert')||activeEvent)return
+  if(Date.parse(fresh.meta.stamp)<=Date.parse(db.meta.stamp))throw Error('stale index')
+  const data={...fresh,rows:reading.news,issues:reading.issues,pulse:reading.pulse,directory:reading.directory}
+  install(data)
+  full=data;shell=fresh;opened=Promise.resolve(full)
+  const target=new URL(location.href);target.searchParams.delete('page')
+  history.replaceState(history.state,'',target)
+  current=address()
+  render()
+  $('.newsfeed')?.scrollIntoView({block:'start'})
+ }catch{toast(t('新数据暂不可用，请稍后重试。','Unable to load the update. Try again later.'))}
+ finally{btn.disabled=false}
+}
+if(doc==='trending'){
+ setInterval(checkFlashes,180000)
+ document.addEventListener('visibilitychange',checkFlashes)
 }
 function trending(){
- if(q.mode==='live')return feedView()
+ if(!q.platform&&!q.type&&(!q.mode||['live','priority','timeline','attention'].includes(q.mode)))return feedView()
  const pulse=db.pulse,hours=Number(q.hours)||24,mode=q.mode||'hot'
  const tabs={hot:t('当前热门','Popular'),latest:t('最新发布','Latest'),growth:t('增长最快','Fastest growth'),multi:t('多平台关注','Cross-platform'),new:t('新上榜','New'),rising:t('持续升温','Rising'),release:t('重要发布','Releases')}
  const choose=(key,v,txt,active)=>link(url('trending',{...q,page:1,[key]:v}),esc(txt),active?'selected':'')
@@ -620,7 +819,7 @@ function updateNote(){
  return '<p class="guide" data-health="'+esc(state)+'">'+link(url('thanks'),icon('pulse')+' '+msg[state])+'</p>'
 }
 function taskHealth(){
- const names={papers:t('论文检索','Papers'),news:t('新闻','News'),trending:t('实时动态','Live Feed'),reading:t('中文解读','Reading'),fulltext:t('全文核验','Full text'),assessment:t('语义评估','Assessment'),daily:t('日报','Daily'),deployment:t('上次已验证的部署','Previously verified deployment')}
+ const names={papers:t('论文检索','Papers'),news:t('新闻','News'),trending:t('实时快讯','Live Feed'),reading:t('中文解读','Reading'),fulltext:t('全文核验','Full text'),assessment:t('语义评估','Assessment'),daily:t('日报','Daily'),deployment:t('上次已验证的部署','Previously verified deployment')}
  return '<section>'+section(t('独立任务状态','Task health'))+updateNote()+Object.entries(db.meta.tasks||{}).map(([k,v])=>'<p><b>'+esc(names[k])+'</b> · '+esc(k==='papers'?paperState():v.status)+' · '+t('最近记录 ','Observed ')+stamp(v.finished_at)+' · '+t('上次成功 ','Last success ')+stamp(v.last_success_at)+(v.workflow_run_id?' · '+link(repo+'/actions/runs/'+encodeURIComponent(v.workflow_run_id),'Actions'):'')+'</p>').join('')+'</section>'
 }
 function metric(stats,k){
@@ -661,7 +860,7 @@ function discovery(picks,hot){
   return '<path d="'+d+'" opacity="'+(.18+n/peak*.66)+'" stroke-width="'+(.7+3*n/peak)+'"><title>'+u.label+' × '+v.label+' · '+n+'</title></path>'+(n>peak*.36?'<path class="flow" d="'+d+'"/>':'')
  }).join('')
  let nodes=points.map(({k,n,x,y,r,label,href})=>'<a href="'+esc(href)+'" aria-label="'+label+' '+n+'"><title>'+label+' · '+n+'</title><g transform="translate('+x+' '+y+')"><circle r="'+(r+6)+'" opacity=".17"/><circle r="'+r+'"/><text y="'+(y<72?r+21:-r-10)+'">'+label+' '+n+'</text></g></a>').join('')
- const cards=[...picks.slice(0,1),...news.filter(x=>x.date>=w.start&&!lowValue(x)).slice(0,2),...hot.slice(0,2),...picks.slice(1)].slice(0,5)
+ const cards=[...picks.slice(0,1),...news.filter(x=>x.date>=w.start&&eligible(x)).slice(0,2),...hot.slice(0,2),...picks.slice(1)].slice(0,5)
  const five=cards.map((x,i)=>'<a href="'+esc(x.event&&!x.items?eventUrl(x):path(x))+'"><b>0'+(i+1)+'</b><span><strong>'+esc(en()?x.title:x.title_zh||x.title)+'</strong><small>'+esc(x.items?x.platforms.join(' · '):source(x))+' · '+esc(x.items?stamp(x.first):x.date)+' · '+(x.items?t('观测','Observed'):x.kind==='paper'?t('论文','Paper'):t('报道','Report'))+'</small></span></a>').join('')
  const follow=prefs.interests.map(k=>link(url('papers',{[k[0]]:k,sort:'latest'}),esc(db.topics[k]||db.axes[k[0]]?.[k]||k))).join('')
  return '<div class="observatory"><div class="atlas"><div class="atlas-head"><h2>'+t('研究共现图','Research map')+'</h2><div>'+[7,30].map(d=>link(url('home',{span:d}),d+t(' 天','d'),days===d?'chosen':'')).join('')+'</div></div><small>'+w.start+' — '+w.end+' · '+w.sample+t(' 篇首次公开 · 连线表示共现，非引用',' first releases · Links show co-occurrence')+'</small>'+
@@ -671,19 +870,44 @@ function discovery(picks,hot){
  '<div class="live-fields">'+points.sort((a,b)=>b.n-a.n).slice(0,4).map(p=>link(p.href,p.label+' <b>'+p.n+'</b><svg class="spark" viewBox="0 0 100 26"><polyline points="'+p.series.map((v,i)=>i*100/(days-1)+','+(24-v*21/Math.max(...p.series,1))).join(' ')+'"/></svg>')).join('')+'</div>'+
  (follow?'<div class="pills">'+t('关注方向 · 最新','Following')+follow+'</div>':'')
 }
+function landingStory(x){
+ return '<div class="brief"><small>'+esc(source(x))+' · '+stamp(when(x))+' · '+esc(deskName(deskOf(x)))+'</small>'+link(eventUrl(x),titleOf(x))+'<p>'+esc(briefOf(x))+'</p></div>'
+}
+async function homeFollowing(){
+ const box=$('#following')
+ if(!box)return
+ try{
+  const data=await readJSON(shell.reading)
+  if(!box.isConnected)return
+  const byId=new Map(data.news.map(y=>[y.id,y]))
+  const rows=data.news.filter(x=>x.reports?.[0]===x.id&&watchKey(x)).sort(newest)
+  const items=rows.map(x=>{
+   const reports=x.reports.map(k=>byId.get(k)).filter(Boolean)
+   const n=unreadEvent(x,reports)
+   return n?'<p>'+link(eventUrl(x,{tab:'timeline',latest:'1'}),titleOf(x))+' <b class="unseen">'+n+t(' 条新进展',' updates')+'</b></p>':''
+  }).filter(Boolean)
+  box.innerHTML=section(t('关注事件更新','Following'),url('saved',{mode:'watch'}),'bell')+(items.slice(0,4).join('')||'<p>'+t('暂无未读进展','No unread updates')+'</p>')
+ }catch{/* Keep the visible link to the library. */}
+}
 function home(){
+ const stories=news.filter(eligible)
+ const ranked=stories.filter(x=>x.heat?.[72]!=null).sort((a,b)=>b.heat[72]-a.heat[72]||newest(a,b)).slice(0,3)
+ const latest=stories.filter(x=>!ranked.includes(x)).sort(newest).slice(0,4)
  const today=day(),now=new Date(today+'T12:00:00Z'),chosen=new Set(db.issues[0]?.stats?.picks||[])
  const picks=papers.filter(x=>x.level>=3).sort((a,b)=>Number(chosen.has(b.id))-Number(chosen.has(a.id))||priority(b)-priority(a)).slice(0,3)
  const hot=db.pulse.events.filter(x=>x.current&&!x.news).slice(0,5)
  const projects=db.pulse.events.filter(x=>x.rid&&!hot.includes(x)).slice(0,4)
- const stats=[['news',t('科技新闻','News'),db.summary.news,'news'],['trending',t('24h 热点','24h trending'),db.summary.trending,'trending'],['papers',t('今日收录','Indexed today'),metric(db.issues.find(i=>i.day===today)?.stats,'indexed'),'papers/latest?on='+today],['code',t('开源线索','Projects'),db.summary.resources,'code']]
+ const stats=[['news',t('科技新闻','News'),db.summary.news,'news'],['trending',t('24h 社区动态','24h activity'),db.summary.trending,'trending?mode=hot'],['papers',t('今日收录','Indexed today'),metric(db.issues.find(i=>i.day===today)?.stats,'indexed'),'papers/latest?on='+today],['code',t('开源线索','Projects'),db.summary.resources,'code']]
  let lead='<div class="hero welcome"><div><div class="date">'+icon('calendar')+now.toLocaleDateString(t('zh-CN','en-GB'),{year:'numeric',month:'long',day:'numeric',weekday:'long',timeZone:'Asia/Shanghai'})+'</div><h1>'+t('总览','Overview')+'</h1></div>'+link(url('papers'),icon('papers')+t('学术论文','Papers'),'to-gallery')+link(url('daily'),icon('daily')+t('今日日报 · 第 '+(db.issues[0]?.number||'—')+' 期','Read latest issue')+icon('arr'),'cta')+'</div>'
  return lead+updateNote()+'<div class="stats">'+stats.map(([k,name,n,r])=>link(url(r.split('?')[0],new URLSearchParams(r.split('?')[1])),'<em>'+icon(k)+'</em><span>'+name+'<strong>'+n.toLocaleString()+'</strong></span>',k)).join('')+'</div>'+
  '<div class="info">'+link(url('thanks'),icon('pulse')+t('论文检索 ','Papers checked ')+stamp(db.meta.tasks?.papers?.finished_at)+' UTC+8 · '+db.meta.gaps+t(' 个待补查窗口',' gaps'))+link(url('papers',{issue:today,metric:'changed'}),t('今日版本与资源变化 ','Changes today ')+metric(db.issues.find(i=>i.day===today)?.stats,'changed'))+link(url('papers',{mode:'focus'}),t('重点推荐','Recommendations'))+'</div>'+
  discovery(picks,hot)+'<div class="cols landing"><div>'+'<section>'+section(t('科研精选','Research picks'),url('daily'),'papers')+picks.map(x=>card(x,true)).join('')+'</section>'+
- '<section>'+section(t('科技与产业新闻','Technology & industry'),url('news'),'news')+news.filter(x=>!lowValue(x)).slice(0,5).map(x=>'<div class="brief"><small>'+esc(source(x))+' · '+esc(x.date)+' · '+esc(term(x.category||''))+'</small>'+link(path(x),esc(en()?x.title:x.title_zh||x.title))+'</div>').join('')+'</section></div>'+
- '<div><section>'+section(t('实时动态','Live Feed'),url('trending'),'trending')+'<small>'+t('定时观测 ','Sampled ')+stamp(db.pulse.stamp)+' UTC+8</small>'+
- (hot.map((x,i)=>'<div class="brief pulse-row"><b>'+String(i+1).padStart(2,'0')+'</b><div>'+link(path(x),esc(x.title))+'<small>'+esc(x.platforms.join(' · '))+' · '+esc(meter(x.items[0]))+'</small></div></div>').join('')||'<p>'+t('暂无近期观测','No recent samples')+'</p>')+'</section>'+
+ '<section>'+section(nav().news,url('news'),'news')+ranked.map(landingStory).join('')+'</section></div>'+
+ '<div>'+(Object.keys(prefs.watch).length?'<section id="following">'+section(t('关注事件更新','Following'),url('saved',{mode:'watch'}),'bell')+'</section>':'')+
+ '<section>'+section(t('最新快讯','Latest updates'),url('trending'),'trending')+'<small>'+t('最近采集 ','Last collection ')+stamp(db.meta.tasks?.news?.last_success_at)+' UTC+8</small>'+
+ (latest.map(landingStory).join('')||'<p>'+t('暂无其他快讯','No further updates')+'</p>')+'</section>'+
+ '<section>'+section(t('社区与开源动态','Community & releases'),url('trending',{mode:'hot'}),'pulse')+
+ (hot.slice(0,3).map((x,i)=>'<div class="brief pulse-row"><b>'+String(i+1).padStart(2,'0')+'</b><div>'+link(path(x),esc(x.title))+'<small>'+esc(x.platforms.join(' · '))+' · '+esc(meter(x.items[0]))+'</small></div></div>').join('')||'<p>'+t('暂无近期观测','No recent samples')+'</p>')+'</section>'+
  '<section>'+section(t('开源项目与模型','Projects & models'),url('code'),'code')+'<div class="pills">'+link(url('trending',{platform:'GitHub',mode:'growth'}),t('GitHub 增长','GitHub growth'))+link(url('trending',{type:'models'}),t('热门模型','Top models'))+'</div>'+projects.map(x=>'<div class="brief">'+link(url('code/'+x.rid),esc(x.title))+'<small>'+esc(pulseKind(x.items[0].kind))+' · '+esc(meter(x.items[0]))+'</small></div>').join('')+'</section>'+
  '<section>'+section(t('重点会刊与趋势','Venues & trends'),url('venues'),'venues')+'<div class="pills">'+link(url('papers',{mode:'trends'}),t('研究趋势','Trends'))+link(url('papers',{mode:'matrix'}),t('研究矩阵','Matrix'))+link(url('papers'),t('全部论文','All papers'))+'</div></section>'+trend()+'</div></div>'
 }
@@ -853,7 +1077,7 @@ function filters(rows){
  const f=(k,l,list)=>select(k,term(l),opts(list).map(x=>[x,term(x)]))
  let common=select('A',t('研究方向','Direction'),Object.keys(db.axes.A).map(k=>[k,label(k)]))+select('B',t('应用领域','Domain'),Object.keys(db.axes.B).map(k=>[k,label(k)]))
  let more=select('src',t('来源','Source'),Object.entries(db.sources))+f('year',t('年份','Year'),rows.map(x=>x.date.slice(0,4)))+select('state',t('阅读状态','Reading'),[['yes',t('已读','Read')],['no',t('未读','Unread')],['saved',t('收藏','Saved')]])
- if(route==='saved')common+=select('kind',t('收藏类型','Type'),Object.entries({paper:t('论文','Papers'),news:t('新闻','News'),trending:t('实时动态','Live Feed'),shelf:t('会刊与方向','Topics & venues'),resource:t('资源','Resources'),daily:t('日报','Daily')}))
+ if(route==='saved')common+=select('kind',t('收藏类型','Type'),Object.entries({paper:t('论文','Papers'),news:t('新闻','News'),trending:t('实时快讯','Live Feed'),shelf:t('会刊与方向','Topics & venues'),resource:t('资源','Resources'),daily:t('日报','Daily')}))
  if(route==='code')common+=select('resource',t('资源类型','Type'),[['spaces','Spaces'],['code','GitHub'],['models',t('模型卡','Models')],['datasets',t('数据集卡','Datasets')]])+f('license',t('许可','License'),rows.map(x=>x.hub?.license||x.repo_info?.license||'—'))
  if(route==='venues')common+=select('venueKind',t('会刊类别','Venue type'),[['journal',t('期刊','Journals')],['conf',t('会议','Conferences')]])+f('track',t('会议轨道','Tracks'),rows.map(x=>x.track))
  if(route==='news') common+=select('hours',t('全部时间','Any time'),[['24','24 h'],['72','72 h'],['168','7 d'],['720','30 d']])+f('category',t('类别','Type'),rows.map(x=>x.category))
@@ -903,7 +1127,7 @@ function match(x){
   if(q.stat&&!({picks:x.level>=3,pub:x.status==='published',code:!!x.repository,pre:x.status==='preprint',study:x.evidence==='E2'})[q.stat])return false
  }
  if(q.q){
- const hay=[x.title,x.title_zh,x.brief,x.reason,...(x.authors||[]),...(x.institutions||[]),x.doi,x.pmid,x.arxiv_id,x.venue,x.venue_code,x.paper?.title,x.category,source(x),...Object.keys(x.clues||{}),...Object.values(x.clues||{}),...(x.models||[]),...(x.datasets||[]),...x.topics.map(k=>db.topics[k]),...[...x.directions,...x.domains].flatMap(k=>[axes[k],db.axes[k[0]][k]]),...Object.values(x.facets||{}).flat()].join(' ').toLowerCase()
+ const hay=[x.title,x.title_zh,x.title_en,x.brief_en,x.desk,x.nature,x.brief,x.reason,...(x.authors||[]),...(x.institutions||[]),x.doi,x.pmid,x.arxiv_id,x.venue,x.venue_code,x.paper?.title,x.category,source(x),...Object.keys(x.clues||{}),...Object.values(x.clues||{}),...(x.models||[]),...(x.datasets||[]),...x.topics.map(k=>db.topics[k]),...[...x.directions,...x.domains].flatMap(k=>[axes[k],db.axes[k[0]][k]]),...Object.values(x.facets||{}).flat()].join(' ').toLowerCase()
  if(q.q&&!q.q.toLowerCase().split(/\s+/).every(s=>s.startsWith('-')?!hay.includes(s.slice(1)):hay.includes(s)))return false
  }
  if(q.qualification&&(q.qualification==='abstract'?(x.quality?.depth||0)<2:q.qualification==='readable'?!x.quality?.readable:q.qualification==='full'?!['E2','E3','E4'].includes(x.evidence):q.qualification==='seven'?x.quality?.Q?.score==null:q.qualification==='rated'?!x.grade||x.grade==='U':x.venue_kind!==q.qualification))return false
@@ -929,7 +1153,7 @@ function match(x){
  case 'focus':return x.focus
  case 'today':return db.issues.find(i=>i.day===day())?.stats?.indexed.includes(x.id)
  case 'changes':return x.changed===day()
- case 'archive':return !!x.date&&Date.parse(x.first_indexed_at?new Date(Date.parse(x.first_indexed_at)+28800000).toISOString().slice(0,10):x.added)-(x.date.length===4?Date.parse(x.date+'-12-31'):x.date.length===7?Date.UTC(+x.date.slice(0,4),+x.date.slice(5),0):Date.parse(x.date))>7*86400000
+ case 'archive':return route==='news'||!!x.date&&Date.parse(x.first_indexed_at?new Date(Date.parse(x.first_indexed_at)+28800000).toISOString().slice(0,10):x.added)-(x.date.length===4?Date.parse(x.date+'-12-31'):x.date.length===7?Date.UTC(+x.date.slice(0,4),+x.date.slice(5),0):Date.parse(x.date))>7*86400000
  case 'published':return x.status==='published'
  case 'progress':return Boolean(x.progress||x.changed||['correction','withdrawal'].includes(x.action))
  }
@@ -1061,7 +1285,7 @@ function list(){
  const resultURL=p=>route==='papers'?paperURL(p):url(route,p)
  const tabs=route==='papers'?(Object.hasOwn(explorations,q.mode)?explorations:{}):
  route==='news'?{archive:t('事件归档','Archive'),hot:t('热门','Trending'),progress:t('事件进展','Progress')}:
- route==='saved'?{'':t('我的收藏','Saved'),recent:t('最近阅读','Recent'),queue:t('待读','Read later'),follow:t('专题关注','Following')}:{}
+ route==='saved'?{'':t('我的收藏','Saved'),recent:t('最近阅读','Recent'),queue:t('待读','Read later'),follow:t('专题关注','Following'),watch:t('关注事件','Tracked events')}:{}
  let rows=route==='news'?news:route==='papers'?papers:route==='venues'?papers.filter(x=>x.venue_code&&x.status==='published'):route==='code'?code:route==='saved'?(q.mode==='follow'?papers.filter(x=>x.topics.some(k=>prefs.saved.includes(k))):(q.mode==='recent'?prefs.recent:q.mode==='queue'?prefs.queue:prefs.saved).map(k=>map[k]).filter(Boolean)):all
  const controls=route==='saved'?'<div class="actions">'+button('export',t('导出','Export'))+button('import',t('导入','Import'))+'<input type="file" hidden id="file" accept=".json">'+button('batch',t('当前页标为已读','Mark page read'))+'</div>':''
  let html=head(route==='venues'?t('顶会顶刊','Conferences & Journals'):nav()[route]||t('全站搜索','Search'),({venues:t('仅统计本站正式收录的已发表论文。未知轨道单列，数量不代表整届规模。','Published records in this collection only. Unconfirmed tracks are separate.'),code:t('GitHub 仓库及引用原文的资源卡。官方身份与复现条件待核。','Linked repositories. Affiliation and reproducibility unverified.'),saved:t('仅保存在本机浏览器。导入将合并已有记录。','Stored only in this browser.'),news:t('按事件和来源链整理，窗口截至最近一次采集。','Source reports as of the latest collection.'),papers:t('仅展示正式收录的研究。阅读推荐与全文学术评价分开计算。','Indexed studies. Reading priority and full-text evaluation are independent.')})[route],controls)
@@ -1091,6 +1315,7 @@ function list(){
   html+='<div class="pills library-modes">'+options.map(([params,name])=>link(url('papers',params),name,address()===url('papers',params)?'chosen':'')).join('')+'</div>'
  }
  if(Object.keys(tabs).length)html+='<div class="tabs">'+Object.entries(tabs).map(([k,v])=>link(url(route,k?{mode:k}:{}),v,k===(q.mode||'')?'selected':'')).join('')+'</div>'
+ if(route==='saved'&&q.mode==='watch')return html+watchList()
  if(route==='papers'&&q.mode==='trends')return html+explore()
  if(route==='papers'&&q.mode==='graph')return html+constellation()
  if(q.mode==='matrix')return html+cross()+trend()+insights()
@@ -1129,7 +1354,7 @@ function list(){
   }
   const activity=x=>Math.max(...[x.id,x.repository,x.url,...(x.cards||[]).map(r=>r.url)].map(k=>scores.get(k)??-1))
   const total=rows.filter(x=>activity(x)>=0).length
-  html+='<p class="guide">'+(total?t('已关联实时动态的论文数 ','Papers linked to live observations ')+total+t(' · 按最高关联关注度排序，未观测项置后。',' · Highest linked attention first, unobserved items last.'):t('未取得可比的关联动态，保留原顺序。','No linked activity samples. Original order retained.'))+'</p>'
+  html+='<p class="guide">'+(total?t('已关联实时快讯的论文数 ','Papers linked to live observations ')+total+t(' · 按最高关联关注度排序，未观测项置后。',' · Highest linked attention first, unobserved items last.'):t('未取得可比的关联动态，保留原顺序。','No linked activity samples. Original order retained.'))+'</p>'
   if(total)rows.sort((a,b)=>activity(b)-activity(a))
  }
  if(q.sort==='open')rows.sort((a,b)=>Number(!!b.repository)-Number(!!a.repository))
@@ -1138,7 +1363,7 @@ function list(){
  if(q.sort==='old')rows.reverse()
 
  if(q.sort==='title')rows.sort((a,b)=>a.title.localeCompare(b.title))
- if(route==='news'&&q.mode==='hot') rows=rows.filter(x=>heat(x)!=null).sort((a,b)=>heat(b)-heat(a))
+ if(route==='news'&&q.mode==='hot') rows=rows.filter(x=>eligible(x)&&heat(x)!=null).sort((a,b)=>heat(b)-heat(a))
  const pages=Math.ceil(rows.length/12),p=Math.max(1,Math.min(pages,parseInt(q.page)||1))
  const jump=k=>link(resultURL({...q,page:k}),k,'btn')
  const unknown=stream&&!rows.length&&(streamStatus(streamDate())!=='success'||q.change&&['reading','open','version','promotion'].includes(q.change))
@@ -1155,6 +1380,7 @@ function repoInfo(x){
  return info?esc([info.license||t('许可待核','License unknown'),t('最近推送 ','Last push ')+info.pushed?.slice(0,10),t('核验 ','Checked ')+info.checked.slice(0,10),info.archived?t('归档','Archived'):null].filter(Boolean).join(' · ')):t('仓库信息待核','Repository metadata pending')
 }
 function aiReading(x){
+ if(x.kind==='news')return overviewNote(x)
  if(x.editorial){
   const e=x.editorial
   const fields=[['question','研究问题','Question'],['approach','方法','Approach'],['findings','作者报告','Author findings'],['gap','材料缺口','Caveats'],['reason','阅读理由','Why read']]
@@ -1213,12 +1439,12 @@ function researchLinks(x){
  links.map(([id,types])=>'<p>'+esc(types.map(k=>names[k]).join(' · '))+'　'+link(url('papers/'+id),esc(map[id]?.title||id))+'</p>').join('')+'</section>'
 }
 function citations(x){
- const items=(x.links||[]).filter(z=>map[z.id])
+ const items=(x.links||[]).filter(z=>z.by!=='mention'&&map[z.id])
  const issues=x.kind==='paper'?db.issues.filter(i=>i.digest?Object.values(i.digest.columns).flat().some(v=>v.id===x.id):Object.values(i.groups||{}).some(g=>g.includes(x.id))):[]
  if(!items.length&&!issues.length)return ''
  return '<section>'+section(t('相关报道与日报','Related coverage'))+items.map(z=>{
   const y=map[z.id]
-  return '<div class="brief">'+link(path(y),esc(en()?y.title:y.title_zh||y.title))+'<small>'+esc(z.by==='mention'?t('共同提及模型 · 关联待核','Shared model · unconfirmed'):z.by)+'</small></div>'
+  return '<div class="brief">'+link(y.kind==='news'&&y.event?eventUrl(y):path(y),titleOf(y))+'<small>'+esc(z.by)+'</small></div>'
  }).join('')+issues.map(i=>'<p>'+link(url('daily/'+i.day),issueTitle(i))+'</p>').join('')+'</section>'
 }
 function detail(x){
@@ -1228,8 +1454,8 @@ function detail(x){
  const next=Object.hasOwn(db,'next')?map[db.next]:papers[index+1]
  const outline=p?'<div class="toc">'+link(url('papers',{mode:'graph',center:x.id}),t('论文关联','Connections'),'btn')+(x.deep?button('anchor',t('七维精读','Review'),'reading'):'')+button('anchor',t('出版与版次','Publication'),'record')+button('anchor',t('证据与评价','Evidence'),'evidence')+(next?link(path(next),t('下一篇 →','Next →'),'btn'):'')+'</div>':''
  const fields=[['JCR 2026 · JIF 2025',x.quartiles?.join(' / ')],[t('展示形式','Presentation'),x.presentation],[t('阅读深度','Reading depth'),depthName(x)],[t('下游验证','Validation only'),x.quality?.validation?.join(', ')],[t('来源','Source'),source(x)],[t('首次发现','Discovered'),x.added],[t('首次正式收录','First indexed'),x.first_indexed_at],[t('首次公开','Public'),x.first_public_at],[t('在线发表','Online first'),x.online_at],[t('卷期日期','Print date'),x.issue_at],[t('卷','Volume'),x.volume],[t('期','Issue'),x.issue],['PMCID',x.pmcid],[t('出版 / 发布','Published'),x.published_at],[t('会刊','Venue'),x.venue],[t('版次','Version'),x.version],[t('版本时间','Version date'),x.version_at],[t('轨道','Track'),x.track],['ISSN',x.issn?.join(', ')],['DOI',x.doi],['arXiv',x.arxiv_id],['PMID',x.pmid],[t('机构','Affiliations'),x.institutions?.join(', ')],[t('模型提及','Models mentioned'),x.models?.join(', ')],[t('数据集提及','Datasets mentioned'),x.datasets?.join(', ')],[t('状态','Status'),status(x.status)],[t('新闻类别','Category'),term(x.category)],[t('关注度','Attention'),heat(x)],[t('版本历史','Versions'),Object.entries(x.versions||{}).map(([v,d])=>v+' · '+d.slice(0,10)).join(' / ')],[t('学术评级','Grade'),x.grade],[t('资源','Resources'),(x.repository||x.hub)&&repoInfo(x)]]
- return button('back',icon('back')+t('返回','Back'))+'<section class="detail">'+save(x)+feedbackFor(x)+'<h1>'+esc(!en()&&(p||x.kind==='news')&&x.title_zh?x.title_zh:x.title)+'</h1>'+(!en()&&(p||x.kind==='news')&&x.title_zh?'<h2>'+esc(x.title)+'</h2><small>'+(x.translation==='ai'?'AI 中文译名':'PaperFathom 参考译名')+' · 原始题名如上</small>':'')+(!en()&&p&&!x.ai&&!x.editorial&&x.guide?'<p>'+esc(x.guide)+'</p>':'') + (warned(x)?'<p class="alert">'+t('更正或撤回提示，请先核查原始来源。','Notice or correction. Check the original source.')+'</p>':'')+outline+(x.alerts||[]).map(a=>'<p>'+link(url('paper/'+a.id),esc(t('出版方警示 · ','Publisher notice · ')+a.reason))+'</p>').join('')+'<p>'+esc(x.authors?.join(', '))+'</p>'+tags(x)+(p?lineage(x):"")+(p&&x.level!=null?'<p class="why">'+esc(levels()[x.level])+' · '+esc(t(x.reason,x.level>=3?'Abstract evidence · full review pending':x.level<2?'Outside the default collection':'Topic and method match'))+'</p>':'')+(!warned(x)&&(p||x.kind==='news')?aiReading(x):'')+(p?transfer(x)+guide(x)+analysisPanel(x)+(x.goal_terms?.length?'<p>'+t('摘要中目标句提到　','Objective cues · ')+esc(x.goal_terms.map(term).join(' / '))+'</p>':''):'')+'<div class="actions">'+link(x.url,icon('up')+t('查看原文','Original'),'primary')+(x.pdf?link(x.pdf,'PDF'):'')+(x.proceedings?link(x.proceedings,x.verification?.camera?'MICCAI · LNCS '+esc(x.verification.lncs)+t(' · 终稿与评审',' · Camera-ready & reviews'):t('会议来源','Conference')):'')+(x.verification?.camera?'<p>'+t('作者终稿 · 摘要与译文使用许可待确认','Camera-ready · abstract and translation rights pending')+'</p>':'')+(x.verification?.related?link('https://doi.org/'+x.verification.related,t('相关预印本','Related preprint')):'')+materials(x)+(x.doi?button('doi',t('复制 DOI','Copy DOI'),x.id):'')+(p?button('copy',t('复制引用','Copy citation'),x.id)+button('bib','BibTeX',x.id)+button('ris','RIS',x.id):'')+button('read',prefs.read.includes(x.id)?t('标为未读','Mark unread'):t('标为已读','Mark read'),x.id)+button('share',icon('link')+t('分享','Share'))+'</div><dl id="record">'+fields.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+(p?assessment(x)+reviews(x)+code.filter(z=>z.url===x.repository||x.cards?.some(c=>c.url===z.url)).map(z=>'<p>'+link(path(z),esc(z.title))+' · '+repoInfo(z)+'</p>').join(''):'')+(p&&x.resource_changes?.length?'<h2>'+t('资源观测记录','Resource history')+'</h2>'+x.resource_changes.map(c=>'<p>'+stamp(c.at)+' · '+link(c.url,esc(c.action))+'</p>').join(''):'')+'<p>'+t('提及某项技术不代表作者提出了该技术。资源链接不表示已复现。','Mentions do not imply authorship. Links do not establish reproducibility.')+'</p></section>'+
- (x.kind==='news'?'<section class="detail"><h2>'+t('事件时间线','Event timeline')+'</h2>'+newsInfo(x)+x.reports.map(k=>'<p>'+esc(map[k].date)+' · '+link(map[k].url,esc(source(map[k])+' / '+map[k].title))+'</p>').join('')+'<small>'+t('来源覆盖 25、速度 20、增长 15、社区 15、时效 15、进展 10，单来源上限 40。','Reach 25, velocity 20, growth 15, community 15, freshness 15, progress 10. Single-source cap 40.')+'</small><p>'+t('历史快照（UTC）','History (UTC)')+' · '+Object.entries(x.heat_history||{}).slice(-7).map(([d,v])=>esc(d)+' / '+Number(v['720'])).join('　')+'</p></section>':'')+
+ return button('back',icon('back')+t('返回','Back'))+'<section class="detail">'+save(x)+feedbackFor(x)+'<h1>'+(p||x.kind==='news'?titleOf(x):esc(x.title))+'</h1>'+(!en()&&(p||x.kind==='news')&&x.title_zh?'<h2>'+esc(x.title)+'</h2><small>'+(x.translation==='ai'?'AI 中文译名':'PaperFathom 参考译名')+' · 原始题名如上</small>':'')+(!en()&&p&&!x.ai&&!x.editorial&&x.guide?'<p>'+esc(x.guide)+'</p>':'') + (warned(x)?'<p class="alert">'+t('更正或撤回提示，请先核查原始来源。','Notice or correction. Check the original source.')+'</p>':'')+outline+(x.alerts||[]).map(a=>'<p>'+link(url('paper/'+a.id),esc(t('出版方警示 · ','Publisher notice · ')+a.reason))+'</p>').join('')+'<p>'+esc(x.authors?.join(', '))+'</p>'+tags(x)+(p?lineage(x):"")+(p&&x.level!=null?'<p class="why">'+esc(levels()[x.level])+' · '+esc(t(x.reason,x.level>=3?'Abstract evidence · full review pending':x.level<2?'Outside the default collection':'Topic and method match'))+'</p>':'')+(!warned(x)&&(p||x.kind==='news')?aiReading(x):'')+(p?transfer(x)+guide(x)+analysisPanel(x)+(x.goal_terms?.length?'<p>'+t('摘要中目标句提到　','Objective cues · ')+esc(x.goal_terms.map(term).join(' / '))+'</p>':''):'')+'<div class="actions">'+link(x.url,icon('up')+t('查看原文','Original'),'primary')+(x.pdf?link(x.pdf,'PDF'):'')+(x.proceedings?link(x.proceedings,x.verification?.camera?'MICCAI · LNCS '+esc(x.verification.lncs)+t(' · 终稿与评审',' · Camera-ready & reviews'):t('会议来源','Conference')):'')+(x.verification?.camera?'<p>'+t('作者终稿 · 摘要与译文使用许可待确认','Camera-ready · abstract and translation rights pending')+'</p>':'')+(x.verification?.related?link('https://doi.org/'+x.verification.related,t('相关预印本','Related preprint')):'')+materials(x)+(x.doi?button('doi',t('复制 DOI','Copy DOI'),x.id):'')+(p?button('copy',t('复制引用','Copy citation'),x.id)+button('bib','BibTeX',x.id)+button('ris','RIS',x.id):'')+button('read',prefs.read.includes(x.id)?t('标为未读','Mark unread'):t('标为已读','Mark read'),x.id)+button('share',icon('link')+t('分享','Share'))+'</div><dl id="record">'+fields.filter(([,v])=>v!=null&&v!=='').map(([k,v])=>'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+(p?assessment(x)+reviews(x)+code.filter(z=>z.url===x.repository||x.cards?.some(c=>c.url===z.url)).map(z=>'<p>'+link(path(z),esc(z.title))+' · '+repoInfo(z)+'</p>').join(''):'')+(p&&x.resource_changes?.length?'<h2>'+t('资源观测记录','Resource history')+'</h2>'+x.resource_changes.map(c=>'<p>'+stamp(c.at)+' · '+link(c.url,esc(c.action))+'</p>').join(''):'')+'<p>'+t('提及某项技术不代表作者提出了该技术。资源链接不表示已复现。','Mentions do not imply authorship. Links do not establish reproducibility.')+'</p></section>'+
+ (x.kind==='news'?'<section class="detail"><h2>'+t('事件时间线','Event timeline')+'</h2>'+newsInfo(x)+chronology(x,reportsOf(x),{})+'</section>':'')+
  researchLinks(x)+citations(x)+(x.paper?'<section>'+section(t('关联论文','Linked paper'))+card(x.paper,true)+'</section>':'')+
  (p?'<section>'+section(t('相同专题','Related topics'))+papers.filter(a=>a.id!==x.id&&a.topics.some(k=>x.topics.includes(k))).slice(0,3).map(a=>card(a,true)).join('')+'</section>':'')
 }
@@ -1240,13 +1466,13 @@ function datedNotice(i){
 }
 function digestBody(i,visible){
  const d=i.digest
- const names={lead:t('今日头条','Lead story'),hot:t('热点新闻','Top Stories'),live:t('实时动态精选','Live Feed highlights'),front:t('前沿科研','At the frontier'),selected:t('学术论文精选','Paper picks'),open:t('开源模型与资源','Open models & resources'),watch:t('值得继续关注','On watch')}
+ const names={lead:t('今日头条','Lead story'),hot:t('热点新闻','Top Stories'),live:t('今日科技快讯','Live Feed highlights'),front:t('前沿科研','At the frontier'),selected:t('学术论文精选','Paper picks'),open:t('开源模型与资源','Open models & resources'),watch:t('值得继续关注','On watch')}
  const entries=Object.values(d.columns).flat()
  const byId=Object.fromEntries(entries.map(x=>[x.id,x]))
  const href=x=>url(x.event?(map[x.id]?.event&&map[x.id].event!==x.event?'news/'+x.id:'events/'+x.event):(x.id.startsWith('paper-')?'papers/':x.id.startsWith('r-')?'code/':'trending/')+x.id)
  const origin=x=>new URL(href(x),location.href).href
  const safe=v=>String(v||'').replace(/([\\*_\x60[\]<>!#])/g,'\\$1').replace(/[\r\n]+/g,' ')
- const caption={announcement:t('官方公告','Announcement'),report:t('媒体题名','Reported headline'),community:t('社区观测','Community'),resource:t('本站首次发现','First observed'),abstract:t('摘要导读','Abstract')}
+ const caption={announcement:t('官方公告','Announcement'),report:t('媒体报道','Reporting'),community:t('社区观测','Community'),resource:t('本站首次发现','First observed'),abstract:t('摘要导读','Abstract')}
  let body='',toc='',md='',n=0
  const linked=d.summary||[]
  const line=t('当日报道按事件去重，前沿新作覆盖近七日。开源按本站首次发现统计。','Reports grouped by event. Frontier covers seven days. Resources count first observations.')
@@ -1275,13 +1501,13 @@ function digestBody(i,visible){
   md+='\n## '+name+'\n\n'
   for(const x of group){
    const flagged=map[x.id]&&warned(map[x.id])
-   const title=(flagged?t('更正或撤回提示 · ','Notice · '):'')+(en()&&x.original||x.title)
+   const title=(flagged?t('更正或撤回提示 · ','Notice · '):'')+(en()&&(x.title_en||x.original)||x.title)
    const meta=[caption[x.basis],x.source,x.date.includes('T')?stamp(x.date)+' UTC+8':x.date,x.heat!=null?t('关注度 ','Attention ')+x.heat:null,x.license,
     x.status?status(x.status):null,x.code?'GitHub':null,x.full?t('全文材料','Full text'):null].filter(Boolean).join(' · ')
    body+='<article class="storyline '+k+'"><small>'+esc(meta)+'</small><h3>'+link(href(x),esc(title))+'</h3>'
    if(x.original&&x.original!==title)body+='<small>'+esc(x.original)+'</small>'
    md+='- ['+safe(title)+']('+origin(x)+') · '+safe(meta)+'\n'
-   if(!flagged)for(const v of [x.note,x.reason].filter(Boolean)){
+   if(!flagged)for(const v of [en()?x.note_en||x.note:x.note,en()?x.reason_en||x.reason:x.reason].filter(Boolean)){
     body+='<p>'+esc(v)+'</p>'
     md+='  '+safe(v)+'\n'
    }
@@ -1408,6 +1634,7 @@ function daily(){
  return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+(i.digest?nav().daily:t('PaperFathom 科研日报','PaperFathom Research Daily'))+'</h1><small>'+info+'</small>'+navs+(id||i.digest?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
 const publishedNotes={
+ "V2.4.0":{"date":"2026-12-29","zh":"新增　实时快讯支持按小时、类别和来源筛选，关注事件后可在收藏页查看未读进展。|优化　十条热点均显示摘要，速读窗口按需载入报道、来源与关注度走势。|数据　扩充科技新闻来源，区分消息性质与证据等级。","en":"Track developing events in My Library and filter Live Feed by hour, topic and source.|Read every ranked story with its summary. Previews load sources, updates and attention history on demand.|Expanded technology coverage distinguishes source claims and evidence levels."},
  "V2.3.1":{"date":"2026-12-28","zh":"新增　管理端审核、官方回复及加密备份工具。|优化　加强验证超时后的重试，保留未提交的输入。|数据　使用隔离云端数据库验证编号与恢复，本版首次发布时留言服务仍在等待部署。","en":"Added operator tools for moderation, replies and encrypted backups. |Improved retries after verification failures while retaining unsent input. |Verified numbering and recovery on a separate D1 database. At the initial release, hosted posting was pending deployment."},
  "V2.3.0":{"date":"2026-12-28","zh":"新增　预印平台、出版版本关系及独立站内留言和 Issues 接口。|优化　六个论文栏目和按宽度折叠的来源筛选。|数据　补查历史 DOI，核对会议论文集与期刊分区。|修复　发现栏目按唯一研究身份核对三类数量。","en":"Added a preprint collection, version links and an independent board API. |Improved responsive filters across six papers tabs. |Checked historical DOIs, proceedings and JIF quartiles. |Fixed overlapping or unresolved publication categories."},
  "V2.2.0":{"date":"2026-12-28","zh":"新增　发现、最新、会议、期刊、探索五栏。每日流以北京时间首次正式收录为准。|优化　论文弹窗可切换导读、精读和 PDF。留言可选择在本机自动保存。|修复　排除 MDPI 出版记录，修正 IJAEOG 编号。|数据　按 JIF 学科分区复核期刊，保留证据年份和来源。","en":"New　Discover, Latest, Conferences, Journals and Explore. Daily admissions follow Beijing time.|Improved　Switch between the guide, deep reading and PDF. Drafts are opt-in.|Fixed　MDPI exclusions and IJAEOG identifiers.|Data　Category-specific JIF quartiles with year and source."},
@@ -2102,7 +2329,7 @@ function render(){
   document.body.classList.remove('prebuilt');document.body.dataset.ready='true'
   return
  }
- $('main').innerHTML=route==='home'?home():route==='events'?id?eventView(news.find(x=>x.event===id)):headlines():route==='news'&&!id&&!q.q&&!q.category&&!q.metric&&(!q.mode||q.mode==='hot')?headlines():route==='daily'?dailyLinks()+daily():id&&map[id]?.items?pulseDetail(map[id]):route==='trending'?trending():id?(route==='news'&&map[id]?.event?link(eventUrl(map[id]),t('事件详情与时间线','Event timeline'),'primary'):'')+detail(map[id]):Object.hasOwn(sub(),route)?aux():list()
+ $('main').innerHTML=route==='home'?home():route==='events'?id?eventView(news.find(x=>hasEvent(x,id))):headlines():route==='news'&&!id&&!q.q&&!q.category&&!q.metric&&(!q.mode||q.mode==='hot')?headlines():route==='daily'?dailyLinks()+daily():id&&map[id]?.items?pulseDetail(map[id]):route==='trending'?trending():id?(route==='news'&&map[id]?.event?link(eventUrl(map[id]),t('事件详情与时间线','Event timeline'),'primary'):'')+detail(map[id]):Object.hasOwn(sub(),route)?aux():list()
  if(route==='venues'||route==='papers')$('main').insertAdjacentHTML('afterbegin',paperLinks())
  document.body.classList.remove('prebuilt');document.body.dataset.ready='true'
  let key=route==='daily'?id||db.issues[0]?.day:id
@@ -2112,6 +2339,17 @@ function render(){
  }
  fitOutlets()
  if($('#letter'))bindBoard()
+ if(route==='events'&&id){
+  const currentEvent=news.find(x=>hasEvent(x,id))
+  if(currentEvent&&watchKey(currentEvent))recordWatch(currentEvent)
+ }
+ if(route==='home')homeFollowing()
+ const flash=$('#flash-filters')
+ if(flash){
+  $('[data-act=desks]').setAttribute('aria-expanded',String(!$('#other-desks').hidden))
+  flash.onsubmit=e=>{e.preventDefault();navigate(feedURL(Object.fromEntries(new FormData(flash))))}
+  flash.onchange=e=>{if(e.target.matches('select,input[type=date]'))flash.requestSubmit()}
+ }
  if($('#issue-date'))$('#issue-date').onchange=e=>{if(e.target.value)navigate(url('daily/'+e.target.value))}
  if($('#stream-date'))$('#stream-date').onchange=e=>{
   if(isoDate(e.target.value)&&e.target.value<=day())navigate(paperURL({...q,on:e.target.value,page:1}))
@@ -2160,7 +2398,18 @@ document.addEventListener('click',async e=>{
  if(act==='dismiss'){history.back();return}
  if(['guide','pdf','intensive'].includes(act)){pdfPane(map[history.state.reading],act==='pdf',act==='intensive');return}
  if(act==='move'){openPaper(x,'replace');return}
- if(act==='quick'){previewNews(x);return}
+ if(act==='quick'||act==='analysis'){previewNews(x,act==='analysis');return}
+ if(act==='desks'){
+  const extra=$('#other-desks')
+  extra.hidden=!extra.hidden;b.setAttribute('aria-expanded',String(!extra.hidden));return
+ }
+ if(act==='watch'){
+  recordWatch(x,!watchKey(x))
+  if(q.mode==='watch'&&!activeEvent){render();return}
+  const owner=b.parentElement;b.outerHTML=watchButton(x)
+  owner.querySelector('[data-act=watch]')?.focus({preventScroll:true});return
+ }
+ if(act==='load-flashes'){await refreshFlashes(b);return}
  if(act==='back'){if(history.state?.from)history.back();else navigate(url(route));return}
  if(act==='share'||act==='doi'){
   try{await navigator.clipboard.writeText(act==='doi'?x.doi:x?new URL(x.event&&x.kind==='news'?eventUrl(x):path(x),location.href).href:route==='daily'&&(!id||id==='archive')&&db.issues.length&&!id?new URL(url('daily/'+db.issues[0].day),location.href).href:id?new URL(location.pathname,location.href).href:location.href);toast(t('已复制','Copied'))}catch{toast(t('无法访问剪贴板','Clipboard unavailable'))}
@@ -2182,6 +2431,7 @@ document.addEventListener('click',async e=>{
     if(!data||typeof data!=='object'||Array.isArray(data)||!['saved','recent','read','queue'].every(k=>data[k]===undefined||Array.isArray(data[k])))throw Error()
     if(!confirm(t('合并到此浏览器？','Merge into this browser?')))return
     for(const k of ['saved','recent','read','queue'])prefs[k]=[...new Set([...prefs[k],...(data[k]||[]).map(primary).filter(v=>typeof v==='string'&&/^[\w.~-]{2,200}$/.test(v)).map(v=>map[v]?.reports?.[0]||map[v]?.id||v)])]
+    prefs.watch={...validWatch(data.watch),...prefs.watch}
     if(Array.isArray(data.interests))prefs.interests=[...new Set([...prefs.interests,...data.interests.filter(v=>Object.hasOwn(axes,v)||Object.hasOwn(db.topics,v))])]
     for(const [day,pos] of Object.entries(data.progress||{}))if(/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(pos))prefs.progress[day]=Math.max(0,Math.min(1,pos))
     persist();render()
@@ -2221,7 +2471,7 @@ document.addEventListener('keydown',e=>{
    const r=rows[Math.min(rows.length-1,Math.max(0,n+(e.key.toLowerCase()==='j'?1:-1)))];r.tabIndex=0;r.focus();r.scrollIntoView({block:'center'})
   }
   if(n>=0&&e.target===rows[n]&&e.key==='Enter')rows[n].querySelector('h3 a')?.click()
-  if(n>=0&&e.key.toLowerCase()==='x')rows[n].querySelector('summary')?.click()
+  if(n>=0&&e.key.toLowerCase()==='x')rows[n].querySelector('[data-act=quick],summary')?.click()
  }
  if(e.key==='Escape'&&history.state?.drawer)history.back()
  if(e.key==='/'&&!e.target.matches('input,select,textarea')){e.preventDefault();$('#find input')?.focus()}
@@ -2316,7 +2566,7 @@ async function loadRoute(){
    if(!opened)opened=(async()=>{
     const reading=await readJSON(shell.reading)
     const rows=[...reading.news]
-    const localNews=name==='news'&&!key
+    const localNews=['news','trending','events'].includes(name)&&!key
     for(let i=0;!localNews&&i<shell.search.length;i+=5){
      const pages=await Promise.all(shell.search.slice(i,i+5).map(readJSON))
      for(const page of pages)rows.push(...page)
@@ -2344,6 +2594,8 @@ async function loadRoute(){
 function oldAddress(){return location.hash.startsWith('#/')}
 addEventListener('hashchange',()=>{if(oldAddress())legacy().catch(()=>toast('链接转换失败'))})
 addEventListener('popstate',e=>{
+ if(activeEvent)closeEvent()
+ if(db&&e.state?.eventReader&&map[e.state.eventReader]){previewNews(map[e.state.eventReader],e.state.analysis,true);return}
  document.body.classList.toggle('open',!!e.state?.drawer)
  if(db&&e.state?.reading&&['papers','venues','','home','daily'].includes(doc.split('/')[0])&&map[e.state.reading]){openPaper(map[e.state.reading],'pop');return}
  if(preview)dismiss()
@@ -2356,6 +2608,7 @@ addEventListener('pageshow',evt=>{
 })
 async function start(){
  const forward=$('#forward')
+ if(history.state?.eventReader)history.replaceState(null,'')
  if(doc==='papers'&&history.state?.reading&&location.pathname===root+'papers/')history.replaceState(null,'')
  if(forward){location.replace(forward.href+location.search+location.hash);return}
  if(oldAddress()&&await legacy())return

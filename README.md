@@ -10,11 +10,21 @@ Journal filters use subject-specific [JIF quartiles for 2025 from the 2026 JCR r
 
 PaperFathom brings together technology reporting, academic discovery and open projects in a single daily edition. Explore the source trail behind each event, open a paper without leaving the digest and return to the same reading position.
 
-[Papers](https://lijy115.github.io/PaperFathom/papers/) · [News feed](https://lijy115.github.io/PaperFathom/trending/?mode=live) · [Event archive](https://lijy115.github.io/PaperFathom/events/) · [Feedback](https://lijy115.github.io/PaperFathom/feedback/)
+[Papers](https://lijy115.github.io/PaperFathom/papers/) · [News feed](https://lijy115.github.io/PaperFathom/trending/) · [Event archive](https://lijy115.github.io/PaperFathom/events/) · [Feedback](https://lijy115.github.io/PaperFathom/feedback/)
 
 PaperFathom tracks research, technology news and open projects for computer vision, multimodal AI, world models, medical imaging and remote sensing. The bilingual site publishes static HTML with permanent links. The interface works in English and Chinese. Source titles remain in their original language and available reading notes are in Chinese.
 
 PaperFathom distinguishes reading priorities, evidence depth and academic judgments. The library now has separate filters for readable text, full-text reviews and independent appraisals. Score weights remain unchanged. The release adds a held-out title sample and a verified copy check for eligible NLM open data.
+
+## News aggregation
+
+[Top Stories](https://lijy115.github.io/PaperFathom/news/) ranks events over 24 hours, three days or a week. [Live Feed](https://lijy115.github.io/PaperFathom/trending/) orders updates by their actual publication time. Select an hour to inspect the underlying stories. Follow an event to track changes in My Library. Browser preferences stay on your device.
+
+Each article retains its own ID. The event index compares canonical references, organizations, named entities, versions, actions and timing. A constrained semantic review checks ambiguous pairs. Reposts share an evidence chain. A later report only advances the timeline when it documents a change. The ranking separates coverage, velocity, source type, progress, community attention, research relevance and platform diversity. It decays with time. Missing samples remain gaps.
+
+## AI analysis
+
+Title-only material (E0) stays in the archive. A verified feed excerpt or publisher description can support a bilingual flash (E1). Substantial first-party evidence or corroboration supports context (E2). Deeper analysis (E3) requires extensive material and multiple independent sources. Every result identifies the source records. The editor checks structured outputs, rejects unsupported numbers and stores only derived text and evidence receipts. Content fingerprints, pre-reserved costs, checked batches and a date-limited price table protect repeat runs.
 
 ## Evidence and updates
 
@@ -190,9 +200,9 @@ python -m paperfathom publish
 
 ## Automated updates
 
-[Refresh and publish](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) schedules the main paper run for 06:17 Beijing time, a recovery pass at 10:17, bounded checks at 15:17 and 21:17, community observations at minute 41 each hour with alternating light and comprehensive news checks. Repository and Hub samples rotate on three- or six-hour intervals. GitHub may delay or skip scheduled runs. The sample timestamp and per-source status are visible on the website.
+[Refresh and publish](https://github.com/lijy115/PaperFathom/actions/workflows/refresh.yml) schedules the main paper run for 06:17 Beijing time, a recovery pass at 10:17, bounded checks at 15:17 and 21:17, priority feeds at minute 11, and all due news feeds and community observations at minute 41. Repository and Hub samples rotate independently. GitHub may delay or skip scheduled runs. The sample timestamp and per-source status are visible on the website.
 
-The daily run also checks preprint server windows and rotates outstanding DOI lookups. Use the optional `editions` input for an isolated metadata pass. Each build verifies disjoint ID sets and their union before deployment. Exact DOI evidence and confirmed proceedings take precedence over title similarity. The editor runs in the protected paper-processing slots. Its cache key covers the date, model, workflow revision and selected evidence. The optional `compose` input requests only a digest edit when used with collection and other analysis off. Hourly feeds never receive model credentials. For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
+The daily run also checks preprint server windows and rotates outstanding DOI lookups. Use the optional `editions` input for an isolated metadata pass. Each build verifies disjoint ID sets and their union before deployment. Exact DOI evidence and confirmed proceedings take precedence over title similarity. The editor runs in the protected paper-processing slots. Its cache key covers the date, model, workflow revision and selected evidence. The optional `compose` input requests only a digest edit when used with collection and other analysis off. Collection runs without model credentials. A separate trusted step edits changed material after a full feed check. Use the manual news analysis option for bounded archive recovery. For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
 
 ## Deployment
 
@@ -216,4 +226,4 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## License
 
-Version **V2.3.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.4.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
