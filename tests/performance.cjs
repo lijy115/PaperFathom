@@ -34,6 +34,31 @@ async function run(){
    return r.fulfill({path})
   }
   await page.route('**/*',intercept)
+  // Simulate a slow connection that delivers the JSON payload across parser turns.
+  const split=await browser.newPage()
+  split.on('pageerror',e=>errors.push(e.name))
+  await split.addInitScript(()=>localStorage.setItem('pf1',JSON.stringify({lang:'en',theme:'moon'})))
+  const server=require('node:http').createServer((req,res)=>{
+   const html=fs.readFileSync(dir+'/papers/index.html','utf8')
+   const cut=html.indexOf('id="snapshot"')+320
+   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'})
+   res.write(html.slice(0,cut))
+   setTimeout(()=>res.end(html.slice(cut)),220)
+  })
+  await new Promise(done=>server.listen(0,'127.0.0.1',done))
+  try{
+   const local='http://127.0.0.1:'+server.address().port+'/PaperFathom/'
+   await split.route('**/*',r=>{
+    if(r.request().resourceType()==='document')return r.continue()
+    const path=new URL(r.request().url()).pathname.slice('/PaperFathom/'.length)
+    if(!['style.css','app.js','mark.svg','preferences.js'].includes(path))return r.abort()
+    return r.fulfill({path:dir+'/'+path})
+   })
+   await split.goto(local+'papers/')
+   await split.waitForSelector('body[data-ready]')
+   assert.equal(await split.locator('html').getAttribute('data-theme'),'moon')
+   assert.equal(await split.locator('main h1').textContent(),'Papers')
+  }finally{server.close();await split.close()}
   const plain=await browser.newPage({javaScriptEnabled:false})
   await plain.route('**/*',intercept)
   for(const path of routes){

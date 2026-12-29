@@ -61,7 +61,13 @@ class Static(unittest.TestCase):
                        "saved/","search/","mail/","thanks/","feedback/","home/"):
             html=(self.site/prefix/"index.html").read_text("utf8")
             if prefix not in {"search/","venues/","home/"}:
+                import base64
                 self.assertIn('id="snapshot"',html)
+                self.assertLess(html.index('id="snapshot"'),html.index('id="toast"'))
+                script=re.search(r"<script>(.*?)</script>",html,re.S)[1]
+                digest=base64.b64encode(hashlib.sha256(script.encode()).digest()).decode()
+                self.assertIn("'sha256-"+digest+"'",html)
+                self.assertNotIn("script-src 'unsafe-inline'",html)
                 self.assertNotIn('class="prebuilt"',html)
             self.assertIn("script-src 'self'",html)
             self.assertIn("base-uri 'none'",html)

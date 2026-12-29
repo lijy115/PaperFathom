@@ -336,6 +336,13 @@ class Site:
         for asset in ("style.css","app.js","preferences.js"):
             token = sha256((root/"web"/asset).read_bytes()).hexdigest()[:12]
             self.template = self.template.replace("./"+asset, "./"+asset+"?v="+token)
+        # A hash permits this fixed preference script alone. No visitor data goes into it.
+        import base64
+        prefs=(root/"web/preferences.js").read_text("utf8")
+        digest=base64.b64encode(sha256(prefs.encode()).digest()).decode()
+        self.fast_template=re.sub(r'<script src="\./preferences\.js\?v=[0-9a-f]+"></script>',
+                                  lambda _:f"<script>{prefs}</script>",self.template)
+        self.fast_template=self.fast_template.replace("script-src 'self'", f"script-src 'self' 'sha256-{digest}'")
         self.pending, self.rendered = {}, {}
         self.urls, self.files, self.targets = {}, set(), set()
         self.rows = {r["id"]:r for r in catalog["rows"]}
@@ -436,7 +443,7 @@ class Site:
         # Expand template tokens once. Untrusted text cannot introduce another template substitution.
         values = {"metadata":meta,"navigation":sidebar,"header":header,"route":key,
                   "article":body.replace('href="./','href="'+prefix),"context":payload}
-        html = re.sub(r"<!--(\w+)-->",lambda m:values[m[1]], self.template.replace('="./','="'+prefix))
+        html = re.sub(r"<!--(\w+)-->",lambda m:values[m[1]], (self.fast_template if rendered else self.template).replace('="./','="'+prefix))
         if rendered:
             html=html.replace('class="prebuilt" data-route=',f'data-page="{root or "home"}" data-route=',1)
         if key=="feedback" and os.getenv("PF_BOARD_API"):

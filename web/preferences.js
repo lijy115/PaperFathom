@@ -9,7 +9,9 @@ try {
 if(document.documentElement.lang==='en'){
  const initial=new MutationObserver(()=>{
   const json=document.querySelector('#snapshot')
-  if(!json?.textContent)return
+  // The parser may append JSON text in many network chunks. Its next element
+  // only exists after the closing script tag has been consumed.
+  if(!json?.nextElementSibling)return
   initial.disconnect()
   const packet=JSON.parse(json.textContent)
   const main=document.querySelector('main'),tabs=main.querySelector('[data-paper-nav]')
