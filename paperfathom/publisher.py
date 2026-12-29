@@ -99,7 +99,7 @@ def public_row(raw, rules):
     else:
         if raw.get("references") or raw.get("attribution",{}).get("cited"):
             row["attribution"]=dict(cited=list(dict.fromkeys(raw.get("attribution",{}).get("cited",[])+raw.get("references",[])))[:12])
-        for name in ("samples","heat_history"):
+        for name in ("samples","heat_history","event","reports"):
             if raw.get(name):
                 row[name]=raw[name]
     return row
@@ -818,6 +818,11 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                     prior, history, _ = read_archive(target)
                     if {x["id"] for x in prior}-{x["id"] for x in rows} or any(i not in revisions for i in history):
                         raise ValueError("archive regression")
+                    def permalinks(batch):
+                        return {key for r in batch if r["kind"]=="news" and r.get("event")
+                                for key in (r["event"],*r.get("event_aliases",[]))}
+                    if permalinks(prior)-permalinks(rows):
+                        raise ValueError("missing historical event permalink")
                 archive(target, rows, revisions, checks, meta)
                 read_archive(target)
                 # The archive owns final results. Keep only not-yet-ingested cache records.

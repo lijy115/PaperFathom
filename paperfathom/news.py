@@ -440,12 +440,12 @@ def group(reports, stamp, policy=None, community=()):
     buckets = assign(reports,policy)
     active_ids={"event-"+digest(k) for k in buckets}
     # If a historical cluster is split, map its permalink to the earliest surviving report.
-    redirects={}
+    redirects={key:uid for key,uid in policy.get("legacy_events",{}).items() if key not in active_ids}
     for x in sorted(reports,key=_anchor):
-        if x.get("reports") and x.get("event"):
-            for previous in [x["event"],*x.get("event_aliases",[])]:
-                if previous not in active_ids:
-                    redirects.setdefault(previous,x["id"])
+        former=[x["event"]] if x.get("reports") and x.get("event") else []
+        for previous in [*former,*x.get("event_aliases",[])]:
+            if previous not in active_ids:
+                redirects.setdefault(previous,x["id"])
     notices = {}
     for x in reports:
         x.pop("event_notice",None)

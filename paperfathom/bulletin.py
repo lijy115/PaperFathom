@@ -181,6 +181,8 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
                         blocked=result
                 except (OSError,ValueError,AssertionError,ai.HTTPException):
                     result="unavailable"
+            if result=="material":
+                continue
             row["check"]=dict(at=stamp,result=result)
             if result!="material":
                 row["check"]["retry"]=(datetime.fromisoformat(stamp)+timedelta(hours=24)).isoformat()
@@ -194,7 +196,13 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
         list(pool.map(recover,tasks.items()))
     for r in rows:
         if r.get("_excerpt"):
-            r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=ai.sha(r["_excerpt"]))
+            proof=r.get("check",{})
+            key=ai.sha(r["_excerpt"])
+            r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key)
+            if proof.get("digest")==key and proof.get("rejections"):
+                r["check"]["rejections"]=proof["rejections"]
+                if proof["rejections"]>=2 and not usable_story(r):
+                    r.pop("_excerpt",None)
     print("News evidence",dict(Counter(x.get("check",{}).get("result","queued") for x in rows)))
 
 
@@ -219,10 +227,8 @@ def request(batch, mode, expert=False):
     for item in batch:
         facts.append(dict(title=item["title"][:250],outlet=(item.get("sources") or [item.get("source")])[0],
                           published=item["published_at"],extract=item.get("_excerpt") or item.get("brief","")))
-    model=ai.MODEL
+    model="gpt-6.1-terra" if expert else ai.MODEL
     if mode=="match":
-        if expert:
-            model="gpt-6.1-terra"
         facts=[dict(i=i//2,left=facts[i],right=facts[i+1]) for i in range(0,len(facts),2)]
         prompt="""Judge each labelled pair separately and return its exact i. same only if identical specific event,
 update for demonstrable subsequent step of it, otherwise different. Different versions, benchmarks
@@ -248,6 +254,8 @@ summaries about missing materials. Preserve input indices even if an item was om
             prompt+=" Each item independent, i is zero-based input index. Omit items with no usable extract."
             if len(batch)==1:
                 prompt+=" Use a short informative paraphrase. Omit nonessential numbers rather than reformatting them."
+            if expert:
+                prompt+=" This is a second pass for items not accepted in the first review. Use a precise, natural paraphrase in each language. Preserve the meaning without any numbers not literally in the source, including dates or model versions. Focus on concrete facts, not on what was omitted."
             cap=350*len(batch)+150
         else:
             prompt+=""" Synthesize this one event (one result, i=0). Concise overview with context and
@@ -289,6 +297,7 @@ def accept(job, result):
     taken=set()
     stamp=ai.now()
     mode=job["mode"]
+    job["inspected"]=True
     for item in result["items"]:
         i=item.get("i")
         if type(i)!=int or not 0<=i<len(batch) or i in taken:
@@ -358,7 +367,8 @@ def group_key(batch):
 
 def metadata(row):
     proof=row.get("check",{})
-    if (set(proof)-{"at","retry","digest","result","via"} or proof and
+    if (type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
+        or set(proof)-{"at","retry","digest","result","via","rejections"} or proof and
         (not re.fullmatch(r"(?:material|robots|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
          or "digest" in proof and not re.fullmatch("[a-f0-9]{64}",proof["digest"]))):
         raise ValueError("news evidence")
@@ -491,7 +501,10 @@ def plan(rows, policy, stamp, history):
         if (root["reports"][0]!=root["id"] or root.get("event_notice") or NOISE.search(root["title"])
             or not (root.get("_excerpt") or root.get("brief"))):
             continue
-        batch=[index[k] for k in root["reports"] if index[k].get("_excerpt") or index[k].get("brief")][:5]
+        # Keep the anchor and latest confirmed developments in long-running stories.
+        ranked=dict.fromkeys([root["id"],*reversed(root["advances"]),*reversed(root["reports"])])
+        batch=[index[k] for k in ranked if index[k].get("_excerpt") or index[k].get("brief")][:5]
+        batch.sort(key=lambda r:r["published_at"])
         if usable_story(root) and root["story"].get("group_key")==group_key(batch):
             continue
         if not any(r.get("_excerpt") for r in batch):
@@ -502,11 +515,13 @@ def plan(rows, policy, stamp, history):
             deep.append(batch)
     yield "synthesis",[request(b,"focus") for b in deep[:(16 if history else 1)]]
     remaining=[r for r in missing if not usable_story(r)]
-    size=3 if history and len(remaining)<400 else 5
-    yield "wire",[request(remaining[i:i+size],"flash") for i in range(0,len(remaining),size)]
+    second_pass=history and len(remaining)<400
+    size=3 if second_pass else 5
+    yield "wire",[request(remaining[i:i+size],"flash",expert=second_pass) for i in range(0,len(remaining),size)]
     if history:
         # Retry only rejected items, individually. Empty results stay out of the public feed.
-        yield "wire",[request([r],"flash") for r in remaining if r.get("_attempted") and not usable_story(r)][:28]
+        yield "wire",[request([r],"flash",expert=True) for r in remaining if r.get("_attempted")
+                      and not usable_story(r) and r["check"].get("rejections",0)<2][:28]
 
 
 def budget(jobs, entries, day, limit):
@@ -589,8 +604,12 @@ def run(stage,history,root=ai.ROOT):
             ai.controlled(wave,bucket,key)
             for _,j in wave:
                 for r in j["batch"]:
-                    if task=="wire":
+                    if task=="wire" and j.get("inspected"):
                         r["_attempted"]=True
+                        if usable_story(r):
+                            r["check"].pop("rejections",None)
+                        else:
+                            r["check"]["rejections"]=min(2,r["check"].get("rejections",0)+1)
                     item={k:r[k] for k in ("story","check","verdicts") if k in r}
                     metadata(item)
                     inspect_text(ai.encode(item).decode())

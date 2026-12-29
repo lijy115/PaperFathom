@@ -252,3 +252,11 @@ class EventDesk(unittest.TestCase):
         self.assertEqual(candidates([a,b],self.policy),[("a","b")])
         group([a,b],NOW,dict(self.policy,semantic=[dict(left="a",right="b",outcome="same",confidence=.98)]))
         self.assertEqual(a["event"],b["event"])
+
+    def test_archive_handover_preserves_previous_slugs(self):
+        first=report("a","New portable instruments for precision quantum sensing",event_aliases=["old-alias"])
+        second=report("b",first["title"],event="old-slug",reports=["b"])
+        group([first,second],NOW,dict(self.policy,legacy_events={"original-slug":"a"}))
+        self.assertEqual(set(first["event_aliases"]),{"old-alias","old-slug","original-slug"})
+        group([first,second],NOW,self.policy)
+        self.assertEqual(set(first["event_aliases"]),{"old-alias","old-slug","original-slug"})

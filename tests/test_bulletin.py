@@ -133,3 +133,19 @@ class Editorial(unittest.TestCase):
             wire.accept(wire.request([self.row],"flash"),{"items":[stale]})
         self.row["story"]=dict(stale,prompt=wire.VERSION,source_key=ai.source_key(self.row))
         self.assertFalse(wire.usable_story(self.row))
+
+    def test_retry_bound_applies_only_to_identical_evidence(self):
+        r=dict(self.row,abstract=self.text)
+        wire.acquire([r],self.policy["sources"])
+        r["check"]["rejections"]=2
+        wire.metadata(r)
+        wire.acquire([r],self.policy["sources"])
+        self.assertNotIn("_excerpt",r)
+        r["abstract"]+=" The maintainers added a new release."
+        wire.acquire([r],self.policy["sources"])
+        self.assertIn("_excerpt",r)
+        self.assertNotIn("rejections",r["check"])
+        job=wire.request([r],"flash",expert=True)
+        self.assertEqual(ai.reserve([({},job)],"wire","2026-12-29")["model"],job["model"])
+        with self.assertRaises(ValueError):
+            wire.metadata(dict(check=dict(r["check"],rejections=3)))

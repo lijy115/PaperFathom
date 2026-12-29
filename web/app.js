@@ -453,15 +453,17 @@ function overviewNote(x){
   '<h2>'+t('信息来源与参考材料','Sources & references')+'</h2><ol class="evidence-links">'+(refs.length?refs:r).map(y=>'<li>'+link(y.url,esc(source(y))+' · '+esc(y.title)+icon('up'))+'</li>').join('')+'</ol>'
 }
 function boardCard(x,i,h,live=false){
+ const lastStep=map[x.advances?.at(-1)]
+ const report=lastStep?.eligible&&briefOf(lastStep)?lastStep:map[x.summary_from]||x
  const points=x.heat?.[h]
  const date=when(x),clock=stamp(date).slice(-5)
  const time='<time datetime="'+esc(date)+'" title="'+esc(date)+'">'+(live?clock:stamp(date))+'</time>'
  const score=points==null?'':'<div class="scorebox"><small>'+t('关注度','Attention')+'</small><strong>'+points+'</strong>'+(!live?samples(x,h):'')+'</div>'
  const ai=t('AI 解读','AI analysis')
- return '<article class="story s'+i+'" tabindex="0" data-event="'+esc(x.event)+'"><div class="place">'+(live?time:'No.'+String(i+1).padStart(2,'0'))+'</div><div class="eyebrow">'+deskLabel(x)+(live?'':time)+'</div>'+score+
- '<div class="storycopy"><h3>'+link(eventUrl(x),titleOf(x))+'</h3><p class="story-blurb">'+esc(briefOf(x))+'</p></div>'+
+ return '<article class="story s'+i+'" tabindex="0" data-event="'+esc(x.event)+'"><div class="place">'+(live?time:'No.'+String(i+1).padStart(2,'0'))+'</div><div class="eyebrow">'+deskLabel(report)+(live?'':time)+'</div>'+score+
+ '<div class="storycopy"><h3>'+link(eventUrl(x),titleOf(report))+'</h3><p class="story-blurb">'+esc(briefOf(report))+'</p></div>'+
  '<div class="storyfoot">'+mediaStack(x)+'<div class="actions">'+button('analysis',ai,x.id,'read-news')+link(eventUrl(x),t('事件详情','Details'))+
- (live?link(x.url,t('原文','Source')+icon('up')):'')+button('quick',t('速读','Preview'),x.id)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'</div></div></article>'
+ (live?link(report.url,t('原文','Source')+icon('up')):'')+button('quick',t('速读','Preview'),x.id)+save(x)+button('share',icon('link'),x.id,'',t('分享','Share'))+'</div></div></article>'
 }
 function windowLinks(name,range,h,params=q){
  return '<div class="tabs periods">'+range.map(n=>link(url(name,{...params,hours:n,page:1}),n>24?n/24+' d':n+' h',n===h?'selected':'')).join('')+'</div>'
