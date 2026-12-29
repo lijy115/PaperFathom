@@ -39,7 +39,30 @@ const call=async(path,b,status=200,{admin=false,ip='local',origin=env.ORIGIN}={}
  assert.equal(res.status,status,path+' '+b?.action)
  return res.json()
 }
-if(process.argv.includes('--serve')){
+if(process.argv.includes('--admin-fixture')){
+ // This in-memory fixture has no network transport or production bindings.
+ const {createInterface}=await import('node:readline')
+ const insert=db.prepare('INSERT INTO posts VALUES(?,?,?,?,?,?,?,?,?,?,?, ?,?)')
+ for(let id=1;id<=110;id++){
+  const number=({2:1,7:2})[id]||null,parent=({3:2,5:2,8:7,9:1})[id]||null
+  const time=new Date(Date.now()-(110-id)*1000).toISOString()
+  const content=({1:'深度阅读建议',2:'论文筛选建议',3:'希望支持更多条件',4:'推荐来源 https://example.org/',
+   5:'参考 https://example.org/',6:'隐藏演练',7:'移动端检索',8:'小屏查看',9:'已加入讨论。',
+   110:'长文本记录 <b> '+('研究方向和全文阅读 '.repeat(90))})[id]||'隔离分页记录 '+id
+  insert.run(id,number?'issue':parent?'reply':'message',parent,number,
+   id===1?'海风':id===9?'PaperFathom':'','',content,number?'pending':null,
+   id===4||id===5?'review':id===6?'hidden':'public',Number(id===9),'fixture-'+id,time,time)
+ }
+ db.exec("INSERT INTO likes VALUES(1,'sample')")
+ for await(const line of createInterface({input:process.stdin})){
+  const {query,payload}=JSON.parse(line)
+  const req=new Request('https://board.invalid/admin?'+new URLSearchParams(query||{}),{
+   method:payload?'POST':'GET',body:payload?JSON.stringify(payload):undefined,
+   headers:{Authorization:'Bearer '+env.ADMIN_SECRET,'Content-Type':'application/json'}})
+  const res=await worker.fetch(req,env)
+  console.log(JSON.stringify([res.status,await res.json()]))
+ }
+}else if(process.argv.includes('--serve')){
  env.ORIGIN='http://127.0.0.1:8794'
  createServer(async(req,res)=>{
   let raw=''
@@ -168,5 +191,25 @@ if(process.argv.includes('--serve')){
  assert.equal(restored.prepare("SELECT value FROM actions WHERE post=? AND action='status' ORDER BY id DESC LIMIT 1").get(created.id).value,'closed')
  const revisionOf=conn=>conn.prepare('SELECT revision FROM board_revision').get().revision
  assert.equal(revisionOf(restored),revisionOf(db)+1)
+ const dashboard=()=>call('/admin?view=dashboard',null,200,{admin:true})
+ const snap=await dashboard()
+ assert.ok(!/fingerprint|proof/.test(JSON.stringify(snap)))
+ assert.equal(snap.revision,revisionOf(db))
+ assert.equal(snap.posts.find(p=>p.id===created.id).like_count,0)
+ const ids=[created.id,next.id]
+ const hide={action:'visibility',value:'hidden',ids,revision:snap.revision}
+ await admin({...hide,ids:[ids[0],ids[0]]},400)
+ await admin({...hide,revision:undefined},400)
+ await admin(hide)
+ assert.equal((await dashboard()).posts.filter(p=>ids.includes(p.id)&&p.visibility==='hidden').length,2)
+ await admin({...hide,value:'public'},409)
+ await admin({action:'status',id:next.id,value:'progress',revision:snap.revision},409)
+ await admin({action:'delete',id:created.id,revision:snap.revision},409)
+ await admin({...hide,revision:revisionOf(db),value:'public'})
+ const before=revisionOf(db)
+ await post({action:'reply',id:next.id,content:'新回复'},200,{ip:'change'})
+ await admin({action:'reply',id:next.id,content:'旧快照',revision:before},409)
+ await admin({action:'delete',id:next.id,revision:before},409)
+ assert.equal((await call('/posts?id='+next.id)).rows[0].reply_count,1)
  console.log('Board SQLite migration, admission, anti-spam, admin, counters, moderation, export and restore OK')
 }

@@ -18,8 +18,10 @@ nav{display:grid;gap:5px;padding:16px 0 28px}
 nav a{height:45px;border-radius:8px;color:var(--muted);justify-content:flex-start;padding:0 18px;gap:14px;font-weight:500}
 nav a:hover{background:var(--shade)}
 nav .active{color:var(--blue);background:var(--pale);font-weight:650}
-nav.bottom{margin-top:auto;padding:16px 0 0;border-top:1px solid var(--line);gap:1px}
-.bottom a{font-size:14px;height:38px}
+aside>.brand,aside>nav{flex-shrink:0}
+aside nav:not(.bottom){padding:40px 0 26px}
+@media(max-height:739px){aside nav:not(.bottom){padding-top:9px}}
+nav.bottom{padding:14px 0 0;border-top:1px solid var(--line);gap:1px}
 .bottom a svg:last-child:not(:first-child){width:14px;margin-left:auto}
 .page{min-width:0}
 header{height:68px;padding:0 var(--gap);display:flex;align-items:center;gap:15px;background:var(--card);border-bottom:1px solid var(--line)}
@@ -350,7 +352,7 @@ main{padding-top:20px}
  aside{padding:0 11px 15px;border-inline:1px solid var(--line)}
  .brand{min-height:56px;justify-content:flex-start;padding-left:8px}
  .brand img{width:31px;height:31px}
- aside nav{padding-top:18px;gap:4px}
+ aside nav{gap:4px}
  aside nav a,:lang(en) aside nav a{height:43px;gap:12px;padding-inline:15px;font-size:15px}
  aside nav a svg{width:19px;height:19px}
  header{height:56px;gap:11px;padding-inline:0 10px;background:var(--bg)}
@@ -463,8 +465,6 @@ body:has(dialog[open]){overflow:hidden}
 .tile h3{font-size:17px;line-height:1.45}
 
 /* Publication views share the site frame and reading controls. */
-@media(min-height:740px){aside nav:not(.bottom){padding-top:40px}}
-@media(max-height:739px){aside nav:not(.bottom){padding-block:9px 16px}}
 main>.discovery{gap:4px;border-bottom:1px solid var(--line);padding-bottom:7px}
 main>.discovery a{font-weight:600;min-width:64px;justify-content:center}
 main:has(.gallery) .title{margin:15px 0 6px}
@@ -578,7 +578,7 @@ body[data-route=feedback] .writeup,body[data-route=feedback] .logbook{max-width:
 .writeup>small{display:block;line-height:1.6}
 .writeup #messages{margin-block:15px 6px}
 #outbox .evnote{margin-block:12px;padding:14px 18px;overflow-wrap:anywhere}
-nav.bottom a{font-size:14px;height:37px}
+aside nav.bottom a{font-size:14px;height:42px}
 #period,#issue-kind{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #period input,#period button{font-size:13px;min-width:0}
 #period button,.correction{color:var(--blue);font-size:14px;padding:6px}
@@ -611,7 +611,6 @@ nav.bottom a{font-size:14px;height:37px}
 .logbook summary small,.logbook summary b{font-size:13px;margin-left:9px}
 .logbook summary b{color:var(--sea)}
 .logbook p{margin:9px 0}
-@media(max-width:1000px){body.open{overflow:hidden}.open aside nav,.open aside .brand{flex-shrink:0}}
 @media(max-width:680px){
  #issue-kind span{padding-inline:9px;font-size:13px}
  .writeup textarea{font-size:16px}

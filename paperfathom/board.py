@@ -64,13 +64,15 @@ class NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def api(auth, query=None, payload=None):
+def api(auth, query=None, payload=None, *, health=False):
     origin = auth['origin']
     if not re.fullmatch(r'https://paperfathom-board\.[a-z0-9-]+\.workers\.dev', origin):
         raise ValueError('unexpected endpoint')
-    req = request.Request(origin + '/admin?' + parse.urlencode(query or {}),
-                          headers={'Authorization': 'Bearer ' + auth['admin'], 'Content-Type': 'application/json',
-                                   'User-Agent': 'PaperFathom Operator/2.3.1'},
+    headers = {'Content-Type': 'application/json', 'User-Agent': 'PaperFathom Operator/2.3.1'}
+    if not health:
+        headers['Authorization'] = 'Bearer ' + auth['admin']
+    req = request.Request(origin + ('/health' if health else '/admin?' + parse.urlencode(query or {})),
+                          headers=headers,
                           data=json.dumps(payload).encode() if payload is not None else None)
     with request.build_opener(NoRedirect()).open(req, timeout=25) as response:
         return json.load(response)
@@ -134,6 +136,28 @@ def restore_check(snapshot):
         return {k: len(v) for k, v in snapshot['tables'].items()}
 
 
+ARCHIVE = re.compile(r'board-(\d{8}T\d{12}Z)\.pf')
+
+
+def verify_backup(name, folder=PRIVATE):
+    if not isinstance(name, str) or not ARCHIVE.fullmatch(name):
+        raise ValueError('archive name')
+    path = folder / name
+    if path.is_symlink() or folder.is_symlink() or not path.is_file():
+        raise ValueError('archive location')
+    return restore_check(load_private(path))
+
+
+def backup(fetch, folder=PRIVATE, *, expected=None):
+    snapshot = export_pages(fetch)
+    if expected is not None and snapshot['revision'] != expected:
+        raise ValueError('board changed during export')
+    restore_check(snapshot)
+    name = datetime.now(timezone.utc).strftime('board-%Y%m%dT%H%M%S%fZ.pf')
+    save_private(folder / name, snapshot)
+    return name, verify_backup(name, folder)
+
+
 def register(commands):
     p = commands.add_parser('board', help='private board administration')
     subs = p.add_subparsers(dest='operation', required=True)
@@ -149,22 +173,22 @@ def register(commands):
     subs.add_parser('backup')
     subs.add_parser('verify-backup').add_argument('archive')
     subs.add_parser('rotate')
+    serve = subs.add_parser('serve', help='open the local moderation dashboard on loopback')
+    serve.add_argument('--port', type=int, default=8766)
+    serve.add_argument('--no-browser', action='store_true', help='show a one-time code in the terminal')
 
 
 def run(args):
     op = args.operation
+    if op == 'serve':
+        from .board_ui import serve
+        return serve(args.port, not args.no_browser)
     if op == 'verify-backup':
-        if not re.fullmatch(r'board-\d{8}T\d{12}Z\.pf', args.archive):
-            raise ValueError('archive name')
-        print(restore_check(load_private(PRIVATE / args.archive)))
+        print(verify_backup(args.archive))
         return 0
     auth = load_private(CREDENTIAL)
     if op == 'backup':
-        snapshot = export_pages(lambda q: api(auth, q))
-        restore_check(snapshot)
-        path = PRIVATE / datetime.now(timezone.utc).strftime('board-%Y%m%dT%H%M%S%fZ.pf')
-        save_private(path, snapshot)
-        print(path.name, restore_check(load_private(path)))
+        print(*backup(lambda q: api(auth, q)))
     elif op == 'rotate':
         rotate(auth)
     elif op in VIEWS:

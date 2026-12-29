@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>PaperFathom 管理中心</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/admin.css">
+<script defer src="/admin.js"></script>
+</head>
+<body>
+<section id="gate">
+  <img src="/mark.svg" alt="" width="44" height="44">
+  <h1>PaperFathom 管理中心</h1>
+  <p id="gate-info" role="status">正在连接本机服务…</p>
+  <form id="login" hidden autocomplete="off">
+    <label for="code">本次启动的一次性授权码</label>
+    <input id="code" type="password" autocomplete="off" spellcheck="false" maxlength="256" required>
+    <button class="primary" id="connect" type="submit">进入管理中心</button>
+  </form>
+</section>
+<div id="app" hidden>
+  <header>
+    <div class="bar">
+      <button id="menu" aria-label="管理菜单" aria-expanded="false" aria-controls="sidebar"></button>
+      <div class="brand"><img src="/mark.svg" width="33" height="33" alt="">PaperFathom</div>
+      <span class="brand-text">管理中心</span>
+      <span id="health" role="status">正在连接</span>
+      <button id="refresh" title="刷新数据" aria-label="刷新数据"></button>
+      <button id="theme" aria-label="切换主题" title="切换主题"></button>
+    </div>
+  </header>
+  <div class="frame">
+    <button id="shade" aria-label="关闭侧栏" hidden></button>
+    <aside id="sidebar">
+      <nav id="nav" aria-label="管理菜单"></nav>
+      <a id="site" href="https://lijy115.github.io/PaperFathom/" target="_blank" rel="noopener noreferrer">正式网站</a>
+      <button id="logout">退出管理</button>
+    </aside>
+    <main>
+      <div id="notice" role="status" hidden></div>
+      <div class="heading">
+        <h1 id="heading"></h1>
+        <div id="environment"></div>
+      </div>
+      <div id="summary"></div>
+      <section class="panel">
+        <div id="tools"></div>
+        <div id="batch"></div>
+        <div id="list"></div>
+        <div id="pages"></div>
+      </section>
+      <footer id="sync"></footer>
+    </main>
+  </div>
+</div>
+<dialog id="confirm" aria-labelledby="warning" aria-describedby="effect">
+  <h2 id="warning"></h2>
+  <p id="effect"></p>
+  <div class="actions">
+    <button id="cancel" autofocus>取消</button>
+    <button id="destroy">确认永久删除</button>
+  </div>
+</dialog>
+</body>
+</html>

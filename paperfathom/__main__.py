@@ -41,7 +41,11 @@ def main():
     reading.add_argument("--budget", type=int, default=0)
     args = parser.parse_args()
     if args.action == "board":
-        return board.run(args)
+        try:
+            return board.run(args)
+        except KeyboardInterrupt:
+            print("PaperFathom · 管理操作已中止。")
+            return 130
     if args.action == "review":
         from contextlib import closing
         from .catalog import connect

@@ -39,3 +39,5 @@ jobs:
         with:
           node-version: '24'
       - run: node tests/board.mjs
+      - run: node --check paperfathom/admin.js
+      - run: node --check tests/admin.cjs

@@ -407,6 +407,38 @@ async function go(){
    assert.ok(await featured.evaluate(el=>el===document.activeElement))
   }
   async function shot(name){await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'})}
+  async function checkRail(){
+   const rail=await page.locator('aside').evaluate(el=>{
+    const main=el.querySelector('nav:first-of-type'),aux=el.querySelector('nav.bottom')
+    const links=[...aux.querySelectorAll('a')],bounds=aux.getBoundingClientRect()
+    const line=parseFloat(getComputedStyle(aux).borderTopWidth)
+    return {
+     top:main.firstElementChild.getBoundingClientRect().top-el.querySelector('.brand').getBoundingClientRect().bottom,
+     line,before:bounds.top-main.lastElementChild.getBoundingClientRect().bottom,
+     after:links[0].getBoundingClientRect().top-bounds.top-line,
+     heights:links.map(a=>a.getBoundingClientRect().height)
+    }
+   })
+   assert.equal(rail.top,page.viewportSize().height>=740?40:9)
+   assert.equal(rail.line,1)
+   assert.ok(rail.before>=24&&rail.before<=28,'Saved to divider: '+rail.before)
+   assert.ok(rail.after>=12&&rail.after<=16,'Divider to GitHub: '+rail.after)
+   assert.equal(rail.heights.length,4)
+   assert.ok(rail.heights.every(h=>h>=40&&h<=44))
+  }
+  async function checkShortRail(){
+   const viewport=page.viewportSize()
+   await page.setViewportSize({...viewport,height:440})
+   await checkRail()
+   assert.ok(await page.locator('aside').evaluate(el=>{
+    const last=el.querySelector('nav.bottom a:last-child')
+    el.scrollTop=el.scrollHeight
+    const visible=el.scrollTop>0&&last.getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom
+    el.scrollTop=0
+    return visible
+   }),'Feedback remains reachable in a short viewport')
+   await page.setViewportSize(viewport)
+  }
   for(const k of ['home','papers','news','trending','venues','code','daily','saved','thanks','mail','feedback','feedback?type=issue','papers/latest','papers/preprints','papers/conferences','papers/journals','papers?mode=matrix','daily/archive']){
    await visit(k)
    for(const [w,h] of widths){
@@ -415,6 +447,7 @@ async function go(){
     await page.waitForFunction(()=>!document.querySelector('main[aria-busy]'))
     const extra=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
     if(w>1000){
+     if(k==='home')await checkRail()
      const [a,b]=await Promise.all(['aside','.page'].map(sel=>page.locator(sel).boundingBox()))
      assert.ok(Math.abs(a.x-(w-b.x-b.width))<2,'centered frame at '+w)
      assert.ok(a.width>=190&&a.width<=200&&Math.abs(b.x-a.x-a.width-20)<1,'rail geometry at '+w)
@@ -476,6 +509,8 @@ async function go(){
   await page.waitForSelector('.results b')
   assert.equal((await page.locator('.results b').innerText()).split(' ')[0],first)
   await page.locator('.mobile').click()
+  await checkRail()
+  await checkShortRail()
   assert.equal(await page.locator('nav:first-of-type a').count(),7)
   assert.equal(await page.locator('nav.bottom a').count(),4)
   assert.deepEqual(await page.locator('aside nav:first-of-type a').allTextContents(),['总览','今日日报','热点新闻','实时动态','学术论文','开源资源','我的收藏'])
@@ -674,6 +709,8 @@ async function go(){
   await visit('home')
   await page.waitForSelector('.hero')
   await shot('dark')
+  await checkRail()
+  await checkShortRail()
   assert.deepEqual(await page.locator('aside nav:first-of-type a').allTextContents(),['Overview','Daily Digest','Top Stories','Live Feed','Papers','Open Source','My Library'])
   assert.equal(await page.locator('html').getAttribute('lang'),'en')
   assert.equal(await page.locator('html').getAttribute('data-theme'),'moon')

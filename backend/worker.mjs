@@ -50,6 +50,15 @@ async function endpoint(req,env){
   const offset=Math.min(1000000,integer(q.get('page')||1)-1)*(admin?100:20)
   if(admin){
    const view=q.get('view')
+   if(view==='dashboard'){
+    // Read a consistent slice without transferring private vote proofs or fingerprints.
+    const [marker,posts,actions]=await batch(
+     stmt('SELECT revision FROM board_revision WHERE singleton=1'),
+     stmt('SELECT id,type,parent,issue_number,nickname,title,content,status,visibility,official,created_at,updated_at,'+
+      '(SELECT count(*) FROM likes WHERE post=p.id) AS like_count FROM posts p ORDER BY id LIMIT 100 OFFSET ?',offset),
+     stmt('SELECT id,post,action,value,created_at FROM actions ORDER BY id LIMIT 100 OFFSET ?',offset))
+    return {revision:marker.results[0].revision,posts:posts.results,actions:actions.results}
+   }
    if(view==='backup'){
     const table=q.get('table')
     guard(['posts','actions','likes','numbering','sqlite_sequence'].includes(table))
@@ -87,15 +96,31 @@ async function endpoint(req,env){
   return {rows,more:page.results.length>20,counts:Object.fromEntries(counts.results.map(x=>[x.type,x.n]))}
  }
  const b=await body(req),action=b.action
+ // A dashboard edit applies to the exact snapshot the operator inspected.
+ // The original single-record CLI remains compatible.
+ const checked=admin&&b.revision!==undefined
+ if(checked)guard(Number.isSafeInteger(b.revision)&&b.revision>=0)
+ const gate=checked?' AND (SELECT revision FROM board_revision WHERE singleton=1)=?':''
+ const expected=checked?[b.revision]:[]
  if(admin&&action!=='reply'){
-  const id=integer(b.id)
   guard(['status','visibility','delete'].includes(action))
   if(action==='status')guard(states.includes(b.value))
   if(action==='visibility')guard(['public','review','hidden'].includes(b.value))
+  if(b.ids!==undefined){
+   guard(checked&&action==='visibility'&&Array.isArray(b.ids)&&b.ids.length>0&&b.ids.length<=50)
+   const ids=b.ids.map(integer)
+   guard(new Set(ids).size===ids.length)
+   const marks=ids.map(()=>'?').join()
+   const result=await stmt('UPDATE posts SET visibility=?,updated_at=? WHERE id IN ('+marks+')'+gate,
+    b.value,time,...ids,...expected).run()
+   guard(result.meta.changes,409)
+   return {ok:true}
+  }
+  const id=integer(b.id)
   const sql=action==='delete'?'DELETE FROM posts WHERE id=?':
    'UPDATE posts SET '+action+'=?,updated_at=? WHERE id=?'+(action==='status'?" AND type='issue'":'')
-  const result=await stmt(sql,...(action==='delete'?[id]:[b.value,time,id])).run()
-  guard(result.meta.changes,404)
+  const result=await stmt(sql+gate,...(action==='delete'?[id]:[b.value,time,id]),...expected).run()
+  guard(result.meta.changes,checked?409:404)
   return {ok:true}
  }
  if(!admin){
@@ -133,8 +158,8 @@ async function endpoint(req,env){
  const insert=stmt("INSERT INTO posts(type,parent,issue_number,nickname,title,content,status,visibility,official,fingerprint,created_at,updated_at) "+
   "SELECT ?,?,CASE WHEN ? THEN (SELECT value+1 FROM numbering) END,?,?,?,?,?,?,?,?,? "+
   "WHERE NOT EXISTS (SELECT 1 FROM posts WHERE fingerprint=? AND created_at>?) AND "+
-  "(? IS NULL OR EXISTS (SELECT 1 FROM posts WHERE id=? AND visibility='public' AND parent IS NULL)) RETURNING id,issue_number,visibility",
-  action,parent,+issue,nickname,title,content,issue?'pending':null,review?'review':'public',+admin,key,time,time,key,new Date(+now-86400000).toISOString(),parent,parent)
+  "(? IS NULL OR EXISTS (SELECT 1 FROM posts WHERE id=? AND visibility='public' AND parent IS NULL))"+gate+" RETURNING id,issue_number,visibility",
+  action,parent,+issue,nickname,title,content,issue?'pending':null,review?'review':'public',+admin,key,time,time,key,new Date(+now-86400000).toISOString(),parent,parent,...expected)
  const result=await insert.all()
  guard(result.results.length===1,409)
  return result.results[0]

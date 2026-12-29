@@ -106,11 +106,37 @@ Filter by All, Messages or Issues and sort by publication, latest reply or inter
 3. Restrict the managed Turnstile widget to the Pages hostname. The Worker checks the origin, verification result, hostname, time and feedback action. Provide the private widget secret, an independent admin secret and a separate rate limit secret as Worker secrets. Only publish the configured endpoint after checking its health and its access controls. The throttle uses ten-minute pseudonymous buckets. Raw addresses are never stored.
 4. Set repository variables `PF_BOARD_API` to the HTTPS Worker origin without a trailing slash and `PF_BOARD_SITEKEY` to the public site key. Rebuild with collection and analysis off. Only the feedback page permits these endpoints.
 
-### Moderation, backup and recovery
+## Local Administration
+
+### Running the local admin dashboard
+
+On the provisioned Windows operator account, double-click the [Windows launcher](%E5%90%AF%E5%8A%A8%E7%AE%A1%E7%90%86%E5%90%8E%E5%8F%B0.cmd) in the project directory or run the following command.
+
+```sh
+python -m paperfathom board serve
+```
+
+The launcher prefers the project's virtual environment. Python 3.10 or later is sufficient. After checking the Worker and operator identity, the command opens [the local dashboard](http://127.0.0.1:8766/) with a single-use sign-in link. Use **Refresh data** within the dashboard. A full browser reload clears the session. Restart the command to reconnect. Use `--port 8767` for an occupied port or `--no-browser` for manual access with a two-minute code displayed in an interactive terminal. Exit from the sidebar or press Ctrl+C. The public board continues operating while the dashboard is closed.
+
+### Community moderation
+
+The dashboard manages the live Cloudflare database. Review content before making it public. Select up to 50 entries for approval or hiding. A hidden parent also suppresses its replies on the public site. Restore the parent before restoring individual replies. The audit view shows recorded changes and local backup activity. Prior values are shown only when available.
+
+### Message and issue management
+
+Search all loaded pages by nickname, content, `ID 21` for a database record or `#3` for a community issue number. The dashboard reads all pages at the same revision. Open a thread to inspect replies and status changes. Official replies target the parent post. Updates from a stale dashboard are rejected, so refresh and review any new activity. Permanent deletion requires explicit confirmation and a verified encrypted backup. Deleting a parent removes its replies and likes. Deleting one reply preserves the rest of the discussion.
+
+### Security and privacy
+
+Only the local Python process reads the user-protected Windows credential. The browser keeps a short-lived session in memory. The server listens exclusively on IPv4 loopback, validates the host and request origin, and expires after 30 minutes of inactivity. Access is limited to the current operator. Never share the sign-in link or code. Dashboard assets live outside the public site. Credentials, visitors' messages, private moderation records and archives stay out of Git and Pages.
 
 Use `python -m paperfathom board --help` on a trusted Windows operator machine with a provisioned user-protected credential. The client never puts an admin key in the browser. Review queued entries, moderate visibility and reply as the operator. Issue status changes are recorded without copying message bodies into the audit log.
 
-Use `board backup` to save a protected archive and `board verify-backup` to rebuild it in a separate SQLite database. The export checks for changes between pages and excludes short-lived throttle data. Keep backups out of Git. Review [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) before any live recovery. Run `node tests/board.mjs` with Node 24 to exercise the Worker against SQLite with a simulated challenge verifier.
+### Backup and recovery
+
+Use the dashboard's backup view or `python -m paperfathom board backup` to save a protected archive. Use `python -m paperfathom board verify-backup NAME` to rebuild it in a separate in-memory SQLite database. Verification checks the rows, foreign keys and issue counter. The export checks for changes between pages and excludes short-lived throttle data. Live recovery is a separate operator procedure. Review [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) before any live recovery.
+
+Run `node tests/board.mjs` with Node 24 to exercise the Worker against SQLite with a simulated challenge verifier. The optional Windows browser test `python tests/admin_fixture.py chrome` (or `msedge`) uses Playwright, an isolated Worker database and disposable encrypted archives.
 
 ## Architecture
 
