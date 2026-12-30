@@ -462,7 +462,9 @@ def report(meta, papers, news, rules):
         lines.append("")
     lines.extend(["## 科研新闻", ""])
     for row in news:
-        lines.append(f'- {row["published_at"][:10]} · {row["source"]} · {row["category"]} · '
+        # Restored records keep a source list. Reporting must not mutate provenance.
+        attribution=row.get("source") or " · ".join(row["sources"])
+        lines.append(f'- {row["published_at"][:10]} · {attribution} · {row["category"]} · '
                      f'[{escape(row["title"])}](<{row["url"]}>)')
     lines.extend(["", "## 来源审计", "", "完整请求、时间字段、截断、错误和分类计数见 [运行记录](status.json)。"])
     for key in meta["health"]:

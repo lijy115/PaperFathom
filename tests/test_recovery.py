@@ -261,6 +261,25 @@ class Wire(unittest.TestCase):
         self.assertFalse(markets.admit("Guaranteed returns, buy now","ecbwire"))
         self.assertTrue(markets.admit("2026年11月份社会消费品零售总额","nbswire"))
 
+    def test_restored_feed_batch_reports_multiple_sources(self):
+        from paperfathom import pipeline
+        db=catalog.connect(":memory:")
+        self.addCleanup(db.close)
+        rules=load_rules()
+        item=dict(self.row,source="fedwire",category="财经市场",ingestion_mode="live")
+        first=catalog.consolidate(db,[(item,None,1)],STAMP,rules)[0][0]
+        first.pop("source")
+        first["sources"]=["fedwire","secwire"]
+        db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(dict(first,_restored=first)),first["id"]))
+        replay=dict(item,ingestion_mode="recovery",backfill=True)
+        later=catalog.consolidate(db,[(replay,None,2)],(NOW+timedelta(days=1)).isoformat(),rules)[0]
+        topics,totals=pipeline.summarize(rules,[],[],later,[],{})
+        meta=dict(version="test",collected_at=STAMP,totals=totals,topics=topics,audits=[],health={})
+        result=pipeline.report(meta,[],later,rules)
+        self.assertIn("fedwire · secwire",result)
+        self.assertNotIn("source",later[0])
+        self.assertEqual(first,later[0]["_restored"])
+
     def test_duplicate_replay_preserves_publication_and_identity(self):
         db=catalog.connect(":memory:")
         self.addCleanup(db.close)
