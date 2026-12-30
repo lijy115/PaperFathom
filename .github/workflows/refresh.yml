@@ -34,6 +34,10 @@ on:
         description: Label the news-only run as an archival import without live ranking credit
         type: boolean
         default: false
+      live_editor:
+        description: Review newly observed reports in a news-only run using the scheduled editorial limits
+        type: boolean
+        default: false
       briefs_only:
         description: For news analysis only, repair missing briefs without new matching or synthesis
         type: boolean
@@ -232,14 +236,14 @@ jobs:
         if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.analysis == 'news' || github.event.schedule == '41 * * * *' || github.event.schedule == '17 22 * * *')
         continue-on-error: true
         env:
-          RANGE: ${{ inputs.analysis == 'news' && 'history' || 'delta' }}
+          RANGE: ${{ inputs.analysis == 'news' && !(inputs.live_editor && inputs.news_only && !inputs.historical_news && !inputs.briefs_only) && 'history' || 'delta' }}
         run: python -m paperfathom.bulletin evidence "$RANGE"
       - name: Edit the digest and run only explicitly selected analysis
         if: inputs.restore_revision == '' && !inputs.trending_only && (steps.evidence.outcome == 'success' || (!inputs.news_only && (inputs.compose || (steps.plan.outputs.digest == 'true' && github.event.schedule == '41 * * * *') || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill' || inputs.analysis == 'library'))) && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EVIDENCE: ${{ steps.evidence.outcome }}
-          RANGE: ${{ inputs.analysis == 'news' && (inputs.briefs_only && 'briefs' || 'history') || 'delta' }}
+          RANGE: ${{ inputs.analysis == 'news' && (inputs.briefs_only && 'briefs' || inputs.live_editor && inputs.news_only && !inputs.historical_news && 'delta' || 'history') || 'delta' }}
           MODE: ${{ (inputs.compose || (steps.plan.outputs.digest == 'true' && github.event.schedule == '41 * * * *') || github.event.schedule == '17 2,7,13 * * *') && 'briefing' || ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
           if [ "$EVIDENCE" = "success" ]; then

@@ -46,6 +46,66 @@ class Retrieval(unittest.TestCase):
         result,audit=collector.collect(client,"crossref",DAY,DAY,"computer vision",offset,True)
         return result,audit,client
 
+    def test_rotation_reaches_each_eligible_journal_inside_one_window(self):
+        from paperfathom import pipeline,serials
+        rules=load_rules()
+        policy=rules["sources"]
+        config=policy["targeted"]
+        eligible=set(serials.directory(rules["watchlist"])["journals"])
+        last=policy["last_ok"]={}
+        for i in range(config["window"]):
+            if i in (1,6,8):
+                continue
+            end=DAY+timedelta(days=i)
+            jobs=pipeline.target_windows(rules,end)
+            self.assertLessEqual(len(jobs),config["per_run"])
+            for label,q,lo,hi in jobs:
+                key=("crossref",label)
+                if label.count("/")==1:
+                    self.assertIn(label.split("/")[1],eligible)
+                    self.assertTrue(q.startswith("ISSN "))
+                    self.assertEqual((hi-lo).days+1,config["window"])
+                    if key in last:
+                        self.assertLessEqual(lo,date.fromisoformat(last[key])+timedelta(days=1))
+                    last[key]=str(hi)
+        self.assertEqual({label.split("/")[1] for _,label in last},eligible)
+
+    def test_oldest_journal_recovers_without_skipping_days_or_stealing_a_page(self):
+        from paperfathom import pipeline,serials
+        rules=load_rules()
+        policy=rules["sources"]
+        eligible=list(serials.directory(rules["watchlist"])["journals"])
+        last=policy["last_ok"]={("crossref","target/"+j):str(DAY) for j in eligible}
+        first,second=["target/"+j for j in eligible[:2]]
+        for label in (first,second):
+            last["crossref",label]=str(DAY-timedelta(days=70))
+        policy["catchup"]={("crossref",first):[[str(DAY),str(DAY),17]]}
+        jobs=pipeline.target_windows(rules,DAY)
+        self.assertNotIn(first,[x[0] for x in jobs])
+        self.assertEqual(jobs[0][0],second)
+        self.assertEqual(jobs[0][2:],(DAY-timedelta(days=69),DAY-timedelta(days=40)))
+        self.assertEqual(policy["catchup"]["crossref",first][0][-1],17)
+
+    def test_previous_month_gap_survives_weekly_sweep_and_delta(self):
+        from paperfathom import pipeline
+        end=DAY+timedelta(days=-DAY.toordinal()%7)
+        last=end-timedelta(days=11)
+        policy=load_rules()["sources"]
+        policy["last_ok"]={("crossref","Vision"):str(last),("hf",""):str(last)}
+        def fetch(client,name,lo,hi,*args):
+            return [],dict(source=name,start=str(lo),end=str(hi),calls=[],status="ok",limited=False)
+        with patch.object(pipeline,"collect",side_effect=fetch):
+            result=pipeline.by_source(("crossref",policy,[("Vision","vision")],end,7))
+            self.assertEqual(result[0][2]["start"],str(last-timedelta(days=1)))
+            result=pipeline.by_source(("hf",policy,[],end,7))
+            days=[(a["start"],a["end"]) for _,_,a in result]
+            self.assertIn((str(last+timedelta(days=1)),str(end-timedelta(days=policy["daily_days"]))),days)
+        policy.update(supplement={"hf":"fresh","crossref":"fresh"})
+        with patch.object(collector,"collect",side_effect=fetch):
+            for source in ("crossref","hf"):
+                [(_,_,audit)]=health.resume(collector.Client(policy),source,policy,[("Vision","vision")],end)
+                self.assertEqual((audit["start"],audit["end"]),(str(last+timedelta(days=1)),str(end)))
+
     def test_count_at_full_page_needs_terminal_probe(self):
         rows,a,c=self.check(page(4,"1","2"),page(4,"3","4"),page(4),offset=120)
         self.assertEqual((len(rows),a["terminal"],a["pages"],a["limited"]),(4,"empty",3,False))
@@ -461,7 +521,12 @@ class Wire(unittest.TestCase):
     def test_scheduled_editor_distinguishes_old_e0_from_first_live_review(self):
         old=dict(self.row,news_level="E0",eligible=False)
         fresh=dict(self.row,id="news-"+"b"*24)
-        for row in (old,fresh):
+        provisional=dict(old,id="news-"+"c"*24,ingestion_mode="incremental",published_at=STAMP,first_seen_at=STAMP)
+        provisional.pop("check",None)
+        provisional["_restored"]=dict(provisional)
+        attempted=dict(provisional,id="news-"+"d"*24)
+        attempted["_restored"]=dict(provisional["_restored"],id=attempted["id"],check=dict(result="material"))
+        for row in (old,fresh,provisional,attempted):
             row.update(check=dict(result="material",via="feed",digest=ai.sha(self.text)))
         def plan(rows,*args):
             # Planning computes temporary grades for all rows. Capture the prior grade first.
@@ -471,7 +536,7 @@ class Wire(unittest.TestCase):
         def settle(wave,bucket,key):
             job=wave[0][1]
             for row in job["batch"]:
-                row["story"]=dict(prompt=bulletin.VERSION,source_key=ai.source_key(row),refs=[row["id"]],
+                row["story"]=dict(prompt=bulletin.VERSION,source_key=ai.source_key(row),refs=[row["id"]],at=STAMP,
                     title_zh="政策声明",title_en="Policy statement",brief="央行宣布下次会议安排。",
                     brief_en=self.text,desk="财经市场",nature="官方发布",level="E1",model=ai.MODEL,entities=[])
             job["inspected"]=True
@@ -483,7 +548,7 @@ class Wire(unittest.TestCase):
             ai.write_checked(folder/"newsroom.json",{})
             with closing(catalog.connect(root/"data"/"paperfathom.sqlite3")) as db, db:
                 db.execute("insert into runs values(?,?,?)",("fixture",STAMP,"{}"))
-                for row in (old,fresh):
+                for row in (old,fresh,provisional,attempted):
                     db.execute("insert into entries values(?,?,?,?,?)",(row["id"],"news",STAMP,STAMP,json.dumps(row)))
             env=dict(OPENAI_API_KEY="fixture",GITHUB_REPOSITORY="lijy115/PaperFathom",GITHUB_REF="refs/heads/main")
             rules=load_rules()
@@ -495,6 +560,23 @@ class Wire(unittest.TestCase):
             receipts=ai.read_checked(folder/"newsroom.json")
             self.assertTrue(receipts[old["id"]]["check"]["recovered"])
             self.assertNotIn("recovered",receipts[fresh["id"]]["check"])
+            self.assertTrue(receipts[provisional["id"]]["check"]["first_live"])
+            self.assertTrue(receipts[attempted["id"]]["check"]["recovered"])
+            bulletin.merge_cache([provisional],receipts)
+            self.assertFalse(bulletin.historical_brief(provisional))
+            self.assertFalse(bulletin.unreviewed_live(provisional["_restored"],(NOW+timedelta(hours=24)).isoformat()))
+            self.assertFalse(bulletin.unreviewed_live(dict(provisional["_restored"],backfill=True),STAMP))
+            self.assertFalse(bulletin.unreviewed_live(dict(provisional["_restored"],ingestion_mode="recovery"),STAMP))
+            # The same observation, if repaired by an archive job, remains historical.
+            with (patch.dict("os.environ",env),patch("subprocess.check_output",return_value=b"fixture"),
+                  patch("paperfathom.classifier.load_rules",return_value=rules),patch.object(ai,"now",return_value=STAMP),
+                  patch.object(ai,"load_ledger",return_value=[]),patch.object(bulletin,"plan",plan),
+                  patch.object(ai,"controlled",settle)):
+                ai.write_checked(folder/"newsroom.json",{})
+                bulletin.run("edit",True,root)
+            history=ai.read_checked(folder/"newsroom.json")
+            self.assertTrue(history[provisional["id"]]["check"]["recovered"])
+            self.assertNotIn("first_live",history[provisional["id"]]["check"])
             # A pending cache from a pre-fix runner must be safe on resume too.
             receipts[old["id"]]["check"].pop("recovered")
             bulletin.merge_cache([old,fresh],receipts)
@@ -545,7 +627,7 @@ class Wire(unittest.TestCase):
 
     def test_repaired_e0_readable_without_rejuvenation(self):
         row=dict(self.row,check={"recovered":True})
-        row["story"]=dict(prompt=bulletin.VERSION,source_key=ai.source_key(row),refs=[row["id"]],
+        row["story"]=dict(prompt=bulletin.VERSION,source_key=ai.source_key(row),refs=[row["id"]],at=STAMP,
             title_zh="政策声明",title_en="Public statement",brief="正式决议有详细记录。",brief_en=self.text,
             desk="财经市场",nature="官方发布",level="E2")
         self.policy["sources"]=self.source
@@ -698,6 +780,12 @@ class Timing(unittest.TestCase):
         record=dict(kind="news",eligible=True,heat={"24":23},event_at=(NOW-timedelta(hours=24)).isoformat())
         self.assertFalse(recovery.can_skip(meta,status,STAMP,[record],24))
         self.assertFalse(recovery.can_skip(meta,{"a":dict(statuses=dict(failed=1))},STAMP,[],24))
+
+    def test_explicit_live_review_does_not_override_history_or_brief_repair(self):
+        text=(ROOT/".github/workflows/refresh.yml").read_text("utf8")
+        self.assertIn("live_editor:",text)
+        self.assertIn("inputs.live_editor && inputs.news_only && !inputs.historical_news && !inputs.briefs_only",text)
+        self.assertIn("inputs.briefs_only && 'briefs' || inputs.live_editor && inputs.news_only && !inputs.historical_news && 'delta'",text)
 
     def test_single_writer_with_separate_receipts(self):
         text=(ROOT/".github/workflows/refresh.yml").read_text("utf8")

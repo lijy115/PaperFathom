@@ -202,10 +202,10 @@ def resume(client, name, policy, queries, end):
             if name=="hf" or query:
                 jobs.append((label,query,date.fromisoformat(lo),date.fromisoformat(hi),cursor,True))
     if policy["supplement"][name]=="fresh" or not jobs or policy.get("include_delta"):
-        if name=="hf":
-            jobs.append(("",None,end,end,0,False))
-        else:
-            jobs.extend((label,q,end,end,0,False) for label,q in terms.items())
+        for label,q in ([("",None)] if name=="hf" else terms.items()):
+            stop=policy.get("last_ok",{}).get((name,label))
+            start=min(end,date.fromisoformat(stop)+timedelta(days=1)) if stop else end
+            jobs.append((label,q,start,end,0,False))
     now=datetime.now(timezone.utc)
     result=[]
     spent={}

@@ -202,12 +202,28 @@ def target_windows(rules,end):
     n=end.toordinal()
     from .serials import directory
     journals=list(directory(watch)["journals"])
-    journal=journals[n%len(journals)]
+    # Break ties in the original rotating order. Prioritize the oldest observed
+    # coverage and leave unfinished slices to the fair resumption lanes.
+    order=journals[n%len(journals):]+journals[:n%len(journals)]
+    last=policy.get("last_ok",{})
+    backlog=policy.get("catchup",{})
+    key=lambda journal:("crossref","target/"+journal)
+    order.sort(key=lambda j:last.get(key(j)) or "")
     year=end.year if end.month>=10 else end.year-1
     venue=config["venues"][n%len(config["venues"])]
     full=next(r[1] for r in watch["conference_identity"] if r[0]==venue)
     label=f"target/{venue}/{year}"
-    result=[("target/"+journal,"ISSN "+watch["issn"][journal][0],end-timedelta(days=config["window"]-1),end)]
+    result=[]
+    span=timedelta(days=config["window"]-1)
+    for journal in order:
+        stop=last.get(key(journal))
+        if backlog.get(key(journal)) or stop and stop>=str(end):
+            continue
+        # A missed rotation must not drop the days before the current window.
+        left=min(end-span,date.fromisoformat(stop)+timedelta(days=1)) if stop else end-span
+        result.append(("target/"+journal,"ISSN "+watch["issn"][journal][0],left,min(end,left+span)))
+        if len(result)>=config.get("journals_per_run",1):
+            break
     if not policy.get("last_ok",{}).get(("crossref",label)) or policy.get("catchup",{}).get(("crossref",label)):
         result.append((label,"CONF "+full,date(year,1,1),min(end,date(year,12,31))))
     # Rotating three-year history, separate from the latest 30 days.
@@ -235,6 +251,11 @@ def by_source(args):
         # The service's current calendar day can lag UTC. Each day has its own checkpoint.
         dates = [end-timedelta(days=i) for i in range(policy["daily_days"])]
         result = [(None, *collect(client, name, d, d)) for d in dates]
+        stop=policy.get("last_ok",{}).get((name,""))
+        if stop and date.fromisoformat(stop)<dates[-1]-timedelta(days=1):
+            # The API is per-day. An interrupted older interval stays in the queue.
+            left=date.fromisoformat(stop)+timedelta(days=1)
+            result.append((None,*collect(client,name,left,dates[-1]-timedelta(days=1))))
         for left,right,offset in policy.get("catchup",{}).get((name,""),[])[:3]:
             d = date.fromisoformat(left)
             if d not in dates or (offset and next(a for _,_,a in result if a["start"] == left)["limited"]):
@@ -261,20 +282,21 @@ def by_source(args):
     for index,(label,query,*_) in enumerate(queries):
         left = end-timedelta(days=days-1)
         stop = previous.get((name,label))
-        if stop and days==7 and (end.toordinal()+index)%7:
-            left = min(end,date.fromisoformat(stop)-timedelta(days=1))
+        if stop and days==7:
+            overlap=min(end,date.fromisoformat(stop)-timedelta(days=1))
+            left=overlap if (end.toordinal()+index)%7 else min(left,overlap)
         result.append((label,*collect(client,name,left,end,query)))
     if name=="pubmed" and policy.get("clinical"):
         label,query=policy["clinical"]
         window=policy.get("catchup",{}).get((name,label),[])
         l,r,n=window[0] if window else (str(end-timedelta(days=29)),str(end),0)
         result.append((label,*collect(client,name,date.fromisoformat(l),date.fromisoformat(r),query,n,bool(window))))
-    if name=="crossref" and policy.get("incremental") and policy.get("targets"):
-        # One independent journal window and one conference backlog per update.
+    if name=="crossref" and policy.get("incremental") and (policy.get("targets") or queued):
+        # Targeted checks share one bounded budget, separate from keyword search.
         special=Client(dict(policy,pages=3,page_size=policy["targeted"]["page"],request_budget=15,time_budget=160))
         special.next_time=client.next_time
         special.blocked=client.blocked
-        for label, query, left, right in policy["targets"]:
+        for label, query, left, right in policy.get("targets",[]):
             queue=policy.get("catchup",{}).get((name,label),[])
             if queue:
                 l,r,offset=queue[0]

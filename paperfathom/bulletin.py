@@ -518,12 +518,13 @@ def metadata(row):
             or previous["review"] not in REVIEWS
             or not re.fullmatch("[a-f0-9]{64}",previous["digest"]))):
         raise ValueError("review history")
-    if (type(proof.get("recovered",False))!=bool or proof.get("review",VERSION) not in REVIEWS
+    if (type(proof.get("recovered",False))!=bool or type(proof.get("first_live",False))!=bool
+        or (proof.get("first_live") and proof.get("recovered")) or proof.get("review",VERSION) not in REVIEWS
         or proof.get("decline","content") not in ("omitted","claim","content")
         or "decline" in proof and not proof.get("rejections")
         or type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
         or "declined_focus" in proof and not re.fullmatch("[a-f0-9]{64}",proof["declined_focus"])
-        or set(proof)-{"at","retry","digest","result","via","rejections","decline","declined_focus","review","previous","recovered"} or proof and
+        or set(proof)-{"at","retry","digest","result","via","rejections","decline","declined_focus","review","previous","recovered","first_live"} or proof and
         (not re.fullmatch(r"(?:material|robots|robots_http_\d{3}|robots_unavailable|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
          or "digest" in proof and not re.fullmatch("[a-f0-9]{64}",proof["digest"]))):
         raise ValueError("news evidence")
@@ -622,6 +623,17 @@ def promote(rows):
             r["heat"]={key:None for key in r.get("heat",{})}
 
 
+def unreviewed_live(row, at):
+    """A metadata-only poll has a provisional E0 until its first live editorial pass."""
+    from .news import instant
+    if (row.get("news_level")!="E0" or row.get("ingestion_mode") not in ("live","incremental")
+            or any(row.get(k) for k in ("backfill","story","summary_from","event_notice"))
+            or not at or not row.get("first_seen_at") or not row.get("published_at")):
+        return False
+    published=instant(row["published_at"])
+    return published<=instant(row["first_seen_at"])<=instant(at)<published+timedelta(hours=24)
+
+
 def merge_cache(rows, cache):
     for row in rows:
         pending=cache.get(row["id"])
@@ -632,10 +644,13 @@ def merge_cache(rows, cache):
             # Reconcile pending settlements written before a runner restart. The
             # stored grade, never a grade assigned by this editor, determines recovery.
             prior=row.get("_restored") or row
-            restored=historical_brief(prior) or bool(pending.get("story") and recovery_ids([row]))
+            initial=(pending.get("check",{}).get("first_live")
+                     and unreviewed_live(prior,pending.get("story",{}).get("at")))
+            restored=historical_brief(prior) or bool(pending.get("story") and not initial and recovery_ids([row]))
             row.update(pending)
             if restored and row.get("check") and usable_story(row):
                 row["check"]=dict(row["check"],recovered=True)
+                row["check"].pop("first_live",None)
 
 
 def backread(rows, feeds):
@@ -884,9 +899,14 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
     start=time.monotonic()
     max_seconds=1440 if history else 300
     print("News cache",sum(usable_story(r) for r in rows),"of",len(rows))
-    # Incremental runs also drain older editorial work. A first review of a
-    # new live report has no persisted grade, even if planning later assigns E0.
+    # Snapshot the grade before planning. Only a normal live pass may finish a
+    # provisional grade from a metadata-only poll. No historical run can do so.
     recovering=recovery_ids(rows)
+    first_pass=set()
+    if not history:
+        now=ai.now()
+        first_pass={r["id"] for r in rows if (prior:=r.get("_restored")) and not prior.get("check")
+                    and unreviewed_live(prior,now)}
     tasks=repair_briefs(rows) if history and briefs_only else plan(rows,policy,stamp,history)
     for task,jobs in tasks:
         for start_at in range(0,len(jobs),30):
@@ -913,7 +933,11 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
                 for i,r in enumerate(j["batch"]):
                     if (task in ("wire","synthesis") and j.get("inspected") and r["id"] in recovering
                             and r.get("check") and usable_story(r)):
-                        r["check"]["recovered"]=True
+                        if r["id"] in first_pass and unreviewed_live(r["_restored"],r["story"].get("at")):
+                            r["check"]["first_live"]=True
+                        else:
+                            r["check"].pop("first_live",None)
+                            r["check"]["recovered"]=True
                     if task=="wire" and j.get("inspected"):
                         r["_attempted"]=True
                         if usable_story(r):
