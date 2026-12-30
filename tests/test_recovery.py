@@ -262,6 +262,25 @@ class Wire(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"schema"):
             bulletin.accept(jobs[0],{"items":[]})
 
+    def test_history_restores_only_the_exact_published_release(self):
+        svc="https://api.github.com/repos/group/package/releases"
+        link="https://github.com/group/package/releases/tag/v1"
+        feeds={"sources":{"code":dict(release=True,url=svc,delay=1)}}
+        def recover(title,when):
+            row=dict(self.row,title="Release",url=link,sources=["code"],published_at=STAMP)
+            result=[dict(html_url=link,name=title,published_at=when,body=self.text)]
+            with patch.object(collector.Client,"get",return_value=json.dumps(result).encode()) as get:
+                bulletin.backread([row],feeds)
+                get.assert_called_once_with("code")
+            return row.get("abstract")
+        self.assertEqual(recover("Release",STAMP),self.text)
+        self.assertIsNone(recover("Release","2026-12-01T00:00:00Z"))
+        self.assertIsNone(recover("Other title",STAMP))
+        spec={"url":"https://www.nasa.gov/earth/feed/"}
+        self.assertTrue(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/earth/weather/"))
+        self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/other/"))
+        self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/earth/../other/"))
+
     def test_omission_waits_for_new_evidence_and_failed_claim_changes_request(self):
         row=dict(self.row,abstract=self.text)
         bulletin.acquire([row],self.source,history=True)

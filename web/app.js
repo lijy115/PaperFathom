@@ -621,6 +621,11 @@ function collectionTime(){
 }
 const searchAliases=[
  ['nvidia','英伟达','英偉達','nvda'],['deepmind','谷歌深度思维'],['openai','开放人工智能'],
+ ['美联储','美聯儲','美国联邦储备','聯邦儲備','federal reserve','fedwire'],
+ ['欧洲央行','歐洲央行','欧洲中央银行','european central bank','ecbwire'],
+ ['加拿大央行','加拿大中央银行','bank of canada','bocwire'],
+ ['美国证监会','美國證監會','美国证券交易委员会','securities and exchange commission','secwire'],
+ ['国家统计局','國家統計局','national bureau of statistics','nbswire'],
  ['世界模型','world model'],['具身智能','embodied ai'],['医学影像','medical imaging'],
  ['芯片','semiconductor','chip'],['上证指数','上證指數','sse composite','000001.sh'],
  ['机器之心','syncedreview'],['量子位','qbitai'],['github','github.com'],['hugging face','huggingface']
@@ -754,7 +759,9 @@ function feedSelection(filters){
  const category=sectionOf(filters.desk)
  const age=asOf-Number(filters.bucket)
  const bucket=age>=HOUR&&age<=24*HOUR&&age%HOUR===0?+filters.bucket:0
- const terms=normalizeWire(filters.q||'').split(' ').filter(Boolean).map(k=>searchAliases.find(a=>a.includes(k))||[k])
+ const query=normalizeWire(filters.q||'')
+ const phrase=searchAliases.find(a=>a.includes(query))
+ const terms=phrase?[phrase]:query.split(' ').filter(Boolean).map(k=>searchAliases.find(a=>a.includes(k))||[k])
  const base=published.filter(x=>{
   if(category&&!sectionsOf(x).includes(category))return false
   if(mode==='priority'&&!(x.advances?.length||x.evidence_chains>1||(['E2','E3'].includes(x.news_level)&&['科研成果','官方发布','开源发布'].includes(x.nature))))return false

@@ -165,14 +165,17 @@ const panels=run(`(()=>{
   news[21].event_aliases=[]
   const nearest=resolvePosition(new URLSearchParams({resume:id(45)}))
   const changed=resolvePosition(new URLSearchParams({resume:id(20)}))
+  news=[{...row(7),sources:['fedwire']},{...row(8),sources:['nbswire']},{...row(9),title:'Federated learning'}]
+  map=Object.fromEntries(news.map(x=>[x.id,x]))
+  const institution=['美联储','美聯儲','Federal Reserve','国家统计局','National Bureau of Statistics'].map(q=>feedSelection({q}).rows.map(x=>x.id).join()).join()
   const minimal=topicCounts([],asOf).length
   return [matching,value('nvidia'),value('google'),value('world models'),value('openai'),value('chatgpt'),value('meta'),
-   tagged,searched,drill,since,daily,none,ok,!missing.has('q')&&!!relaxed.hint,nearest.event===id(21)&&!!nearest.hint,!changed,minimal]
+   tagged,searched,drill,since,daily,none,ok,!missing.has('q')&&!!relaxed.hint,nearest.event===id(21)&&!!nearest.hint,!changed,minimal,institution]
  }finally{
   news=old.news;map=old.map;db=old.db;q=old.q;prefs=old.prefs;last=old.last;Date.now=old.now
  }
 })()`)
-assert.deepEqual([...panels],[true,2,2,2,1,1,0,2,1,2,3,true,true,true,true,true,true,0])
+assert.deepEqual([...panels],[true,2,2,2,1,1,0,2,1,2,3,true,true,true,true,true,true,0,'n7,n7,n7,n8,n8'])
 const updates=run(`(()=>{
  const at='2026-12-29T12:45:00Z',fresh='2026-12-29T13:15:00Z'
  const item={event:'headline',event_at:at,reports:['p'],id:'p',news_level:'E1',eligible:true,brief:'source'}

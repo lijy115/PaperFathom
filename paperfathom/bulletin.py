@@ -101,9 +101,12 @@ def read_public(url, size):
         return response.read(size).decode("utf8","replace")
 
 
-def permitted(host,spec):
+def permitted(host,spec,url=""):
     # Only publishers already configured by the project. Never follow an article redirect.
     allowed={urlsplit(spec.get(k) or "").hostname for k in ("homepage","url")}
+    if (spec.get("url")=="https://www.nasa.gov/earth/feed/" and host=="science.nasa.gov"
+            and re.fullmatch(r"https://science\.nasa\.gov/earth/[a-z0-9/-]+",url)):
+        return True
     return bool(host and any(a and (host==a or host.removeprefix("www.")==a.removeprefix("www."))
                           for a in allowed))
 
@@ -189,7 +192,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 and not receipt.get("review")):
             continue
         url=urlsplit(r["url"])
-        if url.scheme!="https" or url.netloc!=url.hostname or not permitted(url.hostname,spec):
+        if url.scheme!="https" or url.netloc!=url.hostname or not permitted(url.hostname,spec,r["url"]):
             r["check"]=dict(at=stamp,result="unlisted_origin")
             continue
         queue[url.hostname].append(r)
@@ -601,17 +604,20 @@ def merge_cache(rows, cache):
 
 def backread(rows, feeds):
     """One pass over publishers' feeds for old records outside the normal catch-up window."""
-    from .collector import Client,parse_rss,collect
+    from .collector import Client,parse_rss,parse_releases,collect
     groups=defaultdict(dict)
     for r in rows:
         if not clean(r.get("abstract"),r["title"]):
             for name in r["sources"]:
-                if name in feeds["sources"] and not feeds["sources"][name].get("release"):
+                if name in feeds["sources"]:
                     groups[name][r["url"].rstrip("/")]=r
     def fill(source):
         try:
             client=Client(feeds)
-            if feeds["sources"][source].get("adapter")=="hkfinance":
+            spec=feeds["sources"][source]
+            if spec.get("release"):
+                entries=parse_releases(client.get(source),spec["url"])
+            elif spec.get("adapter")=="hkfinance":
                 end=datetime.fromisoformat(ai.now()).date()
                 entries,_=collect(client,source,end-timedelta(days=feeds["feed_days"]-1),end)
             else:
@@ -619,19 +625,29 @@ def backread(rows, feeds):
             for entry in entries:
                 match=groups[source].get((entry.get("url") or "").split("?")[0].rstrip("/"))
                 if match:
+                    if spec.get("release") and (entry["title"]!=match["title"] or not entry.get("published_at")
+                            or datetime.fromisoformat(entry["published_at"])!=datetime.fromisoformat(match["published_at"])):
+                        continue
                     if entry.get("references") and (match.get("backfill") or not match.get("_restored")):
                         match["references"]=entry["references"]
                     if clean(entry.get("abstract"),match["title"]):
                         match["abstract"]=entry["abstract"][:1000]
         except Exception as exc:
             print("History feed",source,type(exc).__name__)
-    with ThreadPoolExecutor(max_workers=5) as pool:
-        shared=[k for k in groups if feeds["sources"][k].get("adapter")=="hkfinance"]
-        list(pool.map(fill,[k for k in groups if k not in shared]))
-        for i,k in enumerate(shared):
+            if isinstance(exc,HTTPError) and exc.code in (401,403,429):
+                return False
+        return True
+    hosts=defaultdict(list)
+    for k in groups:
+        hosts[urlsplit(feeds["sources"][k]["url"]).hostname].append(k)
+    def visit(names):
+        for i,k in enumerate(names):
             if i:
                 time.sleep(feeds["sources"][k]["delay"])
-            fill(k)
+            if not fill(k):
+                break
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        list(pool.map(visit,hosts.values()))
 
 
 def repair_briefs(rows):
@@ -772,8 +788,11 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
                 eligible=dict(feeds,sources=dict(sources),news_mode="recovery")
                 prepare_feeds(eligible,db,datetime.fromisoformat(ai.now()))
                 # A source in backoff cannot be fetched by an editorial retry.
-                backread([r for r in rows if not usable_story(r)],eligible)
-            acquire([r for r in rows if not history or not usable_story(r)],sources,
+                targets=[r for r in rows if not usable_story(r) and r["sources"][0] in eligible["sources"]]
+                backread(targets,eligible)
+            else:
+                targets=rows
+            acquire(targets,sources,
                     800 if history else 48,240 if history else 75,history=history)
             with db:
                 for r in rows:
