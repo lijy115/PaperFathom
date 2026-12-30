@@ -383,12 +383,16 @@ def select(rows, entries, task, day):
         return []
     pool, hits = [],0
     from .serials import exclusions
+    from .quality import formal
     blocked=exclusions(rows)
     by_id={x["id"]:x for x in rows}
     for r in rows:
         if r["id"] in blocked:
             continue
         current(r)
+        if task=="library" and (r["kind"]!="paper" or not r.get("quality",{}).get("state") or not formal(r)
+                                or r.get("alerts") or r.get("status") in ("notice","withdrawn","retracted")):
+            continue
         if task in ("new","daily") and r["kind"]=="paper" and r.get("quality",{}).get("state") in ("EXCLUDED","NOTICE"):
             continue
         if task=="insights":
@@ -421,7 +425,7 @@ def select(rows, entries, task, day):
             continue
         if task=="details" and not r.get("_licensed"):
             continue
-        if task=="titles":
+        if task in ("titles","library"):
             r.pop("_licensed",None)
         old = r.get("ai")
         event=None
@@ -488,7 +492,7 @@ def select(rows, entries, task, day):
     totals = balance(entries,day)
     selected = []
     for r,job in pool:
-        keys = ["day","month"]+(["history"] if r.get("baseline") or task=="insights" else [])+(["pilot"] if task=="pilot" else [])
+        keys = ["day","month"]+(["history"] if r.get("baseline") or task in ("insights","library") else [])+(["pilot"] if task=="pilot" else [])
         fraction = max(totals[k]/LIMITS[k] for k in keys)
         if (fraction>=.90 or (fraction>=.8 and not r.get("focus"))
                 or any((totals[k]+job["upper"])*100>LIMITS[k]*95 for k in keys)):
@@ -609,7 +613,7 @@ def execute(jobs, bucket, key, send=call, sleep=time.sleep):
             errors["pending"]+=1
             stop=True
         bucket["amount"]+=amount
-        if r.get("baseline") or aid:
+        if r.get("baseline") or aid or bucket["task"]=="history":
             bucket["history"]+=amount
         if bucket["task"]=="pilot":
             bucket["pilot"]+=amount
@@ -727,7 +731,8 @@ def run(stage,task,root=ROOT,credential=None):
             write_rows(db,rows)
             if not jobs:
                 return False
-            bucket = reserve(jobs,task,day)
+            # This manual queue is billed as history without changing the frozen pilot IDs.
+            bucket = reserve(jobs,"history" if task=="library" else task,day)
             save(path,entries+[bucket])
             print("AI reserved",len(jobs),task)
             with open(os.environ["GITHUB_OUTPUT"],"a") as out:
@@ -1152,7 +1157,7 @@ def process_study(root,seven=False):
     save(path,entries)
 
 
-def backfill(root=ROOT):
+def backfill(root=ROOT, *, library=False):
     """Manual, bounded catch-up. The secret is removed before spawning any child."""
     import subprocess
     from .publisher import publish,read_archive
@@ -1164,6 +1169,12 @@ def backfill(root=ROOT):
     def git(*args):
         subprocess.run(["git",*args],cwd=path.parent,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     def push(files,message):
+        def revision(*args):
+            return subprocess.check_output(["git",*args],cwd=path.parent,stderr=subprocess.DEVNULL).decode().split()[0]
+        if revision("ls-remote","origin","refs/heads/public-data")!=revision("rev-parse","HEAD"):
+            raise ValueError("stale history snapshot")
+        if os.getenv("GITHUB_SHA") and revision("ls-remote","origin","refs/heads/main")!=os.environ["GITHUB_SHA"]:
+            raise ValueError("stale history worker")
         git("add","--",*files)
         git("commit","-m",message)
         git("push","origin","HEAD:public-data")
@@ -1174,6 +1185,8 @@ def backfill(root=ROOT):
         rows=[json.loads(x[0]) for x in db.execute("SELECT payload FROM entries")]
     task="insights" if any(r.get("signals") and not r["signals"].get("note") and
                           r.get("level",0)>=2 and r.get("ai",{}).get("basis")=="title" for r in rows) else "history"
+    if library:
+        task="library"
     for wave in range(8):
         if time.monotonic()-start>1320 or now()[11:16]>="23:40":
             break
@@ -1185,6 +1198,7 @@ def backfill(root=ROOT):
         verify(root)
         rows,_,_=read_archive(path.parent)
         files = ["coverage.json","issues.json","manifest.json","usage.json"]+sorted({r["added"][:7]+".jsonl" for r in rows})
+        files.extend(k for k in ("readings.json","newsroom.json") if path.with_name(k).exists())
         entry=load_ledger(path)[-1]
         push(files,"chore: archive history reading and settle usage")
         if entry["held"] or not entry["accepted"] or (task!="insights" and entry["calls"]<90) or entry["failed"]>=max(5,entry["calls"]//3):
@@ -1549,8 +1563,8 @@ if __name__=="__main__":
             scope_waves(daily=sys.argv[1]=="scope-daily")
         elif sys.argv[1:]==["briefing"]:
             scope_waves(daily=True,briefing=True)
-        elif sys.argv[1:]==["backfill"]:
-            backfill()
+        elif sys.argv[1:] in (["backfill"],["library"]):
+            backfill(library=sys.argv[1]=="library")
         else:
             stage,task = sys.argv[1:]
             run(stage,task)

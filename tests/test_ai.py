@@ -33,6 +33,25 @@ class ReadingTests(unittest.TestCase):
         self.day = ai.now()[:10]
         self.b = ai.reserve(self.jobs,"pilot",self.day)
 
+    def test_library_uses_formal_records_and_history_quota(self):
+        receipts=[dict(task=k,accepted=40,open=0,history=0,day=self.day,amount=0,pilot=0)
+                  for k in ("pilot","expand")]
+        rows=[dict(paper(),id=f"paper-{i:024x}",baseline=False,quality={"state":state})
+              for i,state in enumerate(("INDEXED","REVIEW","EXCLUDED","NOTICE",None,"FEATURED"))]
+        rows[-1]["alerts"]=["retraction"]
+        jobs=ai.select(rows,receipts,"library",self.day)
+        self.assertEqual([r["id"] for r,j in jobs],[rows[0]["id"]])
+        bucket=ai.reserve(jobs,"history",self.day)
+        ai.execute(jobs,bucket,"fixture",send=lambda *args:(200,answer()))
+        self.assertEqual(bucket["accepted"],1)
+        self.assertGreater(bucket["history"],0)
+        self.assertEqual(bucket["history"],bucket["amount"])
+        self.assertFalse(rows[0]["baseline"])
+        self.assertFalse(ai.select(rows,receipts,"library",self.day))
+        receipts[-1]["history"]=ai.LIMITS["history"]
+        self.assertFalse(ai.select([dict(paper(),baseline=False,quality={"state":"INDEXED"})],
+                                   receipts,"library",self.day))
+
     def simulate(self, response):
         ai.execute(self.jobs,self.b,"test",lambda *_:response,lambda _:None)
 

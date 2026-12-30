@@ -262,6 +262,25 @@ class Wire(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"schema"):
             bulletin.accept(jobs[0],{"items":[]})
 
+    def test_omission_waits_for_new_evidence_and_failed_claim_changes_request(self):
+        row=dict(self.row,abstract=self.text)
+        bulletin.acquire([row],self.source,history=True)
+        first=bulletin.request([row],"flash",True)
+        with self.assertRaises(ValueError):
+            bulletin.accept(first,{"items":[]})
+        row["check"].update(decline=first["declines"][0],rejections=1)
+        bulletin.metadata(row)
+        self.assertFalse(next(bulletin.repair_briefs([row]))[1])
+        bulletin.acquire([row],self.source,history=True)
+        self.assertNotIn("_excerpt",row)
+        row["check"]["decline"]="claim"
+        bulletin.acquire([row],self.source,history=True)
+        self.assertNotEqual(first["key"],bulletin.request([row],"flash",True)["key"])
+        row["abstract"]+=" The committee also published revised documentation."
+        bulletin.acquire([row],self.source,history=True)
+        self.assertNotIn("decline",row["check"])
+        self.assertTrue(next(bulletin.repair_briefs([row]))[1])
+
     def test_restored_community_ownership_before_grouping(self):
         rows=[dict(self.row),dict(self.row,ingestion_mode="recovery"),
               dict(self.row,first_seen_at=(datetime.fromisoformat(STAMP)+timedelta(hours=24)).isoformat())]

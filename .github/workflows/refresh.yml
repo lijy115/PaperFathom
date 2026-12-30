@@ -45,7 +45,7 @@ on:
       analysis:
         description: Metered reading on trusted main only
         type: choice
-        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill, scope, sources, challenge, qreview, directories, deep]
+        options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill, library, scope, sources, challenge, qreview, directories, deep]
         default: off_mode
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
@@ -180,7 +180,7 @@ jobs:
         if: inputs.restore_revision == '' && !inputs.trending_only && !inputs.news_only && !inputs.compensate && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.connections)
         run: python -m paperfathom.proceedings --links
       - name: Recover metadata and item permissions
-        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'news' && inputs.analysis != 'titles' && inputs.analysis != 'library' && inputs.analysis != 'study' && inputs.analysis != 'qreview' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -190,7 +190,7 @@ jobs:
         run: python -m paperfathom.collector
       - name: Reserve shared quota before any request
         id: meter
-        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'news' && inputs.analysis != 'backfill' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
+        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.analysis && inputs.analysis != 'off_mode' && inputs.analysis != 'materials' && inputs.analysis != 'news' && inputs.analysis != 'backfill' && inputs.analysis != 'library' && inputs.analysis != 'scope' && inputs.analysis != 'directories' && inputs.analysis != 'deep' && inputs.analysis != 'sources' && inputs.analysis != 'challenge'))
         continue-on-error: true
         env:
           TASK: ${{ inputs.analysis || 'daily' }}
@@ -235,7 +235,7 @@ jobs:
           RANGE: ${{ inputs.analysis == 'news' && 'history' || 'delta' }}
         run: python -m paperfathom.bulletin evidence "$RANGE"
       - name: Edit the digest and run only explicitly selected analysis
-        if: inputs.restore_revision == '' && !inputs.trending_only && (steps.evidence.outcome == 'success' || (!inputs.news_only && (inputs.compose || (steps.plan.outputs.digest == 'true' && github.event.schedule == '41 * * * *') || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill'))) && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        if: inputs.restore_revision == '' && !inputs.trending_only && (steps.evidence.outcome == 'success' || (!inputs.news_only && (inputs.compose || (steps.plan.outputs.digest == 'true' && github.event.schedule == '41 * * * *') || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill' || inputs.analysis == 'library'))) && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EVIDENCE: ${{ steps.evidence.outcome }}

@@ -231,7 +231,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 continue
             prior=row.get("check",{})
             row["check"]=dict(at=stamp,result=result,**{k:prior[k] for k in
-                ("digest","via","review","declined_focus","rejections","previous","recovered") if k in prior})
+                ("digest","via","review","declined_focus","rejections","previous","recovered","decline") if k in prior})
             if result!="material":
                 row["check"]["retry"]=(datetime.fromisoformat(stamp)+timedelta(hours=24)).isoformat()
 
@@ -259,7 +259,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 r["check"]["declined_focus"]=proof["declined_focus"]
             if proof.get("digest")==key and proof.get("rejections") and not upgraded:
                 r["check"]["rejections"]=proof["rejections"]
-                if proof["rejections"]>=2 and not usable_story(r):
+                if proof.get("decline"):
+                    r["check"]["decline"]=proof["decline"]
+                if (proof["rejections"]>=2 or proof.get("decline")=="omitted") and not usable_story(r):
                     r.pop("_excerpt",None)
     print("News evidence",dict(Counter(x.get("check",{}).get("result","queued") for x in rows)))
 
@@ -321,6 +323,12 @@ summaries about missing materials. Preserve input indices even if an item was om
                 prompt+=" This is a second pass for items not accepted in the first review. Use a precise, natural paraphrase in each language. Preserve the meaning without any numbers not literally in the source, including dates or model versions. Focus on concrete facts, not on what was omitted."
             if any(r.get("check",{}).get("review")==REPAIR for r in batch):
                 prompt+=" Extract one verified action and its context from each supplied excerpt. Return only distinct, sourced facts. Never turn a headline, navigation, teasers, or a caption into an event. Keep unsupported fields empty and omit weak items. For central bank releases distinguish decisions from forecasts and retain the exact announced units."
+            if any(r.get("check",{}).get("rejections") for r in batch):
+                prompt+=""" The earlier pass could not be verified. Try a different approach.
+Describe the documented action, institution and purpose in words. Exclude numerical claims,
+dates, tickers and amounts from all fields if they cannot be preserved verbatim in context
+in both languages. Never replace them with guesses. Do not imply any broader market reaction.
+If a concrete fact beyond the title cannot be expressed faithfully, omit that item."""
             cap=350*len(batch)+150
         else:
             prompt+=""" Synthesize this one event (one result, i=0). Concise overview with context and
@@ -372,6 +380,8 @@ def accept(job, result):
     if not isinstance(result.get("items"),list):
         raise ValueError("schema")
     job["inspected"]=True
+    if mode=="flash":
+        job["declines"]=["omitted"]*len(batch)
     for item in result["items"]:
         i=item.get("i")
         if type(i)!=int or not 0<=i<len(batch) or i in taken:
@@ -388,6 +398,7 @@ def accept(job, result):
         try:
             r=batch[i]
             if mode=="flash":
+                job["declines"][i]="content"
                 refs=[i]
             else:
                 refs=item["refs"]
@@ -439,6 +450,8 @@ def accept(job, result):
         except (KeyError,ValueError,TypeError,IndexError) as error:
             # Never log excerpts, responses or unconstrained exception text.
             key=str(error)
+            if mode=="flash":
+                job["declines"][i]="claim" if key.startswith("unsupported ") else "content"
             issues[key if key in ("unsupported number","unsupported market claim","unsafe field",
                    "unsupported exchange and ticker pair","unsupported market identifier") else "schema"]+=1
             continue
@@ -473,9 +486,11 @@ def metadata(row):
             or not re.fullmatch("[a-f0-9]{64}",previous["digest"]))):
         raise ValueError("review history")
     if (type(proof.get("recovered",False))!=bool or proof.get("review",VERSION) not in (VERSION,REPAIR)
+        or proof.get("decline","content") not in ("omitted","claim","content")
+        or "decline" in proof and not proof.get("rejections")
         or type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
         or "declined_focus" in proof and not re.fullmatch("[a-f0-9]{64}",proof["declined_focus"])
-        or set(proof)-{"at","retry","digest","result","via","rejections","declined_focus","review","previous","recovered"} or proof and
+        or set(proof)-{"at","retry","digest","result","via","rejections","decline","declined_focus","review","previous","recovered"} or proof and
         (not re.fullmatch(r"(?:material|robots|robots_http_\d{3}|robots_unavailable|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
          or "digest" in proof and not re.fullmatch("[a-f0-9]{64}",proof["digest"]))):
         raise ValueError("news evidence")
@@ -634,7 +649,8 @@ def repair_briefs(rows):
     queues=defaultdict(list)
     for row in rows:
         if (not row.get("_excerpt") or row.get("event_notice") or usable_story(row)
-                or row["check"].get("rejections",0)>=2 or NOISE.search(row["title"])):
+                or row["check"].get("rejections",0)>=2 or row["check"].get("decline")=="omitted"
+                or NOISE.search(row["title"])):
             continue
         queues[(market_item(row),row["sources"][0])].append(row)
     for group in queues.values():
@@ -807,14 +823,16 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
                             receipt.pop("declined_focus",None)
                         else:
                             receipt["declined_focus"]=group_key(j["batch"])
-                for r in j["batch"]:
+                for i,r in enumerate(j["batch"]):
                     if task=="wire" and j.get("inspected"):
                         r["_attempted"]=True
                         if usable_story(r):
                             if history and r.get("_restored",{}).get("news_level")=="E0":
                                 r["check"]["recovered"]=True
                             r["check"].pop("rejections",None)
+                            r["check"].pop("decline",None)
                         else:
+                            r["check"]["decline"]=j["declines"][i]
                             r["check"]["rejections"]=min(2,r["check"].get("rejections",0)+1)
                     item={k:r[k] for k in ("story","check","verdicts") if k in r}
                     metadata(item)

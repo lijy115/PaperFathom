@@ -128,6 +128,8 @@ For eligible articles, the [NLM open data service](https://pmc.ncbi.nlm.nih.gov/
 
 An optional trusted workflow prepares Chinese titles, evidence-limited guides and paired reviews. It reuses compatible receipts and requires eligible material. Title-only notes cannot establish methods or results. Where translation rights are unconfirmed, the site can show verified abstract terms and reading questions. It distinguishes term matches from translated abstracts. Verified arXiv, ACL, PMLR and PubMed Central text links are separate from paired academic reviews. Public documents are untrusted inputs. The site remains usable without model credentials.
 
+A manual refresh with collection disabled and analysis set to `library` fills gaps in Chinese title guides for admitted papers. Each group reserves historical quota before reading and settles against a verified public snapshot. Valid analyses, exclusions, notices and unresolved quality reviews are skipped. Title guides never count as abstract or full-text reviews. Use the separate licensed-material pass to build richer readings when permission is verified.
+
 The existing project limits are USD 1.50 per day, USD 50 over 32 days, USD 10 for historical work and USD 0.50 for the pilot. The ledger tracks estimated cost and reservations. Verify pricing before extending the current review window. Do not publish API keys, model inputs, restricted text or private databases.
 
 ## Community feedback
