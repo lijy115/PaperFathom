@@ -51,7 +51,10 @@ def classify(row, spec):
 
 
 def clean(value, title):
-    text=re.sub(r"\s+"," ",re.sub(r"https?://\S+|<[^>]+>"," ",value or "")).strip()[:850]
+    text=re.sub(r"(?is)^\s*/\*.*?\*/(?:\s*[^{}]{1,80}\{[^{}]*\})*","",value or "")
+    text=re.sub(r"\s+"," ",re.sub(r"https?://\S+|<[^>]+>"," ",text)).strip()[:850]
+    if re.match(r"(?i)^(?:abstract 3d digital art|an? (?:abstract |digital )?(?:illustration |image )of |/\*|(?:@media |[.#]\w+)[^{}]{0,60}\{)",text):
+        return ""
     text=re.split(r"(?i)\bthe post .{0,160} appeared first|\bread more\b|点击查看原文",text)[0].strip()
     try:
         inspect_text(text)
@@ -276,6 +279,11 @@ def structure(properties):
     return dict(type="object",properties=properties,required=list(properties),additionalProperties=False)
 
 
+def market_item(row):
+    return (row.get("category")=="财经市场" or row.get("desk")=="财经市场"
+            or any(pattern.search(row["title"]) for pattern in markets.MARKET))
+
+
 def request(batch, mode, expert=False):
     string={"type":"string"}
     facts=[]
@@ -323,8 +331,7 @@ conditional. Include source indices in refs (zero-based, short array). Chinese a
             cap=2000
             if mode=="focus":
                 model="gpt-6.1-terra"
-    market=mode!="match" and any(x.get("category")=="财经市场" or x.get("desk")=="财经市场"
-        or any(pattern.search(x["title"]) for pattern in markets.MARKET) for x in batch)
+    market=mode!="match" and any(market_item(x) for x in batch)
     if market:
         prompt+="\n"+markets.PROMPT
         fields["market"]=structure({k+suffix:string for k in markets.FIELDS for suffix in ("","_en")})
@@ -361,6 +368,9 @@ def accept(job, result):
     taken=set()
     stamp=ai.now()
     mode=job["mode"]
+    issues=Counter()
+    if not isinstance(result.get("items"),list):
+        raise ValueError("schema")
     job["inspected"]=True
     for item in result["items"]:
         i=item.get("i")
@@ -391,6 +401,7 @@ def accept(job, result):
                     or not re.search("[a-zA-Z]",item["brief_en"]) or len(item["brief"])<15
                     or item["brief"].strip()==item["title_zh"].strip()
                     or not isinstance(item["entities"],list) or len(item["entities"])>15):
+                issues["content"]+=1
                 continue
             fields={k:item[k] for k in TEXT+("desk","nature","entities")}
             safe_strings([item[k] for k in TEXT]+item["entities"],source)
@@ -409,8 +420,7 @@ def accept(job, result):
                 level="E3" if multi and ample else "E2"
                 if level!="E3":
                     fields["impact"]=fields["impact_en"]=""
-            if (item["desk"]=="财经市场" or r.get("category")=="财经市场" or r.get("desk")=="财经市场"
-                    or any(rx.search(r["title"]) for rx in markets.MARKET)):
+            if item["desk"]=="财经市场" or market_item(r):
                 info=item.get("market",{})
                 if not isinstance(info,dict) or set(info)-{k+s for k in markets.FIELDS for s in ("","_en")}:
                     continue
@@ -426,11 +436,17 @@ def accept(job, result):
             if mode!="flash":
                 r["story"]["group_key"]=group_key(batch)
             taken.add(i)
-        except (KeyError,ValueError,TypeError,IndexError):
+        except (KeyError,ValueError,TypeError,IndexError) as error:
+            # Never log excerpts, responses or unconstrained exception text.
+            key=str(error)
+            issues[key if key in ("unsupported number","unsupported market claim","unsafe field",
+                   "unsupported exchange and ticker pair","unsupported market identifier") else "schema"]+=1
             continue
     expected=len(batch)//2 if mode=="match" else len(batch) if mode=="flash" else 1
     if len(taken)<expected:
-        print("News checks",mode,"not accepted",expected-len(taken))
+        issues["omitted"]=max(0,expected-len(result["items"]))
+        issues["other"]=max(0,expected-len(taken)-sum(issues.values()))
+        print("News checks",mode,"not accepted",expected-len(taken),dict(+issues))
     if not taken:
         raise ValueError("schema")
     return len(taken)
@@ -604,12 +620,35 @@ def backread(rows, feeds):
 
 
 def repair_briefs(rows):
-    """One bounded pass over missing briefs, independent of matching and synthesis."""
-    todo=sorted((r for r in rows if r.get("_excerpt") and not r.get("event_notice")
-                 and not usable_story(r) and r["check"].get("rejections",0)<2),
-                key=lambda r:(r.get("first_seen_at",""),r["id"]))[:90]
-    # Keep the evidence and checks intact. Mix independent articles within a request.
-    yield "wire",[request(todo[i:i+3],"flash",expert=True) for i in range(0,len(todo),3)]
+    """Bounded review of verified material. Mix publishers and keep market checks local."""
+    def priority(r):
+        receipt=r["check"]
+        order=(r.get("first_seen_at",""),r["id"])
+        if receipt.get("review")!=REPAIR:
+            return (0,0,0,*order)
+        length=len(r["_excerpt"])
+        substantial=length>=(85 if _ZH.search(r["_excerpt"]) else 180)
+        score=int(substantial)+int(r.get("source_type") in ("official","research"))
+        return (receipt.get("rejections",0),bool(receipt.get("previous")),-score,*order)
+
+    queues=defaultdict(list)
+    for row in rows:
+        if (not row.get("_excerpt") or row.get("event_notice") or usable_story(row)
+                or row["check"].get("rejections",0)>=2 or NOISE.search(row["title"])):
+            continue
+        queues[(market_item(row),row["sources"][0])].append(row)
+    for group in queues.values():
+        group.sort(key=priority)
+    # Round-robin the leading record of each publication before revisiting one source.
+    groups=defaultdict(list)
+    for (market,_),group in queues.items():
+        groups[market].extend((priority(r)[:2],i,priority(r)[2:],r) for i,r in enumerate(group))
+    jobs=[]
+    for market,group in groups.items():
+        todo=[r for _,_,_,r in sorted(group,key=lambda x:x[:3])]
+        for i in range(0,min(90,len(todo)),3):
+            jobs.append(((priority(todo[i])[:2],i,not market),todo[i:i+3]))
+    yield "wire",[request(batch,"flash",expert=True) for _,batch in sorted(jobs,key=lambda x:x[0])[:30]]
 
 
 def focus_done(root,batch):

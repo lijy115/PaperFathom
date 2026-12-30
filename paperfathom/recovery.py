@@ -74,12 +74,29 @@ def sample(health, run, mode="incremental", planned=None):
     stamp=max(h["checked_at"] for h in attempted)
     planned=len(feeds) if planned is None else planned
     success_hours={}
-    for h in passed:
+    hours={}
+    for h in attempted:
         slot=instant(h["checked_at"]).replace(minute=0,second=0,microsecond=0).isoformat()
-        success_hours[slot]=max(h["checked_at"],success_hours.get(slot,""))
+        part=hours.setdefault(slot,dict(requested=0,successful=0,unchanged=0,failed=0,partial=0,
+                                        added=0,backfilled=0,first=h["checked_at"],last=h["checked_at"]))
+        part["requested"]+=1
+        part["first"]=min(part["first"],h["checked_at"])
+        part["last"]=max(part["last"],h["checked_at"])
+        if h["statuses"].get("ok") or h["statuses"].get("unchanged"):
+            part["successful"]+=1
+            part["unchanged"]+=int(bool(h["statuses"].get("unchanged")))
+            success_hours[slot]=max(h["checked_at"],success_hours.get(slot,""))
+        elif h["statuses"].get("partial"):
+            part["partial"]+=1
+        else:
+            part["failed"]+=1
+            continue
+        archived=h.get("backfilled",0)
+        part["added"]+=h.get("added",0)-archived
+        part["backfilled"]+=archived
     return dict(at=stamp,run=str(run) if str(run).isdecimal() else None,mode=mode,
                 hour=instant(stamp).replace(minute=0,second=0,microsecond=0).isoformat(),
-                planned=planned,requested=len(attempted),partially_parsed=len(partial),
+                planned=planned,requested=len(attempted),partially_parsed=len(partial),hours=hours,
                 successful=len(passed),unchanged=unchanged,no_additions=sum(not h.get("added") for h in passed),
                 failed=failures,added=added-backfill,backfilled=backfill,successful_hours=sorted(success_hours.values()),
                 last_ok=max((h["checked_at"] for h in passed),default=None),

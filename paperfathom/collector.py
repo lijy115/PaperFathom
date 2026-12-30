@@ -419,6 +419,11 @@ def feed_health(policy, name, scans, stamp, state):
                  parsed_count=sum(s.get("total") or 0 for s in scans),
                  relevant_count=sum(s.get("kept", 0) for s in scans),
                  feed_days=spec.get("window", policy["feed_days"]))
+    # Record only status codes, never validators, payloads or request identifiers.
+    calls=[c for scan in scans for c in scan.get("calls",[])]
+    state["http_status"]=next((c["status"] for c in reversed(calls)
+                               if c.get("status") and c.get("url","").split("?")[0]==spec["url"].split("?")[0]),
+                              calls[0].get("status") if calls else None)
     if spec.get("history_check"):
         state["history_check"]=spec["history_check"]
     if any(s.get("excluded_rights") for s in scans):
@@ -601,12 +606,24 @@ CROSSREF_FIELDS = ("DOI,title,URL,ISSN,container-title,author,abstract,publisher
                    "published,published-online,published-print,volume,issue,update-to")
 
 
-def crossref_walk(client, query, start, end, audit, append):
+def crossref_walk(client, query, start, end, audit, append, *, created=None):
     """Walk a stable query. Replaying a prefix is safer than reusing a stale server cursor."""
     params,filters=crossref_query(client,query,start,end)
     config=client.policy.get("crossref_walk",{})
     size=config.get("venue_rows" if query.startswith("CONF ") else "rows",client.policy["page_size"])
     pages=config.get("retry_pages" if audit["resume"] else "pages",client.policy["pages"])
+    if created:
+        # Inclusive UTC creation dates subdivide a single publication day without
+        # changing its title, venue or publication-date constraints.
+        if created[0]:
+            filters+=",from-created-date:"+created[0]
+        if created[1]:
+            filters+=",until-created-date:"+created[1]
+        size=config.get("slice_rows",size)
+        pages=config.get("slice_pages",pages)
+        if created[0] and created[0]==created[1]:
+            size=max(size,config.get("dense_rows",size))
+            pages=max(pages,config.get("dense_pages",pages))
     # A saved offset may have used a different sort. Revisit that prefix under the
     # new sort and let the existing DOI registry reconcile it with previous hits.
     pages+=audit["offset"]//size
@@ -614,6 +631,8 @@ def crossref_walk(client, query, start, end, audit, append):
     if audit["offset"] and audit["resume"]:
         pages+=1
     args=dict(params,filter=filters,rows=size,sort="created",order="desc",select=CROSSREF_FIELDS)
+    if created:
+        args["select"]+=",created"
     fingerprint=hashlib.sha256(json.dumps(args,sort_keys=True).encode()).hexdigest()
     audit.update(query_key=fingerprint,walk="cursor",limited=True,position=0,totals=[],pages=0)
     seen=set()
@@ -644,6 +663,12 @@ def crossref_walk(client, query, start, end, audit, append):
         if audit["totals"][-1:]!=[total]:
             audit["totals"].append(total)
         ids=[str(item.get("DOI") or "").strip().casefold() for item in items]
+        if created:
+            for item in items:
+                value=cross_date(item,"created")
+                if (not value or str(date.fromisoformat(value))!=value or created[0] and value<created[0]
+                        or created[1] and value>created[1]):
+                    raise ValueError("outside deposit interval")
         if any(not key for key in ids):
             raise ValueError("missing identifier")
         fresh=[]
@@ -683,6 +708,67 @@ def crossref_walk(client, query, start, end, audit, append):
             break
     if audit.get("error"):
         audit["status"]="partial" if seen else "failed"
+
+
+def crossref_day(client, query, day, audit, append):
+    """Reconcile disjoint deposit intervals across runners before closing a busy day."""
+    params,filters=crossref_query(client,query,day,day)
+    key=hashlib.sha256(json.dumps([params,filters],sort_keys=True).encode()).hexdigest()
+    config=client.policy["crossref_walk"]
+    previous=client.policy.get("deposit_checkpoint") or {}
+    if previous.get("query_key")!=key:
+        previous={}
+    completed=list(previous.get("completed",[]))
+    left=""
+    for proof in completed:
+        if (proof["from"]!=left or not proof["terminal"] or not proof["receipt"]
+                or proof["total"]<0 or left and proof["to"] and proof["to"]<left):
+            raise ValueError("non-contiguous deposit history")
+        left=str(date.fromisoformat(proof["to"])+timedelta(days=1)) if proof["to"] else None
+    checkpoint=dict(query_key=key,completed=completed)
+    progress=sum(x["total"] for x in completed)
+    audit.update(walk="cursor",query_key=key,partitions=checkpoint,position=progress,
+                 limited=True,pages=0,totals=[])
+    right=previous.get("until",str(day-timedelta(days=90)) if not completed else "")
+    for _ in range(config.get("slices_per_run",3)):
+        if left is None:
+            break
+        if left and right and date.fromisoformat(right)<date.fromisoformat(left):
+            raise ValueError("inverted deposit interval")
+        checkpoint["until"]=right
+        part=dict(offset=0,resume=True,status="ok")
+        crossref_walk(client,query,day,day,part,append,created=(left,right))
+        audit["pages"]+=part["pages"]
+        if part["limited"]:
+            # Make a large deposit range smaller without forgetting completed siblings.
+            if left!=right and len(completed)<128:
+                lower=date.fromisoformat(left) if left else date.fromisoformat(right)-timedelta(days=730)
+                upper=date.fromisoformat(right) if right else max(day,datetime.now(timezone.utc).date())
+                if lower<upper:
+                    checkpoint["until"]=str(lower+(upper-lower)//2)
+            if part.get("error"):
+                audit.update(error=part["error"],status="partial")
+            return
+        proof={"from":left,"to":right,"total":part["total"],"receipt":part["receipt"],
+               "query_key":part["query_key"],"terminal":part["terminal"],"pages":part["pages"]}
+        completed.append(proof)
+        progress+=part["total"]
+        audit.update(position=progress)
+        left=str(date.fromisoformat(right)+timedelta(days=1)) if right else None
+        right=""
+        checkpoint.pop("until",None)
+    if left is not None:
+        return
+    # Recheck the unsliced denominator. A changing parent never becomes a false zero.
+    check=json.loads(client.get("crossref",dict(params,filter=filters,rows=0)))["message"]
+    total=int(check["total-results"])
+    audit.update(total=total,totals=[total])
+    if progress!=total:
+        audit.update(status="partial",error="total_changed")
+        audit["partitions"]={}
+        return
+    audit.update(limited=False,terminal="partitioned",
+                 receipt=hashlib.sha256(json.dumps(completed,sort_keys=True).encode()).hexdigest())
 
 
 def paper_page(client, name, query, start, end, n, offset):
@@ -829,7 +915,12 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
             audit["latest"] = max(dated, default=None)
             audit["earliest"] = min(dated, default=None)
         elif name == "crossref":
-            crossref_walk(client,query,start,end,audit,append)
+            threshold=client.policy.get("crossref_walk",{}).get("partition_after")
+            if (threshold and resume and start==end
+                    and (offset>=threshold or client.policy.get("deposit_checkpoint"))):
+                crossref_day(client,query,start,audit,append)
+            else:
+                crossref_walk(client,query,start,end,audit,append)
         elif name == "hf":
             for i in range((end-start).days+1):
                 day = end - timedelta(days=i)

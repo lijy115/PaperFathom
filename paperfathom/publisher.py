@@ -725,7 +725,10 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
             if r["kind"]=="news":
                 r["beats"]=beats(r["title"])
                 r.setdefault("event","event-"+r["id"].split("-")[-1])
-        community=project(folder/"public"/"pulse.json",rows)["events"]
+        from .news import historical_report
+        # A recovered URL must not replace an existing live attribution for this discussion.
+        scoring_rows=[r for r in rows if r["kind"]!="news" or not historical_report(r)]
+        community=project(folder/"public"/"pulse.json",scoring_rows)["events"]
         policy=dict(rules["scoring"]["event_attention"],window_hours=rules["scoring"]["news"]["window_hours"],sources=rules["sources"]["sources"])
         from .bulletin import merge_cache, prepare, promote
         reports=[r for r in rows if r["kind"]=="news"]

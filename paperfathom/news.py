@@ -380,6 +380,11 @@ def archival(row):
     return bool(row.get("backfill") or row.get("ingestion_mode") in ("backfill","recovery"))
 
 
+def historical_report(row):
+    return archival(row) or bool(row.get("first_seen_at") and
+        (instant(row["first_seen_at"])-instant(row["published_at"])).total_seconds()>=86400)
+
+
 def layered_groups(reports, policy):
     """Only attach historical evidence after resolving the independent live clusters."""
     live=[r for r in reports if not archival(r)]
@@ -523,8 +528,7 @@ def group(reports, stamp, policy=None, community=()):
     policy = policy or {"windows":[24,72,168,720]}
     for row in reports:
         # A historical import is never new activity, even if its database id is new.
-        if archival(row) or (row.get("first_seen_at") and
-                (instant(row["first_seen_at"])-instant(row["published_at"])).total_seconds()>=86400):
+        if historical_report(row):
             row["backfill"]=True
     buckets = layered_groups(reports,policy)
     historical={r["id"] for r in reports if archival(r)}

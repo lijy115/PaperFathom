@@ -273,6 +273,7 @@ def preprint_window(server, old, now, rules, *, pages=16, reader=None, sleep=tim
     from .classifier import classify
     from .collector import category, retry_seconds
     from .pipeline import inspect_text
+    live_clock=reader is None
     reader=reader or fetch
     stamp=now.isoformat(timespec="seconds")
     boundary=min(through_day or now.date(),now.date())
@@ -344,6 +345,10 @@ def preprint_window(server, old, now, rules, *, pages=16, reader=None, sleep=tim
             retry=retry_seconds((getattr(exc,"headers",None) or {}).get("Retry-After",""))
             break
     failures=old.get("failures",0)+1 if err else 0
+    if live_clock:
+        # Retry-After starts at the failed request, not at the beginning of the batch.
+        now=datetime.now(timezone.utc)
+        stamp=now.isoformat(timespec="seconds")
     status="partial" if err and count else "failed" if err else "ok"
     state=dict(checked_at=stamp,last_success=old.get("last_success") if err else stamp,
                statuses={status:1},position=pos,window=[start,end] if start else None,

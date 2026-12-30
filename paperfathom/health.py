@@ -220,7 +220,9 @@ def resume(client, name, policy, queries, end):
         tick=time.monotonic()
         if bound:
             base=client.policy
-            client.policy=dict(base,request_budget=min(base["request_budget"],len(client.calls)+bound[0]-count),
+            checkpoint=saved.get((label,str(lo),str(hi),cursor),{}).get("partitions")
+            client.policy=dict(base,deposit_checkpoint=checkpoint,
+                               request_budget=min(base["request_budget"],len(client.calls)+bound[0]-count),
                                time_budget=min(base["time_budget"],tick-client.started+bound[1]-seconds))
         try:
             rows,audit=collect(client,name,lo,hi,q,cursor,retry)

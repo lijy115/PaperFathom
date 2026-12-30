@@ -4,6 +4,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import date,datetime,timedelta,timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -52,6 +53,63 @@ class Retrieval(unittest.TestCase):
         self.assertEqual(c.calls[0]["query"]["cursor"],"*")
         self.assertEqual(a["position"],4)
         self.assertEqual(a["offset"],120)
+
+    def test_deposit_intervals_resume_across_restores(self):
+        def fixture(key,when):
+            data=json.loads(page(1,key))
+            data["message"]["items"][0]["created"]={"date-parts":[list(when.timetuple()[:3])]}
+            return json.dumps(data).encode()
+        oldest=DAY-timedelta(days=90)
+        fresh=oldest+timedelta(days=1)
+        first=Replies(fixture("old",oldest))
+        limits=dict(partition_after=2,slices_per_run=1)
+        first.policy["crossref_walk"]=limits
+        rows,a=collector.collect(first,"crossref",DAY,DAY,"computer vision",2,True)
+        self.assertTrue(a["limited"])
+        self.assertEqual(len(rows),1)
+        self.assertIn("until-created-date:"+str(oldest),first.calls[0]["query"]["filter"])
+        # Persist only interval receipts, not the short-lived API cursor.
+        a["topic"]="Computer Vision"
+        with closing(catalog.connect(":memory:")) as db:
+            db.execute("INSERT INTO checkpoints VALUES(?,?,?,?)",("crossref",a["topic"],None,json.dumps([[str(DAY),str(DAY),2]])))
+            state={"crossref":{}}
+            tracker.remember(db,dict(health=state,audits=[a],batch="c",collected_at=STAMP))
+            ticket=json.loads(json.dumps(state["crossref"]["queue"][0]))
+            self.assertEqual(ticket["partitions"]["completed"][0]["total"],1)
+        for expected in (2,3):
+            second=Replies(fixture("new",fresh),page(expected))
+            second.policy.update(crossref_walk=limits,deposit_checkpoint=ticket["partitions"])
+            rows,a=collector.collect(second,"crossref",DAY,DAY,"computer vision",2,True)
+            self.assertIn("from-created-date:"+str(fresh),second.calls[0]["query"]["filter"])
+            self.assertEqual(second.calls[1]["query"]["rows"],0)
+            self.assertEqual(len(rows),1)
+            self.assertEqual(a["position"],2)
+            if expected==2:
+                self.assertFalse(a["limited"])
+                self.assertEqual(a["terminal"],"partitioned")
+            else:
+                self.assertTrue(a["limited"])
+                self.assertEqual(a["error"],"total_changed")
+        inconsistent=Replies(fixture("wrong",fresh))
+        inconsistent.policy["crossref_walk"]=limits
+        rows,a=collector.collect(inconsistent,"crossref",DAY,DAY,"computer vision",2,True)
+        self.assertFalse(rows)
+        self.assertTrue(a["limited"])
+        self.assertEqual(a["status"],"failed")
+
+    def test_deposit_interruption_preserves_proofs(self):
+        client=Replies(page(0),collector.BudgetError())
+        client.policy["crossref_walk"]=dict(partition_after=1)
+        rows,a=collector.collect(client,"crossref",DAY,DAY,"computer vision",10,True)
+        self.assertTrue(a["limited"])
+        self.assertEqual(a["error"],"budget")
+        self.assertEqual(len(a["partitions"]["completed"]),1)
+        replay=Replies(page(0),page(0),page(0))
+        replay.policy.update(crossref_walk=dict(partition_after=1),deposit_checkpoint=a["partitions"])
+        rows,a=collector.collect(replay,"crossref",DAY,DAY,"world model",10,True)
+        self.assertIn("until-created-date",replay.calls[0]["query"]["filter"])
+        self.assertFalse(a["limited"])
+        self.assertEqual(a["terminal"],"partitioned")
 
     def test_replay_expired_cursor(self):
         for code in [400,404,410]:
@@ -184,6 +242,30 @@ class Wire(unittest.TestCase):
             self.assertEqual(r["check"]["result"],expected)
             self.assertEqual(bool(r.get("_excerpt")),outcome==404)
             bulletin.metadata(r)
+
+    def test_editorial_mix_and_material_filter(self):
+        self.assertFalse(bulletin.clean("Abstract 3D digital art featuring a deeply intricate network of glowing blue strands","Launch"))
+        self.assertEqual(bulletin.clean("/* layout */ .title {color: gray} "+self.text,"Launch"),self.text)
+        rows=[dict(self.row,id=f"news-{i:024x}",title="Committee update",abstract=self.text,
+                   sources=["fedwire" if i<4 else "research" if i<12 else "institute"]) for i in range(14)]
+        bulletin.acquire(rows,self.source,history=True)
+        rows[0]["check"]["rejections"]=1
+        rows[7]["check"]["rejections"]=2
+        rows[9]["event_notice"]="correction"
+        jobs=next(bulletin.repair_briefs(rows))[1]
+        self.assertTrue(jobs[0]["market"])
+        self.assertTrue(all(len({bulletin.market_item(x) for x in j["batch"]})==1 for j in jobs))
+        self.assertEqual(len({x["sources"][0] for x in jobs[1]["batch"]}),2)
+        self.assertEqual({x["id"] for j in jobs for x in j["batch"]},
+                         {x["id"] for i,x in enumerate(rows) if i not in (7,9)})
+        self.assertNotIn(rows[0],jobs[0]["batch"])
+        with self.assertRaisesRegex(ValueError,"schema"):
+            bulletin.accept(jobs[0],{"items":[]})
+
+    def test_restored_community_ownership_before_grouping(self):
+        rows=[dict(self.row),dict(self.row,ingestion_mode="recovery"),
+              dict(self.row,first_seen_at=(datetime.fromisoformat(STAMP)+timedelta(hours=24)).isoformat())]
+        self.assertEqual([news.historical_report(x) for x in rows],[False,True,True])
 
     def test_editorial_retry_is_versioned_and_bounded(self):
         r=dict(self.row,abstract=self.text)
@@ -323,6 +405,17 @@ class Timing(unittest.TestCase):
             self.assertEqual(out["unchanged"],statuses.count("unchanged"))
             self.assertEqual(out["failed"],statuses.count("failed"))
         self.assertEqual(recovery.sample({"source":call("ok",3)},"11")["added"],3)
+
+    def test_hourly_outcome_boundaries(self):
+        past=(NOW-timedelta(hours=1)).isoformat()
+        base=dict(feed_url="https://example.org/",requests=1,checked_at=STAMP)
+        evidence=recovery.sample({"a":dict(base,statuses={"ok":1},added=4,backfilled=2),
+            "b":dict(base,statuses={"failed":1},checked_at=past),
+            "c":dict(base,statuses={"unchanged":1})},"318")
+        first,last=[p for _,p in sorted(evidence["hours"].items())]
+        self.assertEqual((first["failed"],first["successful"]),(1,0))
+        self.assertEqual((last["added"],last["backfilled"],last["unchanged"]),(2,2,1))
+        self.assertEqual(evidence["successful_hours"],[STAMP])
 
     def test_sampling_excludes_failures_and_backfills(self):
         with tempfile.TemporaryDirectory() as tmp:

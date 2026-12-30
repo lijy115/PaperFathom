@@ -163,6 +163,8 @@ def remember(db, meta):
                               since=prior.get("since") if inherited else meta["collected_at"],
                               tried=meta["collected_at"] if scan else prior.get("tried"),
                               errors=failures))
+            if source=="crossref" and left==right and (parts:=scan.get("partitions",prior.get("partitions"))):
+                queue[-1]["partitions"]=parts
         receipts=previous.get(source,{}).get("receipts",[])
         if source in ("arxiv","hf","epmc","pubmed","crossref"):
             scans=[a for a in meta["audits"] if a["source"]==source and not a.get("deferred")]
@@ -172,7 +174,7 @@ def remember(db, meta):
                     continue
                 key=(a.get("topic") or "",a["start"],a["end"])
                 proof={k:a[k] for k in ("offset","returned","total","kept","pages","position","receipt",
-                    "query_key","terminal","invalid_records") if k in a}
+                    "query_key","terminal","invalid_records","partitions") if k in a}
                 proof.setdefault("query_key",hashlib.sha256((a.get("query") or source).encode()).hexdigest())
                 checked[key]=dict(topic=key[0],start=key[1],end=key[2],at=a.get("completed_at") or meta["collected_at"],
                                   requests=len(a.get("calls",[])),**proof)
