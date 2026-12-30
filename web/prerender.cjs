@@ -49,8 +49,11 @@ for(const [key,reader] of Object.entries(input)){
   for(const m of html.matchAll(/data-key="([\w.-]+)"/g))ids.add(m[1])
   const events=new Set(reading.news.filter(x=>ids.has(x.id)).map(x=>x.event))
   lite.rows=reading.news.filter(x=>events.has(x.event))
-  if(key==='trending')lite.known=Object.fromEntries(reading.news
-   .filter(x=>x.eligible&&x.reports[0]===x.id).map(x=>[x.event,x.event_at]))
+  if(key==='trending'){
+   lite.known=Object.fromEntries(reading.news.filter(x=>x.eligible&&x.reports[0]===x.id).map(x=>[x.event,x.event_at]))
+   lite.meta.tasks={news:meta.tasks?.news}
+   lite.issues=reading.issues.slice(0,1).map(({day,number})=>({day,number}))
+  }
  }else if(key.startsWith('papers')){
   const parts=Array.from(new Set(index.map(r=>r.part)))
   lite.parts=parts

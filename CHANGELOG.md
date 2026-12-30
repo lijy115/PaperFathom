@@ -1,5 +1,13 @@
 # Version History
 
+## V2.5.1 · 2026-12-30
+
+- Give Live Feed a narrower timeline with separate story cards and expandable summaries. Keep site navigation and other sections in place.
+- Place hourly activity, topic counts, the first five Top Stories, a local reading position and the latest dated digest in a responsive sidebar. Collapse it on narrow screens.
+- Group known topic aliases by event and combine topic and hour filters with the current mode, section and search.
+- Render public panels with the existing first view. Keep the cursor in browser storage and resolve event aliases before falling back to the nearest timestamp.
+- Cover bilingual layouts, collection gaps, topic counts, ranking consistency and reading recovery in the renderer and browser tests.
+
 ## V2.5.0 · 2026-12-29
 
 - Generate the complete main views with the same card and control renderers used in the browser. Keep public documents readable without JavaScript.

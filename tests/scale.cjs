@@ -5,8 +5,10 @@ async function main(){
  const browser=await chromium.launch({channel:'chrome',headless:true})
  try{
   const page=await browser.newPage()
-  await page.goto(new URL('papers/',process.argv[2]||'http://127.0.0.1:8765/').href)
-  await page.waitForSelector('.gallery .tile')
+  // An explicit sort loads the complete filter index. A static first view only holds one page.
+  await page.goto(new URL('papers/?sort=priority',process.argv[2]||'http://127.0.0.1:8765/').href)
+  await page.waitForSelector('body[data-ready] .gallery .tile')
+  assert.ok(await page.evaluate(()=>papers.length&&papers.slice(0,150).every(x=>Array.isArray(x.sources))))
   console.log('Chrome',browser.version())
   console.log(await page.evaluate(()=>{
    const samples=papers.slice(0,150)

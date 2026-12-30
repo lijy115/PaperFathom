@@ -167,6 +167,11 @@ document.addEventListener('click',event=>{
    event.preventDefault();a.focus({preventScroll:true});openPaper(find(a));return
   }
  }
+ if(db&&a.matches('.rail-story')&&map[a.dataset.key]){
+  event.preventDefault()
+  previewNews(map[a.dataset.key])
+  return
+ }
  remember()
  if(db&&(a.pathname===location.pathname||canSwap(new URL(a.href)))){
   event.preventDefault()
@@ -491,9 +496,12 @@ function overviewNote(x){
   (s.model?'<small>'+esc(s.model)+' · '+stamp(s.at)+'</small>':'')+'</div>'+
   '<h2>'+t('信息来源与参考材料','Sources & references')+'</h2><ol class="evidence-links">'+(refs.length?refs:r).map(y=>'<li>'+link(y.url,esc(source(y))+' · '+esc(y.title)+icon('up'))+'</li>').join('')+'</ol>'
 }
-function boardCard(x,i,h,live=false){
+function leadReport(x){
  const lastStep=map[x.advances?.at(-1)]
- const report=lastStep?.eligible&&briefOf(lastStep)&&!lastStep.backfill?lastStep:map[x.summary_from]||x
+ return lastStep?.eligible&&briefOf(lastStep)&&!lastStep.backfill?lastStep:map[x.summary_from]||x
+}
+function boardCard(x,i,h,live=false){
+ const report=leadReport(x)
  const points=x.heat?.[h]
  const date=when(x),clock=stamp(date).slice(-5)
  const time='<time datetime="'+esc(date)+'" title="'+esc(date)+'">'+(live?clock:stamp(date))+'</time>'
@@ -532,7 +540,7 @@ function headlines(){
 function streamTabs(){
  return '<div class="tabs">'+[['',nav().trending],['hot',t('平台热门','Platform charts')],...['GitHub','Hugging Face','Hacker News'].map(s=>[s,s])].map(([k,v])=>link(url('trending',k==='hot'?{mode:k}:k?{platform:k}:{}),v,k===(q.platform||'hot')?'selected':'')).join('')+'</div>'
 }
-const feedURL=opts=>url('trending',Object.fromEntries(Object.entries({mode:q.mode,desk:sectionOf(q.desk),q:q.q,...opts}).filter(([,v])=>v)))
+const feedURL=opts=>url('trending',Object.fromEntries(Object.entries({mode:q.mode,desk:sectionOf(q.desk),q:q.q,tag:q.tag,bucket:q.bucket,...opts}).filter(([,v])=>v)))
 // Rolling hours are half-open, except the last bin includes the snapshot instant.
 const HOUR=36e5
 function pulseBucket(value,asOf){
@@ -540,6 +548,10 @@ function pulseBucket(value,asOf){
  if(!value?.includes('T')||!Number.isFinite(at)||at<start||at>asOf)return null
  return start+Math.min(23,Math.floor((at-start)/HOUR))*HOUR
 }
+function railHeading(symbol,name,extra=''){
+ return '<h2>'+icon(symbol)+esc(name)+(extra?'<small>'+esc(extra)+'</small>':'')+'</h2>'
+}
+const railEmpty=text=>'<p class="rail-empty">'+esc(text)+'</p>'
 function pulseHours(rows,asOf){
  const start=asOf-24*HOUR
  const periods=Array.from({length:24},(_,i)=>({start:start+i*HOUR,total:0}))
@@ -550,16 +562,56 @@ function pulseHours(rows,asOf){
   if(at===null)continue
   periods[(at-start)/HOUR].total++;total++
  }
- const peak=Math.max(...periods.map(p=>p.total),1)
+ const peak=periods.reduce((best,item)=>item.total>best.total?item:best)
+ const clock=at=>stamp(new Date(at).toISOString()).slice(-5)
+ const interval=at=>clock(at)+'–'+clock(at+HOUR)
+ const gap=periods.some(p=>!samples.has(p.start))
  const bars=periods.map(({start:at,total:n},i)=>{
-  const iso=new Date(at).toISOString(),label=stamp(iso).slice(-5)
-  const selected=+q.bucket===at,sampled=samples.has(at)
-  const tip=stamp(iso)+' — '+stamp(new Date(at+HOUR).toISOString()).slice(-5)+' · '+n+t(' 条',' events')+(sampled?'':t(' · 采样缺口',' · Sampling gap'))
+  const iso=new Date(at).toISOString(),selected=+q.bucket===at,sampled=samples.has(at)
+  const tip=stamp(iso)+' — '+clock(at+HOUR)+' · '+n+t(' 条',' events')+(sampled?'':t(' · 采样缺口',' · Sampling gap'))
   const cl=(selected?'chosen ':'')+(sampled?'':'absent ')+(i===23?'now':'')
-  return '<a href="'+esc(feedURL({bucket:selected?'':at,on:'',hours:''}))+'" aria-label="'+esc(tip)+'" class="'+cl+'"><b>'+tip+'</b>'+
-   '<svg viewBox="0 0 30 48" preserveAspectRatio="none" aria-hidden="true"><rect x="0" width="30" y="'+(46-n/peak*45)+'" height="'+(2+n/peak*45)+'" rx="2"/></svg><small>'+(i%6?'':label)+'</small></a>'
+  const height=n?Math.max(3,47*n/peak.total):sampled?1.5:0
+  return '<a href="'+esc(feedURL({bucket:selected?'':at}))+'" aria-label="'+esc(tip)+'" class="'+cl+'"'+(selected?' aria-current="true"':'')+'><b>'+esc(tip)+'</b>'+
+   '<svg viewBox="0 0 10 48" preserveAspectRatio="none" aria-hidden="true"><rect x="0" width="10" y="'+(48-height)+'" height="'+height+'" rx="1.4"/></svg></a>'
  }).join('')
- return '<div class="rhythm"><div><strong>'+t('过去 24 小时','Last 24 hours')+'</strong> · '+total+t(' 条快讯',' events')+'<small>'+t('每小时 · 虚线为采样缺口','Hourly · dashed = sampling gap')+'</small></div><div class="hourly">'+bars+'</div></div>'
+ const axis=[0,6,12,18,23].map(n=>'<span>'+clock(start+n*HOUR)+'</span>').join('')
+ return '<div class="rhythm" data-panel="activity" data-total="'+total+'">'+railHeading('pulse',t('资讯节奏','Activity'),'24h')+
+ '<div class="hourly">'+bars+'</div><div class="hour-labels" aria-hidden="true">'+axis+'</div>'+
+ '<div class="hour-info"><span>'+t('近 24 小时','Last 24h')+'</span><b>'+total+t(' 条快讯',' events')+'</b></div>'+
+ (total?'<div class="hour-info"><span>'+t('最活跃时段','Peak hour')+'</span><b>'+interval(peak.start)+'</b></div>':'')+
+ (gap?'<small class="gap-note">'+t('虚线表示采样缺口','Dashed intervals have gaps')+'</small>':'')+'</div>'
+}
+function attentionDelta(x,h){
+ const [a,b]=(x.samples||[]).slice(-2)
+ if(h!==24||!a||!b||![a[6],b[6]].every(Number.isFinite)||x.heat[h]!==b[6])return ''
+ const span=Date.parse(b[0])-Date.parse(a[0])
+ if(!(span>0&&span<=3*HOUR&&Date.parse(db.meta.stamp)-Date.parse(a[0])<=24*HOUR))return ''
+ const delta=Number((b[6]-a[6]).toFixed(2))
+ return delta?'<span class="delta" title="'+esc(stamp(a[0])+' → '+stamp(b[0]))+'">'+(delta>0?'↑ ':'↓ ')+Math.abs(delta)+'</span>':''
+}
+function topPanel(){
+ const h=newsWindow()
+ const list=rankedStories(news).slice(0,5).map((x,i)=>
+  '<li data-event="'+esc(x.event)+'"><b>0'+(i+1)+'</b><div>'+
+  '<a class="rail-story" href="'+esc(eventUrl(x))+'" data-key="'+esc(x.id)+'">'+titleOf(leadReport(x))+'</a>'+
+  '<small>'+t('关注度 ','Attention ')+x.heat[h]+attentionDelta(x,h)+'</small></div></li>').join('')
+ return '<div class="rail-top" data-panel="top">'+railHeading('news',t('当前热点','Top Stories'),h+'h')+
+ (list?'<ol>'+list+'</ol>':railEmpty(t('当前暂无符合条件的事件','No qualifying events at present')))+
+ link(url('news'),t('完整榜单','Full ranking')+icon('arr'),'rail-link')+'</div>'
+}
+function digestPanel(){
+ const issue=db.issues?.[0]
+ return '<div class="rail-digest" data-panel="digest">'+railHeading('daily',t('今日日报','Daily Digest'))+
+ (issue?'<p>'+esc(issue.day)+' · '+t('第 '+String(issue.number).padStart(3,'0')+' 期','Issue '+issue.number)+'</p>'+
+ link(url('daily/'+issue.day),t('阅读最新一期','Read latest issue')+icon('arr'),'rail-link'):railEmpty(t('尚未发布','No issues yet')))+'</div>'
+}
+function feedRail(rows,asOf,items,bucket){
+ const hint=t('资讯节奏 · 热门话题 · 当前热点','Activity · Topics · Top Stories')
+ return '<div class="feed-context" role="complementary" aria-label="'+t('快讯参考','Feed context')+'">'+
+ '<details class="context-switch"><summary aria-controls="feed-panels">'+icon('pulse')+hint+icon('expand')+'</summary></details>'+
+ '<div id="feed-panels">'+pulseHours(rows,asOf)+topicPanel(items,bucket)+topPanel()+
+ '<div class="rail-cursor" data-panel="continue">'+railHeading('saved',t('继续阅读','Continue Reading'))+'<div class="cursor-copy">'+cursorPrompt()+'</div></div>'+
+ digestPanel()+'</div></div>'
 }
 function collectionTime(){
  const task=db.meta.tasks?.news,latest=task?.finished_at||task?.last_success_at
@@ -578,11 +630,92 @@ function wireText(x){
  if(!wireIndex.has(x)){
   const text=reportsOf(x).flatMap(y=>[y.title,y.title_zh,y.title_en,y.brief,y.brief_en,y.desk,y.category,y.nature,
    ...sectionsOf(y),...y.fine_tags||[],...y.beats||[],...y.sources||[],source(y),y.attribution?.org,y.url,
+   ...y.companies||[],...y.models||[],...y.entities||[],...(y.topics||[]).map(k=>db.topics?.[k]||k),
    ...(y.sources||[]).map(key=>db.sources?.[key]),
    ...(y.directions||[]).flatMap(d=>[axes[d],db.axes?.A?.[d]]),...(y.domains||[]).flatMap(d=>[axes[d],db.axes?.B?.[d]])])
   wireIndex.set(x,normalizeWire(text.join(' ')))
  }
  return wireIndex.get(x)
+}
+// Match an entire tag first. Only unambiguous names may also match in free text.
+// The same stable keys drive counts and filters in the static and interactive views.
+const mentions=[
+ ['NVIDIA','NVIDIA','英伟达','英偉達','NVDA'],['Google','Google','谷歌'],
+ ['Microsoft','微软'],['OpenAI','OpenAI','开放人工智能'],['Anthropic','Anthropic'],
+ ['ChatGPT','ChatGPT'],['DeepSeek','DeepSeek','深度求索'],['Claude','Claude'],
+ ['DeepMind','DeepMind','谷歌深度思维'],['Meta','Meta'],['Tesla','特斯拉'],
+ ['Tencent','腾讯'],['Moore Threads','摩尔线程'],['Huawei','华为'],
+ ['World models','世界模型','world model','H05','A03'],
+ ['Embodied AI','具身智能'],['Humanoid robots','人形机器人','humanoid robot'],
+ ['Autonomous driving','自动驾驶'],['AI chips','AI 芯片','AI芯片','AI chip'],
+ ['Medical imaging','医学影像'],['Remote sensing','遥感'],
+ ['Gemini','Gemini'],['Qwen','通义千问'],['ChatGLM','ChatGLM'],['Grok','Grok'],
+ ['TSMC','台积电','台積電'],['AMD','超威半导体'],['Alibaba','阿里巴巴'],
+ ['Federal Reserve','美联储'],['S&P 500','标普500','标普 500']
+]
+const topicNames=[...mentions,
+ ['AI','人工智能','Artificial Intelligence','H01'],['LLMs','大语言模型','LLM','H02'],
+ ['Multimodal AI','多模态','H03','A02'],['Computer vision','计算机视觉','H04','A01'],
+ ['Robotics & embodied AI','机器人与具身智能','H06'],['Chips & compute','芯片与算力','H08'],
+ ['Industrial AI','工业智能','H07'],['Open development','开源与开发','H09','开源项目'],
+ ['AI tools','AI 开发工具','H10'],['Medical AI','医学人工智能','H11'],
+ ['Space & Earth','遥感与航天','H12','遥感与空间科技'],
+ ['Industry & manufacturing','工业制造'],['Earnings & capital','财报与资本'],
+ ['Funds & securities','基金证券'],['Macro policy','宏观与政策'],['Commodities','大宗商品']
+]
+const topicAliases=new Map()
+for(const entry of topicNames){
+ const [english,zh]=entry,topic={key:normalizeWire(english),english,zh}
+ for(const name of entry)topicAliases.set(normalizeWire(name),topic)
+}
+const broadTags=new Set([...Object.keys(desks),...Object.values(desks),'AI','企业动态','科研前沿','政策与产业','产品发布','媒体报道','官方发布','开源发布','科技企业','美国','中国'].map(normalizeWire))
+const matchNames=mentions.map(names=>{
+ const aliases=[...new Set(names)].filter(s=>!/^[A-Z]\d\d$/.test(s))
+ const pattern=aliases.map(n=>/^[a-z]/i.test(n)?'(?<![a-z0-9])'+n+'(?![a-z0-9])':n).join('|')
+ return [names[0],new RegExp(pattern,'i')]
+})
+const topicsByLead=new WeakMap()
+function eventTopics(x){
+ if(topicsByLead.has(x))return topicsByLead.get(x)
+ const topics=new Map()
+ function add(raw,controlled=false){
+  if(typeof raw!=='string')return
+  const label=raw.trim(),token=normalizeWire(label),alias=topicAliases.get(token)
+  if(token.length<2||token.length>46||(!alias&&broadTags.has(token))||!/[\p{L}]/u.test(token))return
+  if(!alias&&(controlled||/^[a-z]\d{2,}$/i.test(token)||/https?:|[<>{}\n]|[。；，]/.test(label)))return
+  topics.set(alias?.key||token,alias||{key:token,zh:label,english:label})
+ }
+ for(const r of reportsOf(x)){
+  for(const k of ['fine_tags','entities','companies','models','topics']){
+   for(const term of Array.isArray(r[k])?r[k]:[])add(k==='topics'?db.topics?.[term]||term:term)
+  }
+  for(const tag of [...r.beats||[],...r.directions||[],...r.domains||[]])add(tag,true)
+  const text=[r.title,r.title_zh,r.title_en,r.brief,r.brief_en].join(' ')
+  for(const [name,pattern] of matchNames)if(pattern.test(text))add(name)
+ }
+ topicsByLead.set(x,topics)
+ return topics
+}
+function topicCounts(rows,asOf){
+ const totals=new Map(),seen=new Set()
+ for(const r of rows){
+  if(!eligible(r)||!r.event||seen.has(r.event)||pulseBucket(when(r),asOf)===null)continue
+  seen.add(r.event)
+  for(const [key,term] of eventTopics(r)){
+   if(!totals.has(key))totals.set(key,{...term,count:0})
+   totals.get(key).count++
+  }
+ }
+ const specific=[...totals.values()].filter(term=>term.key!=='ai')
+ return (specific.length?specific:[...totals.values()]).sort((a,b)=>b.count-a.count||a.key.localeCompare(b.key,'en'))
+}
+function topicPanel(items,bucket){
+ const list=items.slice(0,8).map(({key,zh,english,count})=>{
+  const selected=key===q.tag
+  return '<a href="'+esc(feedURL({tag:selected?'':key}))+'"'+(selected?' aria-current="true"':'')+'><span>'+esc(t(zh,english))+'</span><b>'+count+'</b></a>'
+ }).join('')
+ return '<div class="rail-topics" data-panel="topics">'+railHeading('trending',t('热门话题','Trending Topics'),bucket?'1h':'24h')+
+ '<div class="topic-list">'+(list||railEmpty(t('该时段暂无可统计的话题','No topics in this interval')))+'</div></div>'
 }
 function feedHeading(r,mode){
   const ms=Date.parse(when(r)),recent=!globalThis.building&&Date.now()>=ms&&Date.now()-ms<600000
@@ -598,9 +731,10 @@ function syncDates(){
    const label=feedHeading(item,q.mode)
    const h=article.previousElementSibling?.matches('h2')?article.previousElementSibling:null
    if(previous===label)h?.remove()
-   else if(!h||h.textContent!==label){
+   else if(!h||(h.querySelector('span')||h).textContent!==label){
     const title=h||document.createElement('h2')
-    title.textContent=label
+    const text=title.querySelector('span')||title
+    text.textContent=label
     if(!h)article.before(title)
    }
    previous=label
@@ -613,42 +747,192 @@ function syncDates(){
   if(summary&&!summary.textContent.endsWith(status))summary.textContent=summary.textContent.slice(0,summary.textContent.lastIndexOf(' · ')+3)+status
  }
 }
-function feedView(){
- const mode=q.mode||'live',asOf=Date.parse(db.meta.stamp),h=newsWindow()
+function feedSelection(filters){
+ const mode=filters.mode||'live',asOf=Date.parse(db.meta.stamp),h=newsWindow()
  const published=news.filter(x=>eligible(x)&&Date.parse(when(x))<=asOf)
- const today=published.filter(x=>beijingDay(when(x))===day())
- const category=sectionOf(q.desk)
- const choices=(key,items,selected)=>items.map(([k,v])=>link(feedURL({[key]:k}),esc(v),k===selected?'selected':'')).join('')
- const modes=choices('mode',[['live',t('全部','All')],['priority',t('重点','Highlights')],['timeline',t('时间线','Timeline')],['attention',t('高关注','Popular')]],mode)
- const desk=choices('desk',[['',t('全部','All')],...Object.keys(desks).map(k=>[k,deskName(k)])],category)
- const age=asOf-Number(q.bucket)
- const bucket=age>=HOUR&&age<=24*HOUR&&age%HOUR===0?+q.bucket:0
- const terms=normalizeWire(q.q||'').split(' ').filter(Boolean).map(k=>searchAliases.find(a=>a.includes(k))||[k])
- const filtered=published.filter(x=>{
+ const category=sectionOf(filters.desk)
+ const age=asOf-Number(filters.bucket)
+ const bucket=age>=HOUR&&age<=24*HOUR&&age%HOUR===0?+filters.bucket:0
+ const terms=normalizeWire(filters.q||'').split(' ').filter(Boolean).map(k=>searchAliases.find(a=>a.includes(k))||[k])
+ const base=published.filter(x=>{
   if(category&&!sectionsOf(x).includes(category))return false
   if(mode==='priority'&&!(x.advances?.length||x.evidence_chains>1||(['E2','E3'].includes(x.news_level)&&['科研成果','官方发布','开源发布'].includes(x.nature))))return false
   return terms.every(group=>group.some(word=>wireText(x).includes(word)))
  })
- const rows=bucket?filtered.filter(x=>pulseBucket(when(x),asOf)===bucket):filtered
+ const tagged=filters.tag?base.filter(x=>pulseBucket(when(x),asOf)!==null&&eventTopics(x).has(filters.tag)):base
+ const rows=bucket?tagged.filter(x=>pulseBucket(when(x),asOf)===bucket):tagged
  const scoreFirst=mode==='attention'
  rows.sort((a,b)=>(scoreFirst?(b.heat?.[h]??-1)-(a.heat?.[h]??-1):0)||newest(a,b))
+ return {published,base,tagged,rows,category,bucket,scoreFirst,mode,asOf,h}
+}
+function feedView(){
+ const {published,base,tagged,rows,category,bucket,scoreFirst,mode,asOf,h}=feedSelection(q)
+ const today=published.filter(x=>beijingDay(when(x))===day())
+ const choices=(key,items,selected)=>items.map(([k,v])=>link(feedURL({[key]:k}),esc(v),k===selected?'selected':'')).join('')
+ const modes=choices('mode',[['live',t('全部','All')],['priority',t('重点','Highlights')],['timeline',t('时间线','Timeline')],['attention',t('高关注','Popular')]],mode)
+ const desk=choices('desk',[['',t('全部','All')],...Object.keys(desks).map(k=>[k,deskName(k)])],category)
  const pages=Math.ceil(rows.length/20),page=Math.max(1,Math.min(pages,parseInt(q.page)||1))
  last=rows.slice((page-1)*20,page*20)
+ const counts=new Map()
+ if(!scoreFirst)for(const row of rows){
+  const date=beijingDay(when(row))
+  counts.set(date,(counts.get(date)||0)+1)
+ }
  let heading='',cards=''
  for(const r of last){
   const label=feedHeading(r,mode)
-  if(label!==heading&&!scoreFirst){heading=label;cards+='<h2>'+esc(label)+'</h2>'}
+  if(label!==heading&&!scoreFirst){
+   heading=label
+   const size=counts.get(beijingDay(when(r)))
+   cards+='<h2><span>'+esc(label)+'</span>'+(mode==='timeline'||label.startsWith(t('刚刚','Just in'))?'':'<small>'+size+t(' 条',' events')+'</small>')+'</h2>'
+  }
   cards+=boardCard(r,4,h,true)
  }
  const hint=t('搜索快讯、企业、来源','Search news, companies, sources')
  const f='<form id="flash-filters" role="search">'+icon('search')+'<input name="q" type="text" autocomplete="off" aria-label="'+hint+'" placeholder="'+hint+'" value="'+esc(q.q)+'">'+
   '<button type="button" class="clear-query" aria-label="'+t('清空搜索','Clear search')+'"'+(q.q?'':' hidden')+'>×</button></form>'
- const detail=bucket?stamp(new Date(bucket).toISOString())+' — '+stamp(new Date(bucket+HOUR).toISOString()).slice(-5):''
- const count='<div class="feed-count">'+esc(detail)+' '+rows.length+t(' 条快讯',' results')+' '+link(bucket?feedURL({}):url('trending'),bucket?t('清除时段','Clear interval'):t('重置','Reset'))+'</div>'
+ const topics=topicCounts(bucket?base.filter(x=>pulseBucket(when(x),asOf)===bucket):base,asOf)
+ const selected=topics.find(item=>item.key===q.tag)||topicAliases.get(q.tag)
+ const tag=selected?t(selected.zh,selected.english):q.tag
+ const chips=(q.tag?link(feedURL({tag:''}),esc(tag)+' · 24h ×','clear-tag'):'')+
+  (bucket?link(feedURL({bucket:''}),stamp(new Date(bucket).toISOString())+'–'+stamp(new Date(bucket+HOUR).toISOString()).slice(-5)+' ×','clear-hour'):'')
+ const count='<div class="feed-count">'+(chips?'<span>'+chips+'</span>':'')+'<span>'+rows.length+t(' 条快讯',' results')+' '+link(url('trending'),t('重置','Reset'))+'</span></div>'
+ const pager=pages>1?'<div class="pager">'+(page>1?link(feedURL({page:page-1}),t('上一页','Previous')):'')+page+' / '+pages+(page<pages?link(feedURL({page:page+1}),t('下一页','Next')):'')+'</div>':''
  return head(nav().trending,t('今日可读 ','Today · ')+today.length+t(' 条 · ',' events · ')+outletsOf(today.flatMap(reportsOf)).size+t(' 家机构 · 最近采集 ',' organizations · Last collection ')+collectionTime(),link(url('trending',{mode:'hot'}),t('平台热门','Platform charts')+icon('arr'),'more'))+
- '<div class="flash-filter"><div class="modes">'+modes+f+'</div><div class="desk-filter">'+desk+'</div></div>'+
- pulseHours(filtered,asOf)+'<div class="flash-alert" aria-live="polite"></div><div class="newsfeed">'+count+(cards||'<p class="empty">'+t('当前筛选下未发现匹配的快讯。','No matching events in this view.')+'</p>')+'</div>'+
- (pages>1?'<div class="pager">'+(page>1?link(feedURL({page:page-1,bucket}),t('上一页','Previous')):'')+page+' / '+pages+(page<pages?link(feedURL({page:page+1,bucket}),t('下一页','Next')):'')+'</div>':'')
+ '<div class="flash-layout"><div class="flash-filter"><div class="modes">'+modes+f+'</div><div class="desk-filter">'+desk+'</div></div>'+
+ feedRail(tagged,asOf,topics,bucket)+'<div class="feed-stream"><div class="flash-alert" aria-live="polite"></div><div class="newsfeed">'+count+
+ (cards||'<p class="empty">'+t('当前筛选下未发现匹配的快讯。','No matching events in this view.')+'</p>')+'</div>'+pager+'</div></div>'
+}
+// A reading position belongs to this browser. The static packet never contains visitor data.
+const cursorPrompt=()=>railEmpty(t('打开快讯或停留阅读后，这里会保留你的位置。','Open a story or pause while scrolling to save your place.'))
+function feedCursor(){
+ const c=prefs.feedPosition
+ if(!c||typeof c.event!=='string'||!/^event-[\da-f]{24}$/.test(c.event)||!Number.isFinite(c.readAt)||!Number.isFinite(Date.parse(c.at)))return
+ return c
+}
+function newerCount(cursor){
+ const until=Date.parse(db.meta.stamp)
+ const events=db.known||Object.fromEntries(news.filter(eligible).map(x=>[x.event,when(x)]))
+ return Object.values(events).filter(at=>Date.parse(at)>cursor.readAt&&Date.parse(at)<=until).length
+}
+function paintCursor(){
+ const copy=$('.cursor-copy'),c=feedCursor()
+ if(!copy||!c)return
+ const item=news.find(x=>hasEvent(x,c.event))
+ const title=item?titleOf(leadReport(item)):esc(t(c.zh,c.en))
+ const n=newerCount(c)
+ copy.innerHTML='<small>'+t('上次读到 ','Last read · ')+esc(stamp(c.at))+'</small><p>'+title+'</p>'+
+ '<div>'+button('resume-feed',t('继续阅读','Resume')+icon('arr'),'','rail-link')+
+ '<small>'+t('新增 '+n+' 条',n+' new')+'</small></div>'
+}
+function saveCursor(card){
+ const item=last.find(x=>x.event===card.dataset.event)
+ if(!item||!eligible(item)||!card.isConnected)return
+ const copy=leadReport(item),readAt=Date.now(),c=feedCursor()
+ const filters={mode:q.mode||'live',desk:sectionOf(q.desk),q:q.q||'',tag:q.tag||'',bucket:q.bucket||''}
+ const page=Math.max(1,Number.parseInt(q.page)||1)
+ if(c?.event===item.event&&c.page===page&&readAt-c.readAt<30000&&JSON.stringify(c.filters)===JSON.stringify(filters))return
+ prefs.feedPosition={event:item.event,at:when(item),date:beijingDay(when(item)),page,filters,readAt,
+  zh:(copy.title_zh||copy.title).slice(0,190),en:(copy.title_en||copy.title).slice(0,240)}
+ // Do not overwrite preferences saved by a different tab while this one was open.
+ try{localStorage.setItem('pf1',JSON.stringify({...read(),feedPosition:prefs.feedPosition}))}catch{/* Session only. */}
+ paintCursor()
+}
+function resumeFeed(){
+ const c=feedCursor()
+ if(!c)return
+ const p={resume:c.event,page:c.page}
+ for(const key of ['mode','desk','q','tag','bucket']){
+  const value=c.filters?.[key]
+  if(typeof value==='string'&&value)p[key]=value
+ }
+ if(!['live','priority','timeline','attention'].includes(p.mode))delete p.mode
+ navigate(url('trending',p))
+}
+function resolvePosition(params){
+ const key=params.get('resume'),c=feedCursor()
+ params.delete('resume')
+ if(!c||c.event!==key)return
+ let {rows,published}=feedSelection(Object.fromEntries(params))
+ let index=rows.findIndex(r=>hasEvent(r,key)),hint=''
+ if(index<0&&published.length){
+  const exists=published.some(r=>hasEvent(r,key))
+  if(!rows.length||exists){
+   for(const k of ['mode','desk','q','tag','bucket'])params.delete(k)
+   rows=published.sort(newest)
+   index=rows.findIndex(r=>hasEvent(r,key))
+   hint=t('筛选范围已变化，已在全部快讯中定位。','The story moved outside your filters. Showing it in All.')
+  }
+  if(index<0){
+   const distance=x=>Math.abs(Date.parse(when(x))-Date.parse(c.at))
+   index=rows.reduce((best,x,i)=>distance(x)<distance(rows[best])?i:best,0)
+   hint=t('原事件已不可用，已定位到相邻时间的快讯。','The original event is unavailable. Showing the closest time.')
+  }
+ }
+ if(index<0)return
+ params.set('page',Math.floor(index/20)+1)
+ return {event:rows[index].event,hint}
+}
+let feedSession
+function bindFeed(){
+ const shell=$('.flash-layout'),rail=$('.feed-context'),stream=$('.newsfeed')
+ if(!shell||!rail||!stream)return
+ feedSession=new AbortController()
+ const {signal}=feedSession
+ const listen=(el,type,handler,extra={})=>el.addEventListener(type,handler,{signal,passive:true,...extra})
+ paintCursor()
+ const fit=()=>{
+  const h=Math.ceil(rail.getBoundingClientRect().height)
+  const descriptions=[...stream.querySelectorAll('.story-blurb')]
+  const folds=descriptions.map(p=>p.scrollHeight>Math.ceil(parseFloat(getComputedStyle(p).lineHeight)*4)+1)
+  rail.style.setProperty('--rail-height',h+'px')
+  descriptions.forEach((p,i)=>{
+   p.classList.toggle('foldable',folds[i])
+   if(!folds[i])p.classList.remove('expanded')
+   const b=p.nextElementSibling
+   if(!b&&folds[i])p.insertAdjacentHTML('afterend','<button type="button" data-act="expand-brief" class="fold-brief" aria-expanded="false">'+t('展开摘要','Show more')+icon('expand')+'</button>')
+   else if(!folds[i]&&b?.matches('.fold-brief'))b.remove()
+  })
+ }
+ fit()
+ if(!globalThis.ResizeObserver||!globalThis.IntersectionObserver)return
+ const resize=new ResizeObserver(fit)
+ resize.observe(rail);resize.observe(stream)
+ let timeout,armed=false
+ const visible=new Set()
+ const observe=new IntersectionObserver(entries=>{
+  for(const item of entries){
+   if(item.intersectionRatio>=.5)visible.add(item.target)
+   else visible.delete(item.target)
+  }
+ },{threshold:[0,.5]})
+ for(const card of stream.querySelectorAll('.story'))observe.observe(card)
+ function reset(){armed=false;clearTimeout(timeout)}
+ function choose(){
+  if(!armed||document.hidden||!document.hasFocus()||activeEvent||flight||document.body.classList.contains('open'))return reset()
+  const middle=innerHeight*.42
+  const distance=card=>{const r=card.getBoundingClientRect();return Math.abs(r.top+r.height/2-middle)}
+  const card=[...visible].sort((a,b)=>distance(a)-distance(b))[0]
+  if(card)saveCursor(card)
+  reset()
+ }
+ function pause(){clearTimeout(timeout);if(armed)timeout=setTimeout(choose,1800)}
+ function intend(){armed=true;pause()}
+ listen(window,'wheel',e=>{if(e.isTrusted&&stream.contains(e.target)&&e.deltaY)intend()})
+ listen(window,'touchmove',e=>{if(e.isTrusted&&stream.contains(e.target))intend()})
+ listen(window,'keydown',e=>{
+  if(e.isTrusted&&!e.target.closest('input,textarea,select,dialog')&&['PageDown','PageUp','ArrowDown','ArrowUp',' ','j','k','J','K'].includes(e.key))intend()
+ })
+ listen(window,'scroll',pause)
+ listen(document,'visibilitychange',reset)
+ listen(window,'blur',reset)
+ listen(window,'pagehide',reset)
+ listen(stream,'click',e=>{
+  const card=e.target.closest('.story')
+  if(!card||!e.isTrusted||document.hidden||!e.target.closest('a,button'))return
+  reset();saveCursor(card)
+ },{capture:true})
+ signal.addEventListener('abort',()=>{reset();observe.disconnect();resize.disconnect()},{once:true})
 }
 function reportKind(y){
  if(y.attribution?.copy)return 'repeat'
@@ -786,8 +1070,16 @@ async function refreshFlashes(btn){
  }catch{toast(t('新数据暂不可用，请稍后重试。','Unable to load the update. Try again later.'))}
  finally{btn.disabled=false}
 }
+function feedTopExpired(){
+ const tiles=[...document.querySelectorAll('.rail-top li')]
+ return tiles.length>0&&tiles.map(n=>n.dataset.event).join()!==rankedStories(news).slice(0,5).map(x=>x.event).join()
+}
 if(typeof setInterval==='function')setInterval(()=>{
  if(db&&!document.hidden&&!activeEvent)syncDates()
+ if(doc==='trending'&&!document.hidden&&!activeEvent&&!flight&&!id&&$('.rail-top')&&feedTopExpired()){
+  if(activePage?.packet.lite===db)loadRoute(true)
+  else $('.rail-top').outerHTML=topPanel()
+ }
  if(doc==='news'&&!document.hidden&&!activeEvent&&$('.ranking')&&[...document.querySelectorAll('.ranking .story')].map(n=>n.dataset.event).join()!==rankedStories(news).map(x=>x.event).join())loadRoute(true)
 },60000)
 if(typeof setInterval==='function'){
@@ -1809,6 +2101,7 @@ function daily(){
  return '<section class="daily detail edition">'+save({id:i.day})+'<small>'+issueMeta+'</small><h1>'+(i.digest?nav().daily:t('PaperFathom 科研日报','PaperFathom Research Daily'))+'</h1><small>'+info+'</small>'+navs+(id||i.digest?notice:'')+dailyStats(i)+firstLook+tools+scopeLinks+'<div class="toc">'+toc+'</div><progress value="0" max="100"></progress>'+body+'</section>'
 }
 const publishedNotes={
+ "V2.5.1":{"date":"2026-12-30","zh":"改进　快讯改用独立时间线卡片，窄屏可展开资讯栏。|新增　按事件归并话题，查看小时节奏、当前热点与最新日报，在本机继续阅读。","en":"Live Feed pairs a narrower timeline with hourly activity, topics, top stories and the latest digest. Resume reading on this browser."},
  "V2.5.0":{"date":"2026-12-29","zh":"改进　主要栏目预生成完整卡片，保留侧栏和导航状态。|优化　按需载入检索数据，重复访问复用分片。","en":"Primary sections ship complete cards and retain navigation state. Search indexes load on demand and subsequent visits reuse cached shards."},
  "V2.4.2":{"date":"2026-12-29","zh":"改进　学术论文默认打开最新，可按日期查看每日收录。发现保留完整论文库和原有链接。|修复　桌面与移动端复用首屏论文导航，切换时保持布局稳定。","en":"Papers opens Latest for daily admissions. Discover keeps the full index at its original address. The static tabs stay in place while the results load."},
  "V2.4.1":{"date":"2026-12-29","zh":"改进　热点按近 24 小时有效进展排名，转载与存档补录不刷新事件。|新增　实时快讯支持七个分类、财经市场及历史组合搜索。|修复　侧栏首屏提前应用主题并固定图标与菜单位置。","en":"Top Stories tracks a rolling 24-hour window. Live Feed searches the full archive across seven sections, including Markets. Navigation uses the same layout before and after loading."},
@@ -2500,6 +2793,7 @@ function configureRoute(){
 let hydrating=false
 function render(){
  boardEvents?.abort()
+ feedSession?.abort();feedSession=null
  configureRoute()
  document.body.classList.remove('open')
  document.body.classList.toggle('compact',!!prefs.compact)
@@ -2537,6 +2831,7 @@ function render(){
  if(route==='home')homeFollowing()
  const flash=$('#flash-filters')
  if(flash){
+  bindFeed()
   const input=flash.elements.q,clear=flash.querySelector('.clear-query')
   input.oninput=()=>{clear.hidden=!input.value}
   clear.onclick=()=>{input.value='';input.oninput();if(q.q)navigate(feedURL({q:''}));$('#flash-filters input')?.focus()}
@@ -2608,6 +2903,13 @@ document.addEventListener('click',async e=>{
   if(q.mode==='watch'&&!activeEvent){render();return}
   const owner=b.parentElement;b.outerHTML=watchButton(x)
   owner.querySelector('[data-act=watch]')?.focus({preventScroll:true});return
+ }
+ if(act==='resume-feed'){resumeFeed();return}
+ if(act==='expand-brief'){
+  const open=b.previousElementSibling.classList.toggle('expanded')
+  b.setAttribute('aria-expanded',String(open))
+  b.innerHTML=(open?t('收起摘要','Show less'):t('展开摘要','Show more'))+icon('expand')
+  return
  }
  if(act==='load-flashes'){await refreshFlashes(b);return}
  if(act==='back'){if(history.state?.from)history.back();else navigate(url(route));return}
@@ -2704,8 +3006,14 @@ function show(){
   }
  }
  const target=new URL(location.href),p=target.searchParams
+ let anchor
  if(doc==='trending'&&!p.has('platform')&&!p.has('type')&&['','live','timeline','priority','attention'].includes(p.get('mode')||'')){
   for(const key of ['hours','channel','outlet','on','order','source','date','category'])p.delete(key)
+  if(p.has('bucket')){
+   const age=Date.parse(db.meta.stamp)-Number(p.get('bucket'))
+   if(!(age>=HOUR&&age<=24*HOUR&&age%HOUR===0))p.delete('bucket')
+  }
+  if(p.has('resume'))anchor=resolvePosition(p)
   if(p.has('topic')){if(!p.has('q'))p.set('q',p.get('topic'));p.delete('topic')}
   if(p.has('desk')){const d=sectionOf(p.get('desk'));if(d)p.set('desk',d);else p.delete('desk')}
  }
@@ -2714,6 +3022,15 @@ function show(){
  current=address()
  render()
  bindGraph()
+ if(anchor){
+  const target=[...document.querySelectorAll('.newsfeed .story')].find(card=>card.dataset.event===anchor.event)
+  if(target){
+   target.focus({preventScroll:true})
+   target.scrollIntoView({block:'center'})
+   if(anchor.hint)toast(anchor.hint)
+   return
+  }
+ }
  try{
    const pos=sessionStorage.getItem('scroll'+current),ratio=prefs.progress[id||db.issues[0]?.day]
    if(location.hash&&document.getElementById(location.hash.slice(1))){document.getElementById(location.hash.slice(1)).scrollIntoView();return}
@@ -3018,7 +3335,8 @@ async function loadRoute(expand=false){
    const slice=location.search?await numberedPage(page.packet.lite):null
    if(gen!==generation)return
    useSnapshot(slice)
-   if(doc!=='news'||[...document.querySelectorAll('.ranking .story')].map(n=>n.dataset.event).join()===rankedStories(news).map(x=>x.event).join())return
+   if(doc==='trending'){if(!feedTopExpired())return}
+   else if(doc!=='news'||[...document.querySelectorAll('.ranking .story')].map(n=>n.dataset.event).join()===rankedStories(news).map(x=>x.event).join())return
   }
    $('main').setAttribute('aria-busy','true')
   const initial=page?.packet.lite

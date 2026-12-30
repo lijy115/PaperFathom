@@ -1,5 +1,7 @@
 # PaperFathom development plan
 
+> **V2.5.1 · 2026-12-30**  Restrict the reading layout change to Live Feed. Allocate 824 px to the timeline and 300 px to its sidebar at full width. Collapse the sidebar when the timeline would be narrower than 640 px. Use one event index and one ranking for all public views. Preserve the snapshot timestamp, distinct event counts, collection gaps and dated digest links. Store the reading position in the browser only. Exercise direct access, in-document navigation, both languages and the static fallback on each release.
+
 > **V2.5.0 · 2026-12-29**  The current engineering policy in [AGENTS.md](AGENTS.md) supersedes historical release conventions below. Keep standalone HTML as the permanent address. Render the first view with the same functions used by the interactive site. Scope indexes to the active section, test stale responses and measure painted navigation in real browsers. Retain every legacy identity, release and issue revision. All new public engineering content and commit messages use English.
 
 The [V2.4.2 planning record](https://github.com/lijy115/PaperFathom/blob/210b5b6aa742e3302e7db52d6e2369ce48efc3fc/paper_fathom_plan.md) preserves the original language and historical decisions.

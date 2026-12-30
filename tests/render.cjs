@@ -1,7 +1,7 @@
 // Exercise deployed view functions on the generated public shards, without a network or a browser.
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm')
 const base='https://lijy115.github.io/PaperFathom/'
-const read=name=>fs.readFileSync('site/'+name,'utf8')
+const read=name=>fs.readFileSync((process.argv[2]||'site')+'/'+name,'utf8')
 function json(name){
  assert.match(name,/^(start\.json|\.\/records\/[\w-]+\.json)$/)
  return JSON.parse(read(name))
@@ -19,6 +19,20 @@ for(const section of ['','news/','trending/','daily/','daily/archive/','code/','
  assert.ok(data.english.includes('<h1'))
  assert.ok(html.includes('<form id="find">'))
  assert.equal(html.includes('class="prebuilt"'),false)
+ if(section==='trending/'){
+  const sections=['activity','topics','top','continue','digest']
+  for(const view of [html.split('id="snapshot"')[0],data.english]){
+   assert.match(view,/class="flash-layout"/)
+   assert.deepEqual([...view.matchAll(/data-panel="(\w+)"/g)].map(m=>m[1]),sections)
+   assert.equal((view.match(/class="hourly"/g)||[]).length,1)
+   assert.ok(!view.includes('data-act="resume-feed"'))
+   const lists=[...view.matchAll(/class="rail-story"[^>]*data-key="([\w-]+)"/g)]
+   assert.ok(lists.length<=5)
+   for(const m of lists)assert.ok(data.lite.rows.some(row=>row.id===m[1]))
+   if(reading.issues.length)assert.ok(view.includes('/daily/'+reading.issues[0].day+'/'))
+  }
+  assert.equal(data.lite.issues[0]?.day,reading.issues[0]?.day)
+ }
  if(section==='papers/'){
   assert.equal(data.lite.order.length,shell.summary.papers)
   assert.ok(data.lite.rows.length<=12)
@@ -102,6 +116,63 @@ const windowCheck=run(`(()=>{
  return [total,chart.includes('5 条快讯'),(chart.match(/absent/g)||[]).length,...groups]
 })()`)
 assert.deepEqual([...windowCheck],[6,true,22,'news-1,news-2','news-3',...Array(21).fill(''),'news-4,news-5'])
+// Check source identities, per-event aliases, historic issues and the browser-only cursor.
+const panels=run(`(()=>{
+ const old={news,map,db,q,prefs,last,now:Date.now}
+ try{
+  const asOf=Date.parse(db.meta.stamp)
+  Date.now=()=>asOf
+  q={}
+  const ids=html=>[...html.matchAll(/data-event="([\w-]+)"/g)].map(m=>m[1])
+  const official=ids(headlines()).slice(0,5).join()
+  const matching=ids(topPanel()).join()===official
+  const at=i=>new Date(asOf-i*3600000).toISOString()
+  const id=i=>'event-'+String(i).padStart(24,'0')
+  const row=i=>({id:'n'+i,event:id(i),reports:['n'+i],event_at:at(i),kind:'news',eligible:true,brief:'Text',
+   news_level:'E1',title:'Story '+i,sources:[],url:'https://example.org/',desk:'人工智能',heat:{24:50-i}})
+  news=Array.from({length:30},(_,i)=>row(i))
+  news[0].reports.push('copy')
+  news[0].fine_tags=['英伟达','NVDA','NVIDIA','World Model','世界模型','AI','人工智能']
+  news[0].entities=['Google','谷歌','OpenAI']
+  news[1].companies=['Nvidia']
+  news[1].models=['ChatGPT']
+  news[2].title='MetaData and OpenAIcompatible'
+  news[3].title='Artificial Intelligence'
+  news[4].topics=['T04']
+  news[7].title='Tesla and 谷歌'
+  news[21].event_aliases=[id(45)]
+  news[25].title='NVIDIA'
+  map=Object.fromEntries(news.map(x=>[x.id,x]))
+  map.copy={...news[0],id:'copy',title:'NVIDIA and Google'}
+  db={...db,issues:[{day:'2025-10-12',number:7}],known:undefined}
+  const grouped=topicCounts([...news,news[0],map.copy],asOf)
+  const value=k=>grouped.find(v=>v.key===k)?.count||0
+  const category={tag:'nvidia',mode:'timeline',desk:'人工智能'}
+  const tagged=feedSelection(category).rows.length
+  const searched=feedSelection({...category,q:'ChatGPT'}).rows.length
+  const drill=feedSelection({...category,bucket:String(asOf-3600000)}).rows.length
+  const since=newerCount({readAt:asOf-3*3600000})
+  const daily=digestPanel().includes('daily/2025-10-12/')&&digestPanel().includes('007')
+  db.issues=[]
+  const none=!digestPanel().includes('href=')
+  const position={event:id(45),readAt:asOf-20,at:at(21.2)}
+  prefs={...prefs,feedPosition:position}
+  const p=new URLSearchParams({resume:id(45),mode:'timeline',page:'1'})
+  const anchor=resolvePosition(p)
+  const ok=anchor.event===id(21)&&p.get('page')==='2'&&!p.has('resume')&&p.get('mode')==='timeline'
+  const missing=new URLSearchParams({resume:id(45),q:'no matching events'})
+  const relaxed=resolvePosition(missing)
+  news[21].event_aliases=[]
+  const nearest=resolvePosition(new URLSearchParams({resume:id(45)}))
+  const changed=resolvePosition(new URLSearchParams({resume:id(20)}))
+  const minimal=topicCounts([],asOf).length
+  return [matching,value('nvidia'),value('google'),value('world models'),value('openai'),value('chatgpt'),value('meta'),
+   tagged,searched,drill,since,daily,none,ok,!missing.has('q')&&!!relaxed.hint,nearest.event===id(21)&&!!nearest.hint,!changed,minimal]
+ }finally{
+  news=old.news;map=old.map;db=old.db;q=old.q;prefs=old.prefs;last=old.last;Date.now=old.now
+ }
+})()`)
+assert.deepEqual([...panels],[true,2,2,2,1,1,0,2,1,2,3,true,true,true,true,true,true,0])
 const updates=run(`(()=>{
  const at='2026-12-29T12:45:00Z',fresh='2026-12-29T13:15:00Z'
  const item={event:'headline',event_at:at,reports:['p'],id:'p',news_level:'E1',eligible:true,brief:'source'}
@@ -169,4 +240,4 @@ const states=run(`(()=>{
  }finally{db.meta.tasks=prev}
 })()`)
 assert.equal(states,'waiting/delayed/running/partial/success/failed/unknown')
-console.log('Rendered home, dated issues, metric lists and Beijing health transitions')
+console.log('Rendered home, feed panels, topic aliases, reading positions, dated issues, metric lists and Beijing health transitions')

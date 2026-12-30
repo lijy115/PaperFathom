@@ -6,8 +6,8 @@ const [target='site',channel='chrome',label]=process.argv.slice(2)
 const local=!target.startsWith('https://')
 if(local)assert.match(target,/^[\w-]+(?:\/[\w-]+)*$/)
 const base=local?'http://127.0.0.1:8765/PaperFathom/':target
-const dir=label&&'data/live/v250/'+label
-const widths=[320,375,390,430,768,1024,1280,1366,1440,1536,1920,2560]
+const dir=label&&'data/live/v251/'+label
+const widths=[320,375,390,430,768,1024,1200,1280,1366,1440,1536,1920,2560]
 if(dir){
  assert.match(label,/^[\w-]+$/)
  fs.mkdirSync(dir,{recursive:true})
@@ -97,11 +97,27 @@ async function run(){
     }
     assert.ok(await $('.story-blurb').evaluateAll(items=>items.every(p=>p.textContent.trim()&&p.scrollHeight<=p.clientHeight+1)))
    }
+   if(route==='live-feed'){
+    const shape=await page.evaluate(()=>{
+     const rect=s=>document.querySelector(s).getBoundingClientRect()
+     const rail=rect('.feed-context'),feed=rect('.feed-stream')
+     return {rail:rail.width,feed:feed.width,aligned:Math.abs(rail.y-rect('.flash-filter').y)<=1,open:!!rect('#feed-panels').height}
+    })
+    assert.equal(shape.open,width>=1200)
+    if(shape.open){
+     assert.ok(shape.aligned&&shape.feed>=640&&shape.rail>=260&&shape.rail<=300)
+     if(width>=1440)assert.equal(shape.feed,824)
+    }else assert.equal(shape.feed,shape.rail)
+   }
    if(width===390){
     await shot('mobile-'+route)
     if(route==='live-feed'){
      assert.equal(await $('#flash-filters').isVisible(),true)
      assert.equal(await $('.desk-filter a').count(),8)
+     await click('.context-switch summary')
+     assert.ok(await $('.rail-digest').isVisible())
+     await click('.context-switch summary')
+     assert.equal(await $('.rhythm').isVisible(),false)
     }
    }
   }
@@ -174,11 +190,38 @@ async function run(){
  assert.equal(await $('.event-tools .following').count(),0)
  await visit('trending/')
  assert.equal(await $('.hourly a').count(),24)
+ assert.deepEqual(await $('.feed-context [data-panel]').evaluateAll(a=>a.map(n=>n.dataset.panel)),['activity','topics','top','continue','digest'])
+ assert.equal(await $('.newsfeed .hourly,.flash-filter .hourly').count(),0)
+ assert.equal(await $('.hourly a').evaluateAll(a=>a.reduce((n,x)=>n+Number(x.getAttribute('aria-label').match(/· (\d+) /)[1]),0)),Number(await $('.rhythm').getAttribute('data-total')))
+ assert.equal(await $('.rail-top li').count(),Math.min(expected,5))
+ assert.equal(await $('.topic-list a').count()<=8,true)
+ assert.equal(await page.evaluate(()=>prefs.feedPosition),undefined)
+ if(await $('.rail-story').count()){
+  const lead=await $('.rail-story').first().getAttribute('data-key')
+  await click('.rail-story')
+  await $(dialog+'.evnote').waitFor()
+  assert.equal(await $(dialog+'[data-act=watch]').getAttribute('data-key'),lead)
+  await page.keyboard.press('Escape')
+  await $('.event-reader').waitFor({state:'detached'})
+  assert.equal(await page.evaluate(()=>prefs.feedPosition),undefined)
+ }
+ if(await $('.topic-list a').count()){
+  const topic=$('.topic-list a').first(),n=Number(await topic.locator('b').innerText())
+  const tag=new URL(await topic.getAttribute('href'),base).searchParams.get('tag')
+  await click('.topic-list a')
+  assert.equal(new URL(page.url()).searchParams.get('tag'),tag)
+  assert.equal(await $('.story').count(),Math.min(20,n))
+  assert.equal(await page.evaluate(key=>last.every(x=>eventTopics(x).has(key)),tag),true)
+  await click('.clear-tag')
+  assert.equal(new URL(page.url()).searchParams.has('tag'),false)
+ }
  const total=await $('.newsfeed .story').count()
  if(total){
   const times=await $('.newsfeed time').evaluateAll(a=>a.map(t=>Date.parse(t.dateTime)))
   assert.deepEqual(times,[...times].sort((a,b)=>b-a))
+  const firstEvent=await $('.newsfeed .story').first().getAttribute('data-event')
   await click('.newsfeed .story [data-act=analysis]')
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('pf1')).feedPosition.event),firstEvent)
   await $(dialog+'.evnote').waitFor()
   await page.keyboard.press('Escape')
   await $('.event-reader').waitFor({state:'detached'})
@@ -193,9 +236,13 @@ async function run(){
  const chosen=$('.hourly a').nth(bar<0?0:bar)
  const tip=await chosen.getAttribute('aria-label')
  await chosen.click();await settle()
+ assert.equal(await $('.hourly a.chosen').count(),1)
+ assert.equal(await $('.rail-topics h2 small').innerText(),'1h')
  const count=Number(tip.match(/· (\d+) /)[1])
  assert.equal(await $('.newsfeed .story').count(),Math.min(count,20))
- await click('.feed-count a')
+ await click('.hourly a.chosen')
+ assert.equal(await $('.hourly a.chosen').count(),0)
+ assert.equal(await $('.rail-topics h2 small').innerText(),'24h')
  assert.equal(await $('.channels,.feed-range,.wire-toggle,#other-desks,.flash-filter select,.flash-filter input[type=date],.periods').count(),0)
  await shot('controls','.flash-filter')
  assert.ok(await page.evaluate(()=>Math.abs(document.querySelector('.modes a').getBoundingClientRect().top-document.querySelector('#flash-filters').getBoundingClientRect().top)<5))
@@ -236,10 +283,20 @@ async function run(){
  if(await $('.pager a').count()){
   await click('.pager a:last-child')
   assert.equal(new URL(page.url()).searchParams.get('page'),'2')
+  const target=await $('.newsfeed .story').first().getAttribute('data-event')
+  await click('.newsfeed .story [data-act=quick]')
+  await $(dialog+'.evnote').waitFor()
+  await page.keyboard.press('Escape')
+  await $('.event-reader').waitFor({state:'detached'})
   await click('.pager a:first-child')
+  await click('[data-act=resume-feed]')
+  assert.equal(new URL(page.url()).searchParams.get('page'),'2')
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.event),target)
+  await click('.feed-count a')
  }
  await click('header [data-act=lang]')
  assert.equal(await $('main h1').innerText(),'Live Feed')
+ assert.deepEqual(await $('.feed-context h2').evaluateAll(a=>a.map(h=>[...h.childNodes].filter(x=>x.nodeType===3).map(n=>n.textContent).join('').trim())),['Activity','Trending Topics','Top Stories','Continue Reading','Daily Digest'])
  assert.equal(await $('.story-blurb').count(),total)
  await shot('news-en')
  await click('header [data-act=theme]')

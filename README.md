@@ -20,7 +20,15 @@ PaperFathom distinguishes reading priorities, evidence depth and academic judgme
 
 [Top Stories](https://lijy115.github.io/PaperFathom/news/) ranks up to ten eligible events in the trailing 24 hours. An event can return when a source documents new progress. Syndication and late imports do not reset the clock. At most three purely financial or financial-business stories occupy the chart. The history tab retains its own time ranges.
 
-[Live Feed](https://lijy115.github.io/PaperFathom/trending/) has four reading modes and seven overlapping sections. Search the full readable archive by source, organization, model, sector or symbol. Use Enter to apply terms together. Clear the query without losing the selected mode and section. Click an activity bar to focus on one hour. Back and Forward restore the view.
+[Live Feed](https://lijy115.github.io/PaperFathom/trending/) has four reading modes and seven overlapping sections. Search the full readable archive by source, organization, model, sector or symbol. Use Enter to apply terms together. Clear the query without losing the selected mode and section. The desktop timeline puts each summary, source trail and reading controls in one card. On smaller screens, expand the panel below the filters.
+
+- **Activity** groups events into 24 rolling hourly intervals ending at the snapshot time. A dashed mark indicates a collection gap. Select a bar to focus on an hour and select it again to clear it.
+- **Trending Topics** counts distinct events within the selected feed and time window. Known aliases share a count. Select a topic to narrow the timeline, or clear it to restore the previous search.
+- **Top Stories** opens previews for the first five entries of the same 24-hour ranking used on the news page.
+- **Continue Reading** restores the last story you opened or paused on while scrolling. It follows event aliases and adjusts the page when new stories move older items.
+- **Daily Digest** links to the latest published issue and shows its actual date and number.
+
+The build renders the public panels from existing news and issue records. Reading these panels makes no inference requests. Back and Forward restore the view.
 
 [Markets](https://lijy115.github.io/PaperFathom/trending/?desk=%E8%B4%A2%E7%BB%8F%E5%B8%82%E5%9C%BA) includes financial news from technology publishers and selected official releases from the [Federal Reserve Board](https://www.federalreserve.gov/feeds/feeds.htm), [SEC](https://www.sec.gov/about/rss-feeds), and the [Hong Kong SAR Government Information Services Department via DATA.GOV.HK](https://data.gov.hk/en-data/dataset/hk-isd-gnmis-gnmis). Access is subject to each publisher's terms, including [Hong Kong open data terms](https://data.gov.hk/en/terms-and-conditions). A configured endpoint may have no usable stories. This is an attributed news service, without a live price feed, trading signals or investment advice.
 
@@ -76,7 +84,7 @@ Captured with real browsers. Overview, research, news and reader screenshots use
 
 | Overview | Live Feed |
 | --- | --- |
-| ![Desktop dashboard](web/previews/home.png) | ![Bilingual technology news](web/previews/trending.png) |
+| ![Desktop dashboard](web/previews/home.png) | ![Live Feed with a reading timeline, hourly activity, topics and ranked stories](web/previews/trending.png) |
 | ![Top Stories](web/previews/news.png) | ![Mobile overview](web/previews/mobile-home.png) |
 | ![Latest papers by date](web/previews/papers.png) | ![Daily Digest](web/previews/daily.png) |
 | ![Preprint filters](web/previews/preprints.png) | ![Community board and availability](web/previews/board.png) |
@@ -235,7 +243,7 @@ The overview links topic co-occurrences to the underlying studies. Open a paper 
 
 Event scores measure attention across seven windows. Publisher identity, syndication and shared primary references are tracked separately. A headline summary can only describe what the headlines claim. Published reporting remains with its source.
 
-Library data stays in local storage under `pf1`. Back it up before clearing browser storage. Public records contain approved metadata and selected derived fields. Private databases, raw responses and local snapshots stay outside Git. Keep personal details out of public feedback.
+Library data and the last Live Feed position stay in local storage under `pf1`. The position includes the event ID, display titles, timestamps, page and feed filters, including any active search. These fields are included in your local export. Keep that file private. Back it up before clearing browser storage. Public records contain approved metadata and selected derived fields. Private databases, raw responses and local snapshots stay outside Git. Keep personal details out of public feedback.
 
 ## Contributing
 
@@ -243,9 +251,11 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## Acknowledgements
 
-[AIHOT](https://github.com/KKKKhazix/AIHOT), [AI4Health-Hub](https://github.com/ChunXiaostudy/AI4Health-Hub) and [AISafetyHot-Hub](https://github.com/wuyoscar/AISafetyHot-Hub) inspired the discovery workflow. PaperFathom independently implements its interface and pipeline. Thanks to the authors, publishers and data providers.
+[AIHOT](https://github.com/KKKKhazix/AIHOT), [AI4Health-Hub](https://github.com/ChunXiaostudy/AI4Health-Hub) and [AISafetyHot-Hub](https://github.com/wuyoscar/AISafetyHot-Hub) inspired the discovery workflow. The [AISafetyHot news view](https://aisafetyhot.com/zh/featured) informed our approach to reading width and the grouping of related information. PaperFathom independently implements its interface and pipeline. Thanks to the authors, publishers and data providers.
 
 ## Release notes
+
+V2.5.1 adds a compact timeline and five contextual panels to [Live Feed](https://lijy115.github.io/PaperFathom/trending/). Its responsive layout is confined to that view.
 
 V2.5.0 ships complete first views, fast internal navigation and scoped data loading. Every new public engineering document, filename, release note and Conventional Commit uses English. Bilingual interface labels and original source languages are retained. See [the project guidelines](AGENTS.md) and the [version history](CHANGELOG.md).
 
@@ -253,4 +263,4 @@ V2.5.0 ships complete first views, fast internal navigation and scoped data load
 
 ## License
 
-Version **V2.5.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.5.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
