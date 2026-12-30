@@ -1,0 +1,427 @@
+"""Recovery invariants. Fixtures use synthetic IDs and an explicit UTC clock."""
+import copy
+import json
+import sqlite3
+import tempfile
+import unittest
+from datetime import date,datetime,timedelta,timezone
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+
+from paperfathom import (ai,bulletin,catalog,collector,health,markets,news,
+                         proceedings,publication,publisher,recovery,tracker)
+from paperfathom.classifier import load_rules, ROOT
+from test_newsdesk import report
+
+NOW=datetime(2026,12,30,3,25,tzinfo=timezone.utc)
+STAMP=NOW.isoformat()
+DAY=NOW.date()
+
+
+def page(total,*ids,cursor="next"):
+    items=[dict(DOI="10.9999/"+k,title=["Visual model "+k],URL="https://example.org/"+k,
+                published={"date-parts":[[2026,12,29]]}) for k in ids]
+    return json.dumps({"message":{"total-results":total,"items":items,"next-cursor":cursor}}).encode()
+
+
+class Replies:
+    def __init__(self,*replies):
+        self.calls=[]
+        self.replies=iter(replies)
+        self.policy=dict(sources={"crossref":dict(kind="paper",date="pub-date")},pages=8,page_size=2)
+
+    def get(self,name,args=None):
+        self.calls.append(dict(at=STAMP,query=args))
+        obj=next(self.replies)
+        if isinstance(obj,Exception):
+            raise obj
+        return obj
+
+
+class Retrieval(unittest.TestCase):
+    def check(self,*replies,offset=0):
+        client=Replies(*replies)
+        result,audit=collector.collect(client,"crossref",DAY,DAY,"computer vision",offset,True)
+        return result,audit,client
+
+    def test_count_at_full_page_needs_terminal_probe(self):
+        rows,a,c=self.check(page(4,"1","2"),page(4,"3","4"),page(4),offset=120)
+        self.assertEqual((len(rows),a["terminal"],a["pages"],a["limited"]),(4,"empty",3,False))
+        self.assertTrue(all("offset" not in x["query"] for x in c.calls))
+        self.assertEqual(c.calls[0]["query"]["cursor"],"*")
+        self.assertEqual(a["position"],4)
+        self.assertEqual(a["offset"],120)
+
+    def test_replay_expired_cursor(self):
+        for code in [400,404,410]:
+            rows,a,c=self.check(page(3,"a","b"),HTTPError("",code,"gone",{},None),
+                                page(3,"a","b"),page(3,"c"))
+            self.assertEqual(len(rows),3)
+            self.assertEqual(c.calls[2]["query"]["cursor"],"*")
+            self.assertEqual(a["terminal"],"short")
+            self.assertTrue(a["relocated"])
+
+    def test_abnormal_pages_preserve_gaps(self):
+        for stream,reason in [
+            ([page(4,"a","b"),page(4,"a","b")],"repeated_page"),
+            ([page(3,"a","b"),page(4,"c")],"total_changed"),
+            ([page(4,"a"),page(4,"b")],"short_page"),
+            ([page(2)],"short_page"),
+            ([page(4,"a","b",cursor="")],"missing_cursor"),
+            ([page(3,"a","b"),TimeoutError()],"timeout"),
+            ([page(4,"a","b"),collector.BudgetError()],"budget")]:
+            rows,a,c=self.check(*stream)
+            self.assertTrue(a["limited"])
+            self.assertEqual(a["error"],reason)
+            self.assertNotIn("terminal",a)
+        self.assertEqual(self.check(page(0))[1]["terminal"],"empty")
+        self.assertEqual(self.check(page(2,"a"),page(2,"b"))[1]["terminal"],"short")
+
+    def test_limit_and_outage(self):
+        for code in (429,500,502,503,504):
+            rows,a,c=self.check(page(6,"a","b"),HTTPError("",code,"",{"Retry-After":"91"},None))
+            self.assertEqual(a["status"],"partial")
+            self.assertEqual(a["error"],"throttled" if code==429 else "upstream")
+            self.assertEqual(len(rows),2)
+        self.assertEqual(collector.retry_seconds("91"),91)
+
+    def test_interval_checkpoint_survives_restore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for i in range(3):
+                with catalog.connect(Path(tmp)/"checkpoint.sqlite3") as db:
+                    a=dict(source="crossref",topic="vision",query="vision",start="2026-12-29",end="2026-12-30",
+                        offset=0,walk="cursor",position=2,limited=True,status="ok",returned=2,calls=[{}])
+                    if i==1:
+                        self.assertEqual(len(tracker.pending(db)["crossref","vision"]),2)
+                        a.update(start="2026-12-30",resume=True,error="budget",status="partial")
+                    if i==2:
+                        self.assertIn(["2026-12-30","2026-12-30",2],tracker.pending(db)["crossref","vision"])
+                        a.update(terminal="short",limited=False,resume=True,position=3,returned=3)
+                    tracker.remember(db,dict(health={"crossref":{}},batch=str(i),collected_at=STAMP,audits=[a]))
+                    if i==2:
+                        self.assertFalse(tracker.pending(db))
+                        self.assertEqual(db.execute("SELECT last_ok FROM checkpoints").fetchone()[0],str(DAY))
+                db.close()
+
+    def test_round_robin_no_starvation(self):
+        jobs=[("same"+str(i),"v",DAY,DAY,0,True) for i in range(12)]
+        jobs.extend([("target/ACL/2026","CONF ACL",DAY-timedelta(days=90),DAY,0,True),
+                     ("target/C/2025","ISSN 1234",DAY,DAY,0,True),("miss","v",DAY,DAY,0,True)])
+        history=[dict(topic="miss",window=[str(DAY),str(DAY),0],retry=(NOW+timedelta(minutes=30)).isoformat())]
+        order=list(health.fair_windows(jobs,history,DAY,NOW))
+        self.assertEqual({lane for lane,_ in order[:3]},{"recent","journal","conference"})
+        self.assertNotIn("miss",{job[0] for _,job in order})
+
+    def test_preprint_boundary_and_version(self):
+        old=dict(window=["2026-12-27","2026-12-29"],position=360)
+        data=dict(doi="10.1101/1234",title="Computer vision for medical image segmentation",abstract="Medical image segmentation methods",
+                  server="biorxiv",authors="A Example",date="2026-12-29",version="2")
+        def reply(url):
+            self.assertIn("/2026-12-27/2026-12-29/360/",url)
+            return dict(messages=[dict(status="ok",count=1,total=361,cursor=360)],collection=[data])
+        items,state=publication.preprint_window("biorxiv",old,NOW,load_rules(),pages=1,reader=reply)
+        self.assertEqual(state["window"],["2026-12-29","2026-12-30"])
+        self.assertEqual(state["receipts"][-1]["count"],361)
+        self.assertEqual(items[0][0]["version"],"v2")
+        _,closed=publication.preprint_window("biorxiv",old,NOW,load_rules(),pages=1,reader=reply,through_day=DAY-timedelta(days=1))
+        self.assertFalse(closed["window"])
+        _,changed=publication.preprint_window("biorxiv",dict(old,total=364),NOW,load_rules(),pages=1,reader=reply)
+        self.assertIn("total_changed",changed["errors"])
+        self.assertEqual(changed["position"],0)
+        self.assertTrue(changed["next_retry"])
+
+    def test_revision_aware_directory(self):
+        rules=load_rules()
+        name="acl26"
+        spec=rules["sources"]["directories"][name]
+        items=[dict(kind="paper",source=name,authors=["A Example"],url=f"https://aclanthology.org/2026.acl-long.{i}/",
+                    venue="ACL 2026 Main Conference",title=f"World models for visual learning {i}",
+                    published_at="2026",type="proceedings-article",abstract=None) for i in (1,2,3)]
+        db=catalog.connect(":memory:")
+        self.addCleanup(db.close)
+        def step(pool,prior,revision):
+            return proceedings.ingest_directory(db,name,spec,rules,STAMP,prior,pool,15,revision,limit=1)
+        one=step(items[:2],{},"v1")
+        self.assertFalse(one["directory_complete"])
+        two=step(items[:2],one,"v1")
+        self.assertTrue(two["directory_complete"])
+        self.assertEqual(two["processed_entries"],2)
+        self.assertEqual(step(items[:2],two,"v1")["added"],0)
+        third=step(items[::-1],two,"v2")
+        self.assertTrue(third["directory_complete"])
+        self.assertEqual(third["matched_entries"],3)
+        self.assertEqual(third["excluded_entries"],12)
+        self.assertEqual(third["added"],1)
+
+
+
+class Wire(unittest.TestCase):
+    def setUp(self):
+        rules=load_rules()
+        self.policy=dict(rules["scoring"]["event_attention"],sources={},window_hours=24)
+        self.fed="https://www.federalreserve.gov/newsevents/pressreleases/monetary20261209a.htm"
+        self.source={"fedwire":{"url":self.fed,"market":True,"source_type":"official"}}
+        self.row=report("news-"+"a"*24,"Federal Reserve issues FOMC statement",url=self.fed,
+                        sources=["fedwire"],published_at=STAMP)
+        self.text="The Committee provided details of the timing of the next public policy meeting and the text of its collective decision."
+
+    def test_access_exceptions_and_official_release(self):
+        for outcome,expected in [(404,"material"),(403,"robots_http_403"),(503,"robots_http_503"),
+                                 (None,"robots_unavailable"),(200,"robots")]:
+            def read(url,size):
+                if url.endswith("/robots.txt"):
+                    if outcome==200:
+                        return "User-agent: *\nDisallow: /"
+                    if outcome is None:
+                        raise TimeoutError()
+                    raise HTTPError("",outcome,"",{},None)
+                self.assertEqual(outcome,404)
+                return "<p>"+self.text+"</p>"
+            r=dict(self.row)
+            with patch.object(bulletin.time,"sleep"):
+                bulletin.acquire([r],self.source,read=read)
+            self.assertEqual(r["check"]["result"],expected)
+            self.assertEqual(bool(r.get("_excerpt")),outcome==404)
+            bulletin.metadata(r)
+
+    def test_editorial_retry_is_versioned_and_bounded(self):
+        r=dict(self.row,abstract=self.text)
+        bulletin.acquire([r],self.source)
+        r["check"].update(rejections=2)
+        bulletin.acquire([r],self.source,history=True)
+        self.assertIn("_excerpt",r)
+        self.assertEqual(r["check"]["previous"]["count"],2)
+        job=bulletin.request([r],"flash",True)
+        self.assertEqual(job["revision"],bulletin.REPAIR)
+        self.assertTrue(job["revision"].startswith("desk-"))
+        r["check"]["rejections"]=2
+        bulletin.acquire([r],self.source,history=True)
+        self.assertNotIn("_excerpt",r)
+        r["abstract"]+=" A new statement is available."
+        bulletin.acquire([r],self.source,history=True)
+        self.assertIn("_excerpt",r)
+        bulletin.metadata(r)
+
+    def test_repaired_e0_readable_without_rejuvenation(self):
+        row=dict(self.row,check={"recovered":True})
+        row["story"]=dict(prompt=bulletin.VERSION,source_key=ai.source_key(row),refs=[row["id"]],
+            title_zh="政策声明",title_en="Public statement",brief="正式决议有详细记录。",brief_en=self.text,
+            desk="财经市场",nature="官方发布",level="E2")
+        self.policy["sources"]=self.source
+        for _ in range(2):
+            bulletin.prepare([row],self.policy)
+            news.group([row],STAMP,self.policy)
+            bulletin.promote([row])
+            markets.sections([row],self.source)
+            self.assertTrue(row["eligible"])
+            self.assertIsNone(row["heat"]["24"])
+            self.assertFalse(news.ranking([row]))
+
+    def test_backfill_keeps_top_ten_and_all_scoring_components(self):
+        rows=[]
+        self.policy["bindings"]={}
+        for i in range(14):
+            key=str(i)
+            self.policy["bindings"][key]=dict(key="item"+key,step="release")
+            rows.append(report(key,"Research group "+key+" presents a new model",eligible=True,news_level="E2",
+               desk="人工智能",sources=["pub"+key],nature="官方发布",
+               published_at=(NOW-timedelta(minutes=50*i)).isoformat()))
+        self.policy["bindings"].update(old=dict(key="item0",step="release"),
+                                       bridge=dict(key="item6",step="launch"))
+        def measure(batch,community=()):
+            news.group(batch,STAMP,self.policy,community)
+            markets.sections(batch,{})
+            return [(r["event"],r["id"],r["heat"]["24"],r["heat_parts"]["24"],
+                     r["event_at"],r["advances"],r["live_market"]) for r in news.ranking(batch)]
+        a=measure(copy.deepcopy(rows))
+        self.assertEqual(len(a),10)
+        history=[report("old","Financial announcement",ingestion_mode="recovery",desk="财经市场",
+                   sources=["other"],eligible=True,news_level="E3",published_at=(NOW-timedelta(hours=18)).isoformat()),
+                 report("bridge","Research announcement",ingestion_mode="backfill",
+                   sources=["history"],eligible=True,news_level="E3",published_at=STAMP)]
+        activity=dict(news="old",url=history[0]["url"],current=True,parts=dict(growth=50),seen=STAMP,
+                      items=[{"discussion":"https://example.org/chat"}])
+        b=measure(history+rows,[activity])
+        self.assertEqual(a,b)
+        self.assertEqual(a[:5],b[:5])
+        self.assertFalse(set(("old","bridge"))&{x[1] for x in b})
+        self.assertIn("old",rows[0]["reports"])
+
+    def test_sourced_correction_survives_archival_separation(self):
+        data=[report("a","A new technical release",eligible=True,news_level="E1",published_at=STAMP),
+              report("b","Correction: release withdrawn",ingestion_mode="backfill",published_at=STAMP)]
+        self.policy["bindings"]={"a":{"key":"release"},"b":{"key":"release"}}
+        news.group(data,STAMP,self.policy)
+        self.assertFalse(news.ranking(data))
+
+    def test_canonical_public_time_and_spam(self):
+        self.assertFalse(markets.admit("財政司司長結束訪問成都","hkfinance"))
+        self.assertTrue(markets.admit("財政預算案公眾諮詢正式展開","hkfinance"))
+        self.assertFalse(markets.admit("Guaranteed returns, buy now","ecbwire"))
+        self.assertTrue(markets.admit("2026年11月份社会消费品零售总额","nbswire"))
+
+    def test_duplicate_replay_preserves_publication_and_identity(self):
+        db=catalog.connect(":memory:")
+        self.addCleanup(db.close)
+        rules=load_rules()
+        item=dict(self.row,source="fedwire",category="财经市场",ingestion_mode="live")
+        first=catalog.consolidate(db,[(item,None,1)],STAMP,rules)[0][0]
+        replay=dict(item,ingestion_mode="backfill",backfill=True,published_at="2026-12-11T12:00:00Z")
+        later=catalog.consolidate(db,[(replay,None,2)],(NOW+timedelta(days=1)).isoformat(),rules)[0][0]
+        self.assertEqual(first["id"],later["id"])
+        self.assertEqual(later["published_at"],STAMP)
+        self.assertEqual(later["ingestion_mode"],"live")
+        self.assertFalse(later.get("backfill"))
+
+
+
+class Timing(unittest.TestCase):
+    def setUp(self):
+        self.meta=dict(health={k:dict(primary_at=STAMP,checked_at=STAMP,last_success=STAMP) for k in health.CORE})
+        self.spec={"fast":dict(kind="news",priority=1),"market":dict(kind="news",priority=2,market=True)}
+
+    def test_compensation_from_actual_coverage(self):
+        result=recovery.plan(self.meta,self.spec,NOW,"11 * * * *")
+        self.assertEqual((result["news"],result["market_due"],result["papers"]),("full",1,"none"))
+        for k in self.spec:
+            self.meta["health"][k]=dict(last_success=STAMP)
+        self.assertEqual(recovery.plan(self.meta,self.spec,NOW,"11 * * * *")["news"],"light")
+        self.meta["health"]["crossref"].update(gaps=1,checked_at=(NOW-timedelta(hours=1)).isoformat())
+        self.assertEqual(recovery.plan(self.meta,self.spec,NOW,"41 * * * *")["papers"],"retry")
+        self.assertEqual(recovery.plan(self.meta,self.spec,NOW+timedelta(days=3),"11 * * * *")["papers"],"primary")
+        self.meta["health"]["medrxiv"]=dict(gaps=1,last_success=(NOW-timedelta(hours=1)).isoformat())
+        self.assertTrue(recovery.plan(self.meta,self.spec,NOW,"41 * * * *")["editions"])
+
+    def test_audit_states(self):
+        def call(status,added=0):
+            return dict(checked_at=STAMP,feed_url="https://example.org/rss",requests=1,added=added,statuses={status:1})
+        self.assertIsNone(recovery.sample({"one":dict(call("ok"),requests=0)},"11"))
+        for statuses,want in [(("ok",),"unchanged"),(("unchanged",),"unchanged"),
+                              (("unchanged","failed"),"partial"),(("failed","failed"),"failed")]:
+            out=recovery.sample({str(i):call(v) for i,v in enumerate(statuses)},"11")
+            self.assertEqual(out["status"],want)
+            self.assertEqual(out["unchanged"],statuses.count("unchanged"))
+            self.assertEqual(out["failed"],statuses.count("failed"))
+        self.assertEqual(recovery.sample({"source":call("ok",3)},"11")["added"],3)
+
+    def test_sampling_excludes_failures_and_backfills(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"public").mkdir()
+            polls={}
+            for i,(ok,mode) in enumerate([(1,"live"),(1,"backfill"),(0,"live"),(1,"recovery"),(1,"incremental")]):
+                at=(NOW-timedelta(hours=i)).isoformat()
+                polls[str(i)]=dict(last_ok=at if ok else None,at=at,mode=mode,successful=ok)
+            ai.write_checked(root/"public/polling.json",polls)
+            meta=dict(health={},stamp=STAMP)
+            self.assertEqual(recovery.sampling(meta,{},root,self.spec),22)
+            self.assertEqual(len(meta["news_hours"]),2)
+
+    def test_natural_expiry_prevents_deployment_skip(self):
+        status={"a":dict(statuses=dict(unchanged=1))}
+        meta={"stamp":STAMP}
+        self.assertTrue(recovery.can_skip(meta,status,STAMP,[],24))
+        record=dict(kind="news",eligible=True,heat={"24":23},event_at=(NOW-timedelta(hours=24)).isoformat())
+        self.assertFalse(recovery.can_skip(meta,status,STAMP,[record],24))
+        self.assertFalse(recovery.can_skip(meta,{"a":dict(statuses=dict(failed=1))},STAMP,[],24))
+
+    def test_single_writer_with_separate_receipts(self):
+        text=(ROOT/".github/workflows/refresh.yml").read_text("utf8")
+        self.assertIn("queue: max",text)
+        self.assertIn("paperfathom.recovery plan",text)
+        self.assertNotIn("$(date -u +%H)",text)
+        self.assertLess(text.index("paperfathom.recovery poll"),text.index("paperfathom.recovery skip"))
+        self.assertIn("ls-remote origin refs/heads/main",text)
+        self.assertIn("git -C data/public add -- polling.json",text)
+
+
+class ProductionReceipts(unittest.TestCase):
+    def test_analysis_is_bound_to_its_source_version(self):
+        old=dict(id="paper-A",kind="paper",version="v1",title="Study one",ai={"brief":"Original"},
+                 abstract="not public",_excerpt="not public",material={"version":"v1"})
+        new=dict(id="paper-A",kind="paper",version="v2",title="Study two")
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"readings.json"
+            publisher.retain_analysis(path,[old],[new])
+            before=path.read_bytes()
+            publisher.retain_analysis(path,[old],[new])
+            self.assertEqual(path.read_bytes(),before)
+            saved,=ai.read_checked(path).values()
+            self.assertEqual(saved["ai"],old["ai"])
+            self.assertEqual(saved["version"],"v1")
+            self.assertNotIn(b"not public",before)
+
+    def test_hourly_sampling_matches_chart_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            meta=dict(health={},stamp=STAMP)
+            times=[(NOW-timedelta(hours=t)).isoformat() for t in [0,1,1.01,24,24.01]]
+            self.assertEqual(recovery.sampling(meta,{"news_hours":times},Path(tmp),{}),21)
+
+    def test_cross_month_and_backfill_do_not_fake_polling(self):
+        at=NOW.replace(year=2027,month=1,day=1,hour=2)
+        prior=(at-timedelta(hours=12)).isoformat()
+        state={k:dict(last_success=prior,checked_at=prior,primary_at=prior) for k in health.CORE}
+        self.assertEqual(recovery.plan({"health":state},{},at,"11 * * * *")["papers"],"primary")
+        for row in state.values():
+            row.update(last_success=at.isoformat(),primary_at=at.isoformat())
+        state["market"]=dict(last_success=at.isoformat(),ingestion_mode="backfill")
+        plan=recovery.plan({"health":state},{"market":dict(kind="news",market=True)},at,"11 * * * *")
+        self.assertEqual((plan["market_due"],plan["news"]),(1,"full"))
+        self.assertEqual(health.tasks({"market":state["market"]},{},[],{},[],
+            {"market":{"kind":"news"}})["news"]["status"],"unknown")
+
+    def test_multiple_topics_are_not_one_coverage_receipt(self):
+        db=catalog.connect(":memory:")
+        self.addCleanup(db.close)
+        def save(index,topic,start,stop,limited=False):
+            audit=dict(source="crossref",query=topic,topic=topic,offset=0,start=start,end=stop,limited=limited,
+                       status="ok",returned=1,position=1,walk="cursor",calls=[{"status":200}])
+            h=dict(crossref={})
+            tracker.remember(db,dict(health=h,audits=[audit],collected_at=STAMP,batch=str(index)))
+            return h["crossref"]
+        yesterday=str(DAY-timedelta(days=1))
+        save(1,"a",yesterday,str(DAY))
+        self.assertEqual(save(2,"b",yesterday,yesterday)["last_complete"],yesterday)
+        self.assertEqual(save(3,"b",str(DAY),str(DAY),True)["last_complete"],yesterday)
+        h=save(4,"b",str(DAY),str(DAY))
+        self.assertEqual((h["gaps"],h["last_complete"]),(0,str(DAY)))
+
+    def test_explicit_binding_precedes_a_weak_automated_vote(self):
+        rows=[report("r","Vision system announced",published_at=STAMP),
+              report("s","More evidence for the vision system",published_at=STAMP,backfill=True)]
+        policy={"bindings":{k:{"key":"verified-publication"} for k in ("r","s")},
+                "semantic":[dict(left="r",right="s",outcome="different",confidence=.5)],"windows":[24]}
+        news.group(rows,STAMP,policy)
+        self.assertEqual(rows[0]["reports"],["r","s"])
+        self.assertEqual(rows[0]["heat_parts"]["24"]["chains"],1)
+
+    def test_hk_treasury_filter_and_official_clock(self):
+        link="https://www.info.gov.hk/gia/general/202612/28/P2026122800111.htm"
+        client=Replies()
+        client.policy["sources"]["hktreasury"]={}
+        client.get=lambda name,route: "香港時間15時36分".encode()
+        audit=dict(warnings=[])
+        payload=json.dumps({"results":[dict(date="28.12.2026",title=t,link=link)
+                             for t in ["稅務協定正式生效","財經事務及庫務局局長發言全文"]],
+                            "total-count":2,"returned-count":2})
+        with patch.object(bulletin,"robot_rules",return_value=(unittest.mock.Mock(can_fetch=lambda *_:True),"")):
+            data=list(collector.fiscal_releases(client,"hktreasury",payload,DAY-timedelta(days=4),DAY,audit))
+        self.assertEqual([q["published_at"] for q in data],["2026-12-28T07:36:00+00:00"])
+        self.assertEqual(audit["channel_size"],2)
+
+    def test_statistics_time_and_attribution(self):
+        link="https://www.stats.gov.cn/sj/zxfb/202612/t20261229_1200.html"
+        payload=f"<rss><channel><item><title>居民消费价格</title><link>{link}</link></item></channel></rss>"
+        client=Replies()
+        client.policy["sources"]["nbswire"]={}
+        audit=dict(warnings=[])
+        for author,count in [("国家统计局",1),("An unrelated outlet",0)]:
+            client.get=lambda name,route: ('<meta name="PubDate" content="2026/12/29 16:20">'
+                                       f'<meta name="ContentSource" content="{author}">').encode()
+            with patch.object(bulletin,"robot_rules",return_value=(unittest.mock.Mock(can_fetch=lambda *_:True),"")):
+                rows=list(collector.national_statistics(client,"nbswire",payload,DAY-timedelta(days=1),DAY,audit))
+            self.assertEqual(len(rows),count)
+            if count:
+                self.assertEqual(rows[0]["published_at"],"2026-12-29T08:20:00+00:00")
+        self.assertEqual(audit["excluded_rights"],1)

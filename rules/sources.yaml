@@ -3,19 +3,25 @@
     "biorxiv": {"kind":"paper","label":"bioRxiv","url":"https://api.biorxiv.org/details/biorxiv/","date":"posted","weight":1,"delay":2},
     "medrxiv": {"kind":"paper","label":"medRxiv","url":"https://api.biorxiv.org/details/medrxiv/","date":"posted","weight":1,"delay":2}
   },
-  "version":"2.8",
+  "version":"2.9",
+  "preprint_pages":16,
+  "lanes":{"fresh":[24,220],"recent":[24,230],"history":[20,190],"conference":[24,240],"journal":[20,180],"trouble":[12,150]},
+  "crossref_walk":{"rows":350,"venue_rows":500,"pages":3,"retry_pages":10,"split":true},
   "verified_containers":{
     "2026":{
       "International Geoscience and Remote Sensing Symposium":"IGARSS 2026 - 2026 IEEE International Geoscience and Remote Sensing Symposium",
       "Conference on Information and Knowledge Management":"Proceedings of the 35th ACM International Conference on Information and Knowledge Management"
     }
   },
+  "directory_batch":2,
+  "directory_candidates":40,
   "directories":{
     "acl26":{"venue":"ACL","year":"2026","url":"https://aclanthology.org/volumes/2026.acl-long/","label":"ACL 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},
     "midl26":{"venue":"MIDL","year":"2026","url":"https://proceedings.mlr.press/v315/","label":"MIDL 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
     "icml26":{"venue":"ICML","year":"2026","url":"https://proceedings.mlr.press/v306/","label":"ICML 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
     "corl25":{"venue":"CoRL","year":"2025","url":"https://proceedings.mlr.press/v305/","label":"CoRL 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
     "emnlp25":{"venue":"EMNLP","year":"2025","url":"https://aclanthology.org/volumes/2025.emnlp-main/","label":"EMNLP 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},
+    "emnlp26":{"venue":"EMNLP","year":"2026","url":"https://aclanthology.org/volumes/2026.emnlp-main/","label":"EMNLP 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},
     "naacl25":{"venue":"NAACL","year":"2025","url":"https://aclanthology.org/volumes/2025.naacl-long/","label":"NAACL 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},
     "neurips24":{"venue":"NeurIPS","year":"2024","url":"https://proceedings.neurips.cc/paper_files/paper/2024","label":"NeurIPS 2024","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"neurips","timeout":20},
     "pmlr": {
@@ -64,11 +70,11 @@
     }
   },
   "layers":{"proceedings":["cvf","openreview","pmlr","acl","dblp"],"journals":["crossref","pubmed","epmc"],"preprints":["arxiv","hf","openreview"],"metadata":["crossref","epmc","datacite","dblp"],"resources":["github","huggingface"]},
-  "targeted":{"venues":["CVPR", "ICCV", "ECCV", "WACV", "BMVC", "ACCV", "3DV", "ICIP", "ICPR", "NeurIPS", "ICML", "ICLR", "AAAI", "IJCAI", "AISTATS", "UAI", "KDD", "ACM MM", "ACL", "EMNLP", "NAACL", "COLING", "ACM ICMR", "CoRL", "RSS", "ICRA", "IROS", "MICCAI", "MIDL", "ISBI", "IPMI", "SPIE Medical Imaging", "IGARSS", "ISPRS Congress", "ISPRS Geospatial Week", "JURSE", "WHISPERS", "EarthVision", "SIGGRAPH Asia", "SIGGRAPH", "Eurographics", "SCA", "WWW", "CIKM", "WSDM", "IJCNN", "ICASSP", "ICME", "EMBC", "AACL", "FUSION", "CASE"],"window":30,"page":20,"per_run":3}, "catchup_budget": 18, "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
+  "targeted":{"venues":["CVPR", "ICCV", "ECCV", "WACV", "BMVC", "ACCV", "3DV", "ICIP", "ICPR", "NeurIPS", "ICML", "ICLR", "AAAI", "IJCAI", "AISTATS", "UAI", "KDD", "ACM MM", "ACL", "EMNLP", "NAACL", "COLING", "ACM ICMR", "CoRL", "RSS", "ICRA", "IROS", "MICCAI", "MIDL", "ISBI", "IPMI", "SPIE Medical Imaging", "IGARSS", "ISPRS Congress", "ISPRS Geospatial Week", "JURSE", "WHISPERS", "EarthVision", "SIGGRAPH Asia", "SIGGRAPH", "Eurographics", "SCA", "WWW", "CIKM", "WSDM", "IJCNN", "ICASSP", "ICME", "EMBC", "AACL", "FUSION", "CASE"],"window":30,"page":350,"per_run":3}, "catchup_budget": 18, "request_budget": 55, "time_budget": 390, "window_days": 365, "feed_days": 30, "daily_days": 3,
   "timeout": 22, "retries": 1, "page_size": 8, "daily_page_size": 24, "pages": 2,
   "sources": {
     "arxiv":{"kind":"paper","label":"arXiv","url":"https://export.arxiv.org/api/query","delay":3.5,"daily_retries":2,"batch_size":100,"timeout":32,"date":"submittedDate UTC","weight":1},
-    "crossref":{"kind":"paper","label":"Crossref","url":"https://api.crossref.org/works","delay":2.5,"batch_size":120,"date":"pub-date","weight":1},
+    "crossref":{"kind":"paper","label":"Crossref","url":"https://api.crossref.org/works","delay":2.5,"batch_size":350,"date":"pub-date","weight":1},
     "pubmed":{"kind":"paper","label":"PubMed","url":"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/","delay":0.6,"date":"pdat","weight":1},
     "hf":{"kind":"paper","label":"Hugging Face Daily Papers","url":"https://huggingface.co/api/daily_papers","delay":1.2,"date":"daily listing date","weight":1},
     "msr":{"kind":"news","label":"Microsoft Research","url":"https://www.microsoft.com/en-us/research/feed/","delay":2,"date":"pubDate UTC","weight":1,"timeout":10,"retries":1,"homepage":"https://www.microsoft.com/","source_type":"research","org":"Microsoft","language":"en","category":"科研前沿","priority":2,"enabled":true},
@@ -118,6 +124,11 @@
       "editorial": "official",
       "market": true
     },
+    "nbswire": {"kind":"news","label":"引自国家统计局网站 www.stats.gov.cn","url":"https://www.stats.gov.cn/sj/zxfb/rss.xml","delay":3,"date":"Official release metadata, Asia/Shanghai","weight":1,"timeout":24,"retries":1,"homepage":"https://www.stats.gov.cn/","source_type":"official","org":"国家统计局","language":"zh","category":"财经市场","priority":2,"enabled":true,"editorial":"official","market":true,"adapter":"statistics"},
+    "ecbwire": {"kind":"news","label":"European Central Bank","url":"https://www.ecb.europa.eu/rss/press.html","delay":5,"date":"RSS/Atom UTC","weight":1,"timeout":12,"retries":1,"homepage":"https://www.ecb.europa.eu/","source_type":"official","org":"ECB","language":"en","category":"财经市场","priority":2,"enabled":true,"editorial":"official","market":true},
+    "bocwire": {"kind":"news","label":"Bank of Canada","url":"https://www.bankofcanada.ca/content_type/press-releases/feed/","delay":4,"date":"RSS/Atom UTC","weight":1,"timeout":12,"retries":1,"homepage":"https://www.bankofcanada.ca/","source_type":"official","org":"Bank of Canada","language":"en","category":"财经市场","priority":2,"enabled":true,"editorial":"official","market":true},
+    "hkfinance": {"kind":"news","label":"香港財政司司長辦公室 · DATA.GOV.HK","url":"https://api.data.gov.hk/v1/pressrelease/search","delay":4,"date":"Release page, HKT","weight":1,"timeout":12,"retries":1,"homepage":"https://www.info.gov.hk/","source_type":"official","org":"香港財政司司長辦公室","language":"zh-Hant","category":"财经市场","priority":2,"enabled":true,"editorial":"official","market":true,"adapter":"hkfinance"},
+    "hktreasury": {"kind":"news","label":"香港財經事務及庫務局 · DATA.GOV.HK","url":"https://api.data.gov.hk/v1/pressrelease/search?official=sfst","delay":4,"date":"Release page, HKT","weight":1,"timeout":12,"retries":1,"homepage":"https://www.info.gov.hk/","source_type":"official","org":"香港財經事務及庫務局","language":"zh-Hant","category":"财经市场","priority":2,"enabled":true,"editorial":"official","market":true,"adapter":"hkfinance"},
     "fedwire": {
       "kind": "news",
       "label": "Federal Reserve Board",

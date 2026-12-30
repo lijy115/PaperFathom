@@ -158,32 +158,82 @@ def daily_counts(rows, day, health, task, resources, prior):
 
 
 # Preserve the adapter's request budget across all pages.
+def fair_windows(jobs, history, end, now):
+    """Serve one window per lane, with the least recently attempted lanes first."""
+    from collections import defaultdict
+    tickets={(x["topic"],*x["window"]):x for x in history}
+    lanes=defaultdict(list)
+    for job in jobs:
+        label,q,lo,hi,n,retry=job
+        old=tickets.get((label,str(lo),str(hi),n),{})
+        if old.get("retry") and now<datetime.fromisoformat(old["retry"]):
+            continue
+        lane=("fresh" if not retry else "trouble" if old.get("errors",0)>=3 else
+              "journal" if (q or "").startswith("ISSN ") else "conference" if label.startswith("target/")
+              else "recent" if (end-hi).days<=7 else "history")
+        rank=(old.get("tried") or "",old.get("since") or "",not n,lo,hi,label)
+        lanes[lane].append((rank,job))
+    for group in lanes.values():
+        group.sort(key=lambda pair:pair[0])
+    while lanes:
+        for lane in sorted(lanes,key=lambda name:(lanes[name][0][0],name)):
+            yield lane,lanes[lane].pop(0)[1]
+            if not lanes[lane]:
+                del lanes[lane]
+
+
 def resume(client, name, policy, queries, end):
     from .collector import collect
-    from datetime import date
-    if name=="crossref":
-        client.policy["pages"]=8
-        client.policy["page_size"]=250
-    jobs = []
-    terms = {k:q for k,q,*_ in queries if name!="epmc" or "Medical" in k}
+    from datetime import date, timezone
+    import time
+    terms={k:q for k,q,*_ in queries if name!="epmc" or "Medical" in k}
+    prior=policy.get("history",{}).get(name,{})
+    saved={(item["topic"],*item["window"]):item for item in prior.get("queue",[])}
+    jobs=[]
     for (src,label),windows in policy.get("catchup",{}).items():
-        if src != name:
-            continue
-        query = label if name=="arxiv" and label=="category/cs.CV" else terms.get(label)
-        if label.startswith("target/"):
-            query = policy["venue_queries"].get(label.split("/")[1])
-        if name!="hf" and not query:
+        if src!=name:
             continue
         for lo,hi,cursor in windows:
-            jobs.append((label,query,date.fromisoformat(lo),date.fromisoformat(hi),cursor,True))
-    if policy["supplement"][name]=="fresh" or not jobs:
+            query=saved.get((label,lo,hi,cursor),{}).get("query") or terms.get(label)
+            if name=="arxiv" and label=="category/cs.CV":
+                query=label
+            if not query and label.startswith("target/"):
+                query=policy["venue_queries"].get(label.split("/")[1])
+            if name=="hf" or query:
+                jobs.append((label,query,date.fromisoformat(lo),date.fromisoformat(hi),cursor,True))
+    if policy["supplement"][name]=="fresh" or not jobs or policy.get("include_delta"):
         if name=="hf":
             jobs.append(("",None,end,end,0,False))
         else:
             jobs.extend((label,q,end,end,0,False) for label,q in terms.items())
-    jobs.sort(key=lambda j: (j[2]!=j[3],(j[3]-j[2]).days,j[0]))
-    return [(label or None,*collect(client,name,lo,hi,q,cursor,retry))
-            for label,q,lo,hi,cursor,retry in jobs[:policy["catchup_budget"]]]
+    now=datetime.now(timezone.utc)
+    result=[]
+    spent={}
+    limits=policy.get("lanes",{}) if name=="crossref" else {}
+    for lane,(label,q,lo,hi,cursor,retry) in fair_windows(jobs,prior.get("queue",[]),end,now):
+        if len(result)>=policy["catchup_budget"] or client and name in client.blocked:
+            break
+        count,seconds=spent.get(lane,(0,0))
+        bound=limits.get(lane)
+        if bound and (count>=bound[0] or seconds>=bound[1]):
+            continue
+        tick=time.monotonic()
+        if bound:
+            base=client.policy
+            client.policy=dict(base,request_budget=min(base["request_budget"],len(client.calls)+bound[0]-count),
+                               time_budget=min(base["time_budget"],tick-client.started+bound[1]-seconds))
+        try:
+            rows,audit=collect(client,name,lo,hi,q,cursor,retry)
+        finally:
+            if bound:
+                client.policy=base
+        audit["lane"]=lane
+        spent[lane]=(count+len(audit.get("calls",[])),seconds+time.monotonic()-tick)
+        result.append((label or None,rows,audit))
+        if client and (len(client.calls)>=policy["request_budget"] or
+                       time.monotonic()-client.started>=policy["time_budget"]):
+            break
+    return result
 
 
 def receipt(status="unknown", stamp=None, previous=None, sources=None, **extra):
@@ -265,7 +315,7 @@ def tasks(health, old, rows, pulse, issues, specs):
         result[key] = record
     for key,kind in (("papers","paper"),("news","news")):
         group = {k:h for k,h in health.items() if specs.get(k,{}).get("kind")==kind and
-                 (kind=="news" or k in CORE)}
+                 (kind=="news" or k in CORE) and h.get("ingestion_mode") not in ("recovery","backfill")}
         if not group:
             continue
         stamp = max(h["checked_at"] for h in group.values())

@@ -1,0 +1,186 @@
+"""Evidence for polling and coverage-aware scheduling. No transport or model payloads."""
+import json
+import os
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+
+from .ai import read_checked, write_checked
+from .catalog import connect
+from .classifier import ROOT, load_rules
+from .digest import CN
+from .health import CORE, due
+from .news import instant
+
+
+def plan(meta, specs, at, slot):
+    """A cron string is a trigger, not proof that an earlier slot was served."""
+    health=meta["health"]
+    local=at.astimezone(CN)
+    primary=local.replace(hour=6,minute=17,second=0,microsecond=0)
+    if local<primary:
+        primary-=timedelta(days=1)
+    def overdue(key, minutes):
+        h=health.get(key,{})
+        return (not h.get("next_retry") or instant(h["next_retry"])<=at) and (
+            h.get("ingestion_mode") in ("backfill","recovery") or
+            not h.get("last_success") or at-instant(h["last_success"])>=timedelta(minutes=minutes))
+    main=max((instant(health[k]["primary_at"]) for k in CORE if health.get(k,{}).get("primary_at")),default=None)
+    if not main:
+        checks=[instant(health[k]["last_success"]) for k in CORE if health.get(k,{}).get("last_success")]
+        main=min(checks) if len(checks)==len(CORE) else None
+    missing=not main or main<primary
+    pending=due(health,at,True)
+    is_paper=slot.startswith("17 ")
+    full=slot.startswith("41 ")
+    light=slot.startswith("11 ")
+    tiers={1:35,2:70}
+    expired=[k for k,v in specs.items() if v["kind"]=="news" and v.get("enabled",True)
+             and overdue(k,tiers.get(v.get("priority",2),70))]
+    older=[k for k in pending if not health.get(k,{}).get("checked_at")
+           or at-instant(health[k]["checked_at"])>=timedelta(minutes=50)]
+    extra=any(k in health and (overdue(k,1440) or (health[k].get("gaps") and overdue(k,30)))
+              for k in ("biorxiv","medrxiv"))
+    papers="none"
+    if missing:
+        papers="primary"
+    elif pending and (is_paper or older):
+        papers="retry"
+    elif (is_paper or any(overdue(k,360) for k in CORE)) and due(health,at):
+        papers="delta"
+    news=("none" if papers=="primary" else "full" if full or any(
+        specs[k].get("priority",2)!=1 for k in expired) else "light" if light or expired else "none")
+    daily=meta.get("tasks",{}).get("daily",{})
+    digest=(daily.get("status") in ("failed","unknown","waiting") or
+            not daily.get("finished_at") or instant(daily["finished_at"])<primary)
+    return dict(papers=papers,news=news,editions=papers=="primary" or extra,
+                digest=digest,overdue=len(expired),pending=len(pending),
+                market_due=sum(bool(specs[k].get("market")) for k in expired))
+
+
+def sample(health, run, mode="incremental", planned=None):
+    """Count attempted requests separately from success, 304 and zero kept."""
+    feeds={k:h for k,h in health.items() if h.get("feed_url")}
+    attempted=[h for h in feeds.values() if h.get("requests")]
+    if not attempted:
+        return
+    passed=[h for h in attempted if h["statuses"].get("ok") or h["statuses"].get("unchanged")]
+    unchanged=sum(bool(h["statuses"].get("unchanged")) for h in passed)
+    added=sum(h.get("added",0) for h in passed)
+    partial=[h for h in attempted if h["statuses"].get("partial") and not h["statuses"].get("ok")]
+    failures=len(attempted)-len(passed)-len(partial)
+    sampled=passed+partial
+    added+=sum(h.get("added",0) for h in partial)
+    backfill=sum(h.get("backfilled",0) for h in sampled)
+    stamp=max(h["checked_at"] for h in attempted)
+    planned=len(feeds) if planned is None else planned
+    success_hours={}
+    for h in passed:
+        slot=instant(h["checked_at"]).replace(minute=0,second=0,microsecond=0).isoformat()
+        success_hours[slot]=max(h["checked_at"],success_hours.get(slot,""))
+    return dict(at=stamp,run=str(run) if str(run).isdecimal() else None,mode=mode,
+                hour=instant(stamp).replace(minute=0,second=0,microsecond=0).isoformat(),
+                planned=planned,requested=len(attempted),partially_parsed=len(partial),
+                successful=len(passed),unchanged=unchanged,no_additions=sum(not h.get("added") for h in passed),
+                failed=failures,added=added-backfill,backfilled=backfill,successful_hours=sorted(success_hours.values()),
+                last_ok=max((h["checked_at"] for h in passed),default=None),
+                status="failed" if not sampled else "partial" if failures or partial or len(attempted)<planned
+                else "added" if added else "unchanged")
+
+
+def record(root=ROOT):
+    folder=root/"data"
+    dest=folder/"public/polling.json"
+    data=read_checked(dest)
+    run=os.getenv("GITHUB_RUN_ID","")
+    with closing(connect(folder/"paperfathom.sqlite3")) as db:
+        for batch,raw in db.execute("SELECT batch,health FROM runs WHERE batch!='restored' ORDER BY stamp"):
+            health=json.loads(raw)
+            feeds=[h for h in health.values() if h.get("feed_url")]
+            if not feeds:
+                continue
+            point=sample(health,run,feeds[0].get("ingestion_mode","incremental"),feeds[0].get("planned"))
+            if not point:
+                continue
+            data[batch]=point
+            print("Polling receipt",json.dumps(point,sort_keys=True))
+    if data:
+        cutoff=max(instant(x["at"]) for x in data.values())-timedelta(days=31)
+        write_checked(dest,{k:v for k,v in data.items() if instant(v["at"])>=cutoff})
+
+
+def sampling(meta, prior, folder, specs):
+    at=instant(meta["stamp"])
+    def recent(value,seconds=90000):
+        return value and 0<=(at-instant(value)).total_seconds()<seconds
+    hours=set(prior.get("news_hours",[]))
+    for name,h in meta["health"].items():
+        if (specs.get(name,{}).get("kind")=="news" and h.get("last_success")
+                and h.get("ingestion_mode") not in ("backfill","recovery")):
+            hours.add(h["last_success"])
+    polls=read_checked(folder/"public/polling.json")
+    for point in polls.values():
+        if point["mode"] not in ("backfill","recovery") and point["successful"] and point.get("last_ok"):
+            hours.update(point.get("successful_hours") or [point["last_ok"]])
+    meta["news_hours"]=sorted(t for t in hours if recent(t))
+    start=at-timedelta(hours=24)
+    return 24-len({min(23,int((instant(t)-start).total_seconds()//3600)) for t in hours if start<=instant(t)<=at})
+
+
+def coverage(meta, reports, rules, missing):
+    specs=rules["sources"]
+    health=meta["health"]
+    feeds={k:h for k,h in health.items() if specs["sources"].get(k,{}).get("kind")=="news"}
+    for k,h in feeds.items():
+        rows=[r for r in reports if k in r.get("sources",[])]
+        h.update(readable=len({r["event"] for r in rows if r.get("eligible")}),
+                 pending_briefs=sum(r.get("news_level")=="E0" for r in rows))
+    bad=[k for k,h in feeds.items() if h.get("errors") or h.get("failures")]
+    no_sample=[k for k,v in specs["sources"].items() if v["kind"]=="news" and v.get("enabled",True)
+               and (k not in feeds or not feeds[k].get("last_success"))]
+    queue=health.get("crossref",{}).get("queue",[])
+    journals=sum(e["topic"].startswith("target/") and e["topic"].split("/")[1] in rules["watchlist"]["issn"] for e in queue)
+    meta["coverage"]=dict(core_windows=meta["gaps"],journal_windows=journals,
+        preprint_windows=sum(health.get(k,{}).get("gaps",0) for k in specs["preprints"]),
+        directories_pending=sum(not health.get(k,{}).get("directory_complete") for k in specs["directories"]),
+        unverified_news=len(no_sample),failed_news=len(bad),failed_markets=sum(bool(specs["sources"][k].get("market")) for k in bad),
+        missing_briefs=sum(r.get("news_level")=="E0" for r in reports),
+        review_pending=sum(r.get("news_level")=="E0" and r.get("check",{}).get("result")=="material" for r in reports),
+        missing_hours=missing)
+
+
+def can_skip(meta, health, stamp, rows, window):
+    if (not health or stamp[:10]!=meta["stamp"][:10] or
+        not all(h["statuses"].get("unchanged") or (h["statuses"].get("ok") and
+                not h.get("added") and not h.get("changed") and not h.get("limited")
+                and not h.get("errors") and not h.get("replay_from") and
+                (not h.get("kept") or "added" in h and "changed" in h)) for h in health.values())):
+        return False
+    now=instant(stamp)
+    return not any(r.get("kind")=="news" and r.get("eligible") and r.get("heat",{}).get(str(window)) is not None
+                   and (now-instant(r["event_at"])).total_seconds()>=window*3600 for r in rows)
+
+
+if __name__=="__main__":
+    import sys
+    folder=ROOT/"data/public"
+    if sys.argv[1]=="poll":
+        record()
+    elif sys.argv[1]=="plan":
+        config=load_rules()["sources"]
+        specs=config["sources"]|config["daily_feeds"]|config["extensions"]
+        result=plan(json.loads((folder/"coverage.json").read_bytes())["meta"],specs,
+                    datetime.now(timezone.utc),os.environ["PF_SLOT"])
+        for key,value in result.items():
+            print(key+"="+str(value).lower())
+    elif sys.argv[1]=="skip":
+        with closing(connect(ROOT/"data/paperfathom.sqlite3")) as db:
+            stamp,raw=db.execute("SELECT stamp,health FROM runs ORDER BY stamp DESC,rowid DESC LIMIT 1").fetchone()
+        rows=(json.loads(line) for file in folder.glob("*.jsonl") for line in file.read_bytes().splitlines())
+        meta=json.loads((folder/"coverage.json").read_bytes())["meta"]
+        receipt=os.getenv("PF_VERIFIED","").split(",")
+        if (len(receipt)==2 and receipt[0].isdecimal() and instant(receipt[1])>=instant(meta["stamp"])
+                and (folder/"usage.json").exists() and can_skip(meta,json.loads(raw),stamp,rows,
+                    load_rules()["scoring"]["news"]["window_hours"])):
+            print("unchanged=true")
+    else:
+        raise SystemExit("unknown check")

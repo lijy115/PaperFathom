@@ -116,7 +116,8 @@ def main():
         from collections import Counter
         print("Feed outcomes",dict(Counter(a["status"] for a in meta["audits"])))
     else:
-        print(json.dumps(meta["health"], ensure_ascii=False))
+        print(json.dumps({k:{field:h[field] for field in ("state","returned","added","requests","gaps","errors")
+                             if field in h} for k,h in meta["health"].items()},ensure_ascii=False))
     print(json.dumps(meta["totals"], ensure_ascii=False))
     if args.action in ("news","supplement") and not any(a["status"] in ("ok","unchanged") for a in meta["audits"]):
         from .pipeline import isolated_failure

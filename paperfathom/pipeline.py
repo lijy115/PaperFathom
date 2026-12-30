@@ -61,7 +61,7 @@ def inspect_file(name, data):
 
 
 def scan_database(path):
-    with closing(sqlite3.connect(path.as_uri()+"?mode=ro", uri=True)) as db:
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)) as db:
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",) or db.execute(
                 "PRAGMA foreign_key_check").fetchone():
             raise ValueError("database integrity")
@@ -224,6 +224,8 @@ def by_source(args):
     if policy.get("incremental"):
         size = policy["sources"][name].get("batch_size",policy["page_size"])
         policy = dict(policy,page_size=size)
+        if name=="crossref" and not policy.get("supplement"):
+            policy.update(request_budget=64,time_budget=480)
     client = Client(policy)
     kind = policy["sources"][name]["kind"]
     if policy.get("supplement",{}).get(name) in ("retry","fresh"):
@@ -244,9 +246,9 @@ def by_source(args):
     if policy.get("targets_only") and name=="pubmed":
         queries=[]
     if policy.get("targets_only") and name=="crossref":
-        # Resume small windows first. Keep the request budget separate from the two venue queries.
+        # Keep the history budget separate from current venue queries.
         pending=[(label,q,w) for label,q,*_ in queries for w in policy.get("catchup",{}).get((name,label),[])]
-        queued=sorted(pending,key=lambda x:(x[2][0]!=x[2][1],x[2][0],x[2][2],x[0]))[:4]
+        queued=sorted(pending,key=lambda x:(x[2][0],x[2][2],x[0]))[:4]
         queries=[]
     else:
         queued=[]
@@ -269,7 +271,7 @@ def by_source(args):
         result.append((label,*collect(client,name,date.fromisoformat(l),date.fromisoformat(r),query,n,bool(window))))
     if name=="crossref" and policy.get("incremental") and policy.get("targets"):
         # One independent journal window and one conference backlog per update.
-        special=Client(dict(policy,pages=1,page_size=policy["targeted"]["page"],request_budget=7,time_budget=90))
+        special=Client(dict(policy,pages=3,page_size=policy["targeted"]["page"],request_budget=15,time_budget=160))
         special.next_time=client.next_time
         special.blocked=client.blocked
         for label, query, left, right in policy["targets"]:
@@ -316,7 +318,19 @@ def screen(groups, rules):
         index = len(audits)
         audit.update(topic=label, kept=0, rejected=Counter())
         audits.append(audit)
+        venues={}
         for item in items:
+            if (label or "").startswith("target/") and item.get("type")=="proceedings-article":
+                # The same identity check would reject this entire unrelated container.
+                from .quality import identify
+                signature=(item.get("venue"),tuple(item.get("issn") or ()))
+                if signature not in venues:
+                    candidate=dict(item,status="published")
+                    identify(candidate,rules["watchlist"])
+                    venues[signature]=candidate.get("venue_code")==label.split("/")[1]
+                if not venues[signature]:
+                    audit["rejected"]["other_container"]+=1
+                    continue
             # Reject unsafe upstream records before they can reach a dump, DB or public log.
             try:
                 inspect_text(json.dumps(item,ensure_ascii=False))
@@ -507,7 +521,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         with closing(sqlite3.connect(path)) as old:
             if old.execute("PRAGMA user_version").fetchone()[0] < 2:
                 snapshot(root)
-        if days == 7:
+        if days == 7 or supplement:
             with closing(connect(path)) as current:
                 policy["catchup"] = pending(current)
                 policy["last_ok"] = {(s,t):d for s,t,d in current.execute("SELECT source,topic,last_ok FROM checkpoints")}
@@ -526,11 +540,13 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
                 for k,v in json.loads(h).items():
                     history.setdefault(k,v)
         plan = due(history,now,supplement=="retry")
+        if "crossref" in plan:
+            policy.update(request_budget=84,time_budget=640,catchup_budget=36)
         print("Checkpoint plan",plan)
         if not plan:
             return None,None
         watch=rules["watchlist"]
-        policy.update(supplement=plan,venue_queries={
+        policy.update(history=history,include_delta=supplement=="delta",supplement=plan,venue_queries={
             **{k:"ISSN "+v[0] for k,v in watch["issn"].items()},
             **{x[0]:"CONF "+x[1] for x in watch["conference_identity"]}})
         policy["sources"]={k:policy["sources"][k] for k in plan}
@@ -544,17 +560,33 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         policy["clinical"]=("target/"+name,"ISSN "+rules["watchlist"]["issn"][name][0])
     from .collector import prepare_feeds, feed_health
     if daily or news_only:
+        light=os.getenv("PF_NEWS_LIGHT")=="1"
+        mode=os.getenv("PF_NEWS_MODE") or ("live" if light else "incremental")
+        if mode not in ("live","incremental","backfill","recovery"):
+            raise ValueError("unknown news mode")
+        policy["planned"]=sum(spec["kind"]=="news" and spec.get("enabled",True) and
+                              (not light or spec.get("priority",2)==1) for spec in policy["sources"].values())
+        policy["news_mode"]=mode
         with closing(connect(path)) as old:
-            prepare_feeds(policy,old,now,light=os.getenv("PF_NEWS_LIGHT")=="1")
+            prepare_feeds(policy,old,now,light=light)
     if not policy["sources"]:
         return None,None
     config = [(k, policy, rules["keywords"]["queries"], end, days) for k in policy["sources"]]
     with ThreadPoolExecutor(max_workers=min(6, len(config))) as pool:
         # Keep release feeds on the same GitHub host sequential.
-        direct=[job for job in config if not policy["sources"][job[0]].get("release")]
+        direct=[job for job in config if not policy["sources"][job[0]].get("release")
+                and policy["sources"][job[0]].get("adapter")!="hkfinance"]
         groups = [g for group in pool.map(fetch, direct) for g in group]
+        fiscal=False
         for job in config:
-            if policy["sources"][job[0]].get("release"):
+            spec=policy["sources"][job[0]]
+            if spec.get("adapter")=="hkfinance":
+                if fiscal:
+                    import time
+                    time.sleep(spec["delay"])
+                fiscal=True
+                groups.extend(fetch(job))
+            elif spec.get("release"):
                 groups.extend(fetch(job))
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     audits, selected, mentions = screen(groups, rules)
@@ -578,7 +610,14 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
                                   warning_counts=Counter(w for x in scans for w in x.get("warnings",[])
                                                         if w in ("short page","missing title or link","unknown publication date")),
                                   quarantined=sum(x["rejected"].get("unsafe_metadata",0) for x in scans))
-            feed_health(policy,source,scans,stamp,health[source])
+            state=health[source]
+            feed_health(policy,source,scans,stamp,state)
+            if policy["sources"][source]["kind"]=="news":
+                state.update(planned=policy.get("planned"),ingestion_mode=policy.get("news_mode","incremental"),
+                             backfilled=sum(r["first_seen_at"]==stamp and r.get("backfill",False)
+                                            and r["id"] in state["identified"] for r in news))
+            elif daily and not supplement and not targets_only and state["statuses"].get("ok"):
+                state["primary_at"]=stamp
         meta = dict(version=(root / "VERSION").read_text().strip(), schema=1, collected_at=stamp,
                     started_at=now.isoformat(timespec="seconds"), batch=dest.name,
                     rule_versions={k: v["version"] for k,v in rules.items()},

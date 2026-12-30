@@ -74,7 +74,9 @@ def validate(r):
     _require(src["sources"].keys() >= limits.keys() and len(src["sources"]) >= 6, "sources")
     for name, spec in {**src["sources"], **src.get("daily_feeds",{}), **src.get("extensions",{}),**src.get("preprints",{})}.items():
         url = urlsplit(spec["url"])
-        _require(url.scheme == "https" and url.hostname and not url.username and not url.query
+        treasury=(name=="hktreasury" and spec.get("adapter")=="hkfinance" and
+                  spec["url"]=="https://api.data.gov.hk/v1/pressrelease/search?official=sfst")
+        _require(url.scheme == "https" and url.hostname and not url.username and (not url.query or treasury)
                  and not url.fragment and spec["delay"] >= limits.get(name, 1)
                  and spec["kind"] == ("paper" if name in limits or name=="epmc" or name in src.get("preprints",{}) else "news")
                  and spec["label"] and spec["date"] and spec["weight"] > 0, "source policy")

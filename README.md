@@ -32,6 +32,8 @@ The build renders the public panels from existing news and issue records. Readin
 
 [Markets](https://lijy115.github.io/PaperFathom/trending/?desk=%E8%B4%A2%E7%BB%8F%E5%B8%82%E5%9C%BA) includes financial news from technology publishers and selected official releases from the [Federal Reserve Board](https://www.federalreserve.gov/feeds/feeds.htm), [SEC](https://www.sec.gov/about/rss-feeds), and the [Hong Kong SAR Government Information Services Department via DATA.GOV.HK](https://data.gov.hk/en-data/dataset/hk-isd-gnmis-gnmis). Access is subject to each publisher's terms, including [Hong Kong open data terms](https://data.gov.hk/en/terms-and-conditions). A configured endpoint may have no usable stories. This is an attributed news service, without a live price feed, trading signals or investment advice.
 
+Additional market sources cover the [National Bureau of Statistics of China](https://www.stats.gov.cn/sj/zxfb/), Hong Kong's [Financial Secretary and Secretary for Financial Services and the Treasury](https://data.gov.hk/en-data/dataset/hk-dpo-datagovhk1-pressrelease-search), the [European Central Bank](https://www.ecb.europa.eu/home/html/rss.en.html) and the [Bank of Canada](https://www.bankofcanada.ca/press/press-releases/). The statistics and Hong Kong adapters verify release times against official announcements. This selection does not cover every issuer or exchange.
+
 Each article retains its own ID. The event index compares canonical references, organizations, named entities, versions, actions and timing. A constrained semantic review checks ambiguous pairs. Reposts share an evidence chain. A later report only advances the timeline when it documents a change. The ranking separates coverage, velocity, source type, progress, community attention, research relevance and platform diversity. It decays with time. Missing samples remain gaps.
 
 ## AI analysis
@@ -101,6 +103,14 @@ The [matrix](https://lijy115.github.io/PaperFathom/papers/?mode=matrix) spans te
 - Public feeds include Microsoft Research, Google Research, Google DeepMind, MIT News, NASA Earth, Hugging Face, OpenAI, NVIDIA, GitHub Blog, AWS Machine Learning and IEEE Spectrum. Headlines link to the original publisher. A vendor announcement is a first-party claim.
 - Trending samples [GitHub](https://docs.github.com/en/rest/search/search), [Hugging Face](https://huggingface.co/docs/hub/api) and [Hacker News](https://github.com/HackerNews/API). X and Reddit remain disabled pending authorization. No private browser sessions are used.
 - GitHub stars, model likes and discussion points use separate scales. Popular results rotate between platforms. The window refers to observation time. A growth figure requires a comparable observation within three hours of the target interval. Missing measurements stay unknown. Rankings are independent of all platform charts.
+
+### Reading collection evidence
+
+[Source health](https://lijy115.github.io/PaperFathom/thanks/) distinguishes paper search intervals, preprint pages, unfinished proceedings, failed feeds, missing briefs and unsampled hours. Journal intervals form part of core searches. Financial channels also count toward all news endpoints. These totals overlap.
+
+- Crossref receipts record query fingerprints, dates, pages and distinct DOI counts. Within a run the collector follows short-lived cursors. On interruption it replays the saved interval and reconciles identifiers. Stalled pages and changing totals require a fresh check.
+- A directory report distinguishes listed items, in-scope candidates, matched identities, exclusions, duplicates, failures and indexed papers. Completion applies to one listing revision and scope. Changed lists are reconciled by stable ID.
+- A successful poll can find zero new stories. A feed slice cannot establish exhaustive historical coverage. Historical imports can extend the archive. A repaired brief alone cannot earn live attention. Corrected and withdrawn stories remain subject to review.
 
 The source counter uses the same registry for both totals. Reference checks are shown separately on the credits page. A bounded Crossref expansion checks up to four metadata requests per daily run. Deposited reference DOIs establish citation direction. Author and affiliation matches are discovery hints only. The scheduled collection, manual connections check, news refresh and budgeted reviews keep separate checkpoints.
 
@@ -233,6 +243,12 @@ python -m paperfathom publish
 
 The daily run also checks preprint server windows and rotates outstanding DOI lookups. Use the optional `editions` input for an isolated metadata pass. Each build verifies disjoint ID sets and their union before deployment. Exact DOI evidence and confirmed proceedings take precedence over title similarity. The editor runs in the protected paper-processing slots. Its cache key covers the date, model, workflow revision and selected evidence. The optional `compose` input requests only a digest edit when used with collection and other analysis off. Collection runs without model credentials. A separate trusted step edits changed material after a full feed check. Use the manual news analysis option for bounded archive recovery. For manual rebuilds choose `collect=false` and `analysis=off_mode`. Use `trending_only` for an isolated community run, `news_only` for feeds or `papers_only` for paper retrieval. Metered modes are reserved for trusted maintainers. The concurrency group serializes updates and the remote data revision is checked before persistence.
 
+### Recovering missed work
+
+Scheduled jobs inspect the actual checkpoints and last successful observations across day boundaries. A serialized queue and remote head checks guard publication. A small checksummed polling record survives unchanged runs. Skipping a priority deployment requires a verified previous deployment and a check for expired stories.
+
+For archival ingestion set `collect=false`, `news_only=true` and `historical_news=true`. Choose `analysis=off_mode` for metadata only. For a bounded repair of missing briefs combine `analysis=news` with `briefs_only=true` on trusted main. Provider limits, metered quotas and editorial checks still apply. Only previously public readings enter the separate, checksummed revision history in the data branch. Raw extracts stay private.
+
 ## Deployment
 
 GitHub Pages uses the Actions build source. A fresh runner restores [public-data](https://github.com/lijy115/PaperFathom/tree/public-data), validates checksums and identities, stages a complete site, then uploads only the validated publication tree. A manual `restore_revision` takes a full ancestor commit ID for a read-only recovery deployment. It preserves branch history. The hosted workflow is restricted to the official repository. Forks should review all repository, base URL, permission and budget settings before deploying.
@@ -255,6 +271,8 @@ Run `python -m unittest discover -s tests`, `python -m paperfathom verify` and `
 
 ## Release notes
 
+V2.6.0 records verified collection progress, resumes incomplete paper searches, expands financial coverage and protects the trailing 24-hour ranking during historical recovery.
+
 V2.5.1 adds a compact timeline and five contextual panels to [Live Feed](https://lijy115.github.io/PaperFathom/trending/). Its responsive layout is confined to that view.
 
 V2.5.0 ships complete first views, fast internal navigation and scoped data loading. Every new public engineering document, filename, release note and Conventional Commit uses English. Bilingual interface labels and original source languages are retained. See [the project guidelines](AGENTS.md) and the [version history](CHANGELOG.md).
@@ -263,4 +281,4 @@ V2.5.0 ships complete first views, fast internal navigation and scoped data load
 
 ## License
 
-Version **V2.5.1** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.
+Version **V2.6.0** · [Change history](CHANGELOG.md) · Original software is distributed under the [MIT License](LICENSE). Papers, news, repositories, model cards and third-party materials retain their respective rights and terms.

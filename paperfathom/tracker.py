@@ -1,6 +1,7 @@
 """Transactional catalog upgrades, change log and bounded catch-up queue."""
 import json
 from datetime import date, datetime, timedelta
+import hashlib
 from collections import Counter
 
 DDL = """
@@ -111,13 +112,15 @@ def remember(db, meta):
             exact = [a["start"],a["end"],a.get("offset",0)]
             if exact in queue:
                 queue.remove(exact)
-        if a["status"]=="ok" and not a["limited"] and not a.get("offset"):
+        if a["status"]=="ok" and not a["limited"] and (not a.get("offset") or a.get("walk")=="cursor"):
             queue = [w for gap in queue for w in subtract(gap,a["start"],a["end"])]
-        if a["status"] == "ok":
+        if a["status"] == "ok" and not a["limited"]:
             last = max(last or "", a["end"])
         if (a.get("query") or a["source"]=="hf") and (a["limited"] or a["status"] != "ok"):
             start, end = a["start"], a["end"]
             offset = a.get("offset", 0) + (a["returned"] if a["status"]=="ok" else 0)
+            if a.get("walk")=="cursor":
+                offset=max(a.get("offset",0),a.get("position",0))
             if start != end and a["limited"]:
                 left, right = date.fromisoformat(start), date.fromisoformat(end)
                 mid = left + (right-left)//2
@@ -132,6 +135,8 @@ def remember(db, meta):
     for source, status in meta["health"].items():
         keys = lambda p: {(t,*w) for (s,t),q in p.items() if source==s for w in q}
         old, new = keys(before), keys(backlog)
+        if previous.get(source,{}).get("primary_at"):
+            status.setdefault("primary_at",previous[source]["primary_at"])
         history = {(x["topic"], *x["window"]):x for x in previous.get(source,{}).get("queue",[])}
         queue = []
         for key in sorted(new):
@@ -145,10 +150,60 @@ def remember(db, meta):
             scan = attempted[-1] if attempted else {}
             reason = scan.get("error") or ("pagination" if scan.get("limited") else prior.get("reason","unknown"))
             inherited = any(t==topic and a<=left<=right<=b for t,a,b,o in old)
+            failures=prior.get("errors",0)+int(bool(scan) and scan["status"]!="ok")
+            retry=prior.get("retry")
+            if scan:
+                retry=None
+                if reason not in ("pagination","budget"):
+                    wait=max([c.get("retry_after",0) for c in scan.get("calls",[])]+[min(21600,150*2**min(8,failures))])
+                    retry=(datetime.fromisoformat(meta["collected_at"])+timedelta(seconds=wait)).isoformat()
             queue.append(dict(topic=topic,window=[left,right,cursor],reason=reason,
+                              retry=retry,query=scan.get("query") or prior.get("query"),
+                              parent=prior.get("parent") or prior.get("window") or [left,right,cursor],
                               since=prior.get("since") if inherited else meta["collected_at"],
                               tried=meta["collected_at"] if scan else prior.get("tried"),
-                              errors=prior.get("errors",0)+int(bool(scan) and scan["status"]!="ok")))
+                              errors=failures))
+        receipts=previous.get(source,{}).get("receipts",[])
+        if source in ("arxiv","hf","epmc","pubmed","crossref"):
+            scans=[a for a in meta["audits"] if a["source"]==source and not a.get("deferred")]
+            checked={(r["topic"],r["start"],r["end"]):r for r in receipts}
+            for a in scans:
+                if a["status"]!="ok" or a["limited"]:
+                    continue
+                key=(a.get("topic") or "",a["start"],a["end"])
+                proof={k:a[k] for k in ("offset","returned","total","kept","pages","position","receipt",
+                    "query_key","terminal","invalid_records") if k in a}
+                proof.setdefault("query_key",hashlib.sha256((a.get("query") or source).encode()).hexdigest())
+                checked[key]=dict(topic=key[0],start=key[1],end=key[2],at=a.get("completed_at") or meta["collected_at"],
+                                  requests=len(a.get("calls",[])),**proof)
+            # Keep venue history independently of the high-frequency rolling checks.
+            proofs=sorted(checked.values(),key=lambda item:item["at"])
+            status["receipts"]=([r for r in proofs if r["topic"].startswith("target/")][-768:]+
+                                [r for r in proofs if not r["topic"].startswith("target/")][-1000:])
+            topics={t for src,t in db.execute("SELECT source,topic FROM checkpoints WHERE source=?",(source,))
+                    if not t.startswith(("target/","category/"))}
+            # Latest proven date common to all regular queries. A newer partial
+            # scan overrides a prior success over the same unresolved interval.
+            days={t:set() for t in topics}
+            for row in proofs:
+                if row["topic"] not in days:
+                    continue
+                first,last=map(date.fromisoformat,(row["start"],row["end"]))
+                days[row["topic"]].update(first+timedelta(days=i) for i in range((last-first).days+1))
+            for t,left,right,_ in new:
+                if t in days:
+                    days[t]={d for d in days[t] if not left<=str(d)<=right}
+            common=set.intersection(*days.values()) if days else set()
+            status["last_complete"]=str(max(common)) if common else None
+            status["topic_through"]={t:str(max(days[t])) if days[t] else None for t in sorted(days)}
+        if status.get("ingestion_mode") in ("backfill","recovery") and status.get("feed_url"):
+            old_feed=previous.get(source,{})
+            status["prior_poll"]=old_feed.get("prior_poll") or {
+                k:old_feed[k] for k in ("last_success","last_parsed","last_attempt_at","checked_at","latest_add")
+                if k in old_feed}
+            status["history_check"]=dict(at=status.get("checked_at"),raw=status.get("parsed_count"),
+                earliest=status.get("earliest_visible"),latest=status.get("latest_content"),
+                range_count=status.get("returned"),added=status.get("added"),coverage="feed slice")
         status.update(gaps=len(new), queue=queue, created=len(new-old), retired=len(old-new),
                       resumed=sum(1 for a in meta["audits"] if a["source"]==source and a.get("resume")
                                   and a["status"]=="ok" and not a["limited"]))
@@ -193,6 +248,7 @@ def diagnostics(db, source, scans, stamp, batch):
                 repeat_rate=round(1-len(linked)/hits,4) if hits else None,
                 relevant_rate=round(sum(a.get("kept",0) for a in scans)/raw,4) if raw else None,
                 parse_errors=sum(a.get("error")=="parse" for a in scans),
+                rejected=dict(sum((Counter(a.get("rejected",{})) for a in scans),Counter())),
                 retry_after=max([c.get("retry_after",0) for c in calls]+[0]),
                 identified=dict(linked),checked_at=checked,last_success=max((a.get("completed_at",stamp) for a in ok),default=previous),
                 added=added,changed=changed,failures=streak,state=state,errors=errors,limited=limited,

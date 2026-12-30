@@ -376,6 +376,56 @@ def assign(reports,policy):
     return groups
 
 
+def archival(row):
+    return bool(row.get("backfill") or row.get("ingestion_mode") in ("backfill","recovery"))
+
+
+def layered_groups(reports, policy):
+    """Only attach historical evidence after resolving the independent live clusters."""
+    live=[r for r in reports if not archival(r)]
+    history=[r for r in reports if archival(r)]
+    if not history or not live:
+        return assign(reports,policy)
+    buckets=assign(live,policy)
+    past=assign(history,policy)
+    # Historical records must not bridge two live clusters, evict peers from
+    # their bounded retrieval buckets or win the first-copy decision.
+    owner={r["id"]:key for source in (buckets,past) for key,group in source.items() for r in group}
+    links=defaultdict(set)
+    urls=defaultdict(set)
+    features={r["id"]:_features(r,policy) for r in reports}
+    decisions={frozenset((x["left"],x["right"])):x for x in policy.get("semantic",[])}
+    for r in live:
+        urls[canonical(r["url"])].add(owner[r["id"]])
+    for key,items in past.items():
+        if key in buckets:
+            links[key].add(key)
+        for row in items:
+            links[key].update(urls.get(canonical(row["url"]),()))
+    for a,b,common,shared,ref,days in _pairs(reports,policy):
+        if archival(a["row"])==archival(b["row"]):
+            continue
+        left,right=a["row"]["id"],b["row"]["id"]
+        if _evidence(a,b,common,shared,ref,days,decisions.get(frozenset((left,right)))):
+            old,new=(left,right) if archival(a["row"]) else (right,left)
+            links[owner[old]].add(owner[new])
+    for key,items in past.items():
+        choices=links[key]
+        # Explicit editorial bindings have the same precedence as in assign().
+        # Never let a weaker model vote split an already reviewed group.
+        reviewed=key in buckets and all(features[x["id"]]["fixed"] and features[x["id"]]["key"]==key
+                                       for x in items) and any(features[x["id"]]["fixed"]
+                                       and features[x["id"]]["key"]==key for x in buckets[key])
+        target=key if reviewed else next(iter(choices)) if len(choices)==1 else None
+        if target and (reviewed or not any(_conflict(features[a["id"]],features[b["id"]]) or
+                decisions.get(frozenset((a["id"],b["id"])),{}).get("outcome")=="different"
+                for a in items for b in buckets[target] if not archival(b))):
+            buckets[target].extend(items)
+        else:
+            buckets[key if key not in buckets else key+":"+items[0]["id"]]=items
+    return buckets
+
+
 def ranking(rows,hours=24):
     """One entry per eligible event. Limit stand-alone market stories, never pad the chart."""
     pool=sorted((x for x in rows if x.get("eligible") and x.get("news_level")!="E0"
@@ -399,6 +449,8 @@ def ranking(rows,hours=24):
 
 
 def market_only(row):
+    if "live_market" in row:
+        return row["live_market"]
     tags=set(row.get("sections",[]))
     return "财经市场" in tags and tags<={"财经市场","产业动态"}
 
@@ -471,9 +523,11 @@ def group(reports, stamp, policy=None, community=()):
     policy = policy or {"windows":[24,72,168,720]}
     for row in reports:
         # A historical import is never new activity, even if its database id is new.
-        if row.get("first_seen_at") and (instant(row["first_seen_at"])-instant(row["published_at"])).total_seconds()>=86400:
+        if archival(row) or (row.get("first_seen_at") and
+                (instant(row["first_seen_at"])-instant(row["published_at"])).total_seconds()>=86400):
             row["backfill"]=True
-    buckets = assign(reports,policy)
+    buckets = layered_groups(reports,policy)
+    historical={r["id"] for r in reports if archival(r)}
     active_ids={"event-"+digest(k) for k in buckets}
     # If a historical cluster is split, map its permalink to the earliest surviving report.
     redirects={key:uid for key,uid in policy.get("legacy_events",{}).items() if key not in active_ids}
@@ -483,28 +537,37 @@ def group(reports, stamp, policy=None, community=()):
             if previous not in active_ids:
                 redirects.setdefault(previous,x["id"])
     notices = {}
+    bound_notices={}
+    binding=lambda x:policy.get("bindings",{}).get(x["id"],{}).get("key") or x.get("event_key")
     for x in reports:
         x.pop("event_notice",None)
         key,origin = identify(x)
+        if binding(x) and x.get("action") in ("withdrawal","correction"):
+            bound_notices.setdefault((origin,binding(x)),[]).append(x)
         if x.get("signal") and x.get("action") in ("withdrawal","correction"):
             notices.setdefault((origin,x["signal"]),[]).append(x)
     # Flag the linked release, never collapse different actions, dates or publishers.
     for x in reports:
-        if x.get("action")=="release" and x.get("signal"):
-            candidates=[n for n in notices.get((identify(x)[1],x["signal"]),[])
+        if x.get("action") not in ("withdrawal","correction") and (binding(x) or
+                x.get("action")=="release" and x.get("signal")):
+            origin=identify(x)[1]
+            linked=bound_notices.get((origin,binding(x)),[])+notices.get((origin,x.get("signal")),[])
+            candidates=[n for n in linked
                         if instant(n["published_at"])>=instant(x["published_at"])]
             if candidates:
                 x["event_notice"]=max(candidates,key=lambda n:instant(n["published_at"]))["id"]
     for key, entries in buckets.items():
-        entries.sort(key=lambda x:(instant(x["published_at"]),x["id"]))
+        entries.sort(key=lambda x:(archival(x),instant(x["published_at"]),x["id"]))
+        active=[x for x in entries if not archival(x)]
+        evidence=active or entries
         origins = {x["attribution"]["org"].casefold() for x in entries if not x["attribution"]["copy"]}
         for x in entries:
             x["attribution"]["role"]="repeat" if x["attribution"]["copy"] else x["attribution"]["role"]
         advances,seen_steps=[],set()
-        for x in entries:
+        for x in evidence:
             if x["action"]=="release" and not x["attribution"]["step"] and any(
                     other["action"]=="preview" and instant(other["published_at"])<instant(x["published_at"])
-                    for other in entries):
+                    for other in evidence):
                 x["attribution"]["step"]="release"
             step=x["attribution"]["step"] or (x["id"] if x.get("progress") and x.get("verified") else None)
             if step and not x["attribution"]["copy"] and step not in seen_steps:
@@ -516,7 +579,10 @@ def group(reports, stamp, policy=None, community=()):
         joined = [x for x in community if x.get("news") in member_ids or canonical(x["url"]) in event_refs]
         discussions = sorted({x["discussion"] for ev in joined for x in ev["items"] if x.get("discussion")})
         reaction = max([(x["parts"].get("growth") or 0)/20 for x in joined if x["current"]]+[min(1,len(discussions)/5)])
-        real=[x for x in advances if not x.get("backfill")]
+        live_refs={canonical(u) for r in active for u in (r["url"],r["attribution"]["reference"]) if u}
+        joined=[hit for hit in joined if not archival(hit) and hit.get("news") not in historical
+                and (hit.get("news") in member_ids or canonical(hit["url"]) in live_refs)]
+        real=[x for x in advances if not archival(x)]
         last = (real or entries[:1])[-1]
         hours = (instant(stamp)-instant(last["published_at"])).total_seconds()/3600
         disputed = any(x.get("action") in ("withdrawal","correction") or x.get("disputed") or x.get("withdrawn") for x in entries)
@@ -527,7 +593,7 @@ def group(reports, stamp, policy=None, community=()):
                 x["event_notice"]=warning
         record = dict(event="event-"+digest(key), reports=[x["id"] for x in entries],
                       chains=len(origins), event_at=last["published_at"], progress=bool(advances))
-        record.update(evidence_chains=len(refs) if refs else len(origins),latest_report=entries[-1]["published_at"], advances=[x["id"] for x in advances],
+        record.update(evidence_chains=len(refs) if refs else len(origins),latest_report=evidence[-1]["published_at"], advances=[x["id"] for x in advances],
                       discussions=discussions, publishers=len({u["sources"][0] if u.get("sources") else identify(u)[1] for u in entries}))
         aliases=sorted(k for k,uid in redirects.items() if uid in member_ids)
         if aliases:
@@ -542,19 +608,21 @@ def group(reports, stamp, policy=None, community=()):
             else:
                 activity=reaction
             if policy.get("balance"):
-                score,points,added=measure(entries,stamp,hours,w,advances,activity,policy["balance"])
+                score,points,added=measure(active,stamp,hours,w,real,activity,policy["balance"])
                 heat[str(w)]=None if disputed or last.get("backfill") else score
-                parts[str(w)]=dict(points=points,chains=len({r["attribution"]["org"].casefold() for r in entries
+                parts[str(w)]=dict(points=points,reports=sum(not r["attribution"]["copy"] and
+                    0<=(instant(stamp)-instant(r["published_at"])).total_seconds()<w*3600 for r in active),chains=len({r["attribution"]["org"].casefold() for r in entries
                     if not r["attribution"]["copy"] and not r.get("backfill")
                     and 0<=(instant(stamp)-instant(r["published_at"])).total_seconds()<w*3600}),hours=round(hours,2),rule=policy["revision"],added=added)
                 continue
-            independent = {identify(x)[1] for x in entries if
+            independent = {identify(x)[1] for x in active if not x["attribution"]["copy"] and
                            0 <= (instant(stamp)-instant(x["published_at"])).total_seconds() <= w*3600}
             parts[str(w)] = dict(chains=len(independent),hours=round(hours,2),rule=policy.get("revision","8.9-1"))
-            heat[str(w)] = None if disputed else attention(hours, w, len(independent),
+            heat[str(w)] = None if disputed or not independent else attention(hours, w, len(independent),
                                                          last.get("progress",0) if advances else 0,
                                                          weights=policy.get("weights"))
-        sample(entries,stamp,heat,len(origins),advances,discussions)
+        sample(evidence,stamp,heat,len({r["attribution"]["org"].casefold() for r in evidence
+               if not r["attribution"]["copy"]}),advances,{i["discussion"] for hit in joined for i in hit["items"] if i.get("discussion")})
         for x in entries:
             x.pop("event_aliases",None)
             x.update(record, heat=heat,heat_parts=parts)

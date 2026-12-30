@@ -146,7 +146,29 @@ def consolidate(db, selected, now, rules, batch=None):
         if evidence not in row["observations"]:
             row["observations"].append(evidence)
         if news:
-            row.update({k:v for k,v in item.items() if not k.startswith("_")})
+            mode=item.get("ingestion_mode","incremental")
+            if mode not in ("live","incremental","backfill","recovery"):
+                raise ValueError("unknown ingestion mode")
+            # A replay can restore evidence, never retime or relabel an existing report.
+            if history[uid] and mode in ("backfill","recovery"):
+                if item.get("abstract"):
+                    row["abstract"]=item["abstract"]
+                evidence["replay"]=True
+                continue
+            previous_mode=row.get("ingestion_mode")
+            original_backfill=row.get("backfill")
+            previous_date=row.get("published_at")
+            row.update({k:v for k,v in item.items() if not k.startswith("_") and
+                        k not in ("id","first_seen_at","collected_at","observations","matched_topics","event","reports")})
+            row["ingestion_mode"]=previous_mode or mode
+            if row["ingestion_mode"] in ("recovery","backfill"):
+                row["backfill"]=True
+            if previous_date:
+                row["published_at"]=previous_date
+                if original_backfill is None:
+                    row.pop("backfill",None)
+                else:
+                    row["backfill"]=original_backfill
             continue
         # Prefer the newest explicit arXiv version; keep alternate observations.
         newer = version and (not row.get("version") or int(version[1:]) > int(row["version"][1:]))
@@ -156,17 +178,21 @@ def consolidate(db, selected, now, rules, batch=None):
                 row[k] = item[k]
             elif k not in row or not row[k] or (newer and item.get(k) and k != "first_public_at"):
                 row[k] = item.get(k) or row.get(k)
+        if item.get("directory_proof") and not row.get("verification"):
+            row["verification"]=item["directory_proof"]
         if item.get("updates"):
             row["updates"] = item["updates"]
         if newer:
             row["version"] = version
         row.setdefault("version", None)
         row.update(doi=keys.get("doi"), arxiv_id=keys.get("arxiv"), pmid=keys.get("pmid"),
-                   kind="paper", evidence="E1" if row["abstract"] or row.get("index_hash") else "E0", grade="U",
+                   kind="paper", evidence="E1" if row["abstract"] or row.get("index_hash") or item.get("directory_proof") else "E0", grade="U",
                    last_substantive_update=row.get("last_substantive_update"), publication_status=None)
     for row in records.values():
         previous = history[row["id"]]
-        row.pop("_restored", None)
+        if not (previous.get("_restored") and row.get("kind")=="news" and
+                all(v.get("replay") for v in row["observations"])):
+            row.pop("_restored", None)
         if previous.get("evidence") == "E1" and not row.get("abstract"):
             row["evidence"] = "E1"
             row["preserve_labels"] = True

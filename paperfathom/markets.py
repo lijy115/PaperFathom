@@ -36,34 +36,50 @@ def admit(title,source):
         return any(rx.search(title) for rx in MARKET) and not re.search("致辭|答覆|講辭|每日本港|港匯指數",title)
     if source=="secwire":
         return bool(re.search(r"market|securities|rule|funds?|fraud|issuer|investor|trading|disclosure|exchange",title,re.I))
+    if source=="hktreasury":
+        return (bool(re.search("金融|上市|稅務|基金|銀行|證券|資本市場|虛擬資產|國債|交易所",title))
+                and not re.search("演講|發言全文|致辭|動議|記者會|訪問行程|答覆|立法會[一二三四五六七八九十]+題",title))
+    if source=="hkfinance":
+        return bool(re.search(r"經濟|金融|投資|股市|預算|資本|證券|基金|債券|市場|科技|融資|上市|稅務",title)) and not re.search(r"致辭|答覆|講辭|訪問行程|會見傳媒",title)
+    if source=="nbswire":
+        return bool(re.search(r"经济|价格|企业利润|增加值|生产总值|运行情况|居民收入|投资|工业|消费|PMI|就业|采购经理|能源|房地产|大宗|流通领域|景气指数",title))
+    if source=="ecbwire":
+        return bool(re.search(r"monetary|bank|interest rates?|policy|inflation|ECB|Eurosystem|payments|financial|wage|euro area",title,re.I))
+    if source=="bocwire":
+        return bool(re.search(r"policy rate|financial stability|rate decision|monetary|interest rates?|inflation|economic outlook",title,re.I))
     if source=="fedwire":
         return not re.search("termination|enforcement|meeting schedule|minutes of .*?meeting",title,re.I)
     return any(rx.search(title) for rx in MARKET)
+
+
+def classify_sections(r,sources):
+    fine=r.get("desk","")
+    material=" ".join(str(r.get(k) or "") for k in ("title","title_zh","brief","brief_en"))
+    hits=[(idx,key) for idx,key,expr in TOPICS if re.search(expr,material,re.I)]
+    tags={idx for idx,_ in hits}
+    dedicated=any(sources.get(k,{}).get("market") for k in r.get("sources",[]))
+    if dedicated or fine==SECTIONS[6]:
+        tags.add(6)
+    if fine in LEGACY and not (fine=="科研前沿" and (dedicated or tags and 4 not in tags)):
+        tags.add(LEGACY[fine])
+    if r.get("nature") in ("产品发布","产业动态"):
+        tags.add(5)
+    if r.get("nature") in ("开源发布","科研成果") and not dedicated:
+        tags.add(4)
+    if any(k=="财报与资本" for _,k in hits):
+        tags.add(5)
+    if not tags:
+        tags.add(LEGACY.get(fine,4))
+    first=6 if dedicated or 6 in tags and (fine==SECTIONS[6] or tags<={5,6}) else LEGACY.get(fine)
+    r["sections"]=[SECTIONS[i] for i in sorted(tags,key=lambda i:(i!=first,i))]
+    return fine,hits,tags
 
 
 def sections(rows,sources):
     """Always re-evaluate even restored reports. Event filters use the union of members."""
     by_id={r["id"]:r for r in rows}
     for r in rows:
-        fine=r.get("desk","")
-        material=" ".join(str(r.get(k) or "") for k in ("title","title_zh","brief","brief_en"))
-        hits=[(idx,key) for idx,key,expr in TOPICS if re.search(expr,material,re.I)]
-        tags={idx for idx,_ in hits}
-        dedicated=any(sources.get(k,{}).get("market") for k in r.get("sources",[]))
-        if dedicated or fine==SECTIONS[6]:
-            tags.add(6)
-        if fine in LEGACY and not (fine=="科研前沿" and (dedicated or tags and 4 not in tags)):
-            tags.add(LEGACY[fine])
-        if r.get("nature") in ("产品发布","产业动态"):
-            tags.add(5)
-        if r.get("nature") in ("开源发布","科研成果") and not dedicated:
-            tags.add(4)
-        if any(k=="财报与资本" for _,k in hits):
-            tags.add(5)
-        if not tags:
-            tags.add(LEGACY.get(fine,4))
-        first=6 if dedicated or 6 in tags and (fine==SECTIONS[6] or tags<={5,6}) else LEGACY.get(fine)
-        r["sections"]=[SECTIONS[i] for i in sorted(tags,key=lambda i:(i!=first,i))]
+        fine,hits,tags=classify_sections(r,sources)
         story=r.get("story",{})
         market=story.get("market",{})
         terms=[market[k] for k in ("companies","companies_en","industries","industries_en") if market.get(k)]
@@ -72,6 +88,18 @@ def sections(rows,sources):
             r["eligible"]=False
     for root in rows:
         if root["reports"][0]==root["id"]:
+            live=[by_id[k] for k in root["reports"] if not by_id[k].get("backfill")]
+            tags=set()
+            for x in live:
+                if x.get("check",{}).get("recovered") and not x.get("summary_from"):
+                    from .bulletin import classify
+                    raw=dict(title=x["title"],sources=x.get("sources",[]))
+                    classify(raw,sources.get((raw["sources"] or [""])[0],{}))
+                    classify_sections(raw,sources)
+                    tags.update(raw["sections"])
+                else:
+                    tags.update(x["sections"])
+            root["live_market"]=bool("财经市场" in tags and tags<={"财经市场","产业动态"})
             root["sections"]=list(dict.fromkeys(t for uid in root["reports"] for t in by_id[uid]["sections"]))
 
 

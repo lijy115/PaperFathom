@@ -21,7 +21,7 @@ from .news import group, related
 from .reading import cues, question, title_guide
 
 FIELDS = """record_type platform isbn edition_checked publication admission_hold linked_published linked_preprint linked_version_of version_of extension_of preprint_record publication_record id kind title authors institutions venue doi arxiv_id pmid connections openalex_id forum_id dblp_id first_public_at published_at
-publisher promoted first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update backfill category directions domains topics evidence""".split()
+publisher promoted first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update backfill ingestion_mode collected_at category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
 
@@ -51,6 +51,8 @@ def public_row(raw, rules):
         for key in ("story","check","verdicts","event_aliases","source_updated_at","signals","body_check","ai","material","baseline","ai_state","rechecked","proofread","second_opinion","study","qstudy","deep"):
             if key in raw:
                 row[key] = raw[key]
+        if raw.get("kind")=="news" and raw.get("collected_at"):
+            row["collected_at"]=raw["collected_at"]
         if raw.get("kind")=="news" and raw.get("references"):
             row["attribution"]=dict(row.get("attribution",{}),cited=list(dict.fromkeys(
                 row.get("attribution",{}).get("cited",[])+raw["references"]))[:12])
@@ -69,6 +71,7 @@ def public_row(raw, rules):
     row["date"] = local(row.get("first_public_at") or row.get("published_at"))
     row["changed"] = local(row.get("last_substantive_update"))
     if row["kind"] == "paper":
+        row.pop("collected_at",None)
         row["authors"] = [x for x in (raw.get("authors") or []) if x and not EMAIL.search(x)]
         row["institutions"] = [x for x in (raw.get("institutions") or []) if x and not EMAIL.search(x)]
         for name, host in [("repository","github.com"),("pdf","arxiv.org")]:
@@ -125,7 +128,7 @@ def apply_edit(row,edits):
 
 def validate_rows(rows):
     allowed = set(FIELDS) | set("""publisher_rule quartiles promoted url sources added date changed signals body_check quality reading_state display_title venue_kind venue_year proceedings presentation verification repository pdf models datasets facets focus
-        grade venue_code status versions event event_aliases source_updated_at event_notice reports chains event_at action signal heat_parts progress heat heat_history beats samples attribution advances evidence_chains discussions latest_report publishers assessment
+        grade venue_code status versions live_market event event_aliases source_updated_at event_notice reports chains event_at action signal heat_parts progress heat heat_history beats samples attribution advances evidence_chains discussions latest_report publishers assessment
         story check verdicts desk sections fine_tags nature news_level eligible title_en brief_en source_type summary_from question guided clues ai editorial rechecked proofread second_opinion study qstudy deep material transfer links baseline ai_state brief level reason translation repo_info primary cautions title_zh guide goal_terms track issn updates alerts cards cards_checked resource_changes""".split())
     notices={x["id"] for x in rows if x.get("kind")=="news" and x.get("action") in ("correction","withdrawal")}
     for row in rows:
@@ -242,6 +245,30 @@ def validate_rows(rows):
             if set(change)!={"url","action","at"} or not link(change["url"]):
                 raise ValueError("unsafe resource history")
         encode(row)
+
+
+def retain_analysis(path, prior, rows):
+    """Keep previously published readings bound to their original revision, off the hot path."""
+    from .ai import read_checked, write_checked
+    from .pipeline import inspect_text
+    records=read_checked(path)
+    current={r["id"]:r for r in rows}
+    changed=False
+    for old in prior:
+        row=current[old["id"]]
+        fields=("story",) if old["kind"]=="news" else ("ai","signals","study","qstudy","deep","editorial","material")
+        if not any(old.get(key) and old[key]!=row.get(key) for key in fields):
+            continue
+        # Store only public fields. Never copy private evidence or runner metadata.
+        keys=fields+("kind","id","title","version","doi","arxiv_id","title_zh","brief","event","reports","check")
+        saved={key:old[key] for key in keys if key in old}
+        digest=hashlib.sha256(encode(saved)).hexdigest()
+        if digest not in records:
+            inspect_text(encode(saved).decode())
+            records[digest]=saved
+            changed=True
+    if changed:
+        write_checked(path,records)
 
 
 def archive(path, rows, issues, checks, meta):
@@ -479,7 +506,7 @@ def views(site,catalog):
     featured = {r["id"]:r for r in papers[:6]+focus[:4]+picks[:5]+projects[:4]}
     shell = {k:v for k,v in catalog.items() if k not in ("rows","issues","meta","pulse")}
     meta = catalog["meta"]
-    health = {k:{n:x for n,x in h.items() if n not in ("queue","identified","validators","feed_url","homepage","display_name","source_id","organization","last_attempt_at","last_success_at","last_content_at","failure_count","next_retry_at")} for k,h in meta["health"].items()}
+    health = {k:{n:x for n,x in h.items() if n not in ("queue","identified","receipts","topic_through","history_check","prior_poll","rejected","validators","feed_url","homepage","display_name","source_id","organization","last_attempt_at","last_success_at","last_content_at","failure_count","next_retry_at")} for k,h in meta["health"].items()}
     meta={**meta,"counts":{k:v for k,v in meta.get("counts",{}).items() if k not in ("matches","observations")}}
     entries = resources(rows)
     from .static import collections
@@ -556,14 +583,16 @@ def views(site,catalog):
         lean={k:v for k,v in item.items() if k not in ("heat_history","heat_parts","samples","ai","story","check","verdicts")}
         if item.get("ai"):
             lean["ai"]={"prompt":item["ai"]["prompt"],"basis":item["ai"]["basis"]}
+        if item.get("check",{}).get("recovered"):
+            lean["recovered"]=True
         lean["samples"]=item.get("samples",[])[-2:]
         lean["heat_parts"]={k:v for k,v in item.get("heat_parts",{}).items() if k==str(meta.get("news_window",24))}
         headlines.append(lean)
     from .news import instant
     current={x["event"] for x in available if
              0<=(instant(meta["stamp"])-instant(x["event_at"])).total_seconds()<=30*86400}
-    keep=set("""id kind date title title_zh title_en brief brief_en url desk sections fine_tags backfill nature sources source_type
-                event event_at latest_report published_at reports advances heat chains evidence_chains
+    keep=set("""id kind date title title_zh title_en brief brief_en url desk sections fine_tags backfill recovered nature sources source_type
+                event event_at latest_report published_at reports advances heat chains evidence_chains live_market
                 discussions publishers progress samples beats eligible news_level summary_from event_aliases
                 category links action signal event_notice""".split())
     wire=[]
@@ -702,6 +731,12 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
         reports=[r for r in rows if r["kind"]=="news"]
         merge_cache(reports,read_checked(folder/"public"/"newsroom.json"))
         prepare(reports,policy)
+        # Score at publication even when this is an editorial or expiry-only run.
+        # Individual source timestamps and the observed sampling history never move.
+        from .news import instant
+        observed=os.getenv("PF_BUILD_AT") or stamp
+        if instant(observed)>instant(stamp):
+            stamp=observed
         group(reports,stamp,policy,community)
         promote(reports)
         from .markets import sections
@@ -747,7 +782,6 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                 counts=dict(counts,observations=observations)
             else:
                 previous={r["id"]:r for r in read_archive(folder/"public")[0]}
-        observed=os.getenv("PF_BUILD_AT") or stamp
         transitions(rows,previous,observed)
         for row in rows:
             old=previous.get(row["id"])
@@ -786,13 +820,14 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
         issues = list(reversed(list({x["day"]:x for x in revisions}.values())))
         checks = db.execute("SELECT * FROM checkpoints ORDER BY source,topic").fetchall()
         meta = dict(stamp=stamp, day=local(stamp), news_window=policy["window_hours"], health=health, gaps=sum(len(json.loads(x[3])) for x in checks))
-        # Successful collection receipts only. Never backfill missing polling windows.
-        from .news import instant
-        hours=set(prior_meta.get("news_hours",[]))
-        for key,h in health.items():
-            if rules["sources"]["sources"].get(key,{}).get("kind")=="news" and h.get("last_success"):
-                hours.add(h["last_success"])
-        meta["news_hours"]=sorted(x for x in hours if 0<=(instant(stamp)-instant(x)).total_seconds()<90000)
+        from .recovery import sampling, coverage
+        for key in rules["sources"]["directories"]:
+            if key in health:
+                ids=set(health[key].get("identified",{}))
+                if ids:
+                    health[key]["indexed_entries"]=sum(r["id"] in ids and formal(r) for r in rows)
+        missing=sampling(meta,prior_meta,folder,rules["sources"]["sources"])
+        coverage(meta,reports,rules,missing)
         meta["tasks"]=tasks(health,old_tasks,rows,pulse,issues,rules["sources"]["sources"])
         from .health import freshness
         meta.update(counts=counts,metrics_version=2,resource_dates=dates,
@@ -833,6 +868,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                                 for key in (r["event"],*r.get("event_aliases",[]))}
                     if permalinks(prior)-permalinks(rows):
                         raise ValueError("missing historical event permalink")
+                    retain_analysis(target/"readings.json",prior,rows)
                 archive(target, rows, revisions, checks, meta)
                 read_archive(target)
                 # The archive owns final results. Keep only not-yet-ingested cache records.

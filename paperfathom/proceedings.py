@@ -1,4 +1,5 @@
 """Bounded, title-first ingestion of official open conference directories."""
+import hashlib
 import html
 import json
 import re
@@ -86,7 +87,14 @@ def candidates(name,source,body):
 
 
 def read_page(item):
+    from .bulletin import robot_rules,read_public
+    policy,reason=robot_rules(urlsplit(item["url"]).hostname,read_public)
+    if reason or not policy.can_fetch("PaperFathom",item["url"]):
+        return
+    time.sleep(policy.crawl_delay("PaperFathom") or 0)
     body=download(item["url"])
+    if re.search(r"<meta[^>]+(?:noindex|noai|nosnippet)",body,re.I):
+        return
     title=re.search(r'<title[^>]*>(.*?)</title>',body,re.S|re.I)
     if not title or normalized(item["title"]) not in normalized(text(title[1])):
         return
@@ -230,68 +238,146 @@ def connections(root=ROOT,fetch=download):
         db.execute("INSERT INTO runs VALUES(?,?,?)",("connections-"+stamp,stamp,json.dumps(health)))
 
 
+def directory_snapshot(name, source, rules, body):
+    """Hash the source order separately from the scoped candidate population."""
+    rows=list(entries(name,source,body))
+    if not rows or any(not title or not authors or not url for title,authors,url,*_ in rows):
+        raise ValueError("incomplete directory metadata")
+    if len({x[2] for x in rows})!=len(rows):
+        raise ValueError("duplicate directory identifier")
+    revision=hashlib.sha256(json.dumps([(u,t) for t,a,u,*_ in rows]).encode()).hexdigest()
+    eligible=[item for item in candidates(name,dict(source,_rules=rules),body)
+              if (classify(item,rules) or {}).get("queries") or discovery(item,rules)]
+    return eligible,len(rows),revision
+
+
+def directory_owner(db,item):
+    """Match an existing exact authority ID, including deposited ACL identifiers."""
+    keys=list(identity(item)[0])
+    if urlsplit(item["url"]).hostname=="aclanthology.org":
+        suffix=urlsplit(item["url"]).path.strip("/")
+        if re.fullmatch(r"20\d\d\.[\w-]+\.[1-9]\d*",suffix):
+            keys.extend("doi:10.18653/"+prefix+suffix for prefix in ("v1/",""))
+    return {row[0] for key in keys for row in db.execute(
+        "SELECT id FROM aliases WHERE alias=?",("paper:"+key,))}
+
+
+def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,limit=None,
+                     evidence=None,metadata_checks=0):
+    """Resume by stable identity even when the upstream list has been reordered."""
+    if total<len(eligible) or total<=0:
+        raise ValueError("invalid directory count")
+    evidence=evidence or {}
+    identified=set()
+    failures=[]
+    enriched=0
+    unseen=[]
+    owners=[]
+    for i,item in enumerate(eligible):
+        found=directory_owner(db,item)
+        if len(found)>1:
+            failures.append(i)
+        elif found:
+            owner=next(iter(found))
+            identified.add(owner)
+            owners.append(owner)
+            proof=evidence.get(item["url"])
+            if proof:
+                if not re.fullmatch(r"[a-f0-9]{64}",proof["hash"]) or proof["count"]<150:
+                    raise ValueError("incomplete abstract receipt")
+                raw=json.loads(db.execute("SELECT payload FROM entries WHERE id=?",(owner,)).fetchone()[0])
+                if (raw.get("evidence")=="E0" and not raw.get("verification") and
+                        normalized(raw["title"])==normalized(item["title"])):
+                    # Keep the deposited identity and any analyses. This is an index receipt,
+                    # not a licence for storing the abstract or submitting it to a model.
+                    raw["verification"]=dict(via=[name],abstract_source=name,
+                                             fingerprint=proof["hash"],checked=proof["checked"][:10])
+                    raw["evidence"]="E1"
+                    if "_restored" in raw:
+                        raw["_restored"].update(verification=raw["verification"],evidence="E1")
+                    db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(raw),owner))
+                    enriched+=1
+        else:
+            unseen.append(i)
+    if old.get("directory_revision")==revision:
+        pos=old.get("next_position",0)
+        unseen.sort(key=lambda i:(i<pos,i))
+    chosen=unseen[:limit]
+    checks=0
+    selected=[]
+    for i in chosen:
+        item=dict(eligible[i])
+        proof=evidence.get(item["url"])
+        if proof and not item.get("abstract"):
+            if not re.fullmatch(r"[a-f0-9]{64}",proof["hash"]) or proof["count"]<150:
+                raise ValueError("incomplete abstract receipt")
+            item["directory_proof"]=dict(via=[name],abstract_source=name,
+                                         fingerprint=proof["hash"],checked=proof["checked"][:10])
+        elif not item.get("abstract") and checks<metadata_checks and name!="ijcai":
+            time.sleep(source["delay"])
+            checks+=1
+            try:
+                read_page(item)
+            except (HTTPException,OSError,ValueError):
+                failures.append(i)
+                continue
+        selected.append((item,source["venue"],i))
+    items,conflicts=consolidate(db,selected,stamp,rules)
+    failures.extend(c["audit"] for c in conflicts)
+    identified.update(r["id"] for r in items)
+    waiting=unseen[len(chosen):]+failures
+    complete=not waiting
+    new=sum(r["first_seen_at"]==stamp for r in items)
+    matched=len(eligible)-len(waiting)
+    admitted=sorted(identified)
+    position=waiting[0] if waiting else len(eligible)
+    return dict(directory_id=name,source_url=source["url"],directory_revision=revision,
+        directory_entries=total,candidate_entries=len(eligible),matched_entries=matched,
+        processed_entries=matched+len(failures),excluded_entries=total-len(eligible),
+        duplicate_entries=len(owners)+max(0,len(selected)-len(items)-len(conflicts)),
+        identified=admitted,failed_entries=len(failures),remaining_entries=len(waiting),
+        venue=source["venue"],year=source["year"],directory_complete=complete,
+        last_complete_at=stamp if complete else old.get("last_complete_at"),
+        last_success_at=stamp,checked_at=stamp,last_success=stamp,last_parsed=stamp,
+        latest_add=stamp if new else old.get("latest_add"),
+        statuses={"ok":1},position=position,next_position=position,returned=len(eligible),kept=len(items),
+        added=new,changed=len(items)-new+enriched,limited=int(not complete),requests=1+checks,
+        failures=0,errors={"candidate":len(failures)} if failures else {},
+        state="partial" if not complete else "normal" if items else "unchanged")
+
+
 def ingest(root=ROOT,all_sources=False):
     rules=load_rules(root)
-    now=datetime.now(timezone.utc)
-    stamp=now.isoformat(timespec="seconds")
+    stamp=datetime.now(timezone.utc).isoformat(timespec="seconds")
     dirs=rules["sources"]["directories"]
-    keys=list(dirs)
-    if not all_sources:
-        keys=[keys[now.toordinal()%len(keys)]]
     with closing(connect(root/"data/paperfathom.sqlite3")) as db, db:
-        rows=[json.loads(x[0]) for x in db.execute("SELECT payload FROM entries WHERE kind='paper'")]
-        identities={k for x in rows for k in identity(x)[0]}
-        health={}
+        history={}
         for (raw,) in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
             for name,state in json.loads(raw).items():
-                health.setdefault(name,state)
-        for name in keys:
-            source=dict(dirs[name],_rules=rules)
-            state=health.get(name,{})
-            checkpoint=state.get("position",0)
-            checked=0
-            eligible=[]
-            size=None
-            failed=False
+                history.setdefault(name,state)
+        def priority(key):
+            h=history.get(key,{})
+            return (bool(h.get("directory_complete")),h.get("checked_at") or "",key)
+        keys=sorted(dirs,key=priority)
+        health={}
+        for name in keys if all_sources else keys[:rules["sources"].get("directory_batch",2)]:
+            source=dirs[name]
+            old=history.get(name,{})
+            if health:
+                time.sleep(source["delay"])
             try:
-                body=download(source["url"])
-                size=sum(1 for _ in entries(name,source,body))
-                for item in candidates(name,source,body):
-                    if (classify(item,rules) or {}).get("queries") or discovery(item,rules):
-                        eligible.append(item)
-                if not eligible:
-                    raise ValueError("empty directory")
-                if checkpoint>=len(eligible):
-                    checkpoint=0
-            except (HTTPException,OSError,UnicodeError,ValueError):
-                failed=True
-            selected=[]
-            for item in eligible[checkpoint:checkpoint+12] if not failed else []:
-                checkpoint+=1
-                keys_now=set(identity(item)[0])
-                if keys_now & identities:
-                    continue
-                if not item["abstract"] and checked<1:
-                    time.sleep(source["delay"])
-                    checked+=1
-                    try:
-                        read_page(item)
-                    except (HTTPException,OSError,ValueError):
-                        checkpoint-=1
-                        break
-                identities.update(keys_now)
-                selected.append((item,source["venue"],len(selected)))
-                if len(selected)==(8 if source.get("parser") else 3):
-                    break
-            items,conflicts=consolidate(db,selected,stamp,rules)
-            health[name]=dict(checked_at=stamp,last_success=state.get("last_success") if failed else stamp,
-                directory_entries=size,venue=source["venue"],year=source["year"],directory_complete=False,
-                last_parsed=state.get("last_parsed") if failed else stamp,
-                latest_add=stamp if items else state.get("latest_add"),
-                statuses={"failed" if failed else "ok":1},position=checkpoint,returned=len(eligible),kept=len(items),
-                added=len(items),changed=0,limited=0,requests=1+checked,failures=int(failed),errors={},
-                state="unavailable" if failed else "normal" if items else "unchanged")
-            print("Directory",name,"matches",len(eligible),"retained",len(items),"position",checkpoint)
+                eligible,size,revision=directory_snapshot(name,source,rules,download(source["url"]))
+                if size<(old.get("directory_entries") or 0)*.9:
+                    raise ValueError("unexpected directory shrinkage")
+            except (HTTPException,OSError,UnicodeError,ValueError) as exc:
+                from .collector import category
+                health[name]=dict(old,checked_at=stamp,directory_complete=False,
+                    statuses={"failed":1},requests=1,added=0,changed=0,kept=0,
+                    failures=old.get("failures",0)+1,errors={category(exc):1},state="unavailable")
+                continue
+            health[name]=ingest_directory(db,name,source,rules,stamp,old,eligible,size,revision,
+                limit=rules["sources"].get("directory_candidates",40),metadata_checks=1)
+            print("Directory",name,"matches",len(eligible),"remaining",health[name]["remaining_entries"])
         db.execute("INSERT INTO runs VALUES(?,?,?)",("directories-"+stamp,stamp,json.dumps(health)))
 
 

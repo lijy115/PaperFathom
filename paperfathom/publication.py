@@ -267,6 +267,94 @@ def rxiv_entry(server,x):
                 version_at=stamp,kind="paper",institutions=[])
 
 
+def preprint_window(server, old, now, rules, *, pages=16, reader=None, sleep=time.sleep, through_day=None):
+    """Close unfinished intervals before advancing to a new overlapping date range."""
+    from datetime import date, timedelta
+    from .classifier import classify
+    from .collector import category, retry_seconds
+    from .pipeline import inspect_text
+    reader=reader or fetch
+    stamp=now.isoformat(timespec="seconds")
+    boundary=min(through_day or now.date(),now.date())
+    anchor=boundary-timedelta(days=2)
+    if old.get("through"):
+        anchor=min(anchor,date.fromisoformat(old["through"]))
+    elif old.get("last_success"):
+        anchor=min(anchor,datetime.fromisoformat(old["last_success"]).date()-timedelta(days=1))
+    start,end=old.get("window") or [str(anchor),str(boundary)]
+    if not start<=end<=str(boundary):
+        raise ValueError("invalid preprint interval")
+    pos=int(old.get("position",0))
+    total=old.get("total") if pos else None
+    last_page=old.get("page_hash") if pos else None
+    through=old.get("through")
+    receipts=list(old.get("receipts",[]))
+    items=[]
+    count=invalid=attempts=retry=0
+    err=None
+    for page in range(pages):
+        if page:
+            sleep(rules["sources"]["preprints"][server]["delay"])
+        attempts+=1
+        try:
+            response=reader(f"https://api.biorxiv.org/details/{server}/{start}/{end}/{pos}/json")
+            message=response["messages"][0]
+            entries=response["collection"]
+            if (message["status"]!="ok" or int(message["cursor"])!=pos or
+                    int(message["count"])!=len(entries) or message.get("interval",start+":"+end)!=start+":"+end):
+                raise ValueError("pagination mismatch")
+            current=int(message["total"])
+            if current<pos+len(entries) or not entries and pos<current:
+                raise ValueError("incomplete page")
+            if total is not None and current!=total:
+                # Index changed during a walk. Keep discoveries and recheck the whole interval.
+                pos,last_page,total=0,None,None
+                err="total_changed"
+                break
+            total=current
+            signature=hashlib.sha256(json.dumps([(x["doi"],x["version"]) for x in entries]).encode()).hexdigest()
+            if signature==last_page and entries:
+                raise ValueError("repeated preprint page")
+            batch=[]
+            for n,x in enumerate(entries,1):
+                r=rxiv_entry(server,x)
+                if r:
+                    try:
+                        inspect_text(json.dumps(r,ensure_ascii=False))
+                    except ValueError:
+                        invalid+=1
+                        continue
+                    if (classify(r,rules) or {}).get("queries"):
+                        r.update(_at=stamp,_position=pos+n,_page=page+1)
+                        batch.append((r,server,page))
+            items.extend(batch)
+            count+=len(entries)
+            pos+=len(entries)
+            last_page=signature
+            if pos==total:
+                receipts.append(dict(start=start,end=end,count=pos,checked=stamp,terminal=last_page))
+                through=max(through or "",end)
+                pos,last_page=0,None
+                if end>=str(boundary):
+                    start=end=None
+                    break
+                start,end,total=end,str(boundary),None
+        except (OSError,TypeError,KeyError,IndexError,ValueError) as exc:
+            err=category(exc)
+            retry=retry_seconds((getattr(exc,"headers",None) or {}).get("Retry-After",""))
+            break
+    failures=old.get("failures",0)+1 if err else 0
+    status="partial" if err and count else "failed" if err else "ok"
+    state=dict(checked_at=stamp,last_success=old.get("last_success") if err else stamp,
+               statuses={status:1},position=pos,window=[start,end] if start else None,
+               gaps=int(bool(start)),returned=count,kept=0,added=0,total=total,page_hash=last_page,
+               through=through,receipts=receipts[-45:],changed=0,limited=int(bool(start)),
+               requests=attempts,failures=failures,errors={err:1} if err else {},quarantined=invalid,
+               next_retry=(now+timedelta(seconds=max(retry,min(86400,300*2**min(failures,8))))).isoformat() if err else None,
+               state="unavailable" if err and not count else "partial" if start else "normal" if items else "empty")
+    return items,state
+
+
 def collect(root):
     from contextlib import closing
     from datetime import timedelta
@@ -290,42 +378,17 @@ def collect(root):
         states={}
         for server in ("biorxiv","medrxiv"):
             old=history.get(server,{})
-            anchor=now.date()-timedelta(days=2)
-            if old.get("last_success"):
-                anchor=min(anchor,datetime.fromisoformat(old["last_success"]).date()-timedelta(days=1))
-            start,end=old.get("window") or [str(anchor),str(now.date())]
-            pos=int(old.get("position",0))
-            initial=pos
-            items=[]
-            total=None
-            err=None
-            for page in range(6):
-                try:
-                    response=fetch(f"https://api.biorxiv.org/details/{server}/{start}/{end}/{pos}/json")
-                    entries=response["collection"]
-                    total=int(response["messages"][0]["total"])
-                    for n,x in enumerate(entries,1):
-                        r=rxiv_entry(server,x)
-                        if r and (classify(r,rules) or {}).get("queries"):
-                            r.update(_at=stamp,_position=pos+n,_page=page+1)
-                            items.append((r,server,page))
-                    pos+=len(entries)
-                    if pos>=total or not entries:
-                        break
-                    time.sleep(2)
-                except (OSError,TypeError,KeyError,IndexError,ValueError) as exc:
-                    err=type(exc).__name__
-                    break
+            if old.get("next_retry") and now<datetime.fromisoformat(old["next_retry"]):
+                continue
+            if states:
+                time.sleep(rules["sources"]["preprints"][server]["delay"])
+            items,state=preprint_window(server,old,now,rules,pages=rules["sources"].get("preprint_pages",16))
             records,conflicts=consolidate(db,items,stamp,rules,"preprints-"+server+"-"+stamp)
-            more=err or total is None or pos<total
-            states[server]=dict(checked_at=stamp,last_success=old.get("last_success") if err else stamp,
-                statuses={"failed" if err else "ok":1},position=pos if more else 0,window=[start,end] if more else None,
-                gaps=int(bool(more)),returned=pos-initial,kept=len(records),added=sum(r["first_seen_at"]==stamp for r in records),
-                changed=0,limited=int(bool(more)),requests=page+1,failures=int(bool(err)),
-                errors={err:1} if err else {},conflicts=len(conflicts),
-                state="unavailable" if err else "partial" if more else "normal" if records else "empty")
-            print(server,pos-initial,"screened",len(records),"remaining",bool(more),"conflicts",len(conflicts))
-        if any(not state["failures"] for state in states.values()):
+            state.update(kept=len(records),added=sum(r["first_seen_at"]==stamp for r in records),
+                         changed=sum(r.get("last_substantive_update")==stamp for r in records),conflicts=len(conflicts))
+            states[server]=state
+            print(server,state["returned"],"screened",len(records),"remaining",state["gaps"],"conflicts",len(conflicts))
+        if states:
             db.execute("INSERT INTO runs VALUES(?,?,?)",("preprints-"+stamp,stamp,json.dumps(states)))
         papers=[public_row(json.loads(v),rules) for v, in db.execute("SELECT payload FROM entries WHERE kind='paper'")]
     lookup(papers,proofs,local(stamp))

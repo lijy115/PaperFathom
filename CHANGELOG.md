@@ -1,5 +1,14 @@
 # Version History
 
+## V2.6.0 · 2026-12-30
+
+- Resume Crossref searches with date intervals, transient cursors and distinct-DOI checks. Persist retry reasons, parent intervals and completion evidence.
+- Track preprint pagination separately and reconcile official conference directories by revision and identity, including EMNLP 2026.
+- Add official economic and financial releases from China, Hong Kong, the euro area and Canada. Recheck ungraded reports with versioned evidence and bounded retries.
+- Resolve live groups and scoring evidence before attaching historical material. Keep Live Feed's first five stories tied to the same ranking.
+- Persist actual poll receipts separately from site changes. Reconcile overdue work on the next runner and report different types of gaps separately.
+- Preserve superseded readings and add fixed-clock ranking, retrieval, source policy, recovery and workflow tests.
+
 ## V2.5.1 · 2026-12-30
 
 - Give Live Feed a narrower timeline with separate story cards and expandable summaries. Keep site navigation and other sections in place.

@@ -30,6 +30,10 @@ on:
         description: Refresh technology and market feeds without changing paper timestamps
         type: boolean
         default: false
+      historical_news:
+        description: Label the news-only run as an archival import without live ranking credit
+        type: boolean
+        default: false
       briefs_only:
         description: For news analysis only, repair missing briefs without new matching or synthesis
         type: boolean
@@ -62,6 +66,7 @@ permissions:
 concurrency:
   group: paperfathom-pages
   cancel-in-progress: false
+  queue: max
 jobs:
   build:
     if: github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom' && (github.event_name != 'push' || !contains(github.event.head_commit.message, '[manual-refresh]'))
@@ -79,6 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: main
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -102,9 +108,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "PF_START=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" >> "$GITHUB_ENV"
-          last=$(gh api 'repos/lijy115/PaperFathom/actions/workflows/refresh.yml/runs?branch=main&status=success&per_page=1' --jq '.workflow_runs[] | [.id,.updated_at] | @csv' | tr -d '"' || true)
-          if [[ "$last" =~ ^[0-9]+,[0-9TZ:-]+$ ]]; then echo "PF_VERIFIED=$last" >> "$GITHUB_ENV"; fi
+          # A green no-op poll is not a successful deployment.
+          runs=$(gh api 'repos/lijy115/PaperFathom/actions/workflows/refresh.yml/runs?branch=main&status=success&per_page=6' --jq '.workflow_runs[].id' || true)
+          for run in $runs; do
+            end=$(gh api "repos/lijy115/PaperFathom/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "deploy" and .conclusion == "success") | .completed_at' || true)
+            if [[ "$end" =~ ^[0-9TZ:-]+$ ]]; then
+              echo "PF_VERIFIED=$run,$end" >> "$GITHUB_ENV"
+              break
+            fi
+          done
       - name: Validate source and restore last public state
+        id: restored
         run: |
           python -m unittest discover -s tests
           node --check web/app.js
@@ -112,34 +126,55 @@ jobs:
           node --check web/prerender.cjs
           python -m paperfathom restore
           python -m paperfathom verify
+      - name: Plan recovery from actual source coverage
+        if: github.event_name == 'schedule'
+        id: plan
+        run: python -m paperfathom.recovery plan >> "$GITHUB_OUTPUT"
       - name: Pin original paper identities before ingestion
         if: inputs.restore_revision == ''
         run: python -m paperfathom.ai mark none
       - name: Collect bounded seven-day window and retry unfinished pages
-        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || (inputs.collect == true && !inputs.compensate && inputs.news_only != true && inputs.papers_only != true))
+        if: inputs.restore_revision == '' && !inputs.trending_only && (steps.plan.outputs.papers == 'primary' || (inputs.collect == true && !inputs.compensate && inputs.news_only != true && inputs.papers_only != true))
         run: python -m paperfathom update
       - name: Resume overdue sources and bounded paper deltas
-        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.compensate || github.event.schedule == '17 2,7,13 * * *')
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.compensate || steps.plan.outputs.papers == 'retry' || steps.plan.outputs.papers == 'delta')
+        env:
+          PLAN: ${{ steps.plan.outputs.papers }}
         run: |
-          slot=delta
-          if [[ -z "$PF_SLOT" || "$(date -u +%H)" =~ ^0[2-5]$ ]]; then slot=retry; fi
+          slot=retry
+          if [[ "$PLAN" = delta ]]; then slot=delta; fi
           python -m paperfathom supplement --slot "$slot"
       - name: Update only paper sources
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.papers_only == true
         run: python -m paperfathom papers
       - name: Retry the news feeds without repeating paper searches
-        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.news_only == true || github.event.schedule == '11 * * * *' || github.event.schedule == '41 * * * *')
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.news_only == true || steps.plan.outputs.news == 'light' || steps.plan.outputs.news == 'full')
         env:
-          PF_NEWS_LIGHT: ${{ github.event.schedule == '11 * * * *' && '1' || '0' }}
+          PF_NEWS_LIGHT: ${{ steps.plan.outputs.news == 'light' && '1' || '0' }}
+          PF_NEWS_MODE: ${{ inputs.historical_news && inputs.news_only && 'backfill' || '' }}
         run: python -m paperfathom news
+      - name: Persist actual polling receipts independently of site changes
+        if: ${{ !cancelled() && steps.restored.outcome == 'success' && inputs.restore_revision == '' && !inputs.trending_only && (inputs.news_only || inputs.collect || steps.plan.outputs.news == 'full' || steps.plan.outputs.news == 'light' || steps.plan.outputs.papers == 'primary') }}
+        run: |
+          python -m paperfathom.recovery poll
+          if [ ! -f data/public/polling.json ]; then exit 0; fi
+          git -C data/public add -- polling.json
+          if ! git -C data/public diff --cached --quiet; then
+            git -C data/public config user.name 'github-actions[bot]'
+            git -C data/public config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            test "$(git rev-parse HEAD)" = "$(git -C data/public ls-remote origin refs/heads/main | cut -f1)"
+            test "$(git -C data/public rev-parse HEAD)" = "$(git -C data/public ls-remote origin refs/heads/public-data | cut -f1)"
+            git -C data/public commit -m 'chore: record verified feed polling outcomes'
+            git -C data/public push origin HEAD:public-data
+          fi
       - name: Bounded targeted catch-up only
         if: inputs.restore_revision == '' && !inputs.trending_only && inputs.analysis == 'sources' && !inputs.collect && !inputs.news_only && !inputs.papers_only
         run: python -m paperfathom targets
       - name: Check preprint windows and Crossref relationships
-        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.editions || github.event.schedule == '17 22 * * *')
+        if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.editions || steps.plan.outputs.editions == 'true')
         run: python -m paperfathom.publication
       - name: Collect approved proceedings in bounded batches
-        if: inputs.restore_revision == '' && !inputs.trending_only && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'directories' || (inputs.collect && inputs.analysis == 'daily'))
+        if: inputs.restore_revision == '' && !inputs.trending_only && (steps.plan.outputs.papers == 'primary' || inputs.analysis == 'directories' || (inputs.collect && inputs.analysis == 'daily'))
         run: python -m paperfathom.proceedings ${{ inputs.analysis == 'directories' && '--all' || '' }}
       - name: Expand a bounded set of Crossref research links
         if: inputs.restore_revision == '' && !inputs.trending_only && !inputs.news_only && !inputs.compensate && ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.connections)
@@ -200,12 +235,12 @@ jobs:
           RANGE: ${{ inputs.analysis == 'news' && 'history' || 'delta' }}
         run: python -m paperfathom.bulletin evidence "$RANGE"
       - name: Edit the digest and run only explicitly selected analysis
-        if: inputs.restore_revision == '' && !inputs.trending_only && (steps.evidence.outcome == 'success' || (!inputs.news_only && (inputs.compose || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill'))) && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
+        if: inputs.restore_revision == '' && !inputs.trending_only && (steps.evidence.outcome == 'success' || (!inputs.news_only && (inputs.compose || (steps.plan.outputs.digest == 'true' && github.event.schedule == '41 * * * *') || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill'))) && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EVIDENCE: ${{ steps.evidence.outcome }}
           RANGE: ${{ inputs.analysis == 'news' && (inputs.briefs_only && 'briefs' || 'history') || 'delta' }}
-          MODE: ${{ (inputs.compose || github.event.schedule == '17 2,7,13 * * *') && 'briefing' || ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
+          MODE: ${{ (inputs.compose || (steps.plan.outputs.digest == 'true' && github.event.schedule == '41 * * * *') || github.event.schedule == '17 2,7,13 * * *') && 'briefing' || ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
           if [ "$EVIDENCE" = "success" ]; then
             python -u -m paperfathom.bulletin edit "$RANGE" || echo "::warning::Using checked news receipts only"
@@ -219,33 +254,8 @@ jobs:
           fi
       - name: Skip an unchanged priority tick after a verified deployment
         id: delta
-        if: github.event.schedule == '11 * * * *'
-        run: |
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import sqlite3, json, os
-          from pathlib import Path
-          previous=json.loads(Path("data/public/coverage.json").read_bytes())["meta"]
-          stamp,raw=sqlite3.connect("data/paperfathom.sqlite3").execute("SELECT stamp,health FROM runs ORDER BY stamp DESC,rowid DESC LIMIT 1").fetchone()
-          health=json.loads(raw)
-          # Rebuild on an expiration even when every feed returned 304.
-          from paperfathom.news import instant
-          from paperfathom.classifier import load_rules
-          window=load_rules()["scoring"]["news"]["window_hours"]
-          def expired():
-              for file in Path("data/public").glob("*.jsonl"):
-                  with file.open(encoding="utf8") as records:
-                      for line in records:
-                          row=json.loads(line)
-                          if row.get("kind")!="news" or not row.get("eligible") or row.get("heat",{}).get(str(window)) is None:
-                              continue
-                          if (instant(stamp)-instant(row["event_at"])).total_seconds()>=window*3600:
-                              return True
-              return False
-          if (os.environ.get("PF_VERIFIED") and Path("data/public/usage.json").exists() and
-              stamp[:10]==previous["stamp"][:10] and health and
-              all(h["statuses"].get("unchanged") for h in health.values()) and not expired()):
-              print("unchanged=true")
-          PY
+        if: github.event.schedule == '11 * * * *' && steps.plan.outputs.news == 'light' && steps.plan.outputs.papers == 'none' && steps.plan.outputs.editions != 'true' && steps.plan.outputs.digest != 'true'
+        run: python -m paperfathom.recovery skip >> "$GITHUB_OUTPUT"
       - name: Generate public site and validate before persistence
         if: steps.delta.outputs.unchanged != 'true'
         id: check
@@ -295,10 +305,13 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           if [ -f usage.json ]; then git add -- usage.json; fi
+          test "$(git -C ../.. rev-parse HEAD)" = "$(git ls-remote origin refs/heads/main | cut -f1)"
           test "$(git rev-parse HEAD)" = "$(git ls-remote origin refs/heads/public-data | cut -f1)"
           if [ -f newsroom.json ]; then git add -- newsroom.json; fi
           if [ -f pulse.json ]; then git add -- pulse.json; fi
           if [ -f editions.json ]; then git add -- editions.json; fi
+          if [ -f polling.json ]; then git add -- polling.json; fi
+          if [ -f readings.json ]; then git add -- readings.json; fi
           git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
           if ! git diff --cached --quiet; then
             git commit -m 'chore: refresh public metadata, checkpoints and digest revisions'

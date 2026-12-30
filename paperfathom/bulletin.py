@@ -37,6 +37,7 @@ INSUFFICIENT = re.compile(
     r"未提供可核实|条目仅称|没有可核实|无有效信息|缺少可用|配图说明|未提供.{0,6}事实|"
     r"no verifiable|insufficient (?:material|information|detail)|no usable (?:material|news)",re.I)
 VERSION = "desk-24.1"
+REPAIR = "desk-26.1"
 _ZH = re.compile("[\u3400-\u9fff]")
 
 
@@ -116,7 +117,48 @@ def depth_candidate(r):
             (r.get("chains",0)>1 or r.get("source_type") in ("official","research","opensource")))
 
 
-def acquire(rows, sources, limit=100, seconds=180, read=read_public):
+def robot_rules(host, read):
+    """An absent file and a failed policy lookup are different outcomes."""
+    policy=RobotFileParser()
+    try:
+        body=read("https://"+host+"/robots.txt",131072)
+        if re.search(r"(?i)<(?:html|!doctype)",body):
+            return policy,"robots_unavailable"
+        policy.parse(body.splitlines())
+    except HTTPError as exc:
+        if exc.code==404:
+            policy.allow_all=True
+        else:
+            return policy,"robots_http_"+str(exc.code)
+    except (ValueError,OSError,ai.HTTPException):
+        return policy,"robots_unavailable"
+    return policy,""
+
+
+def press_excerpt(row,html):
+    """Use only official, attributable newsroom paragraphs on approved release routes."""
+    url=urlsplit(row["url"])
+    fed=(url.hostname=="www.federalreserve.gov" and
+         re.fullmatch(r"/newsevents/pressreleases/[a-z]+\d{8}[a-z]?\.htm",url.path))
+    ecb=(url.hostname=="www.ecb.europa.eu" and
+         re.fullmatch(r"/+press/pr/date/\d{4}/html/ecb\.[\w~.-]+\.en\.html",url.path))
+    if not (fed or ecb):
+        return ""
+    body=re.sub(r"<!--.*?-->|<(script|style|nav|aside|footer)\b.*?</\1>"," ",html,flags=re.I|re.S)
+    from .collector import plaintext
+    parts=[]
+    for value in re.findall(r"<p\b[^>]*>(.*?)</p>",body,re.I|re.S):
+        part=plaintext(value) or ""
+        if len(part)<95 or re.search(r"(?i)official websites|secure \.gov|the central bank of the United States|cookie|privacy|contact us|press contact|media quer|our website",part):
+            continue
+        part=re.sub(r"^For (?:immediate )?release.*?\bShare\b\s*","",part,flags=re.I)
+        parts.append(part)
+        if len(parts)>=3:
+            break
+    return clean(" ".join(parts),row["title"])
+
+
+def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False):
     """Review every candidate, rotate bounded, per-origin retries and retain only evidence receipts."""
     stamp=ai.now()
     deadline=time.monotonic()+seconds
@@ -139,7 +181,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
             r.update(_excerpt=value,_via="feed")
             continue
         receipt=r.get("check",{})
-        if receipt.get("retry","")>stamp:
+        if receipt.get("retry","")>stamp and not (
+                history and receipt.get("result")=="robots" and "fedwire" in r.get("sources",[])
+                and not receipt.get("review")):
             continue
         url=urlsplit(r["url"])
         if url.scheme!="https" or url.netloc!=url.hostname or not permitted(url.hostname,spec):
@@ -149,17 +193,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
 
     def recover(pair):
         host,batch=pair
-        rules=RobotFileParser()
-        pause=.65
-        try:
-            rules.parse(read("https://"+host+"/robots.txt",131072).splitlines())
-            pause=max(pause,rules.crawl_delay("PaperFathom") or 0)
-        except HTTPError as exc:
-            if exc.code!=404:
-                rules.disallow_all=True
-        except (OSError,ValueError,ai.HTTPException):
-            rules.disallow_all=True
-        blocked=""
+        rules,blocked=robot_rules(host,read)
+        pause=max([.65,rules.crawl_delay("PaperFathom") or 0]+[
+            sources.get((r.get("sources") or [r.get("source")])[0],{}).get("delay",0) for r in batch])
         for row in batch:
             if time.monotonic()+pause>deadline:
                 break
@@ -170,8 +206,15 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
                 time.sleep(pause)
                 try:
                     doc=Descriptions()
-                    doc.feed(read(row["url"],196608))
+                    html=read(row["url"],262144)
+                    doc.feed(html)
                     text="" if doc.blocked else max((clean(v,row["title"]) for v in doc.values),key=len,default="")
+                    if not doc.blocked:
+                        article=press_excerpt(row,html)
+                        if article:
+                            text=article
+                        elif urlsplit(row["url"]).hostname=="www.ecb.europa.eu":
+                            text=""
                     if text:
                         row.update(_excerpt=text,_via="metadata")
                     result="material" if text else "no_description"
@@ -183,7 +226,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
                     result="unavailable"
             if result=="material":
                 continue
-            row["check"]=dict(at=stamp,result=result)
+            prior=row.get("check",{})
+            row["check"]=dict(at=stamp,result=result,**{k:prior[k] for k in
+                ("digest","via","review","declined_focus","rejections","previous","recovered") if k in prior})
             if result!="material":
                 row["check"]["retry"]=(datetime.fromisoformat(stamp)+timedelta(hours=24)).isoformat()
 
@@ -198,10 +243,18 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public):
         if r.get("_excerpt"):
             proof=r.get("check",{})
             key=ai.sha(r["_excerpt"])
-            r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key)
+            upgraded=history and not usable_story(r) and proof.get("review")!=REPAIR
+            r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key,
+                            review=REPAIR if upgraded else proof.get("review",VERSION))
+            for field in ("previous","recovered"):
+                if field in proof:
+                    r["check"][field]=proof[field]
+            if proof.get("rejections") and (upgraded or proof.get("digest")!=key):
+                r["check"]["previous"]=dict(digest=proof["digest"],count=proof["rejections"],
+                                             review=proof.get("review",VERSION))
             if proof.get("digest")==key and proof.get("declined_focus"):
                 r["check"]["declined_focus"]=proof["declined_focus"]
-            if proof.get("digest")==key and proof.get("rejections"):
+            if proof.get("digest")==key and proof.get("rejections") and not upgraded:
                 r["check"]["rejections"]=proof["rejections"]
                 if proof["rejections"]>=2 and not usable_story(r):
                     r.pop("_excerpt",None)
@@ -258,6 +311,8 @@ summaries about missing materials. Preserve input indices even if an item was om
                 prompt+=" Use a short informative paraphrase. Omit nonessential numbers rather than reformatting them."
             if expert:
                 prompt+=" This is a second pass for items not accepted in the first review. Use a precise, natural paraphrase in each language. Preserve the meaning without any numbers not literally in the source, including dates or model versions. Focus on concrete facts, not on what was omitted."
+            if any(r.get("check",{}).get("review")==REPAIR for r in batch):
+                prompt+=" Extract one verified action and its context from each supplied excerpt. Return only distinct, sourced facts. Never turn a headline, navigation, teasers, or a caption into an event. Keep unsupported fields empty and omit weak items. For central bank releases distinguish decisions from forecasts and retain the exact announced units."
             cap=350*len(batch)+150
         else:
             prompt+=""" Synthesize this one event (one result, i=0). Concise overview with context and
@@ -280,8 +335,9 @@ conditional. Include source indices in refs (zero-based, short array). Chinese a
                  text=dict(format=dict(type="json_schema",name="wire",strict=True,schema=schema)))
     raw=ai.encode(payload)
     upper=((len(raw)+4096)*max(250,ai.PRICES[model][2])+cap*ai.PRICES[model][3])*11//10
-    return dict(model=model,raw=raw,full=True,revision=VERSION,upper=upper,mode=mode,batch=batch,market=market,
-                key=ai.sha(VERSION+raw.decode()))
+    revision=REPAIR if mode=="flash" and any(r.get("check",{}).get("review")==REPAIR for r in batch) else VERSION
+    return dict(model=model,raw=raw,full=True,revision=revision,upper=upper,mode=mode,batch=batch,market=market,
+                key=ai.sha(revision+raw.decode()))
 
 
 def safe_strings(values,source):
@@ -385,17 +441,26 @@ def group_key(batch):
 
 
 def metadata(row):
-    if ("backfill" in row and type(row["backfill"])!=bool or
+    if (row.get("ingestion_mode","live") not in ("live","incremental","recovery","backfill")
+        or "live_market" in row and type(row["live_market"])!=bool
+        or "backfill" in row and type(row["backfill"])!=bool or
         "sections" in row and (not row["sections"] or len(set(row["sections"]))!=len(row["sections"]) or
         set(row["sections"])-set(markets.SECTIONS)) or
         "fine_tags" in row and (not isinstance(row["fine_tags"],list) or len(row["fine_tags"])>24
         or any(not isinstance(t,str) or len(t)>1100 for t in row["fine_tags"]))):
         raise ValueError("news section")
     proof=row.get("check",{})
-    if (type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
+    previous=proof.get("previous",{})
+    if ("previous" in proof and (not isinstance(previous,dict) or set(previous)!={"count","digest","review"}
+            or type(previous["count"])!=int or previous["count"] not in (1,2)
+            or previous["review"] not in (VERSION,REPAIR)
+            or not re.fullmatch("[a-f0-9]{64}",previous["digest"]))):
+        raise ValueError("review history")
+    if (type(proof.get("recovered",False))!=bool or proof.get("review",VERSION) not in (VERSION,REPAIR)
+        or type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
         or "declined_focus" in proof and not re.fullmatch("[a-f0-9]{64}",proof["declined_focus"])
-        or set(proof)-{"at","retry","digest","result","via","rejections","declined_focus"} or proof and
-        (not re.fullmatch(r"(?:material|robots|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
+        or set(proof)-{"at","retry","digest","result","via","rejections","declined_focus","review","previous","recovered"} or proof and
+        (not re.fullmatch(r"(?:material|robots|robots_http_\d{3}|robots_unavailable|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
          or "digest" in proof and not re.fullmatch("[a-f0-9]{64}",proof["digest"]))):
         raise ValueError("news evidence")
     for key,v in row.get("verdicts",{}).items():
@@ -419,6 +484,20 @@ def metadata(row):
             raise ValueError("unsafe story")
 
 
+def historical_brief(row):
+    return bool(row.get("check",{}).get("recovered") and not row.get("backfill"))
+
+
+def apply_story(row,story):
+    row.update({k:story[k] for k in TEXT+("desk","nature")})
+    if row["nature"]=="官方发布" and row["source_type"]!="official":
+        row["nature"]="媒体报道" if row["source_type"]=="media" else "科研成果"
+    if row["source_type"]=="community" and row["nature"]!="未证实消息":
+        row["nature"]="社区讨论"
+    row["news_level"]=story["level"]
+    row["eligible"]=not NOISE.search(row["title"]) and not row.get("event_notice")
+
+
 def prepare(rows,policy):
     by_id={x["id"]:x for x in rows}
     policy["semantic"]=[]
@@ -431,14 +510,11 @@ def prepare(rows,policy):
         for key in ("brief","brief_en","title_en","summary_from"):
             row.pop(key,None)
         story=row.get("story",{})
+        if historical_brief(row):
+            row.pop("title_zh",None)
         if usable_story(row):
-            row.update({k:story[k] for k in TEXT+("desk","nature")})
-            if row["nature"]=="官方发布" and row["source_type"]!="official":
-                row["nature"]="媒体报道" if row["source_type"]=="media" else "科研成果"
-            if row["source_type"]=="community" and row["nature"]!="未证实消息":
-                row["nature"]="社区讨论"
-            row["news_level"]=story["level"]
-            row["eligible"]=not NOISE.search(row["title"]) and not row.get("event_notice")
+            if not historical_brief(row):
+                apply_story(row,story)
         elif _ZH.search(row["title"]):
             row["title_zh"]=row["title"]
 
@@ -457,10 +533,29 @@ def promote(rows):
             r["eligible"]=False
         if r["id"]!=r["reports"][0] or r["eligible"] or r.get("event_notice"):
             continue
-        lead=next((index[k] for k in reversed(r["reports"]) if index[k]["eligible"]),None)
+        valid=[index[k] for k in reversed(r["reports"]) if index[k]["eligible"]]
+        lead=next((item for item in valid if not item.get("backfill")),valid[0] if valid else None)
+        if lead and lead.get("backfill") and not r.get("backfill"):
+            r["heat"]={key:None for key in r.get("heat",{})}
         if lead and lead is not r and r.get("action") not in ("withdrawal","correction"):
             r.update({k:lead[k] for k in TEXT+("desk","nature","news_level","eligible")})
             r["summary_from"]=lead["id"]
+    # Restore readable archive copy after the live identity and evidence calculation.
+    # A recovered brief cannot confer live eligibility on its own.
+    for r in rows:
+        if (historical_brief(r) and usable_story(r) and not r.get("eligible")
+                and r.get("action") not in ("withdrawal","correction")):
+            apply_story(r,r["story"])
+            if r["reports"][0]==r["id"]:
+                r["heat"]={key:None for key in r.get("heat",{})}
+    for r in rows:
+        if r["id"]!=r["reports"][0] or r.get("eligible") or r.get("event_notice") or r.get("action") in ("withdrawal","correction"):
+            continue
+        recovered=next((index[k] for k in reversed(r["reports"]) if historical_brief(index[k]) and index[k].get("eligible")),None)
+        if recovered:
+            r.update({k:recovered[k] for k in TEXT+("desk","nature","news_level","eligible")})
+            r["summary_from"]=recovered["id"]
+            r["heat"]={key:None for key in r.get("heat",{})}
 
 
 def merge_cache(rows, cache):
@@ -475,7 +570,7 @@ def merge_cache(rows, cache):
 
 def backread(rows, feeds):
     """One pass over publishers' feeds for old records outside the normal catch-up window."""
-    from .collector import Client,parse_rss
+    from .collector import Client,parse_rss,collect
     groups=defaultdict(dict)
     for r in rows:
         if not clean(r.get("abstract"),r["title"]):
@@ -484,17 +579,28 @@ def backread(rows, feeds):
                     groups[name][r["url"].rstrip("/")]=r
     def fill(source):
         try:
-            for entry in parse_rss(Client(feeds).get(source)):
+            client=Client(feeds)
+            if feeds["sources"][source].get("adapter")=="hkfinance":
+                end=datetime.fromisoformat(ai.now()).date()
+                entries,_=collect(client,source,end-timedelta(days=feeds["feed_days"]-1),end)
+            else:
+                entries=parse_rss(client.get(source))
+            for entry in entries:
                 match=groups[source].get((entry.get("url") or "").split("?")[0].rstrip("/"))
                 if match:
-                    if entry.get("references"):
+                    if entry.get("references") and (match.get("backfill") or not match.get("_restored")):
                         match["references"]=entry["references"]
                     if clean(entry.get("abstract"),match["title"]):
                         match["abstract"]=entry["abstract"][:1000]
         except Exception as exc:
             print("History feed",source,type(exc).__name__)
     with ThreadPoolExecutor(max_workers=5) as pool:
-        list(pool.map(fill,groups))
+        shared=[k for k in groups if feeds["sources"][k].get("adapter")=="hkfinance"]
+        list(pool.map(fill,[k for k in groups if k not in shared]))
+        for i,k in enumerate(shared):
+            if i:
+                time.sleep(feeds["sources"][k]["delay"])
+            fill(k)
 
 
 def repair_briefs(rows):
@@ -607,8 +713,13 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
         merge_cache(rows,cache)
         if stage=="evidence":
             if history:
-                backread(rows,feeds)
-            acquire(rows,sources,800 if history else 48,240 if history else 75)
+                from .collector import prepare_feeds
+                eligible=dict(feeds,sources=dict(sources),news_mode="recovery")
+                prepare_feeds(eligible,db,datetime.fromisoformat(ai.now()))
+                # A source in backoff cannot be fetched by an editorial retry.
+                backread([r for r in rows if not usable_story(r)],eligible)
+            acquire([r for r in rows if not history or not usable_story(r)],sources,
+                    800 if history else 48,240 if history else 75,history=history)
             with db:
                 for r in rows:
                     db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(r,ensure_ascii=False),r["id"]))
@@ -661,6 +772,8 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
                     if task=="wire" and j.get("inspected"):
                         r["_attempted"]=True
                         if usable_story(r):
+                            if history and r.get("_restored",{}).get("news_level")=="E0":
+                                r["check"]["recovered"]=True
                             r["check"].pop("rejections",None)
                         else:
                             r["check"]["rejections"]=min(2,r["check"].get("rejections",0)+1)

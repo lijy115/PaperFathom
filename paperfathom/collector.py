@@ -1,5 +1,6 @@
 """Read-only public metadata adapters. No credentials, full text or remote execution."""
 import gzip
+import hashlib
 import random
 import threading
 import socket
@@ -216,6 +217,97 @@ def parse_rss(data):
         yield row
 
 
+def national_statistics(client, name, payload, start, end, audit):
+    """The NBS feed has a zone-less 12-hour clock. Require the signed release's local time."""
+    from .digest import CN
+    from .bulletin import robot_rules, read_public
+    channel=ET.fromstring(payload).find("channel")
+    if channel is None:
+        raise ValueError("statistics channel")
+    cache=client.policy["sources"][name].get("release_times",{})
+    raw=channel.findall("item")
+    audit["channel_size"]=len(raw)
+    allowed=None
+    for item,entry in zip(raw,parse_rss(payload)):
+        url=entry.get("url") or ""
+        m=re.fullmatch(r"https://www\.stats\.gov\.cn/sj/zxfb/(\d{6})/t(\d{8})_\d+\.html",url)
+        if not m or not m[2].startswith(m[1]) or (item.findtext("source") or "").strip() not in ("","国家统计局"):
+            continue
+        day=datetime.strptime(m[2],"%Y%m%d").date()
+        if not start-timedelta(days=1)<=day<=end+timedelta(days=1):
+            continue
+        timestamp=cache.get(url)
+        if not timestamp:
+            if allowed is None:
+                allowed,reason=robot_rules("www.stats.gov.cn",read_public)
+                if reason:
+                    raise ValueError("publisher policy unavailable")
+            if not allowed.can_fetch("PaperFathom",url):
+                audit["warnings"].append("publisher rules")
+                continue
+            notice=client.get(name,route=url).decode("utf8")
+            meta=re.search(r'<meta\s+name="PubDate"\s+content="(\d{4}/\d{2}/\d{2} \d{2}:\d{2})"',notice,re.I)
+            source=re.search(r'<meta\s+name="ContentSource"\s+content="([^"]*)"',notice,re.I)
+            headline=re.search(r'<meta\s+name="ArticleTitle"\s+content="([^"]+)"',notice,re.I)
+            title=entry.get("title") or ""
+            # Some original NBS statistical releases have an empty byline. Require
+            # the exact official title, release path and a primary statistical series.
+            primary=bool(headline and plaintext(headline[1])==title and
+                re.search(r"^(?:国家统计局关于|[0-9年月—－-]+(?:月份|中旬|下旬|上旬)|\d{4}年\d+月)",title)
+                and not re.search("解读|专访|转载|记者|评论|读懂|报道",title))
+            signed=source and (source[1]=="国家统计局" or not source[1] and primary)
+            if not signed or re.search(r'不得转载|未经许可不得|<meta[^>]+(?:noindex|noai|nosnippet)',notice,re.I):
+                audit["excluded_rights"]=audit.get("excluded_rights",0)+1
+                continue
+            if not meta:
+                audit["warnings"].append("unverified announcement")
+                continue
+            local=datetime.strptime(meta[1],"%Y/%m/%d %H:%M").replace(tzinfo=CN)
+            timestamp=local.astimezone(timezone.utc).isoformat()
+        entry["published_at"]=timestamp
+        yield entry
+
+
+def fiscal_releases(client,name,payload,start,end,audit):
+    """Cross-check Hong Kong open data against the release's actual local clock."""
+    from .digest import CN
+    from .bulletin import robot_rules,read_public
+    page=json.loads(payload)
+    records=page["results"]
+    audit["channel_size"]=len(records)
+    if len(records)!=page["total-count"] or len(records)!=page["returned-count"]:
+        raise ValueError("incomplete fiscal release list")
+    policy,reason=robot_rules("www.info.gov.hk",read_public)
+    if reason:
+        raise ValueError("publisher policy unavailable")
+    cache=client.policy["sources"][name].get("release_times",{})
+    for rec in records:
+        link=rec["link"]
+        day=datetime.strptime(rec["date"],"%d.%m.%Y").date()
+        if not start<=day<=end:
+            raise ValueError("release date outside requested range")
+        if name=="hktreasury":
+            from .markets import admit
+            if not admit(rec["title"],name):
+                continue
+        if not re.fullmatch(r"https://www\.info\.gov\.hk/gia/general/\d{6}/\d{2}/P\d+\.htm",link):
+            continue
+        if day.strftime("/%Y%m/%d/") not in link or not policy.can_fetch("PaperFathom",link):
+            audit["warnings"].append("unverified announcement")
+            continue
+        published=cache.get(link)
+        if not published:
+            raw=client.get(name,route=link).decode("utf8")
+            match=re.search(r"香港時間(\d{1,2})時(\d{1,2})分",raw)
+            if not match or re.search(r"<meta[^>]+(?:noindex|noai|nosnippet)",raw,re.I):
+                audit["warnings"].append("unverified announcement")
+                continue
+            clock=datetime(day.year,day.month,day.day,int(match[1]),int(match[2]),tzinfo=CN)
+            published=clock.astimezone(timezone.utc).isoformat()
+        yield dict(kind="news",title=re.sub(r"\s*\(\d{1,2}\.\d{1,2}\.\d{4}\)$","",rec["title"]),
+                   abstract=(plaintext(rec.get("description")) or "")[:800],published_at=published,url=link)
+
+
 def parse_releases(data, url):
     """GitHub's Atom feed reports update time only. Require a public release timestamp."""
     releases = json.loads(data)
@@ -278,6 +370,18 @@ def prepare_feeds(policy, db, now, light=False):
         spec.pop("window", None)
         spec.pop("validators", None)
         spec["light"] = light
+        if old.get("history_check"):
+            spec["history_check"]=old["history_check"]
+        if old.get("ingestion_mode") in ("recovery","backfill"):
+            # A replay cannot postpone a real poll or install historical validators.
+            old={key:value for key,value in old.items() if key in ("failures","next_retry")}
+        if spec.get("adapter") in ("statistics","hkfinance") and db is not None:
+            spec["release_times"]={r["url"]:r["published_at"] for payload, in db.execute(
+                "SELECT payload FROM entries WHERE kind='news' AND payload LIKE ?",("%"+name+"%",))
+                if (r:=json.loads(payload)).get("published_at") and name in r.get("sources",[])}
+        if policy.get("news_mode") in ("recovery","backfill"):
+            spec["window"]=policy["feed_days"]
+            continue
         spec["replay_from"] = old.get("replay_from")
         if old.get("last_success") and not old.get("failures"):
             last = datetime.fromisoformat(old["last_success"])
@@ -311,19 +415,25 @@ def feed_health(policy, name, scans, stamp, state):
                  last_attempt_at=state.get("checked_at", stamp), last_success_at=state.get("last_success"),
                  last_content_at=state.get("latest_content"), failure_count=state.get("failures", 0),
                  last_error=next(iter(state.get("errors", {})), None), next_retry_at=state.get("next_retry"),
+                 earliest_visible=min((s["earliest"] for s in scans if s.get("earliest")),default=None),
                  parsed_count=sum(s.get("total") or 0 for s in scans),
                  relevant_count=sum(s.get("kept", 0) for s in scans),
                  feed_days=spec.get("window", policy["feed_days"]))
+    if spec.get("history_check"):
+        state["history_check"]=spec["history_check"]
+    if any(s.get("excluded_rights") for s in scans):
+        state["excluded_rights"]=sum(s.get("excluded_rights",0) for s in scans)
     replay = spec.get("replay_from")
     for scan in scans:
-        if spec.get("light") and scan.get("kept"):
+        if spec.get("light") and (state.get("added") or state.get("changed") or
+                                  "added" not in state and scan.get("kept")):
             replay = min(replay or scan["start"], scan["start"])
         elif not spec.get("light") and scan["status"] == "ok":
             replay = None
         if scan["status"] == "unchanged":
             state.update(state="unchanged", validators=spec.get("validators", {}))
         elif scan["status"] == "ok" and scan.get("calls"):
-            state["validators"] = scan["calls"][-1].get("validators", {})
+            state["validators"] = next((c.get("validators",{}) for c in scan["calls"] if c.get("url")==spec["url"]),scan["calls"][0].get("validators",{}))
     if replay:
         state["replay_from"] = replay
     else:
@@ -410,8 +520,10 @@ class Client:
             raise self.blocked[name]
         url = urljoin(spec["url"], route)
         if params:
-            url += "?" + urlencode(params)
+            url += ("&" if "?" in url else "?") + urlencode(params)
         req = Request(url, headers={"User-Agent": "PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
+        if name == "crossref":
+            req.add_header("Accept-Encoding", "gzip")
         if spec["kind"] == "news" and url == spec["url"]:
             for key, value in feed_validators(spec.get("validators", {})).items():
                 req.add_header("If-None-Match" if key == "ETag" else "If-Modified-Since", value)
@@ -420,8 +532,12 @@ class Client:
             if (len(self.calls) >= self.policy.get("request_budget", 100)
                     or time.monotonic()-self.started > self.policy.get("time_budget", 390)):
                 raise BudgetError()
-            time.sleep(max(0, self.next_time.get(name, 0) - time.monotonic()))
-            call = {"url": url, "attempt": attempt+1,
+            wait=max(0, self.next_time.get(name, 0) - time.monotonic())
+            if time.monotonic()-self.started+wait >= self.policy.get("time_budget",390):
+                raise BudgetError()
+            time.sleep(wait)
+            # Cursor tokens are short-lived transport details, never durable bookmarks.
+            call = {"url": re.sub(r"([?&]cursor=)[^&]*",r"\1omitted",url), "attempt": attempt+1,
                     "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
             self.calls.append(call)
             delay = max(6,spec["delay"])+random.random() if name=="arxiv" else spec["delay"]
@@ -458,6 +574,117 @@ class Client:
                 self.next_time[name] = time.monotonic() + delay
 
 
+def crossref_query(client,query,start,end):
+    filters=f"from-pub-date:{start},until-pub-date:{end}"
+    params={"query.title":query}
+    if query.startswith("ISSN "):
+        filters+=",issn:"+query[5:]+",type:journal-article"
+        params={}
+    elif query.startswith("CONF "):
+        name_of_event=query[5:]
+        # Only exact, verified proceedings titles for their own year, on every page.
+        settings=getattr(client,"policy",None)
+        if isinstance(settings,dict) and start.year==end.year:
+            title=settings.get("verified_containers",{}).get(str(start.year),{}).get(name_of_event)
+            if title:
+                filters+=",container-title:"+title
+        medical="Medical Image Computing" in name_of_event
+        filters+=",type:"+("book-chapter" if medical or "European Conference" in name_of_event else "proceedings-article")
+        params={"query.container-title":name_of_event,"query.title":"medical image segmentation" if medical
+                else "remote sensing foundation model" if "Geoscience" in name_of_event else "vision language model"}
+    elif query.casefold() in ("computer vision","world model","hyperspectral image classification"):
+        params={"query.title":'"'+query+'"'}
+    return params,filters
+
+
+CROSSREF_FIELDS = ("DOI,title,URL,ISSN,container-title,author,abstract,publisher,type,"
+                   "published,published-online,published-print,volume,issue,update-to")
+
+
+def crossref_walk(client, query, start, end, audit, append):
+    """Walk a stable query. Replaying a prefix is safer than reusing a stale server cursor."""
+    params,filters=crossref_query(client,query,start,end)
+    config=client.policy.get("crossref_walk",{})
+    size=config.get("venue_rows" if query.startswith("CONF ") else "rows",client.policy["page_size"])
+    pages=config.get("retry_pages" if audit["resume"] else "pages",client.policy["pages"])
+    # A saved offset may have used a different sort. Revisit that prefix under the
+    # new sort and let the existing DOI registry reconcile it with previous hits.
+    pages+=audit["offset"]//size
+    # A short last page from a prior walk can otherwise strand the last probe.
+    if audit["offset"] and audit["resume"]:
+        pages+=1
+    args=dict(params,filter=filters,rows=size,sort="created",order="desc",select=CROSSREF_FIELDS)
+    fingerprint=hashlib.sha256(json.dumps(args,sort_keys=True).encode()).hexdigest()
+    audit.update(query_key=fingerprint,walk="cursor",limited=True,position=0,totals=[],pages=0)
+    seen=set()
+    digest=hashlib.sha256()
+    cursor="*"
+    page=restarts=shorts=0
+    replay=False
+    while page<pages:
+        try:
+            raw=client.get("crossref",dict(args,cursor=cursor))
+        except HTTPError as exc:
+            if cursor=="*" or exc.code not in (400,404,410) or restarts:
+                raise
+            cursor="*"
+            restarts+=1
+            replay=True
+            audit["relocated"]=True
+            page=0
+            continue
+        message=json.loads(raw)["message"]
+        items=message["items"]
+        total=int(message["total-results"])
+        if not isinstance(items,list) or total<0 or len(items)>size:
+            raise ValueError("invalid result page")
+        page+=1
+        audit["pages"]+=1
+        audit["total"]=total
+        if audit["totals"][-1:]!=[total]:
+            audit["totals"].append(total)
+        ids=[str(item.get("DOI") or "").strip().casefold() for item in items]
+        if any(not key for key in ids):
+            raise ValueError("missing identifier")
+        fresh=[]
+        for key,row in zip(ids,parse_crossref(raw)):
+            if key not in seen:
+                seen.add(key)
+                digest.update((key+"\n").encode())
+                fresh.append(row)
+        if items and not fresh and not replay:
+            audit["error"]="repeated_page"
+            break
+        if fresh:
+            append(fresh,page)
+            replay=False
+        audit.update(position=len(seen),receipt=digest.hexdigest())
+        # A full page, even when it reaches the advertised total, needs a terminal probe.
+        if len(items)<size:
+            if len(seen)==total and len(audit["totals"])==1:
+                audit.update(limited=False,terminal="short" if items else "empty")
+                return
+            # A proxy may return a nonterminal short page. Follow a real continuation
+            # once, with the same query, while requiring exact unique DOI coverage.
+            if (items and len(seen)<total and len(audit["totals"])==1 and not shorts
+                    and message.get("next-cursor")):
+                shorts+=1
+                audit["short_probe"]=True
+                pages+=1
+            else:
+                audit["error"]="total_changed" if len(audit["totals"])>1 else "short_page"
+                break
+        cursor=message.get("next-cursor")
+        if not cursor:
+            audit["error"]="missing_cursor"
+            break
+        if start!=end and page==1 and total>size*pages and config.get("split",True):
+            audit["split"]=True
+            break
+    if audit.get("error"):
+        audit["status"]="partial" if seen else "failed"
+
+
 def paper_page(client, name, query, start, end, n, offset):
     if name == "arxiv":
         # Full-record matches can come solely from a subject category (e.g. cs.CV).
@@ -470,25 +697,7 @@ def paper_page(client, name, query, start, end, n, offset):
                                     sortOrder="descending", start=offset, max_results=n))
         return list(parse_arxiv(raw)), int(ET.fromstring(raw).findtext("{*}totalResults"))
     if name == "crossref":
-        filters=f"from-pub-date:{start},until-pub-date:{end}"
-        params={"query.title":query}
-        if query.startswith("ISSN "):
-            filters+=",issn:"+query[5:]+",type:journal-article"
-            params={}
-        elif query.startswith("CONF "):
-            name_of_event=query[5:]
-            # Only exact, verified proceedings titles for their own year, on every page.
-            settings=getattr(client,"policy",None)
-            if isinstance(settings,dict) and start.year==end.year:
-                title=settings.get("verified_containers",{}).get(str(start.year),{}).get(name_of_event)
-                if title:
-                    filters+=",container-title:"+title
-            medical="Medical Image Computing" in name_of_event
-            filters+=",type:"+("book-chapter" if medical or "European Conference" in name_of_event else "proceedings-article")
-            params={"query.container-title":name_of_event,"query.title":"medical image segmentation" if medical
-                    else "remote sensing foundation model" if "Geoscience" in name_of_event else "vision language model"}
-        elif query.casefold() in ("computer vision","world model","hyperspectral image classification"):
-            params={"query.title":'"'+query+'"'}
+        params,filters=crossref_query(client,query,start,end)
         keyed=query.startswith("ISSN ")
         args=dict(params,filter=filters,rows=n,sort="created" if keyed else "relevance" if query.startswith("CONF ") else "published",order="desc")
         if keyed and not offset:
@@ -566,7 +775,7 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
     rows = []
     def append(batch, page):
         for item in batch:
-            item.update(_position=offset+len(rows)+1, _page=page,
+            item.update(_position=(0 if audit.get("walk") else offset)+len(rows)+1, _page=page,
                         _at=client.calls[-1]["at"] if client.calls else None)
             rows.append(item)
     previous = len(client.calls)
@@ -576,10 +785,23 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
             if spec.get("window"):
                 start = end - timedelta(days=spec["window"] - 1)
                 audit["start"] = str(start)
-            payload = client.get(name)
-            data = list(parse_releases(payload, spec["url"]) if spec.get("release") else parse_rss(payload))
+            if spec.get("adapter")=="hkfinance":
+                params=dict(lang="tc",official="fs",type="press",start=start.strftime("%Y%m%d"),end=end.strftime("%Y%m%d"))
+                if name=="hktreasury":
+                    params.pop("official")
+                data=list(fiscal_releases(client,name,client.get(name,params),start,end,audit))
+            elif spec.get("adapter")=="statistics":
+                payload=client.get(name)
+                data=list(national_statistics(client,name,payload,start,end,audit))
+            else:
+                payload=client.get(name)
+                data=list(parse_releases(payload, spec["url"]) if spec.get("release") else parse_rss(payload))
+            if name=="ecbwire":
+                audit["channel_size"]=len(data)
+                data=[item for item in data if re.search(r"/press/pr/date/",item.get("url") or "")]
             audit["total"] = len(data)
-            if not data and not spec.get("release"):
+            if not data and not spec.get("release") and not (spec.get("adapter")=="hkfinance"
+                    or spec.get("adapter")=="statistics" and audit.get("channel_size")):
                 raise ValueError("empty feed")
             now = datetime.now(timezone.utc)
             dated = []
@@ -595,12 +817,19 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                     if start <= date.fromisoformat(row["published_at"][:10]) <= end:
                         if contains_contact(row["abstract"]):
                             row["abstract"] = ""
+                        row["ingestion_mode"]=client.policy.get("news_mode","incremental")
+                        if (row["ingestion_mode"] in ("recovery","backfill") or
+                                now-datetime.fromisoformat(row["published_at"])>=timedelta(days=1)):
+                            row["backfill"]=True
                         append([row], 1)
                 else:
                     audit["warnings"].append("missing title or link")
             if not dated and data:
                 raise ValueError("invalid feed")
             audit["latest"] = max(dated, default=None)
+            audit["earliest"] = min(dated, default=None)
+        elif name == "crossref":
+            crossref_walk(client,query,start,end,audit,append)
         elif name == "hf":
             for i in range((end-start).days+1):
                 day = end - timedelta(days=i)
@@ -644,7 +873,10 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
     valid = []
     for x in rows:
         if not x["title"] or not x["url"] or not re.fullmatch(r'https?://[^\s<>]+', x["url"]):
-            audit["warnings"].append("missing title or link")
+            if audit.get("walk"):
+                audit["invalid_records"]=audit.get("invalid_records",0)+1
+            else:
+                audit["warnings"].append("missing title or link")
             continue
         x["source"] = name
         valid.append(x)
