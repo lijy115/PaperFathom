@@ -218,16 +218,21 @@ def resume(client, name, policy, queries, end):
         if bound and (count>=bound[0] or seconds>=bound[1]):
             continue
         tick=time.monotonic()
-        if bound:
+        single=bool(client and name=="crossref" and retry and lo==hi)
+        if bound or single:
             base=client.policy
-            checkpoint=saved.get((label,str(lo),str(hi),cursor),{}).get("partitions")
-            client.policy=dict(base,deposit_checkpoint=checkpoint,
-                               request_budget=min(base["request_budget"],len(client.calls)+bound[0]-count),
-                               time_budget=min(base["time_budget"],tick-client.started+bound[1]-seconds))
+            ticket=saved.get((label,str(lo),str(hi),cursor),{})
+            client.policy=dict(base,deposit_checkpoint=ticket.get("partitions"))
+            # A short day can have a bad terminal cursor even below the volume threshold.
+            if single and ticket.get("reason") in ("total_changed","short_page","repeated_page","missing_cursor"):
+                client.policy["partition_retry"]=True
+            if bound:
+                client.policy.update(request_budget=min(base["request_budget"],len(client.calls)+bound[0]-count),
+                                     time_budget=min(base["time_budget"],tick-client.started+bound[1]-seconds))
         try:
             rows,audit=collect(client,name,lo,hi,q,cursor,retry)
         finally:
-            if bound:
+            if bound or single:
                 client.policy=base
         audit["lane"]=lane
         spent[lane]=(count+len(audit.get("calls",[])),seconds+time.monotonic()-tick)

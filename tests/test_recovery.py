@@ -97,6 +97,25 @@ class Retrieval(unittest.TestCase):
         self.assertTrue(a["limited"])
         self.assertEqual(a["status"],"failed")
 
+    def test_small_incomplete_day_uses_partitions_even_without_lane_limits(self):
+        import time
+        day=str(DAY)
+        for cursor in (0,246):
+            client=Replies(page(0),page(0),page(0))
+            client.blocked=set()
+            client.started=time.monotonic()
+            client.policy.update(crossref_walk=dict(partition_after=4200))
+            before=copy.deepcopy(client.policy)
+            window=[day,day,cursor]
+            job=dict(topic="Vision",window=window,reason="short_page",query="vision")
+            schedule=dict(history={"crossref":{"queue":[job]}},catchup={("crossref","Vision"):[window]},
+                          supplement={"crossref":"resume"},catchup_budget=1,request_budget=10,time_budget=60)
+            [(topic,rows,a)]=health.resume(client,"crossref",schedule,[],DAY)
+            self.assertEqual(a["terminal"],"partitioned")
+            self.assertEqual(a["offset"],cursor)
+            self.assertEqual(client.policy,before)
+            self.assertIn("until-created-date",client.calls[0]["query"]["filter"])
+
     def test_deposit_interruption_preserves_proofs(self):
         client=Replies(page(0),collector.BudgetError())
         client.policy["crossref_walk"]=dict(partition_after=1)
@@ -245,6 +264,53 @@ class Retrieval(unittest.TestCase):
             defer_papers(after,db,NOW+timedelta(minutes=5))
             self.assertEqual(set(rules["sources"]),set(after["sources"]))
 
+    def test_index_backoff_survives_restore_without_disabling_primary_retrieval(self):
+        from paperfathom.pipeline import defer_papers
+        row=dict(doi="10.9999/index",title="Medical vision models")
+        problem=HTTPError("https://example.org",429,"busy",{"Retry-After":"14445"},None)
+        with patch.object(collector,"urlopen",side_effect=problem) as call:
+            state=collector.abstract_index([row])
+            self.assertEqual((state["http"],state["state"],state["inspected"]),(429,"throttled",0))
+            self.assertGreaterEqual((datetime.fromisoformat(state["next_retry"])-
+                                     datetime.fromisoformat(state["checked_at"])).total_seconds(),14445)
+            with closing(catalog.connect(":memory:")) as db:
+                status={"crossref":dict(index_check=state)}
+                db.execute("INSERT INTO runs VALUES(?,?,?)",("reloaded",STAMP,json.dumps(status)))
+                policy=copy.deepcopy(load_rules()["sources"])
+                defer_papers(policy,db,NOW)
+                self.assertIn("crossref",policy["sources"])
+                self.assertEqual(collector.abstract_index([row],policy["index_check"]),state)
+            call.assert_called_once()
+        data=dict(doi="https://doi.org/"+row["doi"],title="Other title",
+                  abstract_inverted_index={str(i):[i] for i in range(60)})
+        with patch.object(collector,"urlopen") as call:
+            read=call.return_value.__enter__.return_value.read
+            read.return_value=json.dumps(dict(results=[data])).encode()
+            self.assertEqual(collector.abstract_index([row])["verified"],0)
+            self.assertNotIn("index_hash",row)
+            data["title"]=row["title"]
+            read.return_value=json.dumps(dict(results=[data])).encode()
+            self.assertEqual(collector.abstract_index([row])["verified"],1)
+            self.assertEqual(set(row),{"doi","title","index_hash"})
+            self.assertIsNone(collector.abstract_index([row]))
+            self.assertEqual(call.call_count,2)
+
+    def test_multi_paragraph_abstract_stops_at_the_signed_section(self):
+        title="Spatial vision and world models"
+        first="This paper evaluates several vision models across multiple datasets."
+        second="Independent evaluation includes a comparison of landmark alignment and temporal consistency."
+        article=f"<title>{title}</title><section><h2>Abstract</h2><p>{first}</p><p>{second}</p></section>"
+        article+="<section><h2>References</h2><p>Unrelated</p></section>"
+        self.assertEqual(proceedings.abstract_text(article),first+" "+second)
+        self.assertEqual(proceedings.abstract_text(article.replace(second,"<script>unsafe</script>")),"")
+        self.assertEqual(proceedings.abstract_text('<div class="abstract"><p>One</p> <p>Two</p></div>'),"One Two")
+        item=dict(title=title,url="https://ijcai.org/proceedings/2026/169",source="ijcai26")
+        robots=unittest.mock.Mock(can_fetch=lambda *_:True,crawl_delay=lambda *_:0)
+        with patch.object(bulletin,"robot_rules",return_value=(robots,"")),patch.object(proceedings,"download",return_value=article):
+            proceedings.read_page(item)
+        self.assertNotIn("abstract",item)
+        self.assertEqual(item["directory_proof"]["fingerprint"],ai.sha(first+" "+second))
+
     def test_revision_aware_directory(self):
         rules=load_rules()
         name="acl26"
@@ -298,6 +364,17 @@ class Wire(unittest.TestCase):
             self.assertEqual(r["check"]["result"],expected)
             self.assertEqual(bool(r.get("_excerpt")),outcome==404)
             bulletin.metadata(r)
+
+    def test_editorial_backoff_prevents_article_reads_and_preserves_evidence(self):
+        old=dict(result="material",review=bulletin.REPAIR,digest=ai.sha(self.text),rejections=1,via="feed")
+        unavailable=dict(self.row,check=copy.deepcopy(old))
+        cached=dict(self.row,id="news-"+"b"*24,abstract=self.text)
+        read=unittest.mock.Mock(side_effect=AssertionError("unexpected publisher request"))
+        bulletin.acquire([unavailable,cached],self.source,read=read,allowed={})
+        read.assert_not_called()
+        self.assertNotIn("_excerpt",unavailable)
+        self.assertEqual(unavailable["check"],old)
+        self.assertEqual(cached["_excerpt"],self.text)
 
     def test_editorial_mix_and_material_filter(self):
         self.assertFalse(bulletin.clean("Abstract 3D digital art featuring a deeply intricate network of glowing blue strands","Launch"))
@@ -380,6 +457,49 @@ class Wire(unittest.TestCase):
         self.assertEqual(bulletin.recovery_ids([old]),{first["id"]})
         self.assertEqual(bulletin.recovery_ids([refreshed,fresh,sibling]),{first["id"],"sibling"})
         self.assertNotIn(fresh["id"],bulletin.recovery_ids([fresh]))
+
+    def test_scheduled_editor_distinguishes_old_e0_from_first_live_review(self):
+        old=dict(self.row,news_level="E0",eligible=False)
+        fresh=dict(self.row,id="news-"+"b"*24)
+        for row in (old,fresh):
+            row.update(check=dict(result="material",via="feed",digest=ai.sha(self.text)))
+        def plan(rows,*args):
+            # Planning computes temporary grades for all rows. Capture the prior grade first.
+            for row in rows:
+                row["news_level"]="E0"
+            yield "wire",[dict(model=ai.MODEL,upper=1,batch=rows)]
+        def settle(wave,bucket,key):
+            job=wave[0][1]
+            for row in job["batch"]:
+                row["story"]=dict(prompt=bulletin.VERSION,source_key=ai.source_key(row),refs=[row["id"]],
+                    title_zh="政策声明",title_en="Policy statement",brief="央行宣布下次会议安排。",
+                    brief_en=self.text,desk="财经市场",nature="官方发布",level="E1",model=ai.MODEL,entities=[])
+            job["inspected"]=True
+            bucket.update(calls=1,open=0)
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            folder=root/"data"/"public"
+            folder.mkdir(parents=True)
+            ai.write_checked(folder/"newsroom.json",{})
+            with closing(catalog.connect(root/"data"/"paperfathom.sqlite3")) as db, db:
+                db.execute("insert into runs values(?,?,?)",("fixture",STAMP,"{}"))
+                for row in (old,fresh):
+                    db.execute("insert into entries values(?,?,?,?,?)",(row["id"],"news",STAMP,STAMP,json.dumps(row)))
+            env=dict(OPENAI_API_KEY="fixture",GITHUB_REPOSITORY="lijy115/PaperFathom",GITHUB_REF="refs/heads/main")
+            rules=load_rules()
+            with (patch.dict("os.environ",env),patch("subprocess.check_output",return_value=b"fixture"),
+                  patch("paperfathom.classifier.load_rules",return_value=rules),patch.object(ai,"now",return_value=STAMP),
+                  patch.object(ai,"load_ledger",return_value=[]),patch.object(bulletin,"plan",plan),
+                  patch.object(ai,"controlled",settle)):
+                bulletin.run("edit",False,root)
+            receipts=ai.read_checked(folder/"newsroom.json")
+            self.assertTrue(receipts[old["id"]]["check"]["recovered"])
+            self.assertNotIn("recovered",receipts[fresh["id"]]["check"])
+            # A pending cache from a pre-fix runner must be safe on resume too.
+            receipts[old["id"]]["check"].pop("recovered")
+            bulletin.merge_cache([old,fresh],receipts)
+            self.assertTrue(bulletin.historical_brief(old))
+            self.assertFalse(bulletin.historical_brief(fresh))
 
     def test_omission_waits_for_new_evidence_and_failed_claim_changes_request(self):
         row=dict(self.row,abstract=self.text)
@@ -695,6 +815,20 @@ class ProductionReceipts(unittest.TestCase):
         result=list(collector.treasury_releases(client,"uktreasury",feed.replace(update,stamp),DAY-timedelta(days=2),{}))
         self.assertEqual(len(result),1)
         client.get.assert_not_called()
+
+        # A targeted recovery revalidates the release and uses its official
+        # content only when the signed organization, path and clock agree.
+        detail="The Treasury confirmed a new investment programme and published the funding timetable."
+        checked["details"]={"body":"<p>"+detail+"</p>"}
+        with patch.object(bulletin,"robot_rules",return_value=(unittest.mock.Mock(can_fetch=lambda *_:True),"")):
+            client.get=unittest.mock.Mock(return_value=json.dumps(checked))
+            rows=list(collector.treasury_releases(client,"uktreasury",feed.replace(update,stamp),
+                      DAY-timedelta(days=2),dict(warnings=[]),targets={url}))
+            self.assertEqual(rows[0]["abstract"],detail)
+            client.get.assert_called_once()
+            self.assertEqual(list(collector.treasury_releases(client,"uktreasury",feed,
+                             DAY-timedelta(days=2),dict(warnings=[]),targets=set())),[])
+            client.get.assert_called_once()
 
     def test_unavailable_policy_is_not_a_parse_failure_or_a_zero_result(self):
         link="https://www.stats.gov.cn/sj/zxfb/202612/t20261229_1200.html"

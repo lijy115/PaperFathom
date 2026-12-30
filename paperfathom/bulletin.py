@@ -166,7 +166,7 @@ def press_excerpt(row,html):
     return clean(" ".join(parts),row["title"])
 
 
-def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False):
+def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False, allowed=None):
     """Review every candidate, rotate bounded, per-origin retries and retain only evidence receipts."""
     stamp=ai.now()
     deadline=time.monotonic()+seconds
@@ -187,6 +187,10 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             value=""
         if value:
             r.update(_excerpt=value,_via="feed")
+            continue
+        # A feed or article may still be in backoff. In-memory evidence above
+        # remains safe to use without requesting any publisher resources.
+        if allowed is not None and (r.get("sources") or [r.get("source")])[0] not in allowed:
             continue
         receipt=r.get("check",{})
         if receipt.get("retry","")>stamp and not (
@@ -625,12 +629,18 @@ def merge_cache(rows, cache):
             metadata(pending)
             if set(pending)-{"check","story","verdicts"}:
                 raise ValueError("unexpected cached news fields")
+            # Reconcile pending settlements written before a runner restart. The
+            # stored grade, never a grade assigned by this editor, determines recovery.
+            prior=row.get("_restored") or row
+            restored=historical_brief(prior) or bool(pending.get("story") and recovery_ids([row]))
             row.update(pending)
+            if restored and row.get("check") and usable_story(row):
+                row["check"]=dict(row["check"],recovered=True)
 
 
 def backread(rows, feeds):
     """One pass over publishers' feeds for old records outside the normal catch-up window."""
-    from .collector import Client,parse_rss,parse_releases,collect
+    from .collector import Client,parse_rss,parse_releases,collect,treasury_releases
     groups=defaultdict(dict)
     for r in rows:
         if not clean(r.get("abstract"),r["title"]):
@@ -643,6 +653,9 @@ def backread(rows, feeds):
             spec=feeds["sources"][source]
             if spec.get("release"):
                 entries=parse_releases(client.get(source),spec["url"])
+            elif spec.get("adapter")=="treasury":
+                cutoff=datetime.fromisoformat(ai.now()).date()-timedelta(days=feeds["feed_days"]-1)
+                entries=treasury_releases(client,source,client.get(source),cutoff,{"warnings":[]},targets=groups[source])
             elif spec.get("adapter")=="hkfinance":
                 end=datetime.fromisoformat(ai.now()).date()
                 entries,_=collect(client,source,end-timedelta(days=feeds["feed_days"]-1),end)
@@ -651,7 +664,10 @@ def backread(rows, feeds):
             for entry in entries:
                 match=groups[source].get((entry.get("url") or "").split("?")[0].rstrip("/"))
                 if match:
-                    if spec.get("adapter")=="treasury" and entry["title"]!=match["title"]:
+                    if spec.get("adapter") in ("treasury","statistics") and entry["title"]!=match["title"]:
+                        continue
+                    if spec.get("adapter")=="treasury" and (
+                            datetime.fromisoformat(entry["published_at"])!=datetime.fromisoformat(match["published_at"])):
                         continue
                     if spec.get("release") and (entry["title"]!=match["title"] or not entry.get("published_at")
                             or datetime.fromisoformat(entry["published_at"])!=datetime.fromisoformat(match["published_at"])):
@@ -832,17 +848,17 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
         stamp=db.execute("select max(stamp) from runs").fetchone()[0]
         merge_cache(rows,cache)
         if stage=="evidence":
+            from .collector import prepare_feeds
+            eligible=dict(feeds,sources=dict(sources),news_mode="recovery")
+            prepare_feeds(eligible,db,datetime.fromisoformat(ai.now()))
             if history:
-                from .collector import prepare_feeds
-                eligible=dict(feeds,sources=dict(sources),news_mode="recovery")
-                prepare_feeds(eligible,db,datetime.fromisoformat(ai.now()))
                 # A source in backoff cannot be fetched by an editorial retry.
                 targets=[r for r in rows if not usable_story(r) and r["sources"][0] in eligible["sources"]]
                 backread(targets,eligible)
             else:
                 targets=rows
             acquire(targets,sources,
-                    800 if history else 48,240 if history else 75,history=history)
+                    800 if history else 48,240 if history else 75,history=history,allowed=eligible["sources"])
             with db:
                 for r in rows:
                     db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(r,ensure_ascii=False),r["id"]))
@@ -868,7 +884,9 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
     start=time.monotonic()
     max_seconds=1440 if history else 300
     print("News cache",sum(usable_story(r) for r in rows),"of",len(rows))
-    recovering=recovery_ids(rows) if history else set()
+    # Incremental runs also drain older editorial work. A first review of a
+    # new live report has no persisted grade, even if planning later assigns E0.
+    recovering=recovery_ids(rows)
     tasks=repair_briefs(rows) if history and briefs_only else plan(rows,policy,stamp,history)
     for task,jobs in tasks:
         for start_at in range(0,len(jobs),30):

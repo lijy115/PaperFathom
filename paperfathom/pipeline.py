@@ -500,6 +500,10 @@ def defer_papers(policy,db,now):
         states=json.loads(raw)
         for key in pending.intersection(states):
             prior=states[key]
+            # A supplemental metadata endpoint has its own request budget.
+            # It cannot suspend collection of DOI records or mark a date covered.
+            if key=="crossref" and prior.get("index_check"):
+                policy["index_check"]=prior["index_check"]
             pending.remove(key)
             retry=prior.get("next_retry")
             blocked=prior.get("retry_after") or set(prior.get("errors",{})) & {
@@ -607,9 +611,11 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         return None,None
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     audits, selected, mentions = screen(groups, rules)
-    if policy.get("targets"):
+    index_check=None
+    if policy.get("targets") and "crossref" in policy["sources"]:
         from .collector import abstract_index
-        abstract_index([x for x,_,idx in selected if (audits[idx].get("topic") or "").startswith("target/")])
+        index_check=abstract_index([x for x,_,idx in selected if (audits[idx].get("topic") or "").startswith("target/")],
+                                   policy.get("index_check"))
     with closing(connect(folder / "paperfathom.sqlite3")) as db, db:
         db.execute("BEGIN IMMEDIATE")
         all_rows, conflicts = consolidate(db, selected, stamp, rules, dest.name)
@@ -630,6 +636,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
                                                         if w in ("short page","missing title or link","unknown publication date")),
                                   quarantined=sum(x["rejected"].get("unsafe_metadata",0) for x in scans))
             state=health[source]
+            if source=="crossref" and index_check:
+                state["index_check"]=index_check
             feed_health(policy,source,scans,stamp,state)
             if policy["sources"][source]["kind"]=="news":
                 state.update(planned=policy.get("planned"),ingestion_mode=policy.get("news_mode","incremental"),

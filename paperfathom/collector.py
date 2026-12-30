@@ -221,9 +221,9 @@ class PublisherPolicyError(ValueError):
     """Keep an unavailable robots policy distinct from a malformed document."""
 
 
-def treasury_releases(client, name, payload, start, audit):
+def treasury_releases(client, name, payload, start, audit, *, targets=None):
     """GOV.UK syndicates edit times. Verify each original announcement before admission."""
-    from .bulletin import robot_rules, read_public
+    from .bulletin import robot_rules, read_public, clean
     from .markets import admit
     cache=client.policy["sources"][name].get("release_times",{})
     items=list(parse_rss(payload))
@@ -231,6 +231,8 @@ def treasury_releases(client, name, payload, start, audit):
     allowed=None
     for item in items:
         link=item.get("url") or ""
+        if targets is not None and link not in targets:
+            continue
         updated=item.get("source_updated_at") or item.get("published_at")
         if (not re.fullmatch(r"https://www\.gov\.uk/government/news/[a-z0-9-]+",link)
                 or not admit(item.get("title") or "",name) or updated and updated[:10]<str(start)):
@@ -238,7 +240,7 @@ def treasury_releases(client, name, payload, start, audit):
         path=urlsplit(link).path
         api="https://www.gov.uk/api/content"+path
         published=cache.get(link)
-        if not published or updated!=published:
+        if targets is not None or not published or updated!=published:
             if allowed is None:
                 allowed,reason=robot_rules("www.gov.uk",read_public)
                 if reason:
@@ -258,6 +260,13 @@ def treasury_releases(client, name, payload, start, audit):
                                  record.get("details",{}).get("body") or "",re.I)):
                 audit["warnings"].append("unverified announcement")
                 continue
+            # Keep a short, attributable statement in memory only. A feed
+            # teaser is sometimes just a repetition of the announcement title.
+            body=record.get("details",{}).get("body") or ""
+            parts=re.findall(r"<p\b[^>]*>(.*?)</p>",body,re.I|re.S)
+            evidence=clean(" ".join(plaintext(p) or "" for p in parts[:3]),item["title"])
+            if len(evidence)>len(item.get("abstract") or ""):
+                item["abstract"]=evidence
         item["published_at"]=published
         if updated==published:
             item.pop("source_updated_at",None)
@@ -971,7 +980,8 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
         elif name == "crossref":
             threshold=client.policy.get("crossref_walk",{}).get("partition_after")
             if (threshold and resume and start==end
-                    and (offset>=threshold or client.policy.get("deposit_checkpoint"))):
+                    and (offset>=threshold or client.policy.get("deposit_checkpoint")
+                         or client.policy.get("partition_retry"))):
                 crossref_day(client,query,start,audit,append)
             else:
                 crossref_walk(client,query,start,end,audit,append)
@@ -1346,12 +1356,17 @@ def probe():
         list(pool.map(scan,PROCEEDINGS))
 
 
-def abstract_index(rows):
+def abstract_index(rows, previous=None):
     """Verify existence and identity without retaining or publishing the lexical index."""
-    import hashlib
     from .classifier import normalized
-    pending={r["doi"].lower():r for r in rows if r.get("doi") and not r.get("abstract")
+    now=datetime.now(timezone.utc)
+    if previous and previous.get("next_retry") and now<datetime.fromisoformat(previous["next_retry"]):
+        return previous
+    pending={r["doi"].lower():r for r in rows if r.get("doi") and not r.get("abstract") and not r.get("index_hash")
              and re.fullmatch(r"10\.\d{4,9}/[\w./()+:-]+",r["doi"])}
+    if not pending:
+        return previous
+    state=dict(checked_at=now.isoformat(timespec="seconds"),requests=0,planned=len(pending),inspected=0,state="ok")
     for start in range(0,min(40,len(pending)),10):
         if start:
             time.sleep(1.5)
@@ -1360,17 +1375,34 @@ def abstract_index(rows):
         req=Request("https://api.openalex.org/works?"+urlencode(params),headers={
             "User-Agent":"PaperFathom/1.2 (+https://github.com/lijy115/PaperFathom)"})
         try:
+            state["requests"]+=1
             with urlopen(req,timeout=16) as response:
-                for result in json.loads(response.read(2000000))["results"]:
+                payload=json.loads(response.read(2000000))
+                if not isinstance(payload.get("results"),list):
+                    raise ValueError("index response")
+                for result in payload["results"]:
                     key=result["doi"].lower().removeprefix("https://doi.org/")
                     index=result.get("abstract_inverted_index")
                     if (key in ids and normalized(result["title"])==normalized(pending[key]["title"])
                             and isinstance(index,dict) and len(index)>30):
                         pending[key]["index_hash"]=hashlib.sha256(json.dumps(index,sort_keys=True).encode()).hexdigest()
-        except (OSError,ValueError,TypeError,KeyError,AttributeError,HTTPException):
-            print("Supplementary abstract index unavailable")
+            state["inspected"]+=len(ids)
+        except (OSError,ValueError,TypeError,KeyError,AttributeError,HTTPException) as exc:
+            pause=900
+            reason=category(exc)
+            if isinstance(exc,HTTPError):
+                state["http"]=exc.code
+                minimum=86400 if exc.code in (401,403) else 3600 if exc.code==429 else pause
+                pause=max(minimum,retry_seconds((exc.headers or {}).get("Retry-After","")))
+                exc.close()
+            state.update(state=reason,next_retry=(datetime.now(timezone.utc)+timedelta(seconds=pause)).isoformat(timespec="seconds"))
+            print("Supplementary abstract index deferred",reason)
             break
-    print("Verified abstract indices",sum("index_hash" in r for r in pending.values()),"of",len(pending))
+    state["verified"]=sum("index_hash" in r for r in pending.values())
+    if state["state"]=="ok" and state["inspected"]<len(pending):
+        state["state"]="partial"
+    print("Verified abstract indices",state["verified"],"of",len(pending))
+    return state
 
 
 if __name__=="__main__":

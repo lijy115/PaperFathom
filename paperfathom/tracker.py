@@ -135,8 +135,9 @@ def remember(db, meta):
     for source, status in meta["health"].items():
         keys = lambda p: {(t,*w) for (s,t),q in p.items() if source==s for w in q}
         old, new = keys(before), keys(backlog)
-        if previous.get(source,{}).get("primary_at"):
-            status.setdefault("primary_at",previous[source]["primary_at"])
+        for key in ("primary_at","index_check"):
+            if previous.get(source,{}).get(key):
+                status.setdefault(key,previous[source][key])
         history = {(x["topic"], *x["window"]):x for x in previous.get(source,{}).get("queue",[])}
         queue = []
         for key in sorted(new):

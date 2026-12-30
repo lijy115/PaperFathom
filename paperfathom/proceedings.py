@@ -107,6 +107,20 @@ def candidates(name,source,body):
         yield record
 
 
+def abstract_text(body):
+    """Keep all paragraphs under the abstract heading, never the following sections."""
+    section=re.search(r"<h2>\s*Abstract\s*</h2>\s*(.*?)</section>",body,re.S|re.I)
+    if section:
+        block=section[1]
+        if re.search(r"<(?:script|style|aside|nav|footer|table|h[1-6])\b",block,re.I):
+            return ""
+        parts=re.findall(r"<p\b[^>]*>(.*?)</p>",block,re.I|re.S)
+        if parts and not re.sub(r"<p\b[^>]*>.*?</p>","",block,flags=re.I|re.S).strip():
+            return text(" ".join(parts))
+    match=re.search(r"""<(div|p)\b[^>]*(?:id|class)=["'](?:paper-)?abstract["'][^>]*>(.*?)</\1>""",body,re.S|re.I)
+    return text(match[2]) if match else ""
+
+
 def read_page(item):
     from .bulletin import robot_rules,read_public
     policy,reason=robot_rules(urlsplit(item["url"]).hostname,read_public)
@@ -119,10 +133,16 @@ def read_page(item):
     title=re.search(r'<title[^>]*>(.*?)</title>',body,re.S|re.I)
     if not title or normalized(item["title"]) not in normalized(text(title[1])):
         return
-    m=re.search(r"""(?:id|class)=["']abstract["'][^>]*>(.*?)</(?:div|p)>""",body,re.S|re.I)
-    if m and len(text(m[1]))>150:
-        item["abstract"]=text(m[1])
-        inspect_text(item["abstract"])
+    abstract=abstract_text(body)
+    if len(abstract)>=150:
+        inspect_text(abstract)
+        if urlsplit(item["url"]).hostname=="ijcai.org":
+            name=item["source"]
+            item["directory_proof"]=dict(via=[name],abstract_source=name,
+                fingerprint=hashlib.sha256(abstract.encode()).hexdigest(),
+                checked=datetime.now(timezone.utc).date().isoformat())
+        else:
+            item["abstract"]=abstract
 
 
 def reference_keys(record):
@@ -345,7 +365,7 @@ def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,li
                 raise ValueError("incomplete abstract receipt")
             item["directory_proof"]=dict(via=[name],abstract_source=name,
                                          fingerprint=proof["hash"],checked=proof["checked"][:10])
-        elif not item.get("abstract") and checks<metadata_checks and source.get("parser",name)!="ijcai":
+        elif not item.get("abstract") and checks<metadata_checks:
             time.sleep(source["delay"])
             checks+=1
             try:
