@@ -379,6 +379,9 @@ class Wire(unittest.TestCase):
         self.assertFalse(markets.admit("財政司司長結束訪問成都","hkfinance"))
         self.assertTrue(markets.admit("財政預算案公眾諮詢正式展開","hkfinance"))
         self.assertFalse(markets.admit("Guaranteed returns, buy now","ecbwire"))
+        self.assertFalse(markets.admit("Banks to offer work experience","uktreasury"))
+        self.assertFalse(markets.admit("Minister appoints new investment adviser","uktreasury"))
+        self.assertTrue(markets.admit("Investment in national infrastructure","uktreasury"))
         self.assertTrue(markets.admit("2026年11月份社会消费品零售总额","nbswire"))
 
     def test_restored_feed_batch_reports_multiple_sources(self):
@@ -559,6 +562,39 @@ class ProductionReceipts(unittest.TestCase):
             data=list(collector.fiscal_releases(client,"hktreasury",payload,DAY-timedelta(days=4),DAY,audit))
         self.assertEqual([q["published_at"] for q in data],["2026-12-28T07:36:00+00:00"])
         self.assertEqual(audit["channel_size"],2)
+
+    def test_uk_publication_is_never_an_atom_revision(self):
+        stamp="2026-12-29T08:12:00+00:00"
+        update="2026-12-30T09:14:00+00:00"
+        path="/government/news/market-update"
+        title="New capital market investment programme"
+        url="https://www.gov.uk"+path
+        feed=f"""<feed><entry><title>{title}</title><link href="{url}"/><updated>{update}</updated></entry>
+         <entry><title>{title}</title><link href="https://outside.invalid/market"/><updated>{update}</updated></entry>
+         <entry><title>Other news</title><link href="{url}"/><updated>{update}</updated></entry></feed>"""
+        checked=dict(base_path=path,title=title,locale="en",schema_name="news_article",first_published_at=stamp,
+                     links=dict(organisations=[dict(base_path="/government/organisations/hm-treasury")]))
+        client=Replies()
+        client.policy["sources"]["uktreasury"]={}
+        with patch.object(bulletin,"robot_rules",return_value=(unittest.mock.Mock(can_fetch=lambda *_:True),"")):
+            for changes in [{},{"withdrawn_notice":{"reason":"Correction"}},{"first_published_at":None},
+                            {"title":"Different"},{"links":{}},{"details":{"body":"Third-party copyright"}},
+                            {"base_path":"/unrelated"},{"first_published_at":"2026-12-30T10:17:00Z"}]:
+                client.get=unittest.mock.Mock(return_value=json.dumps(checked|changes).encode())
+                audit=dict(warnings=[])
+                rows=list(collector.treasury_releases(client,"uktreasury",feed,DAY-timedelta(days=2),audit))
+                client.get.assert_called_once_with("uktreasury",route="https://www.gov.uk/api/content"+path)
+                if changes:
+                    self.assertEqual(rows,[])
+                    self.assertEqual(audit["warnings"],["unverified announcement"])
+                else:
+                    self.assertEqual(rows[0]["published_at"],stamp)
+                    self.assertEqual(rows[0]["source_updated_at"],update)
+        client.policy["sources"]["uktreasury"]["release_times"]={url:stamp}
+        client.get.reset_mock()
+        result=list(collector.treasury_releases(client,"uktreasury",feed.replace(update,stamp),DAY-timedelta(days=2),{}))
+        self.assertEqual(len(result),1)
+        client.get.assert_not_called()
 
     def test_statistics_time_and_attribution(self):
         link="https://www.stats.gov.cn/sj/zxfb/202612/t20261229_1200.html"

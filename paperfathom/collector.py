@@ -217,6 +217,49 @@ def parse_rss(data):
         yield row
 
 
+def treasury_releases(client, name, payload, start, audit):
+    """GOV.UK syndicates edit times. Verify each original announcement before admission."""
+    from .bulletin import robot_rules, read_public
+    from .markets import admit
+    cache=client.policy["sources"][name].get("release_times",{})
+    items=list(parse_rss(payload))
+    audit["channel_size"]=len(items)
+    allowed=None
+    for item in items:
+        link=item.get("url") or ""
+        updated=item.get("source_updated_at") or item.get("published_at")
+        if (not re.fullmatch(r"https://www\.gov\.uk/government/news/[a-z0-9-]+",link)
+                or not admit(item.get("title") or "",name) or updated and updated[:10]<str(start)):
+            continue
+        path=urlsplit(link).path
+        api="https://www.gov.uk/api/content"+path
+        published=cache.get(link)
+        if not published or updated!=published:
+            if allowed is None:
+                allowed,reason=robot_rules("www.gov.uk",read_public)
+                if reason:
+                    raise ValueError("publisher policy unavailable")
+            if not allowed.can_fetch("PaperFathom",api):
+                audit["warnings"].append("publisher rules")
+                continue
+            record=json.loads(client.get(name,route=api))
+            published=feed_time(record.get("first_published_at"))
+            sources=record.get("links",{}).get("organisations",[])
+            if (not published or record.get("base_path")!=path or record.get("locale")!="en"
+                    or record.get("schema_name")!="news_article" or record.get("withdrawn_notice")
+                    or plaintext(record.get("title"))!=item["title"]
+                    or not any(x.get("base_path")=="/government/organisations/hm-treasury" for x in sources)
+                    or updated and published>updated
+                    or re.search(r"©|all rights reserved|third.party copyright",
+                                 record.get("details",{}).get("body") or "",re.I)):
+                audit["warnings"].append("unverified announcement")
+                continue
+        item["published_at"]=published
+        if updated==published:
+            item.pop("source_updated_at",None)
+        yield item
+
+
 def national_statistics(client, name, payload, start, end, audit):
     """The NBS feed has a zone-less 12-hour clock. Require the signed release's local time."""
     from .digest import CN
@@ -375,7 +418,7 @@ def prepare_feeds(policy, db, now, light=False):
         if old.get("ingestion_mode") in ("recovery","backfill"):
             # A replay cannot postpone a real poll or install historical validators.
             old={key:value for key,value in old.items() if key in ("failures","next_retry")}
-        if spec.get("adapter") in ("statistics","hkfinance") and db is not None:
+        if spec.get("adapter") in ("statistics","hkfinance","treasury") and db is not None:
             spec["release_times"]={r["url"]:r["published_at"] for payload, in db.execute(
                 "SELECT payload FROM entries WHERE kind='news' AND payload LIKE ?",("%"+name+"%",))
                 if (r:=json.loads(payload)).get("published_at") and name in r.get("sources",[])}
@@ -876,6 +919,8 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                 if name=="hktreasury":
                     params.pop("official")
                 data=list(fiscal_releases(client,name,client.get(name,params),start,end,audit))
+            elif spec.get("adapter")=="treasury":
+                data=list(treasury_releases(client,name,client.get(name),start,audit))
             elif spec.get("adapter")=="statistics":
                 payload=client.get(name)
                 data=list(national_statistics(client,name,payload,start,end,audit))
@@ -887,7 +932,8 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                 data=[item for item in data if re.search(r"/press/pr/date/",item.get("url") or "")]
             audit["total"] = len(data)
             if not data and not spec.get("release") and not (spec.get("adapter")=="hkfinance"
-                    or spec.get("adapter")=="statistics" and audit.get("channel_size")):
+                    or spec.get("adapter")=="statistics" and audit.get("channel_size")
+                    or spec.get("adapter")=="treasury" and audit.get("channel_size") and not audit["warnings"]):
                 raise ValueError("empty feed")
             now = datetime.now(timezone.utc)
             dated = []

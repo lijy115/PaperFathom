@@ -45,6 +45,12 @@ def admit(title,source):
         return bool(re.search(r"经济|价格|企业利润|增加值|生产总值|运行情况|居民收入|投资|工业|消费|PMI|就业|采购经理|能源|房地产|大宗|流通领域|景气指数",title))
     if source=="ecbwire":
         return bool(re.search(r"monetary|bank|interest rates?|policy|inflation|ECB|Eurosystem|payments|financial|wage|euro area",title,re.I))
+    if source=="uktreasury":
+        if re.search(r"\b(?:appoints?|appointment|work experience|internships?|vacanc(?:y|ies))\b",title,re.I):
+            return False
+        return bool(re.search(r"\b(?:bonds?|capital markets?|trading|investment|investors?|banks?|banking|financial|"
+                              r"funding|finance|budget|securities|debt|interest rates?|inflation|economic growth|"
+                              r"tax reforms?|pension funds?|payments system|gilts?|stock market)\b",title,re.I))
     if source=="bocwire":
         return bool(re.search(r"policy rate|financial stability|rate decision|monetary|interest rates?|inflation|economic outlook",title,re.I))
     if source=="fedwire":

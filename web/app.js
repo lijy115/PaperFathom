@@ -624,6 +624,7 @@ const searchAliases=[
  ['美联储','美聯儲','美国联邦储备','聯邦儲備','federal reserve','fedwire'],
  ['欧洲央行','歐洲央行','欧洲中央银行','european central bank','ecbwire'],
  ['加拿大央行','加拿大中央银行','bank of canada','bocwire'],
+ ['英国财政部','英國財政部','hm treasury','uktreasury'],
  ['美国证监会','美國證監會','美国证券交易委员会','securities and exchange commission','secwire'],
  ['国家统计局','國家統計局','national bureau of statistics','nbswire'],
  ['世界模型','world model'],['具身智能','embodied ai'],['医学影像','medical imaging'],

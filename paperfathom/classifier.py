@@ -76,7 +76,9 @@ def validate(r):
         url = urlsplit(spec["url"])
         treasury=(name=="hktreasury" and spec.get("adapter")=="hkfinance" and
                   spec["url"]=="https://api.data.gov.hk/v1/pressrelease/search?official=sfst")
-        _require(url.scheme == "https" and url.hostname and not url.username and (not url.query or treasury)
+        uk=(name=="uktreasury" and spec.get("adapter")=="treasury" and
+            spec["url"]=="https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-treasury")
+        _require(url.scheme == "https" and url.hostname and not url.username and (not url.query or treasury or uk)
                  and not url.fragment and spec["delay"] >= limits.get(name, 1)
                  and spec["kind"] == ("paper" if name in limits or name=="epmc" or name in src.get("preprints",{}) else "news")
                  and spec["label"] and spec["date"] and spec["weight"] > 0, "source policy")

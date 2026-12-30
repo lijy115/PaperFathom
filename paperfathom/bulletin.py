@@ -625,6 +625,8 @@ def backread(rows, feeds):
             for entry in entries:
                 match=groups[source].get((entry.get("url") or "").split("?")[0].rstrip("/"))
                 if match:
+                    if spec.get("adapter")=="treasury" and entry["title"]!=match["title"]:
+                        continue
                     if spec.get("release") and (entry["title"]!=match["title"] or not entry.get("published_at")
                             or datetime.fromisoformat(entry["published_at"])!=datetime.fromisoformat(match["published_at"])):
                         continue
