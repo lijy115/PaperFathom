@@ -23,6 +23,7 @@
     "emnlp25":{"venue":"EMNLP","year":"2025","url":"https://aclanthology.org/volumes/2025.emnlp-main/","label":"EMNLP 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},
     "emnlp26":{"venue":"EMNLP","year":"2026","url":"https://aclanthology.org/volumes/2026.emnlp-main/","label":"EMNLP 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},
     "naacl25":{"venue":"NAACL","year":"2025","url":"https://aclanthology.org/volumes/2025.naacl-long/","label":"NAACL 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},
+    "neurips25":{"venue":"NeurIPS","year":"2025","url":"https://proceedings.neurips.cc/paper_files/paper/2025/vol38-main-conference","label":"NeurIPS 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"neurips","timeout":20},
     "neurips24":{"venue":"NeurIPS","year":"2024","url":"https://proceedings.neurips.cc/paper_files/paper/2024","label":"NeurIPS 2024","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"neurips","timeout":20},
     "pmlr": {
       "venue": "ICML",
@@ -57,6 +58,7 @@
       "mode": "html",
       "timeout": 18
     },
+    "ijcai26":{"venue":"IJCAI","year":"2026","url":"https://ijcai.org/proceedings/2026/","label":"IJCAI 2026","kind":"paper","delay":2,"license":"metadata only","mode":"html","timeout":18,"parser":"ijcai","volume_sections":true},
     "ijcai": {
       "venue": "IJCAI",
       "year": "2025",

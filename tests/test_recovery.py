@@ -189,6 +189,62 @@ class Retrieval(unittest.TestCase):
         self.assertEqual(changed["position"],0)
         self.assertTrue(changed["next_retry"])
 
+    def test_neurips_track_and_unparsed_paper_guards(self):
+        from paperfathom.quality import identify
+        rules=load_rules()
+        spec=rules["sources"]["directories"]["neurips25"]
+        markup=('<p>1 papers</p><a title="paper title" href="/paper_files/paper/2025/hash/ab001-'
+                'Abstract-Position_Paper_Track.html">World Models for Multimodal Video Generation</a>'
+                '<span class="paper-authors">A Example</span>')
+        picked,size,_=proceedings.directory_snapshot("neurips25",spec,rules,markup)
+        self.assertEqual((size,len(picked)),(1,1))
+        identify(picked[0],rules["watchlist"])
+        self.assertEqual(picked[0]["track"],"position")
+        for truncated in (markup.replace("1 papers","1,001 papers"),
+                          markup+markup.replace("ab001","ab002").replace("Position_Paper","Unknown")):
+            with self.assertRaisesRegex(ValueError,"count mismatch"):
+                proceedings.directory_snapshot("neurips25",spec,rules,truncated)
+
+    def test_ijcai_sections_separate_main_demos_and_journal_reprints(self):
+        from paperfathom.quality import identify
+        rules=load_rules()
+        spec=rules["sources"]["directories"]["ijcai26"]
+        def section(heading,order):
+            return (f'<h2 class="volume-section">{heading}</h2><div class="paper-row__text">'
+                    f'<a class="title" href="/proceedings/2026/{order}">Medical Image Segmentation '
+                    f'with Vision Foundation Models {order}</a>'
+                    '<a href="https://ijcai.org/authors/test">Test Author</a></div>')
+        markup=('<p data-all="3 papers"></p>'+section("Demo Track",7)
+                +section("Main Track",61)+section("Journal Track",3))
+        picked,size,_=proceedings.directory_snapshot("ijcai26",spec,rules,markup)
+        self.assertEqual((size,len(picked)),(3,2))
+        for row in picked:
+            identify(row,rules["watchlist"])
+        self.assertEqual([row["track"] for row in picked],["demo","main"])
+        with self.assertRaisesRegex(ValueError,"track boundaries"):
+            proceedings.directory_snapshot("ijcai26",spec,rules,markup.replace("volume-section","missing"))
+        with self.assertRaisesRegex(ValueError,"directory year"):
+            proceedings.directory_snapshot("ijcai26",spec,rules,markup.replace("2026/61","2025/61"))
+
+    def test_rehydrated_paper_backoff_applies_to_primary_and_manual_scans(self):
+        from paperfathom.pipeline import defer_papers
+        with closing(catalog.connect(":memory:")) as db:
+            rules=load_rules()["sources"]
+            rules["sources"].update(rules["extensions"])
+            retry=(NOW+timedelta(minutes=5)).isoformat()
+            prior={k:dict(errors={"throttled":1},next_retry=retry)
+                   for k in ("arxiv","pubmed","crossref","hf","epmc")}
+            prior["hf"].update(errors={"parse":1},retry_after=300)
+            prior["epmc"]["errors"]={"budget":1}
+            db.execute("INSERT INTO runs VALUES (?,?,?)",("restored",STAMP,json.dumps(prior)))
+            db.execute("INSERT INTO runs VALUES (?,?,?)",("resumed",STAMP,json.dumps({"arxiv":{"errors":{}}})))
+            early=copy.deepcopy(rules)
+            defer_papers(early,db,NOW)
+            self.assertEqual(set(rules["sources"])-set(early["sources"]),{"pubmed","crossref","hf"})
+            after=copy.deepcopy(rules)
+            defer_papers(after,db,NOW+timedelta(minutes=5))
+            self.assertEqual(set(rules["sources"]),set(after["sources"]))
+
     def test_revision_aware_directory(self):
         rules=load_rules()
         name="acl26"

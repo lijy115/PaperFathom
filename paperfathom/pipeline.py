@@ -491,6 +491,23 @@ def isolated_failure(health, prior):
                 any(h.get("statuses",{}).get("ok") for k,h in prior.items() if k not in health))
 
 
+def defer_papers(policy,db,now):
+    """Respect server backoff on a new daily run, including a manually requested venue scan."""
+    pending={k for k,spec in policy["sources"].items() if spec["kind"]=="paper"}
+    for raw, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
+        if not pending:
+            break
+        states=json.loads(raw)
+        for key in pending.intersection(states):
+            prior=states[key]
+            pending.remove(key)
+            retry=prior.get("next_retry")
+            blocked=prior.get("retry_after") or set(prior.get("errors",{})) & {
+                "throttled","denied","upstream","timeout","network"}
+            if blocked and retry and now<datetime.fromisoformat(retry):
+                del policy["sources"][key]
+
+
 def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False, news_only=False, paper_only=False, targets_only=False, supplement=None):
     rules = load_rules(root)
     policy = rules["sources"]
@@ -527,13 +544,6 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
             with closing(connect(path)) as current:
                 policy["catchup"] = pending(current)
                 policy["last_ok"] = {(s,t):d for s,t,d in current.execute("SELECT source,topic,last_ok FROM checkpoints")}
-    # Protect the daily run as well as compensation jobs across runner boundaries.
-    if daily and not supplement and path.exists() and "arxiv" in policy["sources"]:
-        with closing(connect(path)) as db:
-            prior=next((h["arxiv"] for p, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC")
-                        if "arxiv" in (h:=json.loads(p))),{})
-        if prior.get("errors",{}).get("throttled") and prior.get("next_retry") and now<datetime.fromisoformat(prior["next_retry"]):
-            policy["sources"].pop("arxiv")
     if supplement:
         from .health import due
         with closing(connect(path)) as db:
@@ -560,6 +570,9 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         medical=[k for k in ("TMI","MedIA","JBHI","Radiology","Medical Physics") if k in rules["watchlist"]["issn"]]
         name=medical[end.toordinal()%len(medical)]
         policy["clinical"]=("target/"+name,"ISSN "+rules["watchlist"]["issn"][name][0])
+    if not news_only and path.exists() and not supplement:
+        with closing(connect(path)) as db:
+            defer_papers(policy,db,now)
     from .collector import prepare_feeds, feed_health
     if daily or news_only:
         light=os.getenv("PF_NEWS_LIGHT")=="1"
@@ -590,6 +603,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
                 groups.extend(fetch(job))
             elif spec.get("release"):
                 groups.extend(fetch(job))
+    if not groups:
+        return None,None
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     audits, selected, mentions = screen(groups, rules)
     if policy.get("targets"):
@@ -605,6 +620,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
         from .tracker import diagnostics
         for source in policy["sources"]:
             scans = [x for x in audits if x["source"] == source]
+            if not scans:
+                continue
             health[source] = dict(continuation=bool(supplement or news_only),started_at=now.isoformat(timespec="seconds"),**diagnostics(db,source,scans,stamp,dest.name),statuses=Counter(x["status"] for x in scans),
                                   returned=sum(x["returned"] for x in scans),
                                   kept=sum(x["kept"] for x in scans),

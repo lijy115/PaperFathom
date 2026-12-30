@@ -26,7 +26,7 @@ def entries(name,source,body):
     name=source.get("parser",name)
     if name=="neurips":
         for path,title,authors in re.findall(
-                r'<a title="paper title" href="(/paper_files/paper/\d{4}/hash/[a-f0-9]+-Abstract-(?:Conference|Datasets_and_Benchmarks_Track)\.html)">(.*?)</a>\s*<span class="paper-authors">(.*?)</span>',body,re.S):
+                r'<a title="paper title" href="(/paper_files/paper/\d{4}/hash/[a-f0-9]+-Abstract-(?:Conference|Datasets_and_Benchmarks_Track|Position_Paper_Track)\.html)">(.*?)</a>\s*<span class="paper-authors">(.*?)</span>',body,re.S):
             if path.startswith("/paper_files/paper/"+source["year"]+"/"):
                 yield title,text(authors).split(", "),path,None,None
     if name=="pmlr":
@@ -63,8 +63,21 @@ def download(url):
         return raw.decode("utf8")
 
 
+def ijcai_sections(body,year):
+    """Bind paper links to explicit volume headings. Never infer a track from a number."""
+    result={}
+    parts=re.split(r'<h2 class="volume-section">(.+?)</h2>',body,flags=re.S)
+    for heading,section in zip(parts[1::2],parts[2::2]):
+        for path in re.findall(r'href="(/proceedings/'+re.escape(year)+r'/\d+)"',section):
+            if path in result and result[path]!=text(heading):
+                raise ValueError("ambiguous track")
+            result[path]=text(heading)
+    return result
+
+
 def candidates(name,source,body):
     home=source["url"]
+    sections=ijcai_sections(body,source["year"]) if source.get("volume_sections") else {}
     for title,authors,path,doi,abstract in entries(name,source,body):
         title=text(title)
         if not path or not title or not authors or not authors[0].strip():
@@ -76,8 +89,16 @@ def candidates(name,source,body):
             continue
         track=source.get("track")
         if source.get("parser")=="neurips":
-            track="dataset" if "Datasets_and_Benchmarks_Track" in path else "main"
-        suffix={"main":" Main Conference","dataset":" Dataset Track"}.get(track,"")
+            track=("position" if "Position_Paper_Track" in path else
+                   "dataset" if "Datasets_and_Benchmarks_Track" in path else "main")
+        suffix={"main":" Main Conference","dataset":" Dataset Track","position":" Position Paper Track"}.get(track,"")
+        if source.get("volume_sections"):
+            section=sections.get(path)
+            if not section:
+                raise ValueError("missing volume section")
+            if section in {"Journal Track","Early Career Spotlight","Sister Conferences Best Papers","Doctoral Consortium"}:
+                continue
+            suffix=" Main Conference" if section=="Main Track" else " "+section
         record=dict(kind="paper",source=name,url=url,authors=[text(a) for a in authors if text(a)],
                     title=title,doi=doi,venue=source["venue"]+" "+source["year"]+suffix,
                     published_at=source["year"],first_public_at=source["year"],
@@ -243,6 +264,17 @@ def directory_snapshot(name, source, rules, body):
     rows=list(entries(name,source,body))
     if not rows or any(not title or not authors or not url for title,authors,url,*_ in rows):
         raise ValueError("incomplete directory metadata")
+    parser=source.get("parser",name)
+    if parser in ("neurips","ijcai"):
+        declared=(re.search(r'data-all="([\d,]+) papers"',body) if parser=="ijcai"
+                  else re.search(r'\b([\d,]+) papers\b',body))
+        markers=body.count('class="paper-row__text">') if parser=="ijcai" else body.count('title="paper title"')
+        if markers!=len(rows) or (declared and int(declared[1].replace(",",""))!=len(rows)):
+            raise ValueError("directory count mismatch")
+        if parser=="ijcai" and any(not row[2].startswith("/proceedings/"+source["year"]+"/") for row in rows):
+            raise ValueError("unexpected directory year")
+        if source.get("volume_sections") and set(ijcai_sections(body,source["year"]))!={x[2] for x in rows}:
+            raise ValueError("unverified track boundaries")
     if len({x[2] for x in rows})!=len(rows):
         raise ValueError("duplicate directory identifier")
     revision=hashlib.sha256(json.dumps([(u,t) for t,a,u,*_ in rows]).encode()).hexdigest()
@@ -313,7 +345,7 @@ def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,li
                 raise ValueError("incomplete abstract receipt")
             item["directory_proof"]=dict(via=[name],abstract_source=name,
                                          fingerprint=proof["hash"],checked=proof["checked"][:10])
-        elif not item.get("abstract") and checks<metadata_checks and name!="ijcai":
+        elif not item.get("abstract") and checks<metadata_checks and source.get("parser",name)!="ijcai":
             time.sleep(source["delay"])
             checks+=1
             try:
