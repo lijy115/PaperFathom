@@ -38,6 +38,8 @@ INSUFFICIENT = re.compile(
     r"no verifiable|insufficient (?:material|information|detail)|no usable (?:material|news)",re.I)
 VERSION = "desk-24.1"
 REPAIR = "desk-26.1"
+ACTION = "desk-26.2"
+REVIEWS = (VERSION,REPAIR,ACTION)
 _ZH = re.compile("[\u3400-\u9fff]")
 
 
@@ -249,9 +251,15 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
         if r.get("_excerpt"):
             proof=r.get("check",{})
             key=ai.sha(r["_excerpt"])
-            upgraded=history and not usable_story(r) and proof.get("review")!=REPAIR
-            r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key,
-                            review=REPAIR if upgraded else proof.get("review",VERSION))
+            revision=proof.get("review",VERSION)
+            if history and not usable_story(r):
+                if revision==VERSION:
+                    revision=REPAIR
+                elif (revision==REPAIR and market_item(r) and proof.get("rejections")==2
+                        and proof.get("decline")=="claim" and proof.get("digest")==key):
+                    revision=ACTION
+            upgraded=revision!=proof.get("review",VERSION)
+            r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key,review=revision)
             for field in ("previous","recovered"):
                 if field in proof:
                     r["check"][field]=proof[field]
@@ -264,7 +272,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 r["check"]["rejections"]=proof["rejections"]
                 if proof.get("decline"):
                     r["check"]["decline"]=proof["decline"]
-                if (proof["rejections"]>=2 or proof.get("decline")=="omitted") and not usable_story(r):
+                if (proof["rejections"]>=2 or proof.get("decline")=="omitted" or revision==ACTION) and not usable_story(r):
                     r.pop("_excerpt",None)
     print("News evidence",dict(Counter(x.get("check",{}).get("result","queued") for x in rows)))
 
@@ -347,6 +355,17 @@ conditional. Include source indices in refs (zero-based, short array). Chinese a
         prompt+="\n"+markets.PROMPT
         fields["market"]=structure({k+suffix:string for k in markets.FIELDS for suffix in ("","_en")})
         cap+=300*len(batch)
+    action=mode=="flash" and any(x.get("check",{}).get("review")==ACTION for x in batch)
+    if action:
+        if len(batch)!=1 or not market:
+            raise ValueError("isolated market review required")
+        prompt+="""
+This single official or reported market action failed exact numeric verification.
+Report only who did what, and one independently stated non-numeric fact from the excerpt
+about the instrument, rationale, process or institution. Keep attribution. Use no numbers,
+fractions, dates, currency symbols, tickers, codes, acronyms in parentheses or predictions
+in ANY field, including titles and entities. Set desk to 财经市场. All market fields must
+be empty strings. Omit the item if the decision cannot be stated accurately without quantities."""
     schema=structure(dict(items=dict(type="array",items=structure(fields))))
     payload=dict(model=model,input=ai.encode(facts).decode(),instructions=POLICY+"\n"+prompt,
                  store=False,service_tier="default",max_output_tokens=cap,reasoning=dict(effort="none"),
@@ -354,6 +373,8 @@ conditional. Include source indices in refs (zero-based, short array). Chinese a
     raw=ai.encode(payload)
     upper=((len(raw)+4096)*max(250,ai.PRICES[model][2])+cap*ai.PRICES[model][3])*11//10
     revision=REPAIR if mode=="flash" and any(r.get("check",{}).get("review")==REPAIR for r in batch) else VERSION
+    if action:
+        revision=ACTION
     return dict(model=model,raw=raw,full=True,revision=revision,upper=upper,mode=mode,batch=batch,market=market,
                 key=ai.sha(revision+raw.decode()))
 
@@ -441,7 +462,12 @@ def accept(job, result):
                 if job.get("market") and not info:
                     continue
                 safe_strings(info.values(),source)
-                markets.check_market([v for v in fields.values() if isinstance(v,str)]+item["entities"]+list(info.values()),source)
+                values=[v for v in fields.values() if isinstance(v,str)]+item["entities"]+list(info.values())
+                if job.get("revision")==ACTION and (item["desk"]!="财经市场" or any(info.values()) or
+                        any(char.isnumeric() or char in "%％$£€¥" for value in values
+                            for char in re.sub(r"下一次|下一步|一致|统一|另一项","",value))):
+                    raise ValueError("unsupported market claim")
+                markets.check_market(values,source)
                 if any(info.values()):
                     fields["market"]=info
             r["story"]=dict(fields,refs=[x["id"] for x in cited],level=level,prompt=VERSION,
@@ -485,10 +511,10 @@ def metadata(row):
     previous=proof.get("previous",{})
     if ("previous" in proof and (not isinstance(previous,dict) or set(previous)!={"count","digest","review"}
             or type(previous["count"])!=int or previous["count"] not in (1,2)
-            or previous["review"] not in (VERSION,REPAIR)
+            or previous["review"] not in REVIEWS
             or not re.fullmatch("[a-f0-9]{64}",previous["digest"]))):
         raise ValueError("review history")
-    if (type(proof.get("recovered",False))!=bool or proof.get("review",VERSION) not in (VERSION,REPAIR)
+    if (type(proof.get("recovered",False))!=bool or proof.get("review",VERSION) not in REVIEWS
         or proof.get("decline","content") not in ("omitted","claim","content")
         or "decline" in proof and not proof.get("rejections")
         or type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
@@ -652,6 +678,16 @@ def backread(rows, feeds):
         list(pool.map(visit,hosts.values()))
 
 
+def recovery_ids(rows):
+    """Remember pending archive reports before grouping, including rediscovered live URLs."""
+    result=set()
+    for row in rows:
+        prior=row.get("_restored") or row
+        if prior.get("news_level")=="E0" or prior.get("summary_from") and not prior.get("story"):
+            result.add(row["id"])
+    return result
+
+
 def repair_briefs(rows):
     """Bounded review of verified material. Mix publishers and keep market checks local."""
     def priority(r):
@@ -665,10 +701,15 @@ def repair_briefs(rows):
         return (receipt.get("rejections",0),bool(receipt.get("previous")),-score,*order)
 
     queues=defaultdict(list)
+    isolated=[]
     for row in rows:
         if (not row.get("_excerpt") or row.get("event_notice") or usable_story(row)
                 or row["check"].get("rejections",0)>=2 or row["check"].get("decline")=="omitted"
                 or NOISE.search(row["title"])):
+            continue
+        if row["check"].get("review")==ACTION:
+            if not row["check"].get("rejections") and market_item(row):
+                isolated.append(row)
             continue
         queues[(market_item(row),row["sources"][0])].append(row)
     for group in queues.values():
@@ -682,7 +723,9 @@ def repair_briefs(rows):
         todo=[r for _,_,_,r in sorted(group,key=lambda x:x[:3])]
         for i in range(0,min(90,len(todo)),3):
             jobs.append(((priority(todo[i])[:2],i,not market),todo[i:i+3]))
-    yield "wire",[request(batch,"flash",expert=True) for _,batch in sorted(jobs,key=lambda x:x[0])[:30]]
+    batches=[[r] for r in sorted(isolated,key=priority)[:10]]
+    batches.extend(batch for _,batch in sorted(jobs,key=lambda x:x[0]))
+    yield "wire",[request(batch,"flash",expert=True) for batch in batches[:30]]
 
 
 def focus_done(root,batch):
@@ -737,15 +780,19 @@ def plan(rows, policy, stamp, history):
             or (root["chains"]>=2 and len(batch)>1 and sum(len(r.get("_excerpt") or r.get("brief","")) for r in batch)>=460)):
             deep.append(batch)
     yield "synthesis",[request(b,"focus") for b in deep[:(16 if history else 1)]]
-    remaining=[r for r in missing if not usable_story(r)]
+    restricted=[r for r in missing if r.get("check",{}).get("review")==ACTION and not usable_story(r)
+                and not r["check"].get("rejections") and market_item(r)]
+    remaining=[r for r in missing if not usable_story(r) and r.get("check",{}).get("review")!=ACTION]
     second_pass=history and len(remaining)<400
     remaining.sort(key=lambda r:r.get("category")!="财经市场")
     size=3 if second_pass else 5
-    yield "wire",[request(remaining[i:i+size],"flash",expert=second_pass) for i in range(0,len(remaining),size)]
+    yield "wire",([request([r],"flash",expert=True) for r in restricted[:10]]+
+                  [request(remaining[i:i+size],"flash",expert=second_pass) for i in range(0,len(remaining),size)])
     if history:
         # Retry only rejected items, individually. Empty results stay out of the public feed.
         yield "wire",[request([r],"flash",expert=True) for r in remaining if r.get("_attempted")
-                      and not usable_story(r) and r["check"].get("rejections",0)<2][:28]
+                      and not usable_story(r) and r["check"].get("rejections",0)<2
+                      and r["check"].get("decline")!="omitted"][:28]
 
 
 def budget(jobs, entries, day, limit):
@@ -821,6 +868,7 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
     start=time.monotonic()
     max_seconds=1440 if history else 300
     print("News cache",sum(usable_story(r) for r in rows),"of",len(rows))
+    recovering=recovery_ids(rows) if history else set()
     tasks=repair_briefs(rows) if history and briefs_only else plan(rows,policy,stamp,history)
     for task,jobs in tasks:
         for start_at in range(0,len(jobs),30):
@@ -845,11 +893,12 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
                         else:
                             receipt["declined_focus"]=group_key(j["batch"])
                 for i,r in enumerate(j["batch"]):
+                    if (task in ("wire","synthesis") and j.get("inspected") and r["id"] in recovering
+                            and r.get("check") and usable_story(r)):
+                        r["check"]["recovered"]=True
                     if task=="wire" and j.get("inspected"):
                         r["_attempted"]=True
                         if usable_story(r):
-                            if history and r.get("_restored",{}).get("news_level")=="E0":
-                                r["check"]["recovered"]=True
                             r["check"].pop("rejections",None)
                             r["check"].pop("decline",None)
                         else:

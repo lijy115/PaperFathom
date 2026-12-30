@@ -217,6 +217,10 @@ def parse_rss(data):
         yield row
 
 
+class PublisherPolicyError(ValueError):
+    """Keep an unavailable robots policy distinct from a malformed document."""
+
+
 def treasury_releases(client, name, payload, start, audit):
     """GOV.UK syndicates edit times. Verify each original announcement before admission."""
     from .bulletin import robot_rules, read_public
@@ -238,7 +242,7 @@ def treasury_releases(client, name, payload, start, audit):
             if allowed is None:
                 allowed,reason=robot_rules("www.gov.uk",read_public)
                 if reason:
-                    raise ValueError("publisher policy unavailable")
+                    raise PublisherPolicyError(reason)
             if not allowed.can_fetch("PaperFathom",api):
                 audit["warnings"].append("publisher rules")
                 continue
@@ -284,7 +288,7 @@ def national_statistics(client, name, payload, start, end, audit):
             if allowed is None:
                 allowed,reason=robot_rules("www.stats.gov.cn",read_public)
                 if reason:
-                    raise ValueError("publisher policy unavailable")
+                    raise PublisherPolicyError(reason)
             if not allowed.can_fetch("PaperFathom",url):
                 audit["warnings"].append("publisher rules")
                 continue
@@ -322,7 +326,7 @@ def fiscal_releases(client,name,payload,start,end,audit):
         raise ValueError("incomplete fiscal release list")
     policy,reason=robot_rules("www.info.gov.hk",read_public)
     if reason:
-        raise ValueError("publisher policy unavailable")
+        raise PublisherPolicyError(reason)
     cache=client.policy["sources"][name].get("release_times",{})
     for rec in records:
         link=rec["link"]
@@ -467,6 +471,10 @@ def feed_health(policy, name, scans, stamp, state):
     state["http_status"]=next((c["status"] for c in reversed(calls)
                                if c.get("status") and c.get("url","").split("?")[0]==spec["url"].split("?")[0]),
                               calls[0].get("status") if calls else None)
+    for key in ("parse_failure","policy_failure"):
+        failure=next((scan[key] for scan in scans if scan.get(key)),None)
+        if failure:
+            state[key]=failure
     if spec.get("history_check"):
         state["history_check"]=spec["history_check"]
     if any(s.get("excluded_rights") for s in scans):
@@ -995,6 +1003,17 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                          completed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
             return [],audit
         audit["error"] = category(exc)
+        if spec["kind"]=="news" and isinstance(exc,PublisherPolicyError):
+            reason=str(exc)
+            audit["policy_failure"]=reason if re.fullmatch(r"robots_http_\d{3}|robots_unavailable",reason) else "robots_unavailable"
+            audit["error"]="policy_unavailable"
+        elif spec["kind"]=="news" and audit["error"]=="parse":
+            audit["parse_failure"]=("invalid_xml" if isinstance(exc,ET.ParseError) else
+                                    "invalid_json" if isinstance(exc,json.JSONDecodeError) else
+                                    "invalid_encoding" if isinstance(exc,UnicodeError) else
+                                    "unexpected_channel" if str(exc) in {"RSS channel","statistics channel"} else
+                                    "empty_channel" if str(exc)=="empty feed" else
+                                    "no_dated_entries" if str(exc)=="invalid feed" else "invalid_record")
         if len(client.calls) > previous and client.calls[-1].get("date_unavailable"):
             audit["error"] = "listing_delay"
         audit["warnings"].append(error_code(exc))

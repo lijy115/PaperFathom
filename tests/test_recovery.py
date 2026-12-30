@@ -281,6 +281,50 @@ class Wire(unittest.TestCase):
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/other/"))
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/earth/../other/"))
 
+    def test_isolated_market_review_can_only_recover_an_attributed_action(self):
+        r=dict(self.row,abstract=self.text+" The central bank kept the policy rate at 4%.",category="财经市场")
+        bulletin.acquire([r],self.source,history=True)
+        r["check"].update(decline="claim",rejections=2)
+        bulletin.acquire([r],self.source,history=True)
+        self.assertEqual(r["check"]["previous"]["count"],2)
+        job=next(bulletin.repair_briefs([r]))[1][0]
+        self.assertEqual(job["revision"],bulletin.ACTION)
+        with self.assertRaises(ValueError):
+            bulletin.request([r,self.row],"flash",True)
+        item=dict(i=0,desk="财经市场",nature="官方发布",title_zh="央行公布政策利率决定",
+                  title_en="Central bank announces decision",brief="央行宣布维持政策利率，并公布下一次公开政策会议的时间安排。",
+                  brief_en="The central bank kept the policy rate and provided the next meeting schedule.",
+                  entities=[],market={k+s:"" for k in markets.FIELDS for s in ("","_en")})
+        with self.assertRaises(ValueError):
+            bulletin.accept(job,{"items":[dict(item,title_en="Policy rate at 4%")]})
+        self.assertNotIn("story",r)
+        stale=copy.deepcopy(r)
+        stale["check"].update(decline="claim",rejections=1)
+        bulletin.acquire([stale],self.source,history=True)
+        self.assertFalse(next(bulletin.repair_briefs([stale]))[1])
+        job=next(bulletin.repair_briefs([r]))[1][0]
+        bulletin.accept(job,{"items":[item]})
+        self.assertTrue(bulletin.usable_story(r))
+        bulletin.metadata(r)
+        self.assertFalse(next(bulletin.repair_briefs([r]))[1])
+
+    def test_history_uses_the_prior_grade_even_when_live_rediscovery_replaced_the_wrapper(self):
+        db=catalog.connect(":memory:")
+        self.addCleanup(db.close)
+        rules=load_rules()
+        raw=dict(self.row,source="fedwire",category="财经市场",ingestion_mode="incremental")
+        first=catalog.consolidate(db,[(raw,None,1)],STAMP,rules)[0][0]
+        first.update(news_level="E0",eligible=False)
+        old=dict(first,_restored=first)
+        db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(old),first["id"]))
+        refreshed=catalog.consolidate(db,[(raw,None,2)],(NOW+timedelta(minutes=25)).isoformat(),rules)[0][0]
+        self.assertNotIn("_restored",refreshed)
+        fresh=dict(self.row,id="new")
+        sibling=dict(self.row,id="sibling",summary_from="sourced",news_level="E1")
+        self.assertEqual(bulletin.recovery_ids([old]),{first["id"]})
+        self.assertEqual(bulletin.recovery_ids([refreshed,fresh,sibling]),{first["id"],"sibling"})
+        self.assertNotIn(fresh["id"],bulletin.recovery_ids([fresh]))
+
     def test_omission_waits_for_new_evidence_and_failed_claim_changes_request(self):
         row=dict(self.row,abstract=self.text)
         bulletin.acquire([row],self.source,history=True)
@@ -595,6 +639,23 @@ class ProductionReceipts(unittest.TestCase):
         result=list(collector.treasury_releases(client,"uktreasury",feed.replace(update,stamp),DAY-timedelta(days=2),{}))
         self.assertEqual(len(result),1)
         client.get.assert_not_called()
+
+    def test_unavailable_policy_is_not_a_parse_failure_or_a_zero_result(self):
+        link="https://www.stats.gov.cn/sj/zxfb/202612/t20261229_1200.html"
+        xml=f"<rss><channel><item><title>居民消费价格</title><link>{link}</link></item></channel></rss>"
+        client=Replies(xml,"<not-xml","<html/>")
+        spec=load_rules()["sources"]["daily_feeds"]["nbswire"]
+        client.policy["sources"]["nbswire"]=spec
+        with patch.object(bulletin,"robot_rules",return_value=(None,"robots_http_503")):
+            for key,reason in [("policy_failure","robots_http_503"),("parse_failure","invalid_xml"),
+                               ("parse_failure","unexpected_channel")]:
+                rows,audit=collector.collect(client,"nbswire",DAY-timedelta(days=2),DAY)
+                self.assertFalse(rows)
+                self.assertEqual(audit["status"],"failed")
+                self.assertEqual(audit["error"],"policy_unavailable" if key=="policy_failure" else "parse")
+                state={}
+                collector.feed_health(client.policy|{"feed_days":30},"nbswire",[audit],STAMP,state)
+                self.assertEqual(state[key],reason)
 
     def test_statistics_time_and_attribution(self):
         link="https://www.stats.gov.cn/sj/zxfb/202612/t20261229_1200.html"
