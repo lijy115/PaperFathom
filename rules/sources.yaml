@@ -8,7 +8,11 @@
   "lanes":{"fresh":[24,220],"recent":[24,230],"history":[20,190],"conference":[24,240],"journal":[20,180],"trouble":[12,150]},
   "crossref_walk":{"rows":350,"venue_rows":500,"pages":3,"retry_pages":10,"split":true,"partition_after":4200,"slice_rows":500,"slice_pages":7,"slices_per_run":3,"dense_rows":950,"dense_pages":24},
   "verified_containers":{
+    "2025":{
+      "Medical Image Computing and Computer Assisted Intervention":"Medical Image Computing and Computer Assisted Intervention – MICCAI 2025"
+    },
     "2026":{
+      "Medical Image Computing and Computer Assisted Intervention":"Medical Image Computing and Computer Assisted Intervention – MICCAI 2026",
       "International Geoscience and Remote Sensing Symposium":"IGARSS 2026 - 2026 IEEE International Geoscience and Remote Sensing Symposium",
       "Conference on Information and Knowledge Management":"Proceedings of the 35th ACM International Conference on Information and Knowledge Management"
     }

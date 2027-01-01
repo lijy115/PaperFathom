@@ -342,6 +342,12 @@ def screen(groups, rules):
         audits.append(audit)
         venues={}
         for item in items:
+            if label in ("target/AAAI/2025","target/AAAI/2026"):
+                from .quality import aaai_issue
+                if (aaai_issue(item) not in ("main","special")
+                        or not str(item.get("published_at") or item.get("date") or "").startswith(label[-4:])):
+                    audit["rejected"]["unverified_track"]+=1
+                    continue
             if (label or "").startswith("target/") and item.get("type")=="proceedings-article":
                 # The same identity check would reject this entire unrelated container.
                 from .quality import identify

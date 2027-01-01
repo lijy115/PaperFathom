@@ -185,8 +185,10 @@ def consolidate(db, selected, now, rules, batch=None):
         if newer:
             row["version"] = version
         row.setdefault("version", None)
+        # Directory membership establishes identity. It cannot stand in for an abstract.
+        support=row.get("abstract") or row.get("index_hash") or (row.get("verification") or {}).get("abstract_source")
         row.update(doi=keys.get("doi"), arxiv_id=keys.get("arxiv"), pmid=keys.get("pmid"),
-                   kind="paper", evidence="E1" if row["abstract"] or row.get("index_hash") or item.get("directory_proof") else "E0", grade="U",
+                   kind="paper", evidence="E1" if support else "E0", grade="U",
                    last_substantive_update=row.get("last_substantive_update"), publication_status=None)
     for row in records.values():
         previous = history[row["id"]]

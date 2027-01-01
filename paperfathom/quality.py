@@ -14,6 +14,19 @@ def cleaned(text):
     return " ".join(re.sub(r"</?[A-Za-z][^>]{0,120}>","",html.unescape(text)).split())
 
 
+def aaai_issue(row):
+    """Use the association's published technical-track issue boundaries, never title overlap."""
+    key=re.fullmatch(r"10\.1609/aaai\.v(39|40)i([1-9]\d?)\.\d+",str(row.get("doi") or "").lower())
+    if not key or row.get("venue")!="Proceedings of the AAAI Conference on Artificial Intelligence":
+        return None
+    volume,number=key.groups()
+    year,technical,separate={"39":("2025",25,26),"40":("2026",43,45)}[volume]
+    if ((row.get("volume") and str(row["volume"])!=volume) or (row.get("issue") and str(row["issue"])!=number)
+            or not str(row.get("published_at") or row.get("date") or "").startswith(year)):
+        return "unverified"
+    return "main" if int(number)<=technical else "special" if int(number)<=separate else "mixed"
+
+
 def identify(row, watch):
     venue = normalized(row.get("venue"))
     from .serials import issn as canonical
@@ -35,8 +48,10 @@ def identify(row, watch):
                        r"proceedings|conference|findings|workshop|20\d\d|symposium|annual meeting",venue))))),None)
     ambiguous_kdd=record and record[0]=="KDD" and not re.search(r"\b(?:sigkdd|kdd|acm)\b",venue)
     proof=row.get("verification") or {}
+    edition=re.search(r"\bmiccai (2025|2026)\b",venue)
     camera=bool(record and record[0]=="MICCAI" and proof.get("camera") and proof.get("lncs")
-                and proof.get("doi")==row.get("doi") and "2026" in venue)
+                and proof.get("doi")==row.get("doi") and edition
+                and (not proof.get("published") or str(proof["published"]).startswith(edition[1])))
     # Books and unrelated colloquia can share an entire conference title.
     if record and (ambiguous_kdd or re.search(r"\b(?:handbook|encyclopedia|textbook)\b",venue)
                    or (row.get("record_type") or proof.get("type")) in {"book","book-chapter","monograph"} and not camera):
@@ -53,6 +68,8 @@ def identify(row, watch):
     if record:
         code,_,_,source,*_ = record
         track = next((k for k in watch["tracks"] if k not in ("main","unknown") and contains(venue,k)),None)
+        if code=="AAAI" and aaai_issue(row)=="main":
+            track="main"
         if not track and code in ("EarthVision","WHISPERS"):
             track = "workshop"
         if not track and (contains(venue,"main conference") or (
@@ -70,14 +87,14 @@ def identify(row, watch):
 
 
     verification=row.get("verification",{})
-    if verification.get("camera") and row.get("venue_code")=="MICCAI" and row.get("venue_year")=="2026":
+    if camera and row.get("venue_code")=="MICCAI" and row.get("venue_year")==edition[1]:
         page=verification["camera"]
-        match=re.fullmatch(r"\d{4}-Paper(\d{4,6})\.html",page)
-        if (not match or not re.fullmatch(r"\d{5}",verification["lncs"]) or
-                verification["doi"]!=row.get("doi") or verification["title"]!=hashlib.sha256(row["title"].encode()).hexdigest()
-                or verification["lead"]!=normalized(row["authors"][0])):
+        match=re.fullmatch(r"\d{4}-Paper(\d{4,6})\.html",str(page))
+        if (not match or not re.fullmatch(r"\d{5}",str(verification["lncs"])) or not row.get("authors")
+                or not row.get("doi") or verification.get("title")!=hashlib.sha256(row["title"].encode()).hexdigest()
+                or verification.get("lead")!=normalized(row["authors"][0])):
             raise ValueError("conference identity")
-        root="https://papers.miccai.org/miccai-2026/"
+        root="https://papers.miccai.org/miccai-"+edition[1]+"/"
         row.update(track="main",proceedings=root+page,pdf=root+"paper/"+match[1]+"_paper.pdf")
 
 

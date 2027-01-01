@@ -647,12 +647,17 @@ def crossref_query(client,query,start,end):
         params={}
     elif query.startswith("CONF "):
         name_of_event=query[5:]
+        # AAAI deposits its proceedings as a serial, even for the technical tracks.
+        if name_of_event=="AAAI Conference on Artificial Intelligence":
+            return {},filters+",issn:2374-3468,type:journal-article"
         # Only exact, verified proceedings titles for their own year, on every page.
         settings=getattr(client,"policy",None)
         if isinstance(settings,dict) and start.year==end.year:
             title=settings.get("verified_containers",{}).get(str(start.year),{}).get(name_of_event)
             if title:
                 filters+=",container-title:"+title
+                if name_of_event=="Medical Image Computing and Computer Assisted Intervention":
+                    return {},filters+",type:book-chapter"
         medical="Medical Image Computing" in name_of_event
         filters+=",type:"+("book-chapter" if medical or "European Conference" in name_of_event else "proceedings-article")
         params={"query.container-title":name_of_event,"query.title":"medical image segmentation" if medical

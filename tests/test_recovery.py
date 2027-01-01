@@ -46,6 +46,44 @@ class Retrieval(unittest.TestCase):
         result,audit=collector.collect(client,"crossref",DAY,DAY,"computer vision",offset,True)
         return result,audit,client
 
+    def test_directory_identity_and_abstract_evidence_are_separate(self):
+        rules=load_rules()
+        with closing(catalog.connect(":memory:")) as db:
+            for i,level in enumerate(("E0","E1")):
+                proof=dict(via=["crossref","miccai"],camera="0001-Paper55555.html",lncs="12345")
+                if i:
+                    proof.update(abstract_source="miccai",fingerprint=ai.sha("verified abstract"))
+                raw=dict(source="crossref",type="book-chapter",published_at="2026-09-20",doi=f"10.9999/abc{i}",
+                         title="Visual learning for medical image segmentation",url=f"https://doi.org/10.9999/abc{i}",
+                         directory_proof=proof,authors=["A. Author"])
+                rows,conflicts=catalog.consolidate(db,[(raw,None,i)],STAMP,rules)
+                self.assertEqual(conflicts,[])
+                self.assertEqual(rows[0]["verification"],proof)
+                self.assertEqual(rows[0]["evidence"],level)
+
+    def test_target_queries_follow_registered_conference_record_types(self):
+        from paperfathom import pipeline
+        rules=load_rules()
+        client=Replies()
+        client.policy=rules["sources"]
+        for code,title,*_ in rules["watchlist"]["conference_identity"]:
+            if code not in ("AAAI","MICCAI"):
+                continue
+            params,filters=collector.crossref_query(client,"CONF "+title,DAY,DAY)
+            self.assertEqual(params,{})
+            if code=="AAAI":
+                self.assertIn("issn:2374-3468,type:journal-article",filters)
+            else:
+                self.assertIn("container-title:"+title+" – MICCAI 2026,type:book-chapter",filters)
+        row=dict(title="World models for visual learning",type="journal-article",
+                 venue="Proceedings of the AAAI Conference on Artificial Intelligence",
+                 doi="10.1609/aaai.v40i48.12345",published_at="2026-03-01")
+        candidates=[row,dict(row,doi=None),dict(row,venue="AAAI Magazine",doi="10.1609/aaai.v40i3.12345"),
+                    dict(row,doi="10.1609/aaai.v39i1.12345",published_at="2025-03-01")]
+        audits,selected,_=pipeline.screen([("target/AAAI/2026",candidates,dict(source="crossref"))],rules)
+        self.assertEqual(audits[0]["rejected"]["unverified_track"],len(candidates))
+        self.assertFalse(selected)
+
     def test_rotation_reaches_each_eligible_journal_inside_one_window(self):
         from paperfathom import pipeline,serials
         rules=load_rules()

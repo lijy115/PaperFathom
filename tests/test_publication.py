@@ -66,6 +66,34 @@ class PublicationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.compile([y])
 
+    def test_earlier_camera_links_are_scoped_to_the_right_year(self):
+        x=paper(venue="Medical Image Computing and Computer Assisted Intervention – MICCAI 2025",
+                record_type="book-chapter",status="published",doi="10.1007/example")
+        x.update(verification=dict(camera="0001-Paper12345.html",lncs="15964",doi=x["doi"],published="2025-09-21",
+                 title=hashlib.sha256(x["title"].encode()).hexdigest(),lead=normalized(x["authors"][0])))
+        other=copy.deepcopy(x)
+        other["verification"]["published"]="2026-09-21"
+        self.assertEqual(self.compile([x])["conference"],1)
+        self.assertEqual(x["pdf"],"https://papers.miccai.org/miccai-2025/paper/12345_paper.pdf")
+        self.assertEqual(sum(self.compile([other]).values()),0)
+        for field in ("lead","title","camera","lncs"):
+            corrupt=copy.deepcopy(x)
+            corrupt["verification"][field]="wrong"
+            with self.assertRaises(ValueError):
+                self.compile([corrupt])
+
+    def test_aaai_serial_is_a_conference_with_verified_issue_boundaries(self):
+        for year,vol,no,expected in [(2026,40,43,"main"),(2026,40,44,"special"),(2026,40,46,"mixed"),
+                                      (2025,39,25,"main"),(2025,39,26,"special"),(2025,39,27,"mixed")]:
+            row=paper(doi=f"10.1609/aaai.v{vol}i{no}.12345",venue="Proceedings of the AAAI Conference on Artificial Intelligence",
+                      volume=str(vol),issue=str(no),published_at=str(year)+"-03-01",status="published",record_type="journal-article")
+            self.assertEqual(quality.aaai_issue(row),expected)
+            self.assertEqual(quality.aaai_issue(dict(row,issue="12")),"unverified")
+            self.assertIsNone(quality.aaai_issue(dict(row,venue="Other Proceedings")))
+            if expected!="mixed":
+                self.assertEqual(self.compile([row])["conference"],1)
+                self.assertEqual(row["track"],"main" if expected=="main" else "unknown")
+
     def test_ijcnn_not_journal(self):
         row=paper(venue="2026 International Joint Conference on Neural Networks",status="published",record_type="proceedings-article")
         self.assertEqual(self.compile([row])["conference"],1)
