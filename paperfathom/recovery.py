@@ -162,12 +162,15 @@ def coverage(meta, reports, rules, missing):
                and (k not in feeds or not feeds[k].get("last_success"))]
     queue=health.get("crossref",{}).get("queue",[])
     journals=sum(e["topic"].startswith("target/") and e["topic"].split("/")[1] in rules["watchlist"]["issn"] for e in queue)
+    from .bulletin import brief_queue
+    material=[brief_queue(r) for r in reports]
     meta["coverage"]=dict(core_windows=meta["gaps"],journal_windows=journals,
         preprint_windows=sum(health.get(k,{}).get("gaps",0) for k in specs["preprints"]),
         directories_pending=sum(not health.get(k,{}).get("directory_complete") for k in specs["directories"]),
         unverified_news=len(no_sample),failed_news=len(bad),failed_markets=sum(bool(specs["sources"][k].get("market")) for k in bad),
         missing_briefs=sum(r.get("news_level")=="E0" for r in reports),
-        review_pending=sum(r.get("news_level")=="E0" and r.get("check",{}).get("result")=="material" for r in reports),
+        review_pending=material.count("pending"),review_declined=material.count("declined"),
+        review_screened=material.count("screened"),
         missing_hours=missing)
 
 

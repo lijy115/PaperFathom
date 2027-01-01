@@ -18,14 +18,49 @@ from .classifier import ROOT, classify, discovery, load_rules, news_category
 from .collector import Client, collect
 from .tracker import remember, pending
 
-DRIVE = re.compile(r"(?i)(?<![\w])[a-z]:[\\/]|file:(?:/|\\)|(?<![:/\w])/(?:home|root|Users|tmp|private|var|opt|mnt|usr|etc)/|(?<![\\])\\\\[\w.-]+\\[\w.-]")
+# Anchor on literal separators so a large, clean page does not need a
+# case-insensitive match attempt at every character. The diagnostic line
+# is unchanged since none of the path prefixes can span lines.
+DRIVE = re.compile(
+    r":(?:(?<=(?<!\w)(?i:[a-z]):)|(?<=(?i:file):))[\\/]"
+    r"|/(?<![:/\w]/)(?i:home|root|Users|tmp|private|var|opt|mnt|usr|etc)/"
+    r"|\\\\(?<!\\\\\\)[\w.-]+\\[\w.-]"
+)
 SECRET = re.compile(r"(?i)-----BEGIN (?:\w+ )?PRIVATE KEY|(?:gh[pousr]_|github_pat_|sk-)[a-z0-9_-]{20,}|(?:api[_-]?key|password|authorization|access_token)[\"']?\s*[:=]\s*[\"']?[a-z0-9_+./=-]{8,}")
 IGNORE = {".git", ".venv", "__pycache__", ".pytest_cache", "node_modules", "build", "dist"}
 
 
+# Each alternative of SECRET starts with one of these literal prefixes.
+_SECRET_STARTS = ("-----", "gh", "github_", "sk-", "api", "password", "authorization", "access_token")
+_OVERLAP = max(map(len, _SECRET_STARTS)) - 1
+
+
+def _credential(text):
+    """Index candidate starts, then check the original, unsliced input."""
+    if len(text) < 128:
+        return SECRET.search(text)
+    step = 65536
+    for start in range(0, len(text), step):
+        part = text[start:start + step + _OVERLAP]
+        # Match the additional letters accepted by Python's re.I for ASCII
+        # ranges. Preserve the offset of every character in the original.
+        if not part.isascii():
+            part = part.replace("İ", "I").replace("ı", "i").replace("ſ", "s").replace("K", "k")
+        lower = part.lower()
+        if len(lower) != len(part):
+            return SECRET.search(text)
+        for prefix in _SECRET_STARTS:
+            pos = lower.find(prefix)
+            while 0 <= pos < step:
+                if SECRET.match(text, start + pos):
+                    return SECRET.search(text)  # Earliest diagnostic across all alternatives.
+                pos = lower.find(prefix, pos + 1)
+    return None
+
+
 def inspect_text(text):
-    for test, tag in ((DRIVE, "local-path"), (SECRET, "credential")):
-        match = test.search(text)
+    for search, tag in ((DRIVE.search, "local-path"), (_credential, "credential")):
+        match = search(text)
         if match:
             raise ValueError(f"{tag} line {text.count(chr(10), 0, match.start())+1}")
 

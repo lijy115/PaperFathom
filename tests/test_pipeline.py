@@ -108,3 +108,34 @@ class Pipeline(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inspect_text(text)
         inspect_text("https://example.org/doi/10.9999/1")
+
+    def test_full_release_scan_across_blocks_and_case_variants(self):
+        from paperfathom.pipeline import _credential, SECRET
+        body = "x" * 25
+        padding = "." * 65536
+        entries = [prefix + body for prefix in ("GHp_", "gho_", "ghu_", "ghs_", "ghr_",
+                                                "gİthub_pat_", "ſK-", "sk-")]
+        entries.extend(key + '" : "' + body for key in ("APIKEY", "apı-key", "api_key", "PASSWORD",
+                                                         "aUtHorizaTion", "access_token"))
+        entries.extend(("-" * 5 + "BEGIN PRIVATE KEY", "-" * 5 + "BEGIN RSA PRIVATE KEY",
+                        "password" + " " * 70000 + "=" + body))
+        for entry in entries:
+            for size in (255, 65525, 65534, 65535, 65536):
+                text = padding[:size] + entry
+                match = SECRET.search(text)
+                self.assertIsNotNone(match)
+                self.assertEqual(_credential(text).span(), match.span())
+        first = padding + "\n" + entries[-1] + "\n" + entries[0]
+        with self.assertRaisesRegex(ValueError, "^credential line 2$"):
+            inspect_text(first)
+        inspect_text(padding + "API reference, authorization pending, password policy, github_pat_")
+
+    def test_full_release_paths_preserve_diagnostic_location(self):
+        slash, back = chr(47), chr(92)
+        values = ["Q:" + slash, "xFILE:" + back, "ı:" + slash, back * 2 + "host" + back + "share"]
+        values.extend(slash + root + slash for root in (
+            "Home", "root", "Users", "TMP", "private", "var", "opt", "mnt", "usr", "etc"))
+        for text in values:
+            with self.assertRaisesRegex(ValueError, "^local-path line 3$"):
+                inspect_text("https://example.org/\n\n" + text)
+        inspect_text("https://example.org/users/person " + back * 3 + "host" + back + "share")

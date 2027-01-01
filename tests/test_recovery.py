@@ -878,6 +878,42 @@ class Wire(unittest.TestCase):
               dict(self.row,first_seen_at=(datetime.fromisoformat(STAMP)+timedelta(hours=24)).isoformat())]
         self.assertEqual([news.historical_report(x) for x in rows],[False,True,True])
 
+    def test_replayed_ledger_keeps_distinct_failure_receipts_without_charging_a_retry(self):
+        r=dict(self.row,abstract=self.text)
+        bulletin.acquire([r],self.source,history=True)
+        proof=r["check"]
+        proof.update(rejections=2,decline="omitted")
+        entry=dict(digest=ai.sha("earlier"),count=1,review=bulletin.REPAIR,decline="claim")
+        proof["previous"]=entry
+        staged=dict(proof,rejections=1)
+        staged.pop("decline")
+        staged.pop("previous")
+        old=copy.deepcopy(proof)
+        cache={r["id"]:dict(check=staged)}
+        for _ in range(2):
+            bulletin.merge_cache([r],cache)
+            self.assertEqual(r["check"],old)
+            self.assertEqual(staged["rejections"],1)
+            self.assertFalse(next(bulletin.repair_briefs([r]))[1])
+        new=dict(digest=proof["digest"],via="feed",review=bulletin.SESSION,at=STAMP,result="material")
+        merged=bulletin.retain_rejections(new,old)
+        self.assertNotIn("rejections",merged)
+        self.assertNotIn("decline",merged)
+        self.assertEqual(bulletin._failed_reviews(merged),bulletin._failed_reviews(old))
+        self.assertEqual(bulletin.retain_rejections(merged,old),merged)
+        self.assertNotIn("previous",new)
+        bulletin.metadata(dict(r,check=merged))
+
+    def test_material_receipts_exclude_already_declined_and_unsuitable_briefs_from_active_queue(self):
+        row=dict(self.row,news_level="E0",check=dict(result="material",at=STAMP))
+        self.assertEqual(bulletin.brief_queue(row),"pending")
+        self.assertEqual(bulletin.brief_queue(dict(row,title="Offer: shopping discount")),"screened")
+        self.assertIsNone(bulletin.brief_queue(dict(row,news_level="E1")))
+        self.assertIsNone(bulletin.brief_queue(dict(row,check=dict(result="robots"))))
+        for outcome in (dict(rejections=2),dict(decline="omitted",rejections=1),
+                        dict(review=bulletin.SESSION,decline="claim",rejections=1)):
+            self.assertEqual(bulletin.brief_queue(dict(row,check=dict(row["check"],**outcome))),"declined")
+
     def test_alternating_feed_and_description_never_reset_failed_reviews(self):
         row=dict(self.row)
         for suffix in ("The decision was unanimous.", "The minutes were released.", "The vote was public."):

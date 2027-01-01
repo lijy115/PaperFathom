@@ -219,8 +219,55 @@ def _failed_reviews(proof):
         seen[item["review"],item["digest"]]=item
     if "previous" in proof:
         for item in [proof["previous"],*proof.get("alternates",[])]:
-            seen.setdefault((item["review"],item["digest"]),item)
+            seen.setdefault((item["review"],item["digest"]),dict(item))
     return seen
+
+
+def retain_rejections(current, older):
+    """Carry negative results across interrupted settlements for one stable report."""
+    if not current:
+        return current
+    history=_failed_reviews(current)
+    known=_failed_reviews(older)
+    if not known:
+        return current
+    for key,item in known.items():
+        previous=history.get(key)
+        if not previous:
+            history[key]=item
+            continue
+        # A replay does not constitute an additional request. Keep the highest
+        # observed count for the same evidence and prompt, without summing.
+        previous["count"]=max(previous["count"],item["count"])
+        if item.get("decline") and (not previous.get("decline") or item["decline"]=="omitted"):
+            previous["decline"]=item["decline"]
+    result=dict(current)
+    active=history.pop((current.get("review",VERSION),current.get("digest")),None)
+    if active:
+        result["rejections"]=active["count"]
+        if active.get("decline"):
+            result["decline"]=active["decline"]
+    result.pop("previous",None)
+    result.pop("alternates",None)
+    recent=list(history.values())[:4]
+    if recent:
+        result["previous"]=recent[0]
+        if len(recent)>1:
+            result["alternates"]=recent[1:]
+    return result
+
+
+def brief_queue(row):
+    """Partition material receipts. A declined description is not a ready job."""
+    proof=row.get("check",{})
+    if row.get("news_level")!="E0" or proof.get("result")!="material":
+        return None
+    if row.get("event_notice") or row.get("summary_from") or NOISE.search(row.get("title","")):
+        return "screened"
+    if (proof.get("rejections",0)>=2 or proof.get("decline")=="omitted" or
+            proof.get("review") in ISOLATED and proof.get("rejections")):
+        return "declined"
+    return "pending"
 
 
 def _release_proposal(row):
@@ -842,7 +889,11 @@ def merge_cache(rows, cache):
             initial=(pending.get("check",{}).get("first_live")
                      and unreviewed_live(prior,pending.get("story",{}).get("at")))
             restored=historical_brief(prior) or bool(pending.get("story") and not initial and recovery_ids([row]))
+            previous=row.get("check",{})
             row.update(pending)
+            if pending.get("check") and not row.get("story"):
+                row["check"]=retain_rejections(row["check"],previous)
+                metadata(row)
             if restored and row.get("check") and usable_story(row):
                 row["check"]=dict(row["check"],recovered=True)
                 row["check"].pop("first_live",None)
