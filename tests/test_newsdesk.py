@@ -32,6 +32,81 @@ class EventDesk(unittest.TestCase):
     def setUp(self):
         self.policy = load_rules()["scoring"]["event_attention"]
 
+    def test_github_blog_feed_migration_requires_a_matching_article_and_policy(self):
+        from unittest.mock import patch
+        from paperfathom import bulletin
+        url="https://blog.github.com/ai-and-ml/generative-ai/reading-commits/"
+        spec=load_rules()["sources"]["daily_feeds"]["github_blog"]
+        title="Reading commits"
+        header=('<title>Reading commits - The GitHub Blog</title><link href="'+url+'" rel="canonical">'
+                '<meta property="article:published_time" content="2026-12-28T23:00:00Z">'
+                '<meta name="description" content="A maintainer explains how a team documented its code changes '
+                'and compared their release histories for a study of software projects.">')
+
+        def acquire(body,deny=False):
+            row=report("git",title,url=url,sources=["github_blog"])
+            def fetch(page,limit):
+                if page.endswith("/robots.txt"):
+                    return "User-agent: *\nDisallow: /" if deny else "User-agent: *\nAllow: /"
+                self.assertFalse(deny)
+                self.assertEqual(page,url)
+                return body
+            with patch.object(bulletin.time,"sleep"):
+                bulletin.acquire([row],{"github_blog":spec},read=fetch,history=True)
+            return row["check"]["result"]
+
+        self.assertEqual(acquire(header),"material")
+        for invalid in (header.replace(title,"Other author"),header.replace("23:00","22:59"),
+                        header.replace(url,url+"other/"),header.replace("00Z","00"),
+                        header+'<meta name="robots" content="nosnippet">',header+header):
+            self.assertEqual(acquire(invalid),"no_description")
+        self.assertEqual(acquire(header,True),"robots")
+        for other in (url+"?ref=other",url.replace("generative-ai","news"),
+                      url.replace(".com/",".com.example.org/"),url.replace("https:","http:")):
+            self.assertFalse(bulletin.permitted("blog.github.com",spec,other))
+        self.assertFalse(bulletin.permitted("blog.github.com",{"url":"https://news.example.org/"},url))
+
+    def test_research_description_needs_the_declared_issuer_identity_and_exact_time(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+        from paperfathom import ai, bulletin
+        url = "https://science.nasa.gov/svs/eic-coastal-habitats/"
+        spec = {"nasa":dict(url="https://www.nasa.gov/earth/feed/",source_type="research")}
+        older = "The research team shares a new look at coastal habitats by satellite."
+        passage = ("A NASA research team used aircraft instruments and satellite observations to map coastal habitats. "
+                   "The team compared the results with measurements taken by researchers in the field to check seasonal patterns.")
+        title = "Coastal habitats"
+        row = report("coast",title,url=url,sources=["nasa"],
+                     check=dict(result="material",review=bulletin.REPAIR,via="metadata",
+                                digest=ai.sha(older),rejections=1,decline="omitted"))
+        paragraph = '<p class="wp-block-paragraph">'+passage+'</p>'
+        head = ('<title>Coastal habitats - NASA Science</title><link href="'+url+'" rel="canonical">'
+                '<meta property="article:published_time" content="2026-12-28T18:00:00-05:00">'
+                '<meta name="description" content="'+older+'">')
+
+        def acquire(html, feeds=spec):
+            value=deepcopy(row)
+            def get(page, limit):
+                if page.endswith("/robots.txt"):
+                    return "User-agent: *\nAllow: /"
+                self.assertEqual(page,url)
+                return html
+            with patch.object(bulletin.time,"sleep"):
+                bulletin.acquire([value],feeds,read=get,history=True)
+            return value
+
+        updated=acquire(head+paragraph)
+        self.assertEqual(updated["_excerpt"],passage)
+        self.assertEqual(updated["check"]["previous"]["digest"],ai.sha(older))
+        self.assertNotEqual(updated["check"]["digest"],ai.sha(older))
+        for blocked in (head.replace("18:00","18:01")+paragraph,head.replace("-05:00","")+paragraph,
+                        head.replace(url,url+"other/")+paragraph,head.replace(title,"Other")+paragraph,
+                        head+paragraph+paragraph,head+'<figure>'+paragraph+'</figure>',
+                        head+paragraph.replace("NASA","Other"),head+paragraph.replace("field","field courtesy"),
+                        head+'<meta name="robots" content="nosnippet">'+paragraph):
+            self.assertNotIn("_excerpt",acquire(blocked))
+        self.assertNotIn("_excerpt",acquire(head+paragraph,{"nasa":{"url":"https://example.org/feed/"}}))
+
     def test_labels_are_unique_and_complete(self):
         with LABELS.open(encoding="utf-8") as f:
             rows = list(csv.DictReader(f, delimiter="\t"))

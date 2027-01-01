@@ -237,13 +237,41 @@ def check_indicator(zh,en,source):
         raise ValueError("unsupported market claim")
 
 
+# Require an explicit business qualifier. Income alone can refer to wages,
+# tax receipts or household income and does not establish company revenue.
+_REVENUE=(r"营收|营业收入|營收|營業收入|\brevenues?\b|"
+          r"(?:业务|業務|产品|產品|处理器|處理器|芯片|晶片|销售|銷售)收入")
+_NET_PROFIT=r"净利润|淨利潤|net (?:profit|income)"
+FINANCIAL_RESULT=re.compile(_REVENUE+"|"+_NET_PROFIT,re.I)
+_ESTIMATE=re.compile(r"预[计测估期]|預[計測估期]|估计|估計|展望|"
+                     r"\b(?:forecast(?:s|ed|ing)?|expect(?:s|ed|ing)?|estimat(?:es?|ed|ing)|"
+                     r"project(?:s|ed|ing)|outlook|predict(?:s|ed|ing)?|guidance)\b",re.I)
+
+
+def _financial_amounts(text):
+    """Classify numeric financial claims within each sentence, before the cited figure."""
+    forecast,unqualified=set(),set()
+    for sentence in re.split(r"[。！？\n]|[.!?](?=\s|$)",text):
+        if not FINANCIAL_RESULT.search(sentence):
+            continue
+        line=_market_units(sentence)
+        qualifier=_ESTIMATE.search(line)
+        for match in _AMOUNT.finditer(line):
+            bucket=forecast if qualifier and qualifier.end()<=match.start() else unqualified
+            bucket.update(amounts(match.group()))
+    return forecast,unqualified
+
+
 def check_market(values,source,*,indicator=False):
+    forecast,reported=_financial_amounts(source)
     supported=amounts(source)
     def tokens(s):
         return {re.sub(r"[\s,]","",n).lower().replace("％","%") for n in NUMBER.findall(_market_units(s))}
     supported_tokens=tokens(source)
     for text in values:
         if ADVICE.search(text) or tokens(calendar_text(text,source) if indicator else text)-supported_tokens or amounts(text)-supported:
+            raise ValueError("unsupported market claim")
+        if forecast-reported and _financial_amounts(text)[1] & (forecast-reported):
             raise ValueError("unsupported market claim")
         if set(PAIR.findall(text.upper()))-set(PAIR.findall(source.upper())):
             raise ValueError("unsupported exchange and ticker pair")
@@ -254,8 +282,7 @@ def check_market(values,source,*,indicator=False):
                 raise ValueError("unsupported market identifier")
         for expr in (r"同比|比上年同期|year[-\s]over[-\s]year|\byoy\b",r"环比|環比|quarter[-\s]over[-\s]quarter|\bqoq\b",
                      AFTER_HOURS,r"盘前|盤前|开市前|開市前|(?<![a-z])pre[-\s]?market(?![a-z])",
-                     r"盘中|盤中|intraday",r"收盘价|收盤價|收市價|closing price",r"净利润|淨利潤|net (?:profit|income)",
-                     r"营收|营业收入|營收|營業收入|\brevenues?\b",
+                     r"盘中|盤中|intraday",r"收盘价|收盤價|收市價|closing price",_NET_PROFIT,_REVENUE,
                      r"高开|opened higher",r"低开|opened lower",r"股价上涨|shares (?:rose|gained)",r"股价下跌|shares (?:fell|dropped)"):
             if re.search(expr,text,re.I) and not re.search(expr,source,re.I):
                 raise ValueError("unsupported reporting period")

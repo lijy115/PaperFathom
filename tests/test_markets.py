@@ -197,6 +197,45 @@ class Wire(unittest.TestCase):
         job=bulletin.request([r],"flash")
         self.assertIn("market",json.loads(job["raw"])["text"]["format"]["schema"]["properties"]["items"]["items"]["properties"])
 
+    def test_business_revenue_requires_explicit_source_measurement(self):
+        for metric in ("处理器收入","芯片收入","產品收入","销售收入","業務收入","營業收入"):
+            with self.subTest(metric=metric):
+                markets.check_market(["Business revenue grew 8%"],metric+"增长8%")
+                markets.check_market([metric+"增长8%"],"Business revenue grew 8%")
+        for other in ("工资收入","税收收入","个人收入","净利润","投资收益","家庭收入","收入","net income"):
+            with self.subTest(other=other),self.assertRaises(ValueError):
+                markets.check_market(["Revenue grew 8%"],other+"增长8%")
+        with self.assertRaises(ValueError):
+            markets.check_market(["净利润下降8%"],"处理器收入下降8%")
+
+    def test_revenue_forecasts_must_keep_the_estimate_qualification(self):
+        src="上期业务收入增长4%。分析师预计本期产品收入将增长7.5%，芯片收入将增长8%。"
+        markets.check_market(["Revenue rose 4%. Analysts forecast revenue growth of 7.5% and 8%.",
+                              "研究机构预计产品收入增长7.5%。"],src)
+        for wrong in ("Revenue grew 7.5%.","芯片收入增长8%。","Sales revenue was up 8%.",
+                      "Revenue grew 8%. Analysts estimate revenue will rise 4%.",
+                      "产品收入增长7.5%，预计明年将继续增长。"):
+            with self.subTest(wrong=wrong),self.assertRaises(ValueError):
+                markets.check_market([wrong],src)
+        with self.assertRaises(ValueError):
+            markets.check_market(["本季度芯片收入下降8%。"],"Analysts expect chip revenue to decline 8%.")
+
+    def test_financial_claims_in_a_technology_story_use_the_same_checks(self):
+        r=report("tech","研究机构分析手机芯片业务变化",_excerpt="分析师预计手机处理器收入下降8%，厂商同时开发服务器处理器。")
+        item=dict(i=0,desk="芯片与算力",nature="媒体报道",title_zh="分析师预计芯片业务承压",
+                  title_en="Analysts expect pressure on chip revenue",
+                  brief="报告称分析师预计该企业手机处理器收入下降8%，该企业还在开发服务器处理器。",
+                  brief_en="Analysts forecast an 8% drop in mobile chip revenue.",entities=[])
+        self.assertFalse(bulletin.market_item(r))
+        for wrong in ("Mobile chip revenue fell 8%.","Analysts expect net income to decline 8%."):
+            job=bulletin.request([r],"flash")
+            with self.assertRaises(ValueError):
+                bulletin.accept(job,{"items":[dict(item,brief_en=wrong)]})
+            self.assertEqual(job["declines"],["claim"])
+            self.assertNotIn("story",r)
+        self.assertEqual(bulletin.accept(bulletin.request([r],"flash"),{"items":[item]}),1)
+        self.assertEqual(r["story"]["desk"],"芯片与算力")
+
     def test_market_identifiers_and_periods(self):
         source="Q4 revenue 8亿元. NASDAQ: NVDA and NYSE: IBM. Shares rose 1% YoY."
         markets.check_market(["Q4 营收 8亿元","NASDAQ: NVDA","股价上涨 1%"],source)

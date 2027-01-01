@@ -80,14 +80,20 @@ class Descriptions(HTMLParser):
     def __init__(self):
         super().__init__()
         self.values=[]
+        self.canonical=[]
+        self.published=[]
         self.blocked=False
 
     def handle_starttag(self, tag, attrs):
+        if tag=="link" and (dict(attrs).get("rel") or "").lower()=="canonical":
+            self.canonical.append(dict(attrs).get("href") or "")
         if tag!="meta":
             return
         data=dict(attrs)
         key=(data.get("property") or data.get("name") or "").lower()
         content=data.get("content") or ""
+        if key=="article:published_time":
+            self.published.append(content)
         if key in ("description","og:description","twitter:description"):
             self.values.append(content)
         if key=="robots" and re.search(r"noai|nosnippet|noindex",content,re.I):
@@ -140,6 +146,9 @@ def linked_publisher(spec,url):
     if spec.get("url")=="https://phys.org/rss-feed/technology-news/" and re.fullmatch(
             r"https://techxplore\.com/news/20\d\d-(?:0[1-9]|1[0-2])-[a-z0-9]+(?:-[a-z0-9]+)*\.html",url):
         return "Tech Xplore"
+    if spec.get("url")=="https://github.blog/feed/" and re.fullmatch(
+            r"https://blog\.github\.com/ai-and-ml/generative-ai/[a-z0-9]+(?:-[a-z0-9]+)*/",url):
+        return "The GitHub Blog"
     return ""
 
 
@@ -230,6 +239,34 @@ def statistical_release(row,html):
         if len(parts)>=3:
             break
     return clean(" ".join(parts),row["title"])
+
+
+def same_release(row,doc):
+    """Match the attributed page and timezone-qualified instant to the feed item."""
+    if (doc.blocked or doc.canonical!=[row["url"]] or len(doc.published)!=1 or
+            not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})",doc.published[0])):
+        return False
+    try:
+        return instant(doc.published[0])==instant(row.get("published_at") or "")
+    except ValueError:
+        return False
+
+
+def earth_description(row,html,doc):
+    """Use a single attributed NASA Earth description, without media or credits."""
+    from .collector import plaintext
+    if not same_release(row,doc):
+        return ""
+    body=re.sub(r"<!--.*?-->|<(script|style|nav|aside|footer|figure|video)\b.*?</\1>"," ",html,flags=re.I|re.S)
+    names=set(re.findall(r"[a-z]{5,}",row["title"].lower()))-{"tracking","using","nasa","earth","video","space"}
+    descriptions=[]
+    for value in re.findall(r'<p class="wp-block-paragraph">(.*?)</p>',body,re.I|re.S):
+        part=plaintext(value) or ""
+        if (180<=len(part)<=750 and re.search(r"\bNASA\b",part)
+                and names.intersection(re.findall(r"[a-z]{5,}",part.lower()))
+                and not re.search(r"(?i)credit|permission|copyright|©|reserved|third.party|courtesy|sponsor|transcript|caption|contact",part)):
+            descriptions.append(part)
+    return clean(descriptions[0],row["title"]) if len(descriptions)==1 else ""
 
 
 def press_excerpt(row,html):
@@ -431,11 +468,16 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                     html=read(row["url"],262144)
                     doc.feed(html)
                     source=(row.get("sources") or [row.get("source")])[0]
-                    if not linked_headline(row,sources.get(source,{}),html):
+                    publication=linked_publisher(sources.get(source,{}),row["url"])
+                    if (not linked_headline(row,sources.get(source,{}),html) or
+                            publication=="The GitHub Blog" and not same_release(row,doc)):
                         doc.blocked=True
                     text="" if doc.blocked else max((clean(v,row["title"]) for v in doc.values),key=len,default="")
                     if not doc.blocked:
-                        article=press_excerpt(row,html)
+                        if source=="nasa" and publication=="NASA Science":
+                            article=earth_description(row,html,doc)
+                        else:
+                            article=press_excerpt(row,html)
                         if article:
                             text=article
                         elif urlsplit(row["url"]).hostname in ("www.ecb.europa.eu","www.stats.gov.cn"):
@@ -772,7 +814,9 @@ def accept(job, result):
                 level="E3" if multi and ample else "E2"
                 if level!="E3":
                     fields["impact"]=fields["impact_en"]=""
-            if item["desk"]=="财经市场" or market_item(r):
+            # Technology reports can contain earnings claims outside the market desk.
+            if (item["desk"]=="财经市场" or market_item(r) or
+                    any(markets.FINANCIAL_RESULT.search(fields[k]) for k in TEXT+DETAIL if fields.get(k))):
                 info=item.get("market",{})
                 if not isinstance(info,dict) or set(info)-{k+s for k in markets.FIELDS for s in ("","_en")}:
                     continue
