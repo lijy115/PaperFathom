@@ -372,11 +372,41 @@ class EvidenceTests(unittest.TestCase):
             self.assertNotIn("last_id",checks["arxiv"])
             ai.refresh_materials(pool,"precision",checks,{})
             self.assertEqual(acl.call_args.args[0],[waiting,proofread])
-            ai.refresh_materials([waiting,paper()],"details",checks,{})
-            self.assertEqual(acl.call_args.args[0],[paper()])
+            admitted=dict(paper(),quality={"state":"INDEXED"})
+            ai.refresh_materials([waiting,admitted],"details",checks,{})
+            self.assertEqual(acl.call_args.args[0],[admitted])
             self.assertEqual(checks["acl"]["last_id"],"review")
             ai.refresh_materials([completed,proofread,*rejected],"repair",checks,{})
             self.assertEqual(material.call_count,3)
+
+    def test_unadmitted_materials_never_consume_licensed_reading_capacity(self):
+        admitted=dict(paper(),quality={"state":"INDEXED"})
+        others=[dict(admitted,quality={"state":"REVIEW"},id="candidate-"+str(k)) for k in range(145)]
+        others.extend([paper(),dict(admitted,alerts=["issue"]),dict(admitted,status="withdrawn"),
+                       dict(admitted,ai_state="blocked"),dict(admitted,ai_state="needs_review"),
+                       dict(admitted,ai_state="edited"),dict(admitted,publisher_rule="excluded")])
+        ready=[dict(admitted,id="accepted-"+str(k),_licensed="permitted") for k in range(38)]
+        with patch.object(ai,"recover_material") as recover,patch("paperfathom.collector.acl_materials"), \
+             patch("paperfathom.collector.arxiv_materials"),patch("paperfathom.collector.pmlr_materials") as extra:
+            ai.refresh_materials(others+ready+[admitted],"details",{},{})
+            self.assertEqual(recover.call_args.args[0],ready+[admitted])
+            self.assertEqual(extra.call_args.args,(ready+[admitted],{},{},52))
+            ai.refresh_materials(others+[admitted],"details",{},{})
+            self.assertEqual(extra.call_args.args[-1],60)
+            ai.refresh_materials(others,"details",{},{})
+            self.assertEqual(recover.call_count,2)
+            ai.refresh_materials(others+[admitted],"daily",{},{})
+            self.assertIn(others[0],recover.call_args.args[0])
+
+    def test_reading_capacity_respects_the_approved_precision_limit(self):
+        verified=[dict(paper(),id="verify-"+str(n),quality={"state":"INDEXED"},
+                       ai_state="needs_review",_licensed="permitted") for n in range(14)]
+        with patch.object(ai,"recover_material"),patch("paperfathom.collector.acl_materials"), \
+             patch("paperfathom.collector.arxiv_materials"),patch("paperfathom.collector.pmlr_materials") as extra:
+            ai.refresh_materials(verified,"precision",{},{})
+            self.assertEqual(extra.call_args.args[-1],0)
+            ai.refresh_materials(verified[:10],"precision",{},{})
+            self.assertEqual(extra.call_args.args[-1],2)
 
     def test_review_without_fresh_rights_cannot_reuse_a_stored_fingerprint(self):
         pending=dict(paper(),ai_state="needs_review",authors=["Author"])

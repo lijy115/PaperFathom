@@ -370,6 +370,13 @@ def balance(entries, day):
     return bounds
 
 
+def catalog_reading(row):
+    """Share the admission gate between material retrieval and the reading reservation."""
+    from .quality import formal
+    return (row.get("kind")=="paper" and bool(row.get("quality",{}).get("state")) and formal(row)
+            and not row.get("alerts") and row.get("status") not in ("notice","withdrawn","retracted"))
+
+
 def pending_review(row, task):
     """Choose an unfinished reading without revisiting rejected or out-of-scope papers."""
     from .quality import formal
@@ -386,6 +393,10 @@ def refresh_materials(rows, task, checks, health):
     review=task in ("repair","precision")
     if review:
         rows=[r for r in rows if pending_review(r,task)]
+    elif task=="details":
+        # General metadata checks can inspect candidates. They cannot reserve a reading slot.
+        rows=[r for r in rows if catalog_reading(r) and not r.get("publisher_rule")
+              and r.get("ai_state") not in ("needs_review","blocked","edited")]
     if not rows:
         return
     cursors={host:data.get("last_id") for host,data in checks.items()} if review else {}
@@ -397,7 +408,10 @@ def refresh_materials(rows, task, checks, health):
             acl_materials(selected,checks)
             arxiv_materials(selected,checks)
             # Read only as many newly permitted abstracts as the existing queue can use.
-            available=90-sum(bool(r.get("_licensed")) for r in selected)
+            capacity=12 if task=="precision" else 90
+            used=sum(bool(r.get("_licensed")) and r.get("ai",{}).get("basis")!="abstract"
+                     and r.get("ai_state")!="edited" for r in selected)
+            available=max(0,capacity-used)
             bound=60 if task=="details" else 12 if review else 2
             pmlr_materials(selected,checks,health,min(available,bound))
     finally:
@@ -423,15 +437,13 @@ def select(rows, entries, task, day):
         return []
     pool, hits = [],0
     from .serials import exclusions
-    from .quality import formal
     blocked=exclusions(rows)
     by_id={x["id"]:x for x in rows}
     for r in rows:
         if r["id"] in blocked:
             continue
         current(r)
-        if task in ("library","details") and (r["kind"]!="paper" or not r.get("quality",{}).get("state") or not formal(r)
-                                or r.get("alerts") or r.get("status") in ("notice","withdrawn","retracted")):
+        if task in ("library","details") and not catalog_reading(r):
             continue
         if task in ("new","daily") and r["kind"]=="paper" and r.get("quality",{}).get("state") in ("EXCLUDED","NOTICE"):
             continue
