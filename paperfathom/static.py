@@ -50,6 +50,25 @@ def jsdata(obj):
             .replace("&", r"\u0026").replace("<", r"\u003c").replace(">", r"\u003e"))
 
 
+def reader_paper(row):
+    """Project a standalone paper reader without duplicating the archival audit trail."""
+    card = dict(row)
+    if row.get("display_title") == row["title"] and not re.search(r"[<&]", row["title"]):
+        card.pop("display_title", None)
+    # Historical reviews stay in catalog.json and in the recoverable archive.
+    if row.get("quality"):
+        card["quality"] = {k: v for k, v in row["quality"].items() if k != "previous"}
+        if row.get("assessment"):
+            card["assessment"] = {k: v for k, v in row["assessment"].items() if k in ("academic", "rubric")}
+    # Only reading permissions and publication links are used on this route.
+    if row.get("material"):
+        card["material"] = {k: v for k, v in row["material"].items() if k in ("found", "license")}
+    if row.get("verification"):
+        card["verification"] = {k: v for k, v in row["verification"].items()
+                                if k in ("camera", "lncs", "related", "abstract_source")}
+    return card
+
+
 def public_base():
     value = os.environ.get("PAPERFATHOM_SITE", BASE).rstrip("/")+"/"
     if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9_-]+)*/", value) or ".." in value:
@@ -415,7 +434,8 @@ class Site:
                         extra+=' aria-current="page"'
                     detail=symbol("up") if k=="git" else '<span data-nav-unread hidden></span>' if k=="feedback" else ""
                     v=symbol(k or "home")+f'<span class="nav-label"><span>{v}</span><span>{names[k]}</span></span>'+detail
-                result.append(f'<a href="{target}" class="{"active" if k==active else ""}"{extra}>{v}</a>')
+                current = ' class="active"' if k == active else ""
+                result.append(f'<a href="{target}"{current}{extra}>{v}</a>')
             return "".join(result)
         logo = f'<a class="brand" href="{prefix}"><img width="34" height="34" src="{prefix}mark.svg" alt="">PaperFathom</a>'
         sidebar = logo+'<nav>'+nav(NAV,True)+'</nav><nav class="bottom">'+nav({"git":"GitHub",**AUX},True)+'</nav>'
@@ -611,7 +631,7 @@ class Site:
         others = [{k:y[k] for k in keys if k in y} for y in siblings]
         if not p and x.get("event"):
             body += "<p>"+a("./events/"+x["event"]+"/","查看事件时间线")+"</p>"
-        context = dict(rows=[x,*others],issues=issues)
+        context = dict(rows=[reader_paper(x) if p else x, *others], issues=issues)
         if p:
             context["next"] = self.papers[position+1]["id"] if position+1<len(self.papers) else None
         stamps = [x.get("changed"),x.get("added"),(x.get("ai") or {}).get("at"),

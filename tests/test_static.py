@@ -15,7 +15,7 @@ from paperfathom.digest import BASE, feed
 from paperfathom.pipeline import run
 from paperfathom.publisher import publish, read_archive, encode, views
 from paperfathom.static import (aliases, checked_sizes, citation, external, inventory, jsdata, stage,
-                                permitted, public_base, resources, route, sitemap)
+                                permitted, public_base, reader_paper, resources, route, sitemap)
 from test_pipeline import fixture
 
 
@@ -33,6 +33,30 @@ class Static(unittest.TestCase):
         run(root=self.root,fetch=fixture)
         publish(self.root,True)
         return read_archive(self.root/"data/public")
+
+    def test_detail_projection_preserves_checks_and_leaves_source_intact(self):
+        row = dict(id="id1", title="Paper", display_title="Paper", kind="paper", doi="10.1234/paper",
+                   assessment=dict(academic=72, rubric=["A01"], relevance=dict(title=15), range=[30, 72]),
+                   quality=dict(previous={"level": 2}, checks=["A03"], R=92, Q={"score": 72}),
+                   verification=dict(camera=True, lncs=1234, related="10.1234/earlier",
+                                     abstract_source="openalex", fingerprint="digest"),
+                   material=dict(found=True, license="CC BY 4.0", fingerprint="digest"))
+        before = jsdata(row)
+        projected = reader_paper(row)
+        self.assertEqual(jsdata(row), before)
+        self.assertLess(len(jsdata(projected)), len(before))
+        self.assertEqual(projected["material"], dict(found=True, license="CC BY 4.0"))
+        self.assertEqual(projected["verification"], dict(camera=True, lncs=1234, related="10.1234/earlier",
+                                                        abstract_source="openalex"))
+        self.assertEqual(projected["assessment"], dict(academic=72, rubric=["A01"]))
+        self.assertEqual(projected["quality"], dict(checks=["A03"], R=92, Q={"score": 72}))
+        self.assertNotIn("display_title", projected)
+        for title in ("Title <i>notes</i>", "A &lt; B"):
+            self.assertEqual(reader_paper(dict(row, title=title, display_title=title))["display_title"], title)
+        self.assertEqual(reader_paper(dict(row, display_title="Alternative"))["display_title"], "Alternative")
+        # Older unassessed versions use the legacy evidence ranges and the full relevance trace.
+        del row["quality"]
+        self.assertEqual(reader_paper(row)["assessment"], row["assessment"])
 
     def test_staged_recheck_preserves_sizes_order_and_coverage(self):
         files = {f"{n:03d}.html":("字"*n).encode() for n in range(260,-1,-1)}
