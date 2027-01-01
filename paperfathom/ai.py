@@ -370,6 +370,42 @@ def balance(entries, day):
     return bounds
 
 
+def pending_review(row, task):
+    """Choose an unfinished reading without revisiting rejected or out-of-scope papers."""
+    from .quality import formal
+    return (row.get("kind")=="paper" and formal(row) and row.get("ai_state")=="needs_review"
+            and row.get("status") not in ("notice","retracted","withdrawn")
+            and not row.get("alerts") and not row.get("publisher_rule") and not row.get("second_opinion")
+            and row.get("ai",{}).get("basis")!="abstract" and not row.get("editorial")
+            and (task=="precision" or (task=="repair" and not row.get("proofread"))))
+
+
+def refresh_materials(rows, task, checks, health):
+    """Recover the permitted source in the current runner, including limited review passes."""
+    from .collector import acl_materials, arxiv_materials
+    review=task in ("repair","precision")
+    if review:
+        rows=[r for r in rows if pending_review(r,task)]
+    if not rows:
+        return
+    cursors={host:data.get("last_id") for host,data in checks.items()} if review else {}
+    try:
+        recover_material(rows,seconds=55 if task=="pilot" else 230,checks=checks,health=health)
+        if review or task in ("details","daily"):
+            # A completed or declined normal reading must not crowd out new work.
+            selected=rows if review else [r for r in rows if r.get("ai_state") not in ("needs_review","blocked")]
+            acl_materials(selected,checks)
+            arxiv_materials(selected,checks)
+    finally:
+        if review:
+            # Keep shared-host cooldowns and counts without moving the normal queue's cursor.
+            for host,data in checks.items():
+                if cursors.get(host):
+                    data["last_id"]=cursors[host]
+                else:
+                    data.pop("last_id",None)
+
+
 def select(rows, entries, task, day):
     if not priced(day):
         raise ValueError("refresh price")
@@ -406,11 +442,9 @@ def select(rows, entries, task, day):
             hits+=1
             continue
         repair = task=="repair" or precision
-        if precision and (r.get("ai_state")!="needs_review" or r.get("second_opinion")
-                          or not r.get("_licensed")):
+        if repair and not pending_review(r,task):
             continue
-        if task=="repair" and (r.get("second_opinion") or r.get("ai_state")!="needs_review" or r.get("proofread")
-                       or (r.get("rechecked") and not r.get("_licensed"))):
+        if repair and (precision or r.get("rechecked")) and not r.get("_licensed"):
             continue
         if repair and r.get("material",{}).get("license") and not r.get("_licensed"):
             continue
@@ -689,7 +723,7 @@ def run(stage,task,root=ROOT,credential=None):
             write_rows(db,rows)
             return
         if stage=="materials":
-            from .collector import material_checks, acl_materials, arxiv_materials
+            from .collector import material_checks
             from .serials import exclusions
             folder=root/"data"
             checks=material_checks(folder)
@@ -704,10 +738,7 @@ def run(stage,task,root=ROOT,credential=None):
                 if r["kind"]=="paper" and r["id"] not in blocked:
                     eligible.append(r)
             try:
-                recover_material(eligible,seconds=55 if task=="pilot" else 230,checks=checks,health=health)
-                if task in ("details","daily"):
-                    acl_materials(eligible,checks)
-                    arxiv_materials(eligible,checks)
+                refresh_materials(eligible,task,checks,health)
             finally:
                 write_checked(folder/"material-checks.json",checks)
             for r in rows:

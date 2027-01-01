@@ -192,6 +192,47 @@ class EvidenceTests(unittest.TestCase):
         r["proofread"]=True
         self.assertFalse(ai.select([r],tasks,"repair","2026-12-27"))
 
+    def test_review_materials_are_scoped_and_preserve_daily_cursors(self):
+        waiting=dict(paper(),ai_state="needs_review",quality={"state":"INDEXED"})
+        completed=dict(waiting,ai={"basis":"abstract"})
+        rejected=[dict(waiting,**change) for change in [
+            dict(quality={"state":"REVIEW"}),dict(status="retracted"),dict(alerts=["correction"]),
+            dict(publisher_rule="publisher"),dict(ai_state="ready"),dict(second_opinion=True)]]
+        proofread=dict(waiting,proofread=True)
+        pool=[waiting,completed,proofread,*rejected]
+        checks={"acl":{"last_id":"previous"}}
+        def reload(items,stats):
+            stats["acl"]={"last_id":"review","next_retry":"2026-12-28T12:00:00+00:00"}
+            stats["arxiv"]={"last_id":"review","matched":0}
+        with patch.object(ai,"recover_material") as material, \
+                patch("paperfathom.collector.acl_materials",side_effect=reload) as acl, \
+                patch("paperfathom.collector.arxiv_materials") as arxiv:
+            ai.refresh_materials(pool,"repair",checks,{})
+            self.assertEqual(material.call_args.args[0],[waiting])
+            acl.assert_called_once_with([waiting],checks)
+            arxiv.assert_called_once_with([waiting],checks)
+            self.assertEqual(checks["acl"]["last_id"],"previous")
+            self.assertTrue(checks["acl"]["next_retry"])
+            self.assertNotIn("last_id",checks["arxiv"])
+            ai.refresh_materials(pool,"precision",checks,{})
+            self.assertEqual(acl.call_args.args[0],[waiting,proofread])
+            ai.refresh_materials([waiting,paper()],"details",checks,{})
+            self.assertEqual(acl.call_args.args[0],[paper()])
+            self.assertEqual(checks["acl"]["last_id"],"review")
+            ai.refresh_materials([completed,proofread,*rejected],"repair",checks,{})
+            self.assertEqual(material.call_count,3)
+
+    def test_review_without_fresh_rights_cannot_reuse_a_stored_fingerprint(self):
+        pending=dict(paper(),ai_state="needs_review",authors=["Author"])
+        pending["material"]=dict(version=None,title=ai.sha(pending["title"]),
+                                 license="CC BY 4.0",source="acl",fingerprint=ai.sha("missing"))
+        ledger=[dict(task=k,accepted=40,open=0,history=0,day="2026-12-27",amount=0,pilot=0)
+                for k in ("pilot","expand")]
+        for mode in ("repair","precision"):
+            self.assertEqual(ai.select([pending],ledger,mode,"2026-12-27"),[])
+            outside=dict(pending,material={},quality={"state":"EXCLUDED"})
+            self.assertEqual(ai.select([outside],ledger,mode,"2026-12-27"),[])
+
     def test_second_opinion_requires_failed_licensed_material(self):
         r=dict(paper(),arxiv_id="2301.10000",authors=["Researcher"])
         def lookup(keys,source):

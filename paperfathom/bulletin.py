@@ -1393,7 +1393,7 @@ def retained_evidence(rows,sources,environ):
     now=instant(ai.now())
     if (set(bundle)!={"head","expires","items"} or not re.fullmatch(r"[a-f0-9]{40}",bundle["head"])
             or bundle["head"]!=environ.get("GITHUB_SHA")
-            or not 0<(datetime.fromisoformat(bundle["expires"])-now).total_seconds()<=5400
+            or not 0<(datetime.fromisoformat(bundle["expires"].replace("Z","+00:00"))-now).total_seconds()<=5400
             or not isinstance(bundle["items"],list) or not 1<=len(bundle["items"])<=16):
         raise ValueError("expired or mismatched feed recovery")
     index={r["id"]:r for r in rows}
