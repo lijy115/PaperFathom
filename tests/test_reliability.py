@@ -59,6 +59,49 @@ class Recovery(unittest.TestCase):
         self.assertEqual(second["last_success"],h["last_success"])
         self.assertEqual(second["failures"],1)
 
+    def test_rejected_future_listing_waits_for_utc_without_blocking_other_dates(self):
+        from datetime import datetime
+        from paperfathom.pipeline import defer_papers
+        rejected = "2027-01-02"
+        stamp = "2027-01-01T21:00:00+00:00"
+        scan = dict(source="hf", status="failed", error="listing_delay", limited=False,
+                    start=rejected, end=rejected, returned=0, calls=[{"retry_after": 90}])
+        state = {"hf": {"errors":{"listing_delay":1}}}
+        remember(self.db,dict(batch="lag",collected_at=stamp,health=state,audits=[scan]))
+        ticket = state["hf"]["queue"][0]
+        self.assertEqual(ticket["retry"],"2027-01-02T00:00:00+00:00")
+        self.rules["catchup"] = pending(self.db)
+        end=date.fromisoformat(rejected)
+        for when,count in (("2027-01-01T23:59:59+00:00",0),(ticket["retry"],1)):
+            defer_papers(self.rules,self.db,datetime.fromisoformat(when))
+            with patch("paperfathom.pipeline.collect",return_value=([],{})) as fetch:
+                by_source(("hf",self.rules,[],end,7))
+            dates = [q.args[2] for q in fetch.call_args_list]
+            self.assertEqual(dates.count(end),count)
+            self.assertIn(date(2026,12,31),dates)
+            self.assertIn(date(2027,1,1),dates)
+        self.assertEqual(pending(self.db),{("hf",""):[[rejected,rejected,0]]})
+        # A longer server wait wins even when the UTC date has become available.
+        scan["calls"][0]["retry_after"]=14400
+        remember(self.db,dict(batch="server",collected_at=stamp,health=state,audits=[scan]))
+        self.assertEqual(state["hf"]["queue"][0]["retry"],"2027-01-02T01:00:00+00:00")
+
+    def test_delta_does_not_replay_held_listings_or_restart_existing_pages(self):
+        from paperfathom.health import resume
+        from datetime import datetime, timezone, timedelta
+        days=["2026-12-31","2027-01-01","2027-01-02"]
+        delay=[days[1],days[1],0]
+        paged=[days[0],days[0],50]
+        later=(datetime.now(timezone.utc)+timedelta(hours=2)).isoformat()
+        self.rules.update(catchup={("hf",""):[delay,paged]},include_delta=True,
+                          supplement={"hf":"retry"},last_ok={("hf",""):"2026-12-29"},
+                          history={"hf":{"queue":[dict(topic="",window=delay,retry=later)]}})
+        with patch("paperfathom.collector.collect",side_effect=lambda *args:([],{})) as fetch:
+            resume(Client(self.rules),"hf",self.rules,[],date.fromisoformat(days[2]))
+        requested=[(str(q.args[2]),str(q.args[3]),q.args[5]) for q in fetch.call_args_list]
+        self.assertCountEqual(requested,[("2026-12-30","2026-12-30",0),
+                                        (days[0],days[0],50),(days[2],days[2],0)])
+
     def test_retry_after_circuit_breaker(self):
         bad = HTTPError("https://example.org",429,"",{"Retry-After":"120"},None)
         c = Client(self.rules)

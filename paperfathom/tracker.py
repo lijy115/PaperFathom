@@ -1,6 +1,6 @@
 """Transactional catalog upgrades, change log and bounded catch-up queue."""
 import json
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 from collections import Counter
 
@@ -160,7 +160,12 @@ def remember(db, meta):
                 retry=None
                 if reason not in ("pagination","budget"):
                     wait=max([c.get("retry_after",0) for c in scan.get("calls",[])]+[min(21600,150*2**min(8,failures))])
-                    retry=(datetime.fromisoformat(meta["collected_at"])+timedelta(seconds=wait)).isoformat()
+                    deadline=datetime.fromisoformat(meta["collected_at"])+timedelta(seconds=wait)
+                    if source=="hf" and reason=="listing_delay" and left==right:
+                        # After a rejected future date, wait for its UTC day as well as server backoff.
+                        opening=datetime.fromisoformat(left).replace(tzinfo=timezone.utc)
+                        deadline=max(deadline,opening)
+                    retry=deadline.isoformat()
             queue.append(dict(topic=topic,window=[left,right,cursor],reason=reason,
                               retry=retry,query=scan.get("query") or prior.get("query"),
                               parent=prior.get("parent") or prior.get("window") or [left,right,cursor],

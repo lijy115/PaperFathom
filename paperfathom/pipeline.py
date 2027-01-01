@@ -316,16 +316,23 @@ def by_source(args):
     if name == "hf":
         # The service's current calendar day can lag UTC. Each day has its own checkpoint.
         dates = [end-timedelta(days=i) for i in range(policy["daily_days"])]
-        result = [(None, *collect(client, name, d, d)) for d in dates]
+        from .health import listing_ranges
+        held=policy.get("delayed_listings",[])
+        result = [(None, *collect(client, name, d, d)) for d in dates if listing_ranges(d,d,held)]
         stop=policy.get("last_ok",{}).get((name,""))
         if stop and date.fromisoformat(stop)<dates[-1]-timedelta(days=1):
             # The API is per-day. An interrupted older interval stays in the queue.
             left=date.fromisoformat(stop)+timedelta(days=1)
-            result.append((None,*collect(client,name,left,dates[-1]-timedelta(days=1))))
+            for lo,hi in listing_ranges(left,dates[-1]-timedelta(days=1),held):
+                result.append((None,*collect(client,name,lo,hi)))
         for left,right,offset in policy.get("catchup",{}).get((name,""),[])[:3]:
             d = date.fromisoformat(left)
+            if not listing_ranges(d,d,held):
+                continue
             if d not in dates or (offset and next(a for _,_,a in result if a["start"] == left)["limited"]):
-                result.append((None, *collect(client,name,d,date.fromisoformat(right),None,offset,True)))
+                for lo,hi in listing_ranges(d,date.fromisoformat(right),held):
+                    page=offset if str(lo)==left and str(hi)==right else 0
+                    result.append((None,*collect(client,name,lo,hi,None,page,True)))
         return result
     if kind == "news":
         width = policy["sources"][name].get("window",policy["feed_days"])
@@ -598,6 +605,10 @@ def defer_papers(policy,db,now):
             # It cannot suspend collection of DOI records or mark a date covered.
             if key=="crossref" and prior.get("index_check"):
                 policy["index_check"]=prior["index_check"]
+            if key=="hf":
+                policy["delayed_listings"]=[q["window"] for q in prior.get("queue",[])
+                    if q.get("reason")=="listing_delay" and q.get("retry")
+                    and now<datetime.fromisoformat(q["retry"])]
             pending.remove(key)
             retry=prior.get("next_retry")
             blocked=prior.get("retry_after") or set(prior.get("errors",{})) & {

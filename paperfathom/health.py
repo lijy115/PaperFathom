@@ -182,6 +182,16 @@ def fair_windows(jobs, history, end, now):
                 del lanes[lane]
 
 
+def listing_ranges(start, end, reserved):
+    """Subtract daily listings that already have their own checkpoint."""
+    from datetime import date
+    from .tracker import subtract
+    ranges=[[str(start),str(end),0]]
+    for left,right,_ in reserved:
+        ranges=[part for window in ranges for part in subtract(window,left,right)]
+    return [(date.fromisoformat(lo),date.fromisoformat(hi)) for lo,hi,_ in ranges]
+
+
 def resume(client, name, policy, queries, end):
     from .collector import collect
     from datetime import date, timezone
@@ -205,7 +215,12 @@ def resume(client, name, policy, queries, end):
         for label,q in ([("",None)] if name=="hf" else terms.items()):
             stop=policy.get("last_ok",{}).get((name,label))
             start=min(end,date.fromisoformat(stop)+timedelta(days=1)) if stop else end
-            jobs.append((label,q,start,end,0,False))
+            if name=="hf":
+                # A broad delta must not retry a delayed day or restart a paged one.
+                held=policy.get("catchup",{}).get((name,label),[])
+                jobs.extend((label,q,lo,hi,0,False) for lo,hi in listing_ranges(start,end,held))
+            else:
+                jobs.append((label,q,start,end,0,False))
     now=datetime.now(timezone.utc)
     result=[]
     spent={}
