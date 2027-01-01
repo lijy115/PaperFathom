@@ -109,6 +109,86 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(query["page[size]"],["2"])
         self.assertEqual(query["query"],['doi:"10.48550/arxiv.2612.12345" OR doi:"10.48550/arxiv.2612.12349"'])
 
+    def test_library_updates_only_changes_and_propagates_removals(self):
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE TABLE entries(id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+            restored=[dict(paper(),id=f"paper-{i:024x}",ai_state="ready",ai={"title_zh":"三维"},
+                           title_zh="三维",evidence="E1") for i in range(3)]
+            records=[dict(r,_restored=dict(r)) for r in restored]
+            records.append(dict(paper(),id="paper-"+"d"*24))
+            db.executemany("INSERT INTO entries VALUES(?,?)",[(r["id"],json.dumps(r,ensure_ascii=False)) for r in records])
+            db.commit()
+            before=db.total_changes
+            ai.write_rows(db,records)
+            self.assertEqual(db.total_changes,before)
+            records[1].pop("ai")
+            records[1].pop("title_zh")
+            records[1].update(ai_state="needs_review")
+            records[2].update(title_zh="新标题",ai={"title_zh":"新标题"})
+            records[3]["baseline"]=False
+            ai.write_rows(db,records)
+            self.assertEqual(db.total_changes-before,3)
+            saved=[json.loads(row[0]) for row in db.execute("SELECT payload FROM entries ORDER BY id")]
+            self.assertEqual(saved,records)
+            self.assertNotIn("ai",saved[1]["_restored"])
+            self.assertNotIn("title_zh",saved[1]["_restored"])
+            self.assertEqual(saved[2]["_restored"]["ai"],saved[2]["ai"])
+            ai.write_rows(db,records)
+            self.assertEqual(db.total_changes-before,3)
+            db.rollback()
+            self.assertEqual(json.loads(db.execute("SELECT payload FROM entries WHERE id=?",(records[1]["id"],)).fetchone()[0])["_restored"],restored[1])
+
+    def test_recovery_request_is_exact_and_observes_host_cooldown(self):
+        from paperfathom import collector
+        rows=[dict(paper(),id=f"paper-{i:024x}",arxiv_id=f"2612.{i:05}",version="v1",
+                   authors=["Reviewer"],quality={"state":"INDEXED"}) for i in range(1,10)]
+        checks={"datacite":dict(http=500,error="upstream",next_retry="2099-01-01T00:00:00+00:00")}
+        visited=[]
+        def fetch(batch,source):
+            self.assertEqual(source,"datacite")
+            visited.append(len(batch))
+            return []
+        collector.recover_material(rows,fetch=fetch,sleep=lambda _:None,checks=checks)
+        self.assertFalse(visited)
+        checks["datacite"]["next_retry"]="2025-01-01T00:00:00+00:00"
+        collector.recover_material(rows,fetch=fetch,sleep=lambda _:None,checks=checks)
+        self.assertEqual(visited,[1]*9)
+        self.assertEqual(checks["datacite"]["requested"],9)
+        self.assertEqual(checks["datacite"]["last_id"],rows[-1]["id"])
+        visited.clear()
+        collector.recover_material(rows,fetch=fetch,sleep=lambda _:None,checks=checks)
+        self.assertEqual(visited,[8,1])
+
+    def test_datacite_item_scope_and_404_handling(self):
+        from urllib.error import HTTPError
+        from paperfathom import collector
+        key="2612.12345"
+        doi="10.48550/arXiv."+key
+        address="https://api.datacite.org/dois/"+doi.lower()
+        value=dict(doi=doi,descriptions=[],titles=[dict(title="An example")],rightsList=[],version="2")
+        def lookup():return list(collector.lookup([key],"datacite"))
+        with patch.object(collector,"urlopen") as fetch:
+            obj=fetch.return_value.__enter__.return_value
+            obj.read.return_value=json.dumps({"data":dict(id=doi,type="dois",attributes=value)}).encode()
+            data=lookup()
+            self.assertEqual(fetch.call_args.args[0].full_url,address)
+            self.assertEqual((data[0][0],data[0][-1]),(key,"2"))
+            for invalid in (None,[],dict(type="dois",id=doi,attributes=None)):
+                obj.read.return_value=json.dumps({"data":invalid}).encode()
+                with self.assertRaisesRegex(ValueError,"mismatched DOI"):
+                    lookup()
+            value["doi"]="10.48550/arXiv.2612.12346"
+            obj.read.return_value=json.dumps({"data":dict(id=doi,type="dois",attributes=value)}).encode()
+            with self.assertRaisesRegex(ValueError,"mismatched DOI"):
+                lookup()
+            fetch.side_effect=HTTPError(address,404,"missing",{},None)
+            self.assertEqual(lookup(),[])
+            fetch.side_effect=HTTPError(address,429,"cooldown",{},None)
+            with self.assertRaises(HTTPError):
+                lookup()
+
     def test_library_uses_formal_records_and_history_quota(self):
         receipts=[dict(task=k,accepted=40,open=0,history=0,day=self.day,amount=0,pilot=0)
                   for k in ("pilot","expand")]

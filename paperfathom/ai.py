@@ -701,10 +701,13 @@ def write_rows(db,rows):
         if r.get("_restored"):
             out = r["_restored"]
             for k in ("signals","body_check","ai","ai_state","baseline","material","evidence","title_zh","rechecked","proofread","second_opinion","study","qstudy"):
-                out.pop(k,None)
                 if k in r:
                     out[k]=r[k]
-        db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(r,ensure_ascii=False),r["id"]))
+                else:
+                    out.pop(k,None)
+        # Keep the key order of an unchanged restored row and avoid journaling it again.
+        db.execute("UPDATE entries SET payload=?1 WHERE id=?2 AND payload<>?1",
+                   (json.dumps(r,ensure_ascii=False),r["id"]))
 
 
 def run(stage,task,root=ROOT,credential=None):

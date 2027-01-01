@@ -1372,14 +1372,31 @@ def article_approver(pending,checks,deadline,deferred):
 def lookup(group, source, *, deadline=None, approve=None):
     """Only exact public identifiers. Return a transient abstract and item-level rights."""
     def get(url, params):
-        req = Request(url+"?"+urlencode(params), headers={
+        req = Request(url+("?"+urlencode(params) if params else ""), headers={
             "User-Agent":"PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
         with urlopen(req,timeout=16) as response:
             return json.loads(response.read(6_000_000))
     if source == "datacite":
-        data = get("https://api.datacite.org/dois", {"disable-facets":"true",
-            "query":" OR ".join('doi:"10.48550/arxiv.'+k+'"' for k in group),"page[size]":len(group)})
-        for item in data["data"]:
+        single=len(group)==1 and re.fullmatch(r"[0-9]{4}\.[0-9]{4,5}",group[0])
+        if single:
+            # A small identified lookup needs no search, facets or deep paging.
+            identifier="10.48550/arxiv."+group[0]
+            try:
+                item=get("https://api.datacite.org/dois/"+identifier,{})["data"]
+            except HTTPError as exc:
+                if exc.code!=404:
+                    raise
+                exc.close()
+                return
+            if (not isinstance(item,dict) or item.get("type")!="dois" or str(item.get("id")).lower()!=identifier
+                    or not isinstance(item.get("attributes"),dict)
+                    or str(item["attributes"].get("doi")).lower()!=identifier):
+                raise ValueError("mismatched DOI")
+            results=[item]
+        else:
+            results=get("https://api.datacite.org/dois", {"disable-facets":"true",
+                "query":" OR ".join('doi:"10.48550/arxiv.'+k+'"' for k in group),"page[size]":len(group)})["data"]
+        for item in results:
             x = item["attributes"]
             abstract = next((v["description"] for v in x["descriptions"]
                              if v["descriptionType"]=="Abstract"),None)
@@ -1673,13 +1690,19 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
                 keys[begin_group:begin_group+len(peers)]=peers[i:]+peers[:i]
         state=None
         size = 8 if source=="datacite" else 16
+        if source=="datacite":
+            # Switch only after the shared retry deadline. Use serial exact requests for one
+            # recovery pass after a search failure and for small revision reviews.
+            prior=checks.get("datacite",{})
+            if (revisions or prior.get("http",0)>=500 or prior.get("error")=="timeout"):
+                size=1
         if seconds<=55 and source=="crossref":
             keys=[k for k in keys if pending[k].get("material",{}).get("license")]
         deadline = seconds * .66 if source=="crossref" and seconds>55 else seconds
         for i in range(0,len(keys),size):
             if time.monotonic()-begin>deadline:
                 break
-            sleep(1.05 if source=="crossref" else .65)
+            sleep(1.05 if source=="crossref" or size==1 else .65)
             if time.monotonic()-begin>deadline:
                 break
             batch = keys[i:i+size]
