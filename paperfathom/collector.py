@@ -1377,7 +1377,7 @@ def lookup(group, source, *, deadline=None, approve=None):
         with urlopen(req,timeout=16) as response:
             return json.loads(response.read(6_000_000))
     if source == "datacite":
-        data = get("https://api.datacite.org/dois", {
+        data = get("https://api.datacite.org/dois", {"disable-facets":"true",
             "query":" OR ".join('doi:"10.48550/arxiv.'+k+'"' for k in group),"page[size]":len(group)})
         for item in data["data"]:
             x = item["attributes"]
@@ -1588,7 +1588,26 @@ def material_title(text):
     return re.sub(r"[\W_]","",value.casefold())
 
 
-def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=None, health=None):
+def revised_material(row):
+    """Identify a reviewed preprint family with an authorized replacement edition."""
+    import hashlib
+    version=row.get("version") or ""
+    prior=row.get("versions",{})
+    material=row.get("material",{})
+    return (row.get("kind")=="paper" and bool(row.get("arxiv_id")) and bool(row.get("authors"))
+            and row.get("quality",{}).get("state")=="REVIEW" and not row.get("alerts")
+            and row.get("status") not in ("notice","withdrawn","retracted") and not row.get("publisher_rule")
+            and row.get("ai_state") not in ("needs_review","blocked","edited")
+            and bool(re.fullmatch(r"v[1-9]\d{0,3}",version)) and version in prior
+            and any(re.fullmatch(r"v[1-9]\d{0,3}",v) and int(v[1:])<int(version[1:]) for v in prior)
+            and material.get("source")=="datacite" and material.get("license")=="CC BY 4.0"
+            and material.get("version")==version and material.get("found") is True
+            and material.get("title")==hashlib.sha256(row["title"].encode()).hexdigest()
+            and bool(re.fullmatch(r"[a-f0-9]{64}",material.get("fingerprint") or ""))
+            and row.get("ai",{}).get("basis")!="abstract")
+
+
+def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=None, health=None, daily=False):
     """Keep protected text out of exports. Store only attribution and checksums in public rows."""
     import hashlib
     from .pipeline import inspect_text
@@ -1600,7 +1619,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
         groups = [[r for r in rows if bool(r.get("arxiv_id"))==arxiv] for arxiv in (True,False)]
         if all(groups):
             with ThreadPoolExecutor(max_workers=2) as pool:
-                futures=[pool.submit(recover_material,items,seconds,fetch,sleep,checks,health) for items in groups]
+                futures=[pool.submit(recover_material,items,seconds,fetch,sleep,checks,health,daily) for items in groups]
                 for future in futures:
                     future.result()
             return
@@ -1635,11 +1654,15 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
         if material_blocked(checks,source,health):
             continue
         # Prioritize admitted work and confirmed grants, then rotate older checks first.
+        revisions=set()
+        if daily and source=="datacite":
+            revisions=set(sorted(k for k in keys if revised_material(pending[k]))[:4])
         def priority(k):
-            return not formal(pending[k]),not pending[k].get("material",{}).get("license")
+            return k not in revisions,not formal(pending[k]),not pending[k].get("material",{}).get("license")
         keys.sort(key=lambda k:(priority(k),pending[k].get("material",{}).get("checked",""),k))
         approve=article_approver(pending,checks,begin+seconds,deferred) if keys and source=="epmc" and fetch is lookup else None
-        last=checks.get("pmc_fm",{}).get("last_id") if source=="epmc" else None
+        previous_host={"epmc":"pmc_fm","datacite":"datacite"}.get(source)
+        last=checks.get(previous_host,{}).get("last_id") if previous_host else None
         if last:
             # One unavailable paper must not block its peers on every new runner.
             resume=next((k for k in keys if pending[k].get("id")==last),None)
@@ -1661,6 +1684,10 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
                 break
             batch = keys[i:i+size]
             state=material_batch(checks,source,len(batch),state)
+            if source=="datacite":
+                uid=pending[batch[-1]].get("id")
+                if uid and re.fullmatch(r"paper-[a-f0-9]{24}",uid):
+                    state["last_id"]=uid
             try:
                 answers=fetch(batch,source,deadline=begin+deadline,approve=approve) if fetch is lookup else fetch(batch,source)
                 for key,title,abstract,allowed,version in answers:
@@ -1668,6 +1695,8 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
                     if key not in batch or not label or label!=material_title(pending[key]["title"]):
                         continue
                     r = pending[key]
+                    if source=="datacite" and r.get("version") and not version:
+                        continue
                     if version and r.get("version") and str(version).lstrip("v")!=r["version"].lstrip("v"):
                         continue
                     state["matched"]+=1

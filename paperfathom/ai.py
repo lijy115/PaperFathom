@@ -390,7 +390,7 @@ def refresh_materials(rows, task, checks, health):
         return
     cursors={host:data.get("last_id") for host,data in checks.items()} if review else {}
     try:
-        recover_material(rows,seconds=55 if task=="pilot" else 230,checks=checks,health=health)
+        recover_material(rows,seconds=55 if task=="pilot" else 230,checks=checks,health=health,daily=task=="daily")
         if review or task in ("details","daily"):
             # A completed or declined normal reading must not crowd out new work.
             selected=rows if review else [r for r in rows if r.get("ai_state") not in ("needs_review","blocked")]
@@ -512,6 +512,12 @@ def select(rows, entries, task, day):
                   t[0].get("level",0)>=2 and t[1]["full"],t[0].get("level",0),
                   bool(t[0].get("venue_code")),bool(set(t[0].get("directions",())) & {"A03","A04"}) or
                   bool(set(t[0].get("domains",())) & {"B02","B03"})),reverse=True)
+        # Reserve up to four positions within the daily queue for changed editions.
+        # The regular permission, rejection and budget checks still apply.
+        from .collector import revised_material
+        fresh_ids=[r["id"] for r,job in pool if job["full"] and revised_material(r)][:4]
+        if fresh_ids:
+            pool.sort(key=lambda t:t[0]["id"] not in fresh_ids)
     elif task=="new":
         pool.sort(key=lambda t:t[0]["kind"]=="news",reverse=True)
         news = [t for t in pool if t[0]["kind"]=="news"]

@@ -33,6 +33,82 @@ class ReadingTests(unittest.TestCase):
         self.day = ai.now()[:10]
         self.b = ai.reserve(self.jobs,"pilot",self.day)
 
+    def test_daily_prioritizes_only_proven_replacement_editions(self):
+        from paperfathom import collector
+        body="We evaluate a three-dimensional segmentation method on two image collections. " * 3
+        material=dict(source="datacite",license="CC BY 4.0",version="v2",checked=self.day,
+                      title=ai.sha(self.r["title"]),fingerprint=ai.sha(body),found=True)
+        revised=dict(paper(),quality={"state":"REVIEW"},arxiv_id="2612.00001",authors=["Test Author"],
+                     version="v2",versions={"v1":"earlier","v2":"current"},material=material,_licensed=body)
+        receipts=[dict(task=k,accepted=40,open=0,history=0,day=self.day,amount=0,pilot=0)
+                  for k in ("pilot","expand")]
+        self.assertTrue(collector.revised_material(revised))
+        for change in (dict(version="v3"),dict(title="Mismatch"),dict(versions={"v2":"current"}),
+                       dict(quality={"state":"EXCLUDED"}),dict(publisher_rule="restricted"),dict(authors=[]),
+                       dict(ai_state="edited"),dict(alerts=["retraction"]),dict(status="withdrawn"),
+                       dict(material=dict(material,license=None)),dict(material=dict(material,found=False)),
+                       dict(ai={"basis":"abstract"})):
+            self.assertFalse(collector.revised_material(dict(revised,**change)))
+        current=dict(paper(),id="paper-"+"b"*24,date=self.day,baseline=False,quality={"state":"INDEXED"})
+        self.assertFalse(ai.select([revised],receipts,"details",self.day))
+        jobs=ai.select([current,revised],receipts,"daily",self.day)
+        self.assertEqual(jobs[0][0]["id"],revised["id"])
+        self.assertTrue(jobs[0][1]["full"])
+        self.assertFalse(ai.select([dict(revised,ai_state="needs_review")],receipts,"daily",self.day))
+        with self.assertRaisesRegex(ValueError,"permission"):
+            ai.request_for(dict(revised,_licensed=body+"changed"))
+
+    def test_datacite_cursor_rotates_on_throttle_after_cooldown(self):
+        from paperfathom import collector
+        from urllib.error import HTTPError
+        rows=[dict(paper(),id=f"paper-{i:024x}",arxiv_id=f"2612.{i:05}",version="v1",
+                   authors=["Test Author"],quality={"state":"INDEXED"}) for i in range(1,19)]
+        batches=[]
+        def fetch(batch,source):
+            self.assertEqual(source,"datacite")
+            batches.append(batch)
+            raise HTTPError("https://example.org/",429,"wait",{"Retry-After":"600"},None)
+        def run(checks):
+            collector.recover_material(rows,fetch=fetch,sleep=lambda _:None,checks=checks)
+        checks={}
+        run(checks)
+        self.assertEqual(checks["datacite"]["last_id"],rows[7]["id"])
+        self.assertTrue(checks["datacite"]["next_retry"])
+        with tempfile.TemporaryDirectory() as td:
+            checks=collector.material_checks(Path(td),dict(material_checks=checks))
+        run(checks)
+        self.assertEqual(len(batches),1)
+        checks["datacite"]["next_retry"]="2025-01-01T00:00:00+00:00"
+        run(checks)
+        self.assertEqual(batches[-1][0],rows[8]["arxiv_id"])
+        self.assertTrue(all("material" not in r for r in rows))
+
+    def test_datacite_requires_version_even_when_title_matches(self):
+        from paperfathom import collector
+        body="We evaluate segmentation of three-dimensional images against fully reviewed outlines. " * 2
+        for version in (None,"","1","v2"):
+            row=dict(paper(),arxiv_id="2612.12345",version="v2",authors=["Test Author"])
+            def fetch(batch,source):
+                return [(batch[0],row["title"],body,True,version)]
+            checks={}
+            collector.recover_material([row],fetch=fetch,sleep=lambda _:None,checks=checks)
+            self.assertEqual("_licensed" in row,version=="v2")
+            self.assertEqual(checks["datacite"]["matched"],int(version=="v2"))
+
+    def test_datacite_query_uses_only_exact_dois_and_skips_aggregates(self):
+        from urllib.parse import parse_qs,urlsplit
+        from paperfathom import collector
+        ids=["2612.12345","2612.12349"]
+        with patch.object(collector,"urlopen") as fetch:
+            fetch.return_value.__enter__.return_value.read.return_value=b'{"data":[]}'
+            self.assertEqual(list(collector.lookup(ids,"datacite")),[])
+        link=urlsplit(fetch.call_args.args[0].full_url)
+        self.assertEqual((link.scheme,link.netloc,link.path),("https","api.datacite.org","/dois"))
+        query=parse_qs(link.query)
+        self.assertEqual(query["disable-facets"],["true"])
+        self.assertEqual(query["page[size]"],["2"])
+        self.assertEqual(query["query"],['doi:"10.48550/arxiv.2612.12345" OR doi:"10.48550/arxiv.2612.12349"'])
+
     def test_library_uses_formal_records_and_history_quota(self):
         receipts=[dict(task=k,accepted=40,open=0,history=0,day=self.day,amount=0,pilot=0)
                   for k in ("pilot","expand")]
