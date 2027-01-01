@@ -47,19 +47,27 @@ def identify(row, watch):
                    or (contains(venue,t[0]) and (venue==normalized(t[0]) or re.search(
                        r"proceedings|conference|findings|workshop|20\d\d|symposium|annual meeting",venue))))),None)
     ambiguous_kdd=record and record[0]=="KDD" and not re.search(r"\b(?:sigkdd|kdd|acm)\b",venue)
+    # Full conference names can be the prefix of a different registered series.
+    adjacent=record and (
+        (record[0]=="ICCV" and re.search(r"\binternational conference on computer vision and\b",venue))
+        or (record[0]=="ACM MM" and re.search(r"\bmultimedia in asia\b",venue)))
     proof=row.get("verification") or {}
     edition=re.search(r"\bmiccai (2025|2026)\b",venue)
     camera=bool(record and record[0]=="MICCAI" and proof.get("camera") and proof.get("lncs")
                 and proof.get("doi")==row.get("doi") and edition
                 and (not proof.get("published") or str(proof["published"]).startswith(edition[1])))
     # Books and unrelated colloquia can share an entire conference title.
-    if record and (ambiguous_kdd or re.search(r"\b(?:handbook|encyclopedia|textbook)\b",venue)
+    if record and (ambiguous_kdd or adjacent or re.search(r"\b(?:handbook|encyclopedia|textbook)\b",venue)
                    or (row.get("record_type") or proof.get("type")) in {"book","book-chapter","monograph"} and not camera):
         rejected=record[0]
         record = None
         if row.get("venue_code")==rejected:
             for key in ("venue_code","venue_kind","venue_year","track","presentation","proceedings"):
                 row.pop(key,None)
+    if adjacent and not journal and (row.get("record_type") or proof.get("type"))=="proceedings-article":
+        exact=watch.get("extra_proceedings",{}).get(row.get("venue"))
+        if exact:
+            row.update(venue_code=exact,venue_kind="conference",track="unknown")
     if journal:
         record = None
     if issn.intersection(legacy) and not journal and row.get("venue_code")=="IJAEOG":

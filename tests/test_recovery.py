@@ -1500,6 +1500,45 @@ class ProductionReceipts(unittest.TestCase):
         self.assertEqual(health.tasks({"market":state["market"]},{},[],{},[],
             {"market":{"kind":"news"}})["news"]["status"],"unknown")
 
+    def test_conference_prefix_collision_is_corrected_on_republication(self):
+        from paperfathom import quality,publication
+        watch=load_rules()["watchlist"]
+        cases=[
+            ("International Conference on Computer Vision and Machine Learning (CVML 2026)","CVML"),
+            ("International Conference on Computer Vision and Image Computing (CVIC 2026)","CVIC"),
+            ("2026 IEEE 3rd International Conference on Computer Vision and Deep Learning (DLCV)","DLCV"),
+            ("Proceedings of the 8th ACM International Conference on Multimedia in Asia","MMAsia")]
+        for venue,code in cases:
+            for stale in (False,True):
+                row=dict(status="published",venue=venue,published_at="2026-12-12",
+                         verification={"type":"proceedings-article"},id="stable",title_zh="题名")
+                if stale:
+                    row.update(venue_code="ACM MM" if code=="MMAsia" else "ICCV",track="main",
+                               venue_kind="conference",presentation="oral",proceedings="https://example.org")
+                for _ in range(2):
+                    quality.identify(row,watch)
+                    self.assertEqual(row.get("venue_code"),code)
+                    publication.resolve(row,watch)
+                    self.assertEqual((row["venue_code"],row["publication"],row["venue_year"],row["track"]),
+                                     (code,"conference","2026","unknown"))
+                    self.assertFalse(row.get("presentation") or row.get("proceedings"))
+                    self.assertEqual((row["id"],row["title_zh"]),("stable","题名"))
+
+    def test_unknown_series_are_not_promoted_by_a_shared_title_prefix(self):
+        from paperfathom import quality,publication
+        watch=load_rules()["watchlist"]
+        for venue,code in [
+                ("International Conference on Computer Vision and Image Computing (CVIC 2027)",None),
+                ("Proceedings of the 9th ACM International Conference on Multimedia in Asia",None),
+                ("2025 IEEE/CVF International Conference on Computer Vision (ICCV)","ICCV"),
+                ("2025 IEEE/CVF International Conference on Computer Vision Workshops (ICCVW)","ICCV"),
+                ("Proceedings of the 34th ACM International Conference on Multimedia","ACM MM")]:
+            row=dict(status="published",venue=venue,record_type="proceedings-article")
+            quality.identify(row,watch)
+            publication.resolve(row,watch)
+            self.assertEqual(row.get("venue_code"),code)
+            self.assertEqual(row["publication"],"conference")
+
     def test_multimedia_container_does_not_swallow_adjacent_series(self):
         from paperfathom.quality import identify
         watch=load_rules()["watchlist"]

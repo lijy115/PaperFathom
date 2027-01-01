@@ -3810,6 +3810,10 @@
     ]
   },
   "extra_proceedings": {
+    "International Conference on Computer Vision and Machine Learning (CVML 2026)": "CVML",
+    "International Conference on Computer Vision and Image Computing (CVIC 2026)": "CVIC",
+    "2026 IEEE 3rd International Conference on Computer Vision and Deep Learning (DLCV)": "DLCV",
+    "Proceedings of the 8th ACM International Conference on Multimedia in Asia": "MMAsia",
     "Proceedings of the 15th International Joint Conference on Natural Language Processing and the 5th Conference of the Asia-Pacific Chapter of the Association for Computational Linguistics (Volume 1: Long Papers)": "AACL",
     "2026 48th Annual International Conference of the IEEE Engineering in Medicine &amp; Biology Society (EMBC)": "EMBC",
     "PROCEEDINGS OF THE AFRICAN SYMPOSIUM ON BIG DATA, ANALYTICS AND MACHINE INTELLIGENCE": "BDA-MI",
