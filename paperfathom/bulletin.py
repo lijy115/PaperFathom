@@ -1371,6 +1371,66 @@ def editor_inputs(rows, catchup):
     return rows
 
 
+def feed_identity(row,sources):
+    """Require the same report, configured feed, publication time and first observation."""
+    source=row["sources"][0]
+    fields=[source,sources[source]["url"],row["id"],row["url"],row["title"],
+            row["published_at"],row["first_seen_at"]]
+    return ai.sha(json.dumps(fields,ensure_ascii=False))
+
+
+def retained_evidence(rows,sources,environ):
+    """Review a small private feed snapshot. Never request a publisher or accept live reports."""
+    import base64
+    from .news import archival
+    payload=environ.pop("PF_RETAINED_FEED_PROOFS","")
+    expected=environ.get("PF_FEED_DIGEST","")
+    if (environ.get("GITHUB_EVENT_NAME")!="workflow_dispatch" or environ.get("GITHUB_REF")!="refs/heads/main"
+            or environ.get("GITHUB_REPOSITORY")!="lijy115/PaperFathom" or not 0<len(payload)<=46000
+            or not re.fullmatch(r"[a-f0-9]{64}",expected) or ai.sha(payload)!=expected):
+        raise ValueError("unverified feed recovery")
+    bundle=json.loads(base64.b64decode(payload,validate=True))
+    now=instant(ai.now())
+    if (set(bundle)!={"head","expires","items"} or not re.fullmatch(r"[a-f0-9]{40}",bundle["head"])
+            or bundle["head"]!=environ.get("GITHUB_SHA")
+            or not 0<(datetime.fromisoformat(bundle["expires"])-now).total_seconds()<=5400
+            or not isinstance(bundle["items"],list) or not 1<=len(bundle["items"])<=16):
+        raise ValueError("expired or mismatched feed recovery")
+    index={r["id"]:r for r in rows}
+    checked=set()
+    selected=[]
+    for item in bundle["items"]:
+        if set(item)!={"id","identity","excerpt","digest"} or item["id"] in checked:
+            raise ValueError("duplicate or unsupported feed receipt")
+        uid=item["id"]
+        checked.add(uid)
+        r=index.get(uid)
+        if (not r or r.get("kind")!="news" or not archival(r) or r.get("live_eligible")
+                or r.get("event_notice") or feed_identity(r,sources)!=item["identity"]):
+            raise ValueError("unmatched historical report")
+        text=item["excerpt"]
+        if (not isinstance(text,str) or not 1<=len(text)<=800 or clean(text,r["title"])!=text
+                or ai.sha(text)!=item["digest"]):
+            raise ValueError("unverified historical material")
+        proof=r.get("check",{})
+        if ((r.get("_restored") or r).get("news_level")!="E0" or r.get("summary_from") or usable_story(r)
+                or r.get("story") or r.get("abstract") or proof.get("digest")==item["digest"]
+                or any(digest==item["digest"] for _,digest in _failed_reviews(proof))):
+            continue
+        selected.append((r,text))
+    # Use the normal cleaning, fingerprint, editorial, accounting and disclosure path.
+    targets=[r for r,_ in selected]
+    try:
+        for r,text in selected:
+            r["abstract"]=text
+        if targets:
+            acquire(targets,sources,history=True,allowed=set())
+    finally:
+        for r in targets:
+            r.pop("abstract",None)
+    return targets
+
+
 def run(stage,history,root=ai.ROOT,*,briefs_only=False,catchup=False):
     import os
     import subprocess
@@ -1394,6 +1454,15 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False,catchup=False):
         stamp=db.execute("select max(stamp) from runs").fetchone()[0]
         merge_cache(rows,cache)
         if stage=="evidence":
+            if os.environ.get("PF_FEED_DIGEST"):
+                if not history or catchup:
+                    raise ValueError("manual archive review required")
+                selected=retained_evidence(rows,sources,os.environ)
+                with db:
+                    for r in selected:
+                        db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(r,ensure_ascii=False),r["id"]))
+                print("Historical feed evidence accepted",len(selected))
+                return
             from .collector import prepare_feeds
             eligible=dict(feeds,sources=dict(sources),news_mode="recovery")
             prepare_feeds(eligible,db,datetime.fromisoformat(ai.now()))

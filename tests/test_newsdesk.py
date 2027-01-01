@@ -32,6 +32,69 @@ class EventDesk(unittest.TestCase):
     def setUp(self):
         self.policy = load_rules()["scoring"]["event_attention"]
 
+    def test_private_feed_replay_checks_identity_and_never_requests_a_site(self):
+        import base64
+        import json
+        from unittest.mock import patch
+        from paperfathom import ai,bulletin
+        sources={"press":{"url":"https://example.org/feed","source_type":"media"}}
+        r=report("news-"+"3"*24,"Satellite image archive",sources=["press"],first_seen_at=NOW,
+                 news_level="E0",backfill=True,check={"result":"robots_http_403"})
+        text=("Researchers compared satellite images with ground observations in a coastal wetland "
+              "and described their field measurements in the accompanying paper.")
+        item=dict(id=r["id"],identity=bulletin.feed_identity(r,sources),excerpt=text,digest=ai.sha(text))
+        head="a"*40
+
+        def run(items,row,expires="2026-12-29T08:20:00Z",**changes):
+            raw=json.dumps(dict(head=head,expires=expires,items=items)).encode()
+            encoded=base64.b64encode(raw).decode()
+            env=dict(GITHUB_EVENT_NAME="workflow_dispatch",GITHUB_REF="refs/heads/main",
+                     GITHUB_REPOSITORY="lijy115/PaperFathom",GITHUB_SHA=head,
+                     PF_FEED_DIGEST=ai.sha(encoded),PF_RETAINED_FEED_PROOFS=encoded)
+            env.update(changes)
+            with patch.object(ai,"now",return_value=NOW),patch.object(bulletin,"robot_rules",side_effect=AssertionError):
+                try:
+                    return bulletin.retained_evidence([row],sources,env)
+                finally:
+                    self.assertNotIn("PF_RETAINED_FEED_PROOFS",env)
+
+        recovered=run([item],dict(r))
+        self.assertEqual(len(recovered),1)
+        value=recovered[0]
+        self.assertEqual(value["check"]["via"],"feed")
+        self.assertEqual(value["check"]["digest"],item["digest"])
+        self.assertEqual(value["check"]["review"],bulletin.REPAIR)
+        self.assertNotIn("abstract",value)
+        self.assertNotIn(text,json.dumps(value["check"]))
+        self.assertTrue(value["backfill"])
+        self.assertEqual(run([item],dict(value)),[])
+        self.assertEqual(run([item],dict(r,news_level="E1")),[])
+        self.assertEqual(run([item],dict(r,check={"previous":{"review":bulletin.REPAIR,"digest":item["digest"],
+                                              "count":2,"decline":"omitted"}})),[])
+        for changes in (dict(backfill=False),dict(live_eligible=True),dict(title="Changed"),
+                        dict(published_at=NOW),dict(url="https://example.org/other")):
+            with self.assertRaises(ValueError):
+                run([item],dict(r,**changes))
+        for items in ([],[item,item],[dict(item,excerpt="short")],[dict(item,digest="1"*64)],[dict(item,extra=True)]):
+            with self.assertRaises(ValueError):
+                run(items,dict(r))
+        for changes in (dict(expires=NOW),dict(expires="2026-12-29T10:00:00Z"),dict(GITHUB_EVENT_NAME="schedule"),dict(GITHUB_SHA="b"*40),dict(PF_FEED_DIGEST="3"*64),
+                        dict(GITHUB_REPOSITORY="example/application"),dict(PF_RETAINED_FEED_PROOFS="")):
+            with self.assertRaises(ValueError):
+                run([item],dict(r),**changes)
+
+    def test_historical_feed_input_is_isolated_from_the_editor_and_schedules(self):
+        from paperfathom.classifier import ROOT
+        workflow=(ROOT/".github/workflows/refresh.yml").read_text("utf8")
+        slot="secrets.PF_RETAINED_FEED_PROOFS"
+        self.assertEqual(workflow.count(slot),1)
+        step=next(piece for piece in workflow.split("      - name: ") if slot in piece)
+        self.assertIn("bulletin evidence",step)
+        self.assertNotIn("OPENAI_API_KEY",step)
+        for gate in ("github.event_name == 'workflow_dispatch'","inputs.retained_feed_digest != ''",
+                     "inputs.briefs_only","!inputs.collect","!inputs.news_only","!inputs.live_editor"):
+            self.assertIn(gate,step)
+
     def test_github_blog_feed_migration_requires_a_matching_article_and_policy(self):
         from unittest.mock import patch
         from paperfathom import bulletin

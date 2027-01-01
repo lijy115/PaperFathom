@@ -51,6 +51,10 @@ on:
         type: choice
         options: [off_mode, materials, pilot, expand, history, titles, details, news, new, daily, repair, precision, study, backfill, library, scope, sources, challenge, qreview, directories, deep]
         default: off_mode
+      retained_feed_digest:
+        description: Optional SHA-256 of an expiring feed sample for manual archive briefs only
+        type: string
+        required: false
       restore_revision:
         description: Optional full public-data commit for a read-only recovery deployment
         type: string
@@ -238,6 +242,8 @@ jobs:
         if: inputs.restore_revision == '' && !inputs.trending_only && (inputs.analysis == 'news' || github.event.schedule == '41 * * * *' || github.event.schedule == '17 22 * * *')
         continue-on-error: true
         env:
+          PF_FEED_DIGEST: ${{ inputs.retained_feed_digest }}
+          PF_RETAINED_FEED_PROOFS: ${{ github.event_name == 'workflow_dispatch' && inputs.retained_feed_digest != '' && inputs.analysis == 'news' && inputs.briefs_only && !inputs.news_only && !inputs.papers_only && !inputs.compensate && !inputs.editions && !inputs.connections && !inputs.compose && !inputs.collect && !inputs.historical_news && !inputs.live_editor && secrets.PF_RETAINED_FEED_PROOFS || '' }}
           RANGE: ${{ inputs.analysis == 'news' && !(inputs.live_editor && inputs.news_only && !inputs.historical_news && !inputs.briefs_only) && 'history' || 'delta' }}
         run: python -m paperfathom.bulletin evidence "$RANGE"
       - name: Recheck overdue evidence during full scheduled polls
