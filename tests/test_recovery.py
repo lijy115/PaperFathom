@@ -304,6 +304,64 @@ class Retrieval(unittest.TestCase):
             if mixed:
                 self.assertEqual(limits[earlier],[20,113])
 
+    def test_primary_crossref_uses_spare_pages_before_splitting(self):
+        walk=load_rules()["sources"]["crossref_walk"]
+        self.assertLessEqual(walk["primary_pages"]*len(load_rules()["keywords"]["queries"]),64)
+        first=Replies(page(1,"1"))
+        first.policy.update(primary_sweep=True,crossref_walk=walk)
+        _,small=collector.collect(first,"crossref",DAY,DAY,"vision")
+        self.assertEqual((first.calls[0]["query"]["rows"],small["resume"]),(650,False))
+        for primary in (False,True):
+            c=Replies(*(page(8,str(n),str(n+1)) for n in range(1,9,2)),page(8))
+            c.policy.update(primary_sweep=primary,crossref_walk=dict(walk,rows=2,retry_rows=2))
+            rows,audit=collector.collect(c,"crossref",DAY-timedelta(days=1),DAY,"vision")
+            self.assertEqual((len(rows),len(c.calls)),(8,5) if primary else (2,1))
+            self.assertEqual(audit["limited"],not primary)
+            self.assertEqual(audit.get("terminal"),"empty" if primary else None)
+        for q,expected in [("ISSN 1234-5678",350),("CONF Vision",500)]:
+            c=Replies(page(0))
+            c.policy.update(primary_sweep=True,crossref_walk=walk)
+            collector.collect(c,"crossref",DAY,DAY,q)
+            self.assertEqual(c.calls[0]["query"]["rows"],expected)
+
+    def test_primary_pubmed_rejects_overlap_and_keeps_real_position(self):
+        for overlap in (False,True):
+            c=Replies()
+            c.policy.update(sources=load_rules()["sources"]["sources"],pages=1,page_size=24,primary_sweep=True)
+            def batch(off,size):
+                return [dict(title="Paper",pmid=str(i),url="https://example.org/"+str(i)) for i in range(off,off+size)]
+            with patch.object(collector,"paper_page",side_effect=[
+                    (batch(0,100),118),(batch(99 if overlap else 100,18),118)]) as calls:
+                rows,a=collector.collect(c,"pubmed",DAY,DAY,"vision")
+            self.assertEqual([v.args[-2:] for v in calls.call_args_list],[(100,0),(100,100)])
+            self.assertEqual(len(rows),100 if overlap else 118)
+            self.assertEqual(a["limited"],overlap)
+            self.assertEqual(a.get("error"),"repeated_page" if overlap else None)
+            self.assertFalse(a["resume"])
+
+    def test_primary_hf_follows_a_full_page_and_detects_duplicate_ids(self):
+        def listing(start,count):
+            return json.dumps([{"paper":{"title":"Paper","id":"2612."+str(i).zfill(5)}} for i in range(start,start+count)])
+        for repeat in (False,True):
+            c=Replies(listing(0,50),listing(49 if repeat else 50,8))
+            c.policy.update(sources=load_rules()["sources"]["sources"],pages=1,primary_sweep=True)
+            rows,a=collector.collect(c,"hf",DAY,DAY)
+            self.assertEqual([x["query"]["p"]for x in c.calls],[0,1])
+            self.assertEqual(len(rows),50 if repeat else 58)
+            self.assertEqual(a["limited"],repeat)
+
+    def test_primary_page_limits_are_validated(self):
+        from paperfathom.classifier import validate
+        for keys,invalid in [(("preprint_pages",),33),(("crossref_walk","primary_pages"),7),
+                             (("sources","hf","primary_pages"),0),(("sources","pubmed","primary_pages"),True)]:
+            rules=copy.deepcopy(load_rules())
+            obj=rules["sources"]
+            for key in keys[:-1]:
+                obj=obj[key]
+            obj[keys[-1]]=invalid
+            with self.assertRaisesRegex(ValueError,keys[-1]):
+                validate(rules)
+
     def test_crossref_resume_changes_page_size_but_requires_a_terminal_page(self):
         for resume,size in [(False,350),(True,650)]:
             c=Replies(page(1,"1"))

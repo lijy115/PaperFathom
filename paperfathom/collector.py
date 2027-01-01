@@ -835,6 +835,10 @@ def crossref_walk(client, query, start, end, audit, append, *, created=None):
     if audit["resume"] and not query.startswith("CONF "):
         size=config.get("retry_rows",size)
     pages=config.get("retry_pages" if audit["resume"] else "pages",client.policy["pages"])
+    if (client.policy.get("primary_sweep") and not audit["resume"]
+            and not query.startswith(("CONF ", "ISSN "))):
+        size=config.get("retry_rows",size)
+        pages=config.get("primary_pages",pages)
     if created:
         # Inclusive UTC creation dates subdivide a single publication day without
         # changing its title, venue or publication-date constraints.
@@ -1090,8 +1094,9 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
     previous = len(client.calls)
     page_size = client.policy["page_size"]
     pages = client.policy.get("pages",1)
-    if resume and name in ("hf","pubmed"):
-        pages=spec.get("resume_pages",pages)
+    primary=client.policy.get("primary_sweep") and not (query or "").startswith("ISSN ")
+    if (resume or primary) and name in ("hf","pubmed"):
+        pages=spec.get("resume_pages" if resume else "primary_pages",pages)
         if name=="pubmed":
             page_size=spec.get("resume_size",page_size)
     try:
@@ -1164,7 +1169,7 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                 for p in range(offset//50, offset//50 + pages):
                     batch = list(parse_hf(client.get(name, dict(date=str(day), p=p, limit=50))))
                     ids={item["arxiv_id"] for item in batch}
-                    if seen.intersection(ids) or (resume and len(ids)!=len(batch)):
+                    if seen.intersection(ids) or ((resume or primary) and len(ids)!=len(batch)):
                         audit.update(error="repeated_page",limited=True)
                         audit["warnings"].append("overlapping daily pages")
                         break
@@ -1178,7 +1183,7 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
             seen=set()
             for p in range(pages):
                 batch, total = paper_page(client, name, query, start, end, page_size, offset+p*page_size)
-                if name=="pubmed" and resume:
+                if name=="pubmed" and (resume or primary):
                     ids={item["pmid"] for item in batch}
                     if len(ids)!=len(batch) or seen.intersection(ids):
                         audit.update(error="repeated_page",limited=True)

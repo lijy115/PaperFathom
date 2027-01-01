@@ -79,6 +79,9 @@ def validate(r):
     for key, upper in (("pages", 10), ("page_size", 50), ("daily_page_size", 50), ("timeout", 90), ("retries", 3),
                        ("window_days", 3650), ("daily_days", 14), ("feed_days", 365)):
         _require(type(src[key]) is int and int(key != "retries") <= src[key] <= upper, key)
+    for config,field,maximum in ((src,"preprint_pages",32),(src.get("crossref_walk",{}),"primary_pages",6)):
+        value=config.get(field,1)
+        _require(type(value) is int and 1<=value<=maximum,field)
     retry_rows=src.get("crossref_walk",{}).get("retry_rows",350)
     _require(type(retry_rows) is int and 1<=retry_rows<=1000,"Crossref retry rows")
     for lane,bound in src.get("lanes",{}).items():
@@ -86,7 +89,7 @@ def validate(r):
                  "recovery lane "+lane)
     for key in ("pubmed","hf"):
         rule=src["sources"].get(key,{})
-        for field,upper in (("resume_size",100),("resume_pages",10)):
+        for field,upper in (("resume_size",100),("resume_pages",10),("primary_pages",4)):
             n=rule.get(field,1)
             _require(type(n) is int and 1<=n<=upper,field)
     limits = {"arxiv": 3, "pubmed": 0.5, "hf": 1, "crossref": 1}

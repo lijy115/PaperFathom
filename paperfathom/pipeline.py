@@ -611,6 +611,8 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
     policy = rules["sources"]
     if daily or news_only:
         policy["incremental"] = True
+        # Only the main collection gets wider first passes. Keep delta and venue work separate.
+        policy["primary_sweep"] = daily and not (news_only or paper_only or supplement or targets_only)
         policy["page_size"] = policy["daily_page_size"]
         for spec in policy["sources"].values():
             spec["retries"] = spec.get("daily_retries",policy["retries"])
