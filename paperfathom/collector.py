@@ -1482,6 +1482,7 @@ PMLR_VOLUMES = {
     "v301": ("midl25", "MIDL 2025", "The 8th International Conference on Medical Imaging with Deep Learning"),
     "v315": ("midl26", "MIDL 2026", "Medical Imaging with Deep Learning"),
     "v305": ("corl25", "CoRL 2025", "Conference on Robot Learning"),
+    "v324": ("corl26", "CoRL 2026", "Conference on Robot Learning"),
     "v258": ("aistats25", "AISTATS 2025", "International Conference on Artificial Intelligence and Statistics"),
     "v300": ("aistats26", "AISTATS 2026", "International Conference on Artificial Intelligence and Statistics"),
     "v286": ("uai25", "UAI 2025", "Conference on Uncertainty in Artificial Intelligence"),

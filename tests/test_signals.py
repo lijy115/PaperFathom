@@ -29,6 +29,19 @@ class SignalTests(unittest.TestCase):
         body="We examine the generalization of an image prediction system across independent datasets. "*3
         return row,'<html><head>'+head+'</head><body><div id="abstract" class="abstract">'+body+'</div></body></html>'
 
+    def test_corl_2026_requires_the_new_edition_and_its_own_directory(self):
+        from paperfathom.classifier import load_rules
+        from paperfathom.collector import pmlr_abstract
+        directory=load_rules()["sources"]["directories"]["corl26"]
+        row,page=self.pmlr_sample()
+        row.update(venue="CoRL 2026",venue_code="CoRL",sources=["corl26"],url=directory["url"]+"lee26a.html")
+        page=page.replace("v306","v324").replace("2026/09/29","2026/12/31").replace(
+            "International Conference on Machine Learning","Conference on Robot Learning")
+        self.assertIn("prediction",pmlr_abstract(row,page))
+        self.assertIsNone(pmlr_abstract(dict(row,sources=["corl25"]),page))
+        self.assertIsNone(pmlr_abstract(dict(row,venue="CoRL 2025"),page))
+        self.assertIsNone(pmlr_abstract(row,page.replace("/v324/","/v305/")))
+
     def test_pmlr_requires_a_reviewed_edition_and_the_exact_byline(self):
         from paperfathom.collector import pmlr_abstract
         r,doc=self.pmlr_sample()
