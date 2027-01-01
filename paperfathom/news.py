@@ -109,6 +109,29 @@ def references(report, policy):
     return rule, cited, rule.get("reference")
 
 
+def _series(row):
+    """A repeated template identifies a series, not an individual release."""
+    url=urlsplit(row["url"])
+    name=(row.get("sources") or [row.get("source","")])[0]
+    text=normalize(row.get("title",""))
+    if name=="nbswire" and url.hostname=="www.stats.gov.cn":
+        doc=re.fullmatch(r"/sj/zxfb/\d{6}/t(\d{8}_\d+)\.html",url.path)
+        if doc:
+            return ("statistical release",doc[1])
+    if (name in ("hkbulletins","hkfinance","hktreasury") and url.hostname=="www.info.gov.hk"
+            and re.search(r"投[標标](?:的)?[結结]果|tender results?",text)):
+        doc=re.fullmatch(r"/gia/general/\d{6}/\d{2}/(P\d+)\.htm",url.path)
+        if doc:
+            return ("tender results",doc[1])
+    question=re.fullmatch(r"what (?:is|are) (.{2,72})\?\s*(.{20,})",text)
+    if question:
+        return (("explainer",url.hostname,question[2]),re.sub(r"^(?:an?|the) ","",question[1]))
+    company=re.match(r"^([a-z0-9&.-]+ energy) (?:signs|enters|secures|strikes|inks|announces)\b",text)
+    if company and re.search(r"data cent(?:er|re)|hyperscaler",text) and re.search(r"\d\s*gw\b",text):
+        return ("power agreement",company[1])
+    return None
+
+
 def _features(row, policy):
     title = row.get("title","")
     key, _ = identify(row)
@@ -143,7 +166,7 @@ def _features(row, policy):
     u = canonical(row["url"])
     if u.startswith(("arxiv.org/abs/","github.com/","huggingface.co/")):
         resources.add(u)
-    return dict(key=rule.get("key",key), fixed=bool(rule or row.get("event_key")), title=normalize(title),
+    return dict(series=_series(row),key=rule.get("key",key), fixed=bool(rule or row.get("event_key")), title=normalize(title),
                 terms=terms, anchors=anchors, hints=hints, words=words, models=models, products=products[:1], url=u,
                 reference=canonical(source) if source else "", resources=resources, action=row["action"],
                 date=instant(row["published_at"]).timestamp(), row=row)
@@ -181,6 +204,9 @@ def _pairs(rows, policy):
 
 
 def _conflict(a,b):
+    left,right=a.get("series"),b.get("series")
+    if left and right and left[0]==right[0] and left[1]!=right[1] and a["url"]!=b["url"]:
+        return True
     if any(re.search(r"早报|晚报|周报|盘点|周榜|\broundup\b|\bweekly digest\b|\btop \d+\b|\b(?:ep(?:isode)?|game) #?\d+\b",item["title"])
            for item in (a,b)) and a["title"]!=b["title"]:
         return True

@@ -114,7 +114,7 @@ def apply_news_edits(reports,edits):
     for row in reports:
         edit=edits.get(row["id"])
         story=row.get("story")
-        if (not edit or not story or row.get("url")!=edit["source"]
+        if (not edit or "proposal" in edit or not story or row.get("url")!=edit["source"]
                 or not edit["reference"].startswith("https://") or not edit["reason"].strip()
                 or story.get("fingerprint")!=edit["fingerprint"]
                 or hashlib.sha256(story.get("brief_en","").encode()).hexdigest()!=edit["before"]):

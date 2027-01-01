@@ -24,5 +24,44 @@
     "fingerprint": "ccc763f7137e82b1a846233643ebc84fd43a29ce1dac41091926f75f34ff1eaa",
     "before": "5ae93db472fa393b225f971820153ea700ee43726e17e5c8be12a3200139c5a1",
     "brief_en": "Citing TrendForce data, the report says the top ten global fabless IC design companies recorded combined revenue of US$168.57 billion in the third quarter of 2026, up 81% year over year. Nvidia, Broadcom and AMD ranked first through third."
+  },
+  "news-11df5138f8eb05a9f5914374": {
+    "source": "https://www.info.gov.hk/gia/general/202612/15/P2026121500407.htm",
+    "reference": "https://www.hkma.gov.hk/chi/news-and-media/press-releases/2026/12/20261215-5/",
+    "reason": "Verify the after-hours margin payment mechanism against the archived government release and the monetary authority.",
+    "published": "2026-12-15T09:55:00+00:00",
+    "origin": "hkbulletins",
+    "revision": "desk-26.3",
+    "material": "7a99b074779ac56e761a793c447dbc5837c5791ff4549a25a6125b7bbf421e7f",
+    "source_key": "a1e275b638e9f368942b0f476fe4bf1c66a64ac5b70b3769513089ce1da9ed99",
+    "proposal": {
+      "title_zh": "香港推出衍生品盘后预缴保证金支付方案",
+      "title_en": "Hong Kong introduces after-hours margin payments for derivatives",
+      "brief": "香港交易所与香港金融管理局宣布，符合条件的结算参与者可在银行常规营业时间外，用数码港元在衍生品盘后交易时段预缴保证金。",
+      "brief_en": "Hong Kong Exchanges and Clearing and the Hong Kong Monetary Authority said eligible clearing participants can use digital Hong Kong dollars to prepay margin during after-hours derivatives trading outside normal banking hours.",
+      "entities": [
+        "香港交易所",
+        "香港金融管理局"
+      ]
+    }
+  },
+  "news-a95fe7236327544e5faae4da": {
+    "source": "https://www.stats.gov.cn/sj/zxfb/202612/t20261229_1966198.html",
+    "reference": "https://www.stats.gov.cn/sj/zxfb/202612/t20261229_1966198.html",
+    "reason": "Check the national accounts share and its change separately against the statistics bureau release.",
+    "published": "2026-12-29T07:00:00+00:00",
+    "origin": "nbswire",
+    "revision": "desk-26.4",
+    "material": "29a17021829efffae91dc3e226b8302990631e009173020774e7df4adfaa89f5",
+    "source_key": "e0c1698f99a7f91fe866f3b5039237c5460ff4c5781da49b9ab1ebad372498fa",
+    "proposal": {
+      "title_zh": "文化及相关产业占中国国内生产总值的比重上升",
+      "title_en": "Culture and related industries account for a larger share of China's economy",
+      "brief": "国家统计局核算显示，2025年全国文化及相关产业增加值占国内生产总值的比重为4.75%，比上年提高0.14个百分点。",
+      "brief_en": "China's National Bureau of Statistics reported that the share of GDP contributed by culture and related industries rose by 0.14 percentage points from the previous year to 4.75% in 2025.",
+      "entities": [
+        "国家统计局"
+      ]
+    }
   }
 }

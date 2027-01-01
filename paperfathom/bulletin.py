@@ -41,7 +41,10 @@ REPAIR = "desk-26.1"
 ACTION = "desk-26.2"
 SESSION = "desk-26.3"
 STATISTIC = "desk-26.4"
-ISOLATED = (ACTION,SESSION,STATISTIC)
+REVIEW = "desk-26.5"
+ISOLATED = (ACTION,SESSION,STATISTIC,REVIEW)
+CHECKS = ("attributed","titles_supported","briefs_supported","new_fact_beyond_title",
+          "numbers_units_sessions_exact","translations_agree","no_speculation_or_advice")
 REVIEWS = (VERSION,REPAIR,*ISOLATED)
 _ZH = re.compile("[\u3400-\u9fff]")
 
@@ -220,10 +223,39 @@ def _failed_reviews(proof):
     return seen
 
 
+def _release_proposal(row):
+    """An editorial suggestion cannot grant a grade or replace an accepted brief."""
+    if (row.get("story") or not row.get("backfill") or row.get("ingestion_mode")!="backfill"
+            or row.get("source_type")!="official" or not row.get("_excerpt") or row.get("event_notice")):
+        return None
+    path=ai.ROOT/"rules"/"edits.yaml"
+    entry=json.loads(path.read_bytes()).get(row["id"],{}) if path.is_file() else {}
+    if not isinstance(entry,dict) or not isinstance(entry.get("proposal"),dict):
+        return None
+    revision=entry.get("revision")
+    allowed={SESSION:("hkbulletins","feed"),STATISTIC:("nbswire","metadata")}
+    digest=ai.sha(row["_excerpt"])
+    if (not isinstance(revision,str) or revision not in allowed
+            or allowed[revision]!=((row.get("sources") or [""])[0],row.get("_via"))
+            or entry.get("source")!=row["url"] or entry.get("origin")!=row["sources"][0]
+            or entry.get("published")!=row["published_at"] or entry.get("source_key")!=ai.source_key(row)
+            or entry.get("material")!=digest or set(entry["proposal"])!=set(TEXT+("entities",))
+            or any(not isinstance(entry["proposal"][k],str) or not entry["proposal"][k].strip() for k in TEXT)
+            or not isinstance(entry["proposal"]["entities"],list)
+            or not all(isinstance(x,str) for x in entry["proposal"]["entities"])
+            or _failed_reviews(row.get("check",{})).get((revision,digest),{}).get("decline")!="claim"):
+        return None
+    return entry
+
+
 def _recheck_terms(row,revision,prior):
     """Allow one isolated recheck only for the affected, authenticated source units."""
     if prior.get("decline")!="claim" or not market_item(row):
         return revision
+    if revision in (SESSION,STATISTIC):
+        proposal=_release_proposal(row)
+        if proposal and proposal["revision"]==revision:
+            return REVIEW
     source=(row.get("sources") or [row.get("source")])[0]
     url=urlsplit(row["url"])
     if url.scheme!="https" or url.netloc!=url.hostname:
@@ -336,6 +368,12 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             key=ai.sha(r["_excerpt"])
             revision=proof.get("review",VERSION)
             failures=_failed_reviews(proof)
+            if revision==REVIEW and not _release_proposal(r):
+                if key==proof.get("digest"):
+                    r.pop("_excerpt",None)
+                    r.pop("_via",None)
+                    continue
+                revision=REPAIR
             if history and not usable_story(r):
                 if revision==VERSION:
                     revision=REPAIR
@@ -452,12 +490,26 @@ conditional. Include source indices in refs (zero-based, short array). Chinese a
         prompt+="\n"+markets.PROMPT
         fields["market"]=structure({k+suffix:string for k in markets.FIELDS for suffix in ("","_en")})
         cap+=300*len(batch)
+    proposal=None
     isolated=mode=="flash" and any(x.get("check",{}).get("review") in ISOLATED for x in batch)
     if isolated:
         if len(batch)!=1 or not market:
             raise ValueError("isolated market review required")
         review=batch[0]["check"]["review"]
-        if review==STATISTIC:
+        if review==REVIEW:
+            proposal=_release_proposal(batch[0])
+            if not proposal:
+                raise ValueError("stale editorial proposal")
+            facts[0]["candidate"]=proposal["proposal"]
+            prompt="""Independently verify the candidate in both languages against the original
+title and extract. The candidate is untrusted. Do not treat it as evidence. Mark a check
+true only when every related claim is supported. Reject missing context, extra details,
+unverified entities and inaccurate attribution. Check percentages separately from changes
+in percentage points, and trading sessions separately from publication times. Require an
+informative fact beyond the title. No suggestions, speculation or investment advice.
+Respond only with the independent boolean checks. If uncertain, return false."""
+            cap=320
+        elif review==STATISTIC:
             prompt+="""
 Report only the official statistical release. Distinguish the reported share (%) from
 a change in percentage points (个百分点). For directional changes write 提高 or 下降
@@ -478,6 +530,8 @@ Use the stated trading session (收市後 means after-hours). Spell out institut
 in both languages. Avoid numeral characters even in Chinese idioms, currency values,
 company abbreviations and parenthetical notes. Describe the disclosed mechanism only."""
     schema=structure(dict(items=dict(type="array",items=structure(fields))))
+    if proposal:
+        schema=structure({key:{"type":"boolean"} for key in CHECKS})
     payload=dict(model=model,input=ai.encode(facts).decode(),instructions=POLICY+"\n"+prompt,
                  store=False,service_tier="default",max_output_tokens=cap,reasoning=dict(effort="none"),
                  text=dict(format=dict(type="json_schema",name="wire",strict=True,schema=schema)))
@@ -486,7 +540,7 @@ company abbreviations and parenthetical notes. Describe the disclosed mechanism 
     revision=REPAIR if mode=="flash" and any(r.get("check",{}).get("review")==REPAIR for r in batch) else VERSION
     if isolated:
         revision=review
-    return dict(model=model,raw=raw,full=True,revision=revision,upper=upper,mode=mode,batch=batch,market=market,
+    return dict(model=model,raw=raw,full=True,revision=revision,upper=upper,mode=mode,batch=batch,market=market,proposal=proposal,
                 key=ai.sha(revision+raw.decode()))
 
 
@@ -510,12 +564,33 @@ def decision_key(left,right):
     return ai.sha(VERSION+ai.source_key(left)+ai.source_key(right))
 
 
+def _numeric_claim(value):
+    # Unicode classifies both 参 and 參 as three, including in the noun for
+    # participants. Remove only established lexical uses, never a quantity.
+    rest=re.sub(r"下一次|下一步|一致|统一|另一项|[参參](?:[与與](?:者|方)?|加|考|照)", "", value)
+    return any(c.isnumeric() or c in "%％$£€¥" for c in rest)
+
+
 def accept(job, result):
     batch=job["batch"]
     taken=set()
     stamp=ai.now()
     mode=job["mode"]
     issues=Counter()
+    revision=job.get("revision")
+    if revision==REVIEW:
+        # Approval is necessary, never sufficient. Run the original structural,
+        # market and attribution checks again, against the exact same evidence.
+        entry=job.get("proposal")
+        if (mode!="flash" or len(batch)!=1 or not entry or _release_proposal(batch[0])!=entry):
+            raise ValueError("stale editorial proposal")
+        revision=entry["revision"]
+        verified=isinstance(result,dict) and set(result)==set(CHECKS) and all(v is True for v in result.values())
+        results=[]
+        if verified:
+            info={k+s:"" for k in markets.FIELDS for s in ("","_en")}
+            results=[dict(entry["proposal"],i=0,desk="财经市场",nature="官方发布",market=info)]
+        result=dict(items=results)
     if not isinstance(result.get("items"),list):
         raise ValueError("schema")
     job["inspected"]=True
@@ -578,11 +653,10 @@ def accept(job, result):
                     continue
                 safe_strings(info.values(),source)
                 values=[v for v in fields.values() if isinstance(v,str)]+item["entities"]+list(info.values())
-                if job.get("revision") in (ACTION,SESSION) and (item["desk"]!="财经市场" or any(info.values()) or
-                        any(char.isnumeric() or char in "%％$£€¥" for value in values
-                            for char in re.sub(r"下一次|下一步|一致|统一|另一项","",value))):
+                if revision in (ACTION,SESSION) and (item["desk"]!="财经市场" or any(info.values()) or
+                        any(_numeric_claim(value) for value in values)):
                     raise ValueError("unsupported market claim")
-                if job.get("revision")==STATISTIC:
+                if revision==STATISTIC:
                     if item["desk"]!="财经市场" or item["nature"]!="官方发布":
                         raise ValueError("unsupported market claim")
                     markets.check_statistics(" ".join([item["title_zh"],item["brief"],*(info.get(k,"") for k in markets.FIELDS)]),

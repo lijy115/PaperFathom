@@ -609,6 +609,74 @@ class Wire(unittest.TestCase):
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/other/"))
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/earth/../other/"))
 
+    def test_chinese_participants_do_not_authorize_numerical_claims(self):
+        for value in ("合资格结算参与者","結算參與者可參考公告","公司参加说明会"):
+            self.assertFalse(bulletin._numeric_claim(value))
+        for value in ("參拾元","参万元","参与者增加三名","一名参与者","結算參與者兩位","盘后上涨5%"):
+            self.assertTrue(bulletin._numeric_claim(value))
+
+    def test_official_proposal_needs_fresh_evidence_unanimous_checks_and_local_validation(self):
+        url="https://www.info.gov.hk/gia/general/202612/09/P2026120900001.htm"
+        spec={"hkbulletins":dict(url=url,source_type="official",market=True)}
+        text=self.text+" 衍生產品收市後交易時段，合資格結算參與者可在銀行營業時間外完成保證金支付。"
+        r=dict(self.row,abstract=text,category="财经市场",sources=["hkbulletins"],url=url,
+               backfill=True,ingestion_mode="backfill",published_at=STAMP)
+        bulletin.acquire([r],spec,history=True)
+        r["check"].update(review=bulletin.SESSION,decline="claim",rejections=1)
+        proposed=dict(title_zh="公布盘后付款安排",title_en="After-hours payments announced",
+                      brief="公告明确，合资格结算参与者可在银行营业时间外支付保证金。",
+                      brief_en="Eligible clearing participants can pay margin outside banking hours.",
+                      entities=[])
+        entry=dict(source=url,origin="hkbulletins",published=STAMP,source_key=ai.source_key(r),
+                   revision=bulletin.SESSION,material=r["check"]["digest"],proposal=proposed)
+        yes=dict.fromkeys(bulletin.CHECKS,True)
+        with tempfile.TemporaryDirectory() as tmp,patch.object(ai,"ROOT",Path(tmp)):
+            path=Path(tmp)/"rules"/"edits.yaml"
+            path.parent.mkdir()
+            def write():
+                path.write_text(json.dumps({r["id"]:entry}),encoding="utf8")
+            write()
+            self.assertEqual(bulletin._release_proposal(r),entry)
+            for record in (dict(r,check={}),dict(r,backfill=False),dict(r,source_type="media"),
+                           dict(r,check=dict(r["check"],decline="omitted"))):
+                self.assertIsNone(bulletin._release_proposal(record))
+            for mutation in (dict(material=None),dict(revision=[]),dict(proposal=None),dict(source=""),
+                             dict(proposal=dict(proposed,entities=[123]))):
+                path.write_text(json.dumps({r["id"]:dict(entry,**mutation)}),encoding="utf8")
+                self.assertIsNone(bulletin._release_proposal(r))
+            write()
+            stale=dict(r,abstract=text+" New version.")
+            bulletin.acquire([stale],spec,history=True)
+            self.assertNotEqual(stale["check"]["review"],bulletin.REVIEW)
+            bulletin.acquire([r],spec,history=True)
+            job=next(bulletin.repair_briefs([r]))[1][0]
+            self.assertEqual(job["revision"],bulletin.REVIEW)
+            self.assertNotIn("story",r)
+            for refusal in ({},dict(yes,attributed=False),dict(yes,titles_supported=1),dict(yes,other=True)):
+                with self.assertRaises(ValueError):
+                    bulletin.accept(job,refusal)
+                self.assertNotIn("story",r)
+            exhausted=copy.deepcopy(r)
+            exhausted["check"].update(decline="omitted",rejections=1)
+            bulletin.acquire([exhausted],spec,history=True)
+            self.assertFalse(next(bulletin.repair_briefs([exhausted]))[1])
+            proposed["brief"]+="收入增长9%。"
+            write()
+            with self.assertRaises(ValueError):
+                bulletin.accept(job,yes)
+            unsafe=next(bulletin.repair_briefs([r]))[1][0]
+            with self.assertRaises(ValueError):
+                bulletin.accept(unsafe,yes)
+            self.assertNotIn("story",r)
+            proposed["brief"]=proposed["brief"].split("收入")[0]
+            write()
+            self.assertEqual(bulletin.accept(job,yes),1)
+            self.assertTrue(bulletin.usable_story(r))
+            before=copy.deepcopy(r["story"])
+            publisher.apply_news_edits([r],{r["id"]:entry})
+            self.assertEqual(r["story"],before)
+            bulletin.metadata(r)
+
     def test_market_units_require_the_same_literal_and_session(self):
         equivalents=(("收市後交易時段","after-hours trading"),("盤後交易","盘后交易"),
                      ("盤前交易","pre-market trading"),("4.75%","4.75 percent"),
@@ -975,6 +1043,41 @@ class Wire(unittest.TestCase):
             self.assertTrue(row["eligible"])
             self.assertIsNone(row["heat"]["24"])
             self.assertFalse(news.ranking([row]))
+
+    def test_official_series_are_not_reprints_or_new_developments(self):
+        base="https://www.stats.gov.cn/sj/zxfb/202612/t20261229_"
+        releases=[report("sector"+str(i),"2025年全国"+name+"产业增加值占GDP比重报告",
+                         sources=["nbswire"],url=base+str(100+i)+".html",backfill=True)
+                  for i,name in enumerate(["农业","文化","旅游"])]
+        text="外匯基金票據投標結果"
+        auction="https://www.info.gov.hk/gia/general/202612/"
+        tenders=[report("bid"+day,title,sources=["hkbulletins"],backfill=True,
+                        url=auction+day+"/P202612"+day+suffix+".htm")
+                 for day,title,suffix in [("08",text,"001"),("15",text,"002"),
+                                         ("22","兩年期政府債券投標的結果","003"),
+                                         ("22","五年期政府債券投標的結果","004")]]
+        tenders[-1]["id"]="other-term"
+        rows=releases+tenders
+        self.policy["semantic"]=[dict(left=a["id"],right=b["id"],outcome="same",confidence=1)
+                                 for a,b in zip(rows,rows[1:])]
+        self.assertEqual(len(news.assign(rows,self.policy)),len(rows))
+        self.assertFalse(news.candidates(releases,self.policy,True))
+        copy_row=dict(tenders[0],id="other-report",url=tenders[0]["url"]+"?utm_source=feed")
+        self.assertEqual(len(news.assign([tenders[0],copy_row],self.policy)),1)
+        news.group(rows,STAMP,self.policy)
+        self.assertEqual(len({row["event"] for row in rows}),len(rows))
+        self.assertFalse(news.ranking(rows))
+
+    def test_headline_boilerplate_cannot_join_different_questions_or_suppliers(self):
+        suffix="? How It Works, What It Costs and Where It Fails"
+        examples=[("What Is XYZ"+suffix,"What Is an Agent Framework"+suffix),
+                  ("West Energy signs deal to serve 1 GW of data center load",
+                   "East Energy enters 20-year 4.4GW hyperscale data center deal")]
+        for left,right in examples:
+            with self.subTest(left=left):
+                a,b=report("first",left),report("second",right)
+                self.assertTrue(news._conflict(news._features(a,self.policy),news._features(b,self.policy)))
+                self.assertEqual(len(news.assign([a,b],self.policy)),2)
 
     def test_backfill_keeps_top_ten_and_all_scoring_components(self):
         rows=[]
