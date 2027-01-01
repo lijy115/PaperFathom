@@ -1537,8 +1537,40 @@ function trend(){
  let counts=Array.from({length:n},(_,i)=>{let d=new Date(Date.parse(day())-(n-1-i)*86400000).toISOString().slice(0,10);let sample=group?series.filter(x=>x.added===d).length:db.summary.added[d];return [d,sample||null]})
  return '<section>'+section(t('首次发现趋势','Discovery dates'))+'<div class="pills">'+[7,30,90].map(k=>link(url('papers',{mode:'matrix',days:k}),k+t(' 天',' days'),k===n?'chosen':'')).join('')+'</div>'+(route==='papers'?'<div class="pills">'+[['',t('全部','All')],['B02',label('B02')],['B03',label('B03')],['fresh',t('同日公开','Same day')],['archive',t('补录','Backfills')],['resource',t('有资源','With resources')]].map(([key,name])=>link(url('papers',{mode:'matrix',days:n,series:key}),name,group===key?'chosen':'')).join('')+'</div>':'')+'<div class="bars">'+counts.map(([d,c])=>'<a href="'+esc(url('papers',{added:d,...(group?{series:group}:{})}))+'" title="'+d+' · '+(c??'—')+'" style="height:'+Math.max(3,c/Math.max(1,...counts.map(x=>x[1]))*96)+'px">'+(n===7?c??'—':'')+'</a>').join('')+'</div><p>'+counts[0][0]+' — '+day()+'<br>'+t('按当前正式库的首次发现日统计，含补录。无记录日留空。','Includes backfills. Missing days are unobserved.')+'</p></section>'
 }
+// Keep the default static page usable without scripts. A cached copy or a
+// translated view can wait until More filters opens to create thousands of options.
+function packChoices(values){
+ return JSON.stringify(values.map(([id,label])=>id===label?id:[id,label]))
+}
+function compactFilters(main){
+ const list=main.querySelector('#filters details select[name="institution"]')
+ if(list&&list.options.length>129){
+  const small=list.cloneNode(false)
+  small.dataset.choices=packChoices(Array.from(list.options,o=>[o.value,o.textContent]).slice(1))
+  small.append(list.options[0].cloneNode(true))
+  if(list.selectedIndex>0)small.append(list.options[list.selectedIndex].cloneNode(true))
+  list.replaceWith(small)
+ }
+ return main
+}
+function restoreChoices(details){
+ const list=details.querySelector('select[data-choices]')
+ if(!details.open||!list)return
+ const selected=list.value,options=document.createDocumentFragment()
+ for(const entry of JSON.parse(list.dataset.choices)){
+  const [id,label]=Array.isArray(entry)?entry:[entry,entry]
+  options.append(new Option(label,id,selected===id,selected===id))
+ }
+ list.replaceChildren(list.options[0],options)
+ delete list.dataset.choices
+}
 function select(k,name,values){
- return '<select name="'+k+'" aria-label="'+esc(name)+'"><option value="">'+esc(name)+'</option>'+values.map(v=>{let [a,b]=Array.isArray(v)?v:[v,v];return '<option value="'+esc(a)+'" '+(q[k]===a?'selected':'')+'>'+esc(b)+'</option>'}).join('')+'</select>'
+ let extra=''
+ if(k==='institution'&&values.length>128&&(typeof building==='undefined'||!building||en())){
+  extra=' data-choices="'+esc(packChoices(values))+'"'
+  values=values.filter(([id])=>id===q[k])
+ }
+ return '<select name="'+k+'" aria-label="'+esc(name)+'"'+extra+'><option value="">'+esc(name)+'</option>'+values.map(v=>{let [a,b]=Array.isArray(v)?v:[v,v];return '<option value="'+esc(a)+'" '+(q[k]===a?'selected':'')+'>'+esc(b)+'</option>'}).join('')+'</select>'
 }
 function resourceGroup(x){
  if(['models','datasets'].includes(x.hub?.kind))return x.hub.kind
@@ -2866,6 +2898,11 @@ function render(){
   navigate(url('papers',p))
  }
  if($('#filters')){
+  const details=$('#filters details')
+  if(details){
+   details.ontoggle=()=>restoreChoices(details)
+   if(details.open)restoreChoices(details)
+  }
   $('#filters').onsubmit=e=>{
    e.preventDefault()
    let params=Object.fromEntries([...new FormData(e.target)].filter(([,v])=>v))
@@ -3093,10 +3130,10 @@ function capture(source,key){
  if(source===document&&window.initialView?.original){
   const saved=window.initialView.original
   delete window.initialView
-  return {packet,time:Date.now(),key,main:saved,nodes:[...source.head.querySelectorAll(seo)].map(n=>n.cloneNode(true))}
+  return {packet,time:Date.now(),key,main:compactFilters(saved),nodes:[...source.head.querySelectorAll(seo)].map(n=>n.cloneNode(true))}
  }
  const nodes=[...source.head.querySelectorAll(seo)]
- return {packet,time:Date.now(),key,main:document.importNode(main,true),nodes:nodes.map(n=>document.importNode(n,true))}
+ return {packet,time:Date.now(),key,main:compactFilters(document.importNode(main,true)),nodes:nodes.map(n=>document.importNode(n,true))}
 }
 const appHash=document.currentScript.src.split('?')[1]
 // Revalidate visible, unfiltered entry pages without interrupting readers or forms.

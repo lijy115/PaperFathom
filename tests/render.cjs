@@ -60,6 +60,24 @@ ctx.health.arxiv={statuses:{ok:1},state:'empty'}
 assert.equal(healthCount(),2)
 run("install(shellData);route='home';q={}")
 assert.match(run("home()"),/class="stats"/)
+const campusExamples=Array.from({length:130},(_,i)=>['Campus '+i,'Campus '+i])
+campusExamples[129]=['A & "B" <campus>','Lab <svg>']
+ctx.campusExamples=campusExamples
+const choices=()=>run('select("institution","Institution",campusExamples)')
+run('q={institution:campusExamples.at(-1)[0]}')
+const packed=choices()
+assert.match(packed,/data-choices=/)
+assert.equal((packed.match(/<option /g)||[]).length,2)
+assert.match(packed,/selected>Lab &lt;svg&gt;/)
+assert.ok(!packed.includes('<svg>'))
+assert.deepEqual(JSON.parse(run('packChoices(campusExamples)')).map(x=>Array.isArray(x)?x:[x,x]),campusExamples)
+ctx.building=true
+assert.equal((choices().match(/<option /g)||[]).length,campusExamples.length+1)
+run("prefs.lang='en'")
+assert.match(choices(),/data-choices=/)
+run("prefs.lang='zh';q={}")
+assert.ok(!run('select("institution","Institution",campusExamples.slice(0,128))').includes("data-choices="))
+delete ctx.building
 ctx.data={...shell,rows:[...reading.news,...shell.search.flatMap(json)],issues:reading.issues,pulse:reading.pulse}
 run("install(data);route='daily'")
 if(reading.news.length){
