@@ -95,6 +95,37 @@ def inspect_file(name, data):
     inspect_text(data.decode("utf8"))
 
 
+def _inspect_cell(value):
+    """Scan decoded JSON fields so escaped math next to Unicode is not a network path."""
+    if "\\" not in value or not value.lstrip().startswith(("{", "[", '"')):
+        return inspect_text(value)
+
+    def unique(pairs):
+        data = dict(pairs)
+        if len(data) != len(pairs):
+            raise ValueError("duplicate database key")
+        return data
+
+    try:
+        data = json.loads(value, object_pairs_hook=unique)
+    except json.JSONDecodeError:
+        return inspect_text(value)
+    # Check credential assignments spanning a key and its value, including
+    # escaped keys. A filesystem path must be present in the decoded text.
+    if _credential(value) or _credential(json.dumps(data, ensure_ascii=False)):
+        raise ValueError("credential in database cell")
+    pending = [data]
+    while pending:
+        part = pending.pop()
+        if isinstance(part, str):
+            inspect_text(part)
+        elif isinstance(part, dict):
+            pending.extend(part.keys())
+            pending.extend(part.values())
+        elif isinstance(part, list):
+            pending.extend(part)
+
+
 def scan_database(path):
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True)) as db:
         if db.execute("PRAGMA integrity_check").fetchone() != ("ok",) or db.execute(
@@ -104,7 +135,7 @@ def scan_database(path):
             for row in db.execute('SELECT * FROM "' + table.replace('"', '""') + '"'):
                 for value in row:
                     if isinstance(value, str):
-                        inspect_text(value)
+                        _inspect_cell(value)
 
 
 def snapshot(root=ROOT):

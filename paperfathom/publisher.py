@@ -394,11 +394,11 @@ def rebuild(path, rows, issues, coverage):
             raw = dict(x, observations=[], _restored=x, mentions=dict(
                 models=x.get("models",[]), datasets=x.get("datasets",[])))
             db.execute("INSERT INTO entries VALUES(?,?,?,?,?)",
-                       (x["id"], x["kind"], x["first_seen_at"], x["first_seen_at"], json.dumps(raw)))
+                       (x["id"], x["kind"], x["first_seen_at"], x["first_seen_at"], json.dumps(raw, ensure_ascii=False)))
             for key in identity(x)[0]:
                 db.execute("INSERT INTO aliases VALUES(?,?)",(x["kind"]+":"+key,x["id"]))
         for i in issues:
-            db.execute("INSERT INTO issues VALUES(?,?,?)",(i["day"],i["revision"],json.dumps(i)))
+            db.execute("INSERT INTO issues VALUES(?,?,?)",(i["day"],i["revision"],json.dumps(i,ensure_ascii=False)))
         db.executemany("INSERT INTO checkpoints VALUES(?,?,?,?)",coverage["checkpoints"])
         meta = coverage["meta"]
         db.execute("INSERT INTO runs VALUES(?,?,?)",("restored",meta["stamp"],json.dumps(meta["health"])))

@@ -100,6 +100,47 @@ class Pipeline(unittest.TestCase):
         with self.assertRaises(ValueError):
             snapshot(self.root)
 
+    def test_restored_math_is_not_a_network_path(self):
+        from paperfathom.pipeline import _inspect_cell
+        value = {"ai": {"abstract_zh": "夹角（" + chr(92) + "alpha）为 360^" + chr(92) + "circ。"}}
+        for ascii_only in (True, False):
+            _inspect_cell(json.dumps(value, ensure_ascii=ascii_only))
+        with self.assertRaisesRegex(ValueError, "local-path"):
+            inspect_text(json.dumps(value))
+
+    def test_escaped_paths_and_credentials_are_never_skipped(self):
+        from paperfathom.pipeline import _inspect_cell
+        back, slash = chr(92), chr(47)
+        for path in (back * 2 + "host" + back + "share", "Q:" + back + "work",
+                     slash + "home" + slash + "user", "file:" + slash * 3 + "item"):
+            encoded = "".join(back + "u%04x" % ord(c) for c in path)
+            for text in (json.dumps([{"ai": [path]}]), '{"' + encoded + '":1}',
+                         '{"fields":["' + encoded + '"]}', json.dumps(path)):
+                with self.assertRaisesRegex(ValueError, "local-path"):
+                    _inspect_cell(text)
+        with self.assertRaisesRegex(ValueError, "credential"):
+            _inspect_cell('{"api' + back + 'u005fkey":"' + "x" * 18 + '"}')
+        with self.assertRaisesRegex(ValueError, "duplicate database key"):
+            _inspect_cell('{"value":"' + back + 'u4e00","value":2}')
+        with self.assertRaisesRegex(ValueError, "local-path"):
+            _inspect_cell('{"bad":"Q:' + back + 'work')
+
+    def test_database_scan_reads_legacy_json_and_detects_real_paths(self):
+        import sqlite3
+        from contextlib import closing
+        from paperfathom.pipeline import scan_database
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "replay.sqlite3"
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute("CREATE TABLE entries(payload text)")
+                db.execute("INSERT INTO entries VALUES (?)", (json.dumps({"math": chr(92) + "circ。"}),))
+            scan_database(path)
+            with closing(sqlite3.connect(path)) as db, db:
+                network = chr(92) * 2 + "test" + chr(92) + "documents"
+                db.execute("INSERT INTO entries VALUES (?)", (json.dumps({"restored": [network]}),))
+            with self.assertRaisesRegex(ValueError, "local-path"):
+                scan_database(path)
+
     def test_privacy_scan(self):
         slash = chr(47)
         for text in ("Q:" + slash + "work", chr(92)*2+"host"+chr(92)+"share",
