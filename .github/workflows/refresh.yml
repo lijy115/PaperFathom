@@ -337,7 +337,8 @@ jobs:
           if [ -f editions.json ]; then git add -- editions.json; fi
           if [ -f polling.json ]; then git add -- polling.json; fi
           if [ -f readings.json ]; then git add -- readings.json; fi
-          git add -- .gitattributes manifest.json coverage.json issues.json *.jsonl
+          shopt -s nullglob
+          git add -- .gitattributes manifest.json coverage.json issues.json issues_part[0-9][0-9][0-9][0-9].json *.jsonl
           if ! git diff --cached --quiet; then
             git commit -m 'chore: refresh public metadata, checkpoints and digest revisions'
             git push origin HEAD:public-data
@@ -371,11 +372,23 @@ jobs:
           import os, json, time, urllib.request, hashlib
           from xml.etree import ElementTree as ET
           base = 'https://lijy115.github.io/PaperFathom/'
-          for wait in [0, 10, 20, 40, 60]:
+          run = os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']
+          for attempt, wait in enumerate([0, 10, 20, 40, 60], 1):
               time.sleep(wait)
+              # A CDN edge can still serve the preceding version during rollout.
+              # Keep one cache key per attempt, then verify every receipt again.
+              query = '?build=' + run + '-' + str(attempt)
+              stage = 'catalog'
               try:
                   def fetch(key):
-                      return urllib.request.urlopen(base+key+'?build='+os.environ['GITHUB_RUN_ID'], timeout=20).read()
+                      global stage
+                      stage = (key.split('/')[0] or 'home') if key.isascii() else 'asset'
+                      if stage not in {'home', 'catalog.json', 'start.json', 'records', 'flashes.json',
+                                       'chunks', 'events', 'sitemap.xml', 'rss.xml', 'feedback', 'papers',
+                                       'daily', 'trending', 'news', 'code'}:
+                          stage = 'asset'
+                      with urllib.request.urlopen(base+key+query, timeout=20) as response:
+                          return response.read()
                   raw = fetch('catalog.json')
                   assert hashlib.sha256(raw).hexdigest() == os.environ['CHECKSUM']
                   data = json.loads(raw)
@@ -436,7 +449,9 @@ jobs:
                   print('Verified pre-rendered paths',len(paths))
                   print('Live metadata records',len(data['rows']),'issues',len(data['issues']))
                   break
-              except (OSError, ValueError, AssertionError, ET.ParseError):
+              except (OSError, ValueError, AssertionError, ET.ParseError) as error:
+                  print('Live check pending', attempt, stage, type(error).__name__,
+                        getattr(error, 'code', ''), flush=True)
                   continue
           else:
               raise SystemExit('Live site did not pass verification')

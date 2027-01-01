@@ -485,6 +485,109 @@ class Retrieval(unittest.TestCase):
         self.assertEqual(paper["directory_proof"]["via"],["bmvc25"])
         self.assertEqual(paper["directory_proof"]["fingerprint"],ai.sha(proceedings.bmvc_abstract(article)))
 
+    def test_main_program_evidence_binds_the_edition_position_byline_and_doi(self):
+        from paperfathom import quality
+        watch = load_rules()["watchlist"]
+        for code,(year,title,number,size,_) in quality.PROGRAMS.items():
+            r=dict(kind="paper", title="Vision in low light", authors=["Example One","Example Two"],
+                   venue=f"{year} IEEE/CVF {title} ({code})",publisher="IEEE",
+                   record_type="proceedings-article",doi=f"10.1109/{code.lower()}{number}.{year}.00052",
+                   status="published",published_at=year)
+            quality.identify(r,watch)
+            # A deposited CVPR main volume carries an independent main-track signal.
+            original="main" if code=="CVPR" else "unknown"
+            self.assertEqual(r["track"],original)
+            self.assertNotIn("AcceptedPapers",r["proceedings"])
+            for bad in (0,False,size+1,"2"):
+                self.assertFalse(quality.program_binding(r,code,bad))
+            r["program_check"]=quality.program_binding(r,code,42)
+            quality.identify(r,watch)
+            self.assertEqual(r["track"],"main")
+            self.assertEqual(r["proceedings"],f"https://{code.lower()}.thecvf.com/Conferences/{year}/AcceptedPapers")
+            for change in [dict(title="Correction"),dict(authors=r["authors"][::-1]),
+                           dict(doi=r["doi"][:-1]+"7"),dict(venue=r["venue"]+" Workshops"),
+                           dict(publisher="Other"),dict(record_type="book"),
+                           dict(program_check=r["program_check"].replace("42-","41-"))]:
+                self.assertFalse(quality.accepted_program(dict(r,**change),code))
+            stale=dict(r,title="New research")
+            quality.identify(stale,watch)
+            self.assertEqual(stale["track"],original)
+            self.assertNotIn("AcceptedPapers",stale["proceedings"])
+
+    def test_iclr_program_requires_byline_before_ingestion(self):
+        from paperfathom.quality import identify
+        rules=load_rules()
+        spec=rules["sources"]["directories"]["iclr26"]
+        titles=["World Models for Multimodal Video Generation","Remote Sensing Foundation Models for Satellite Images"]
+        lines=[f'<li><a href="/virtual/2026/poster/{i}">{t}</a></li>'for i,t in enumerate(titles,1)]
+        def page(lines):
+            return '<html><title>ICLR 2026 Papers</title><ul>'+''.join(lines)+'</ul></html>'
+        pool,total,rev=proceedings.directory_snapshot("iclr26",spec,rules,page(lines))
+        self.assertEqual((total,len(pool)),(2,2))
+        for bad in [page(lines+lines[:1]),page(lines).replace("2026 Papers","2025 Papers"),
+                    page(lines).replace("poster/2","poster/two"),page(lines).removesuffix("</html>")]:
+            with self.assertRaises(ValueError):
+                proceedings.directory_snapshot("iclr26",spec,rules,bad)
+        with self.assertRaises(ValueError):
+            proceedings.directory_snapshot("iclr26",dict(spec,url="https://example.org/"),rules,page(lines))
+        db=catalog.connect(":memory:")
+        self.addCleanup(db.close)
+        def step(old,checks):
+            return proceedings.ingest_directory(db,"iclr26",spec,rules,STAMP,old,pool,total,rev,metadata_checks=checks)
+        initial=step({},0)
+        self.assertFalse(initial['directory_complete'])
+        self.assertEqual(initial["failed_entries"],0)
+        self.assertEqual(initial["remaining_entries"],2)
+        self.assertEqual(initial["added"],0)
+        seen=[]
+        def fetch(item):
+            seen.append(item['url'])
+            body=(f'<h1 class="event-title">{item["title"]}</h1><div class="event-organizers">'
+                  'Example Alpha ⋅ <span>Beta Example</span> ⋅ Gamma Example</div>'
+                  '<div class="abstract-text-inner">'+'Text used only to check a fingerprint. '*8+'</div>')
+            proceedings.iclr_metadata(item,body)
+            self.assertIsNone(item["abstract"])
+            self.assertEqual(len(item["authors"]),3)
+            self.assertEqual(item["directory_proof"]["abstract_source"],"iclr26")
+        with patch.object(proceedings,"read_page",side_effect=fetch):
+            partial=step(initial,1)
+            self.assertFalse(partial["directory_complete"])
+            self.assertEqual(partial["next_position"],1)
+            complete=step(partial,1)
+            self.assertTrue(complete["directory_complete"])
+            self.assertEqual(complete["matched_entries"],2)
+            self.assertEqual(step(complete,1)["added"],0)
+        self.assertEqual(len(set(seen)),2)
+        self.assertEqual(len(seen),2)
+        self.assertEqual(db.execute("select count(*) from entries").fetchone()[0],2)
+        for item in pool:
+            identify(item,rules["watchlist"])
+            self.assertEqual(item["venue_code"],"ICLR")
+            self.assertEqual(item["track"],"main")
+            self.assertEqual(item["proceedings"],spec["url"])
+
+    def test_iclr_program_keeps_access_and_title_failures_pending(self):
+        rules=load_rules()
+        spec=rules["sources"]["directories"]["iclr25"]
+        body=('<html><title>ICLR 2025 Papers</title><li><a href="/virtual/2025/poster/123">'
+              'World Models for Multimodal Video Generation</a></li></html>')
+        pool,total,rev=proceedings.directory_snapshot("iclr25",spec,rules,body)
+        row=pool[0]
+        html='<h1 class="event-title">'+row["title"]+'</h1><div class="event-organizers">Author Name</div>'
+        for bad in [html.replace(row["title"],"Different entry"),html+"<meta name='robots' content='noai'>",
+                    html.replace("Author Name",""),html.replace("Author Name","https://example.org/")]:
+            with self.assertRaises(ValueError):
+                proceedings.iclr_metadata(dict(row),bad)
+        with patch.object(bulletin,"robot_rules",return_value=(None,"robots_http_403")), \
+             patch.object(bulletin,"read_public") as read,closing(catalog.connect(":memory:")) as db:
+            status=proceedings.ingest_directory(db,"iclr25",spec,rules,STAMP,{},pool,total,rev,metadata_checks=1)
+            self.assertFalse(status["directory_complete"])
+            self.assertEqual(status["failed_entries"],1)
+            self.assertEqual(status["remaining_entries"],1)
+            self.assertEqual(status["added"],0)
+            self.assertTrue(status["next_retry"])
+            read.assert_not_called()
+
     def test_web_conference_2025_container(self):
         from paperfathom.quality import identify
         article=dict(venue="Proceedings of the ACM on Web Conference 2025",record_type="proceedings-article")

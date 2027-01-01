@@ -23,6 +23,106 @@ class Publish(unittest.TestCase):
             shutil.copytree(ROOT/folder,self.root/folder)
         shutil.copyfile(ROOT/"VERSION",self.root/"VERSION")
 
+    def test_live_check_retries_transient_or_stale_paths_and_rejects_a_torn_release(self):
+        import hashlib, io, os, textwrap
+        from unittest.mock import patch
+        from urllib.parse import urlsplit
+        from contextlib import redirect_stdout
+        run(root=self.root,fetch=fixture)
+        publish(self.root,True)
+        site=self.root/"site"
+        workflow=(ROOT/".github/workflows/refresh.yml").read_text("utf8")
+        code=textwrap.dedent(workflow.split("Verify the live catalog matches this run",1)[1]
+                             .split("python - <<'PY'",1)[1].split("\n          PY",1)[0])
+        env=dict(GITHUB_RUN_ID="42",GITHUB_RUN_ATTEMPT="2",BOARD="",WIDGET="",
+                 EXPECTED=json.loads((site/"start.json").read_bytes())["meta"]["stamp"],
+                 CHECKSUM=hashlib.sha256((site/"catalog.json").read_bytes()).hexdigest())
+        def check(fail):
+            visits=[]
+            def fetch(url,timeout):
+                path=urlsplit(url)
+                self.assertTrue(path.path.startswith("/PaperFathom/"))
+                item=path.path.removeprefix("/PaperFathom/")
+                if item=="catalog.json":
+                    visits.append(path.query)
+                if len(visits)==1 and item=="catalog.json":
+                    return io.BytesIO(b"old catalog")
+                if item=="daily/":
+                    if len(visits)==2:
+                        raise TimeoutError("internal diagnostic detail")
+                    if fail or len(visits)==3:
+                        return io.BytesIO(b"<h1>stale revision</h1>")
+                file=site/item
+                return io.BytesIO((file/"index.html" if file.is_dir() else file).read_bytes())
+            log=io.StringIO()
+            with patch.dict(os.environ,env),patch("time.sleep"),patch("urllib.request.urlopen",fetch),redirect_stdout(log):
+                if fail:
+                    with self.assertRaisesRegex(SystemExit,"did not pass verification"):
+                        exec(code,{})
+                else:
+                    exec(code,{})
+            self.assertIn("daily TimeoutError",log.getvalue())
+            self.assertNotIn("internal diagnostic detail",log.getvalue())
+            self.assertEqual(len(visits),5 if fail else 4)
+            self.assertEqual(len(set(visits)),len(visits))
+        check(False)
+        check(True)
+
+    def test_issue_parts_restore_latest_and_verify_inventory(self):
+        from unittest.mock import patch
+        from paperfathom.publisher import archive, issue_parts
+        run(root=self.root,fetch=fixture)
+        folder=self.root/"data"/"public"
+        publish(self.root,True,checkpoint=True)
+        rows,original,coverage=read_archive(folder)
+        history=[dict(original[0],revision=i) for i in range(1,7)]
+        self.assertEqual(dict(issue_parts([])),{"issues.json":encode([])})
+        self.assertEqual(dict(issue_parts(history)),{"issues.json":encode(history)})
+        ceiling=len(encode(history[:2]))
+        def save(items):
+            archive(folder,rows,items,coverage["checkpoints"],coverage["meta"])
+        with patch("paperfathom.publisher.ISSUE_BYTES",ceiling):
+            save(history[:4])
+            older=(folder/"issues_part0001.json").read_bytes()
+            save(history)
+            self.assertEqual((folder/"issues_part0001.json").read_bytes(),older)
+            self.assertEqual(json.loads((folder/"issues.json").read_bytes()),history[-2:])
+            self.assertTrue(all(f.stat().st_size<=ceiling for f in folder.glob("issues*.json")))
+            self.assertEqual(read_archive(folder),(rows,history,coverage))
+        # A larger allowance cannot orphan an already published part.
+        save(history)
+        self.assertEqual(read_archive(folder),(rows,history,coverage))
+        first=folder/"issues_part0001.json"
+        first.write_bytes(b"[]")
+        with self.assertRaisesRegex(ValueError,"checksum"):
+            read_archive(folder)
+        save(history)
+        manifest=folder/"manifest.json"
+        header=json.loads(manifest.read_bytes())
+        header["issue_count"]-=1
+        manifest.write_bytes(encode(header))
+        with self.assertRaisesRegex(ValueError,"volume count"):
+            read_archive(folder)
+        del header["files"][first.name]
+        manifest.write_bytes(encode(header))
+        with self.assertRaisesRegex(ValueError,"volume inventory"):
+            read_archive(folder)
+        first.rename(folder/"invalid")
+        with self.assertRaisesRegex(ValueError,"volume order"):
+            read_archive(folder)
+
+    def test_issue_parts_reject_oversize_and_reordering(self):
+        from unittest.mock import patch
+        from paperfathom.publisher import issue_parts, joined_issues
+        items=[{"day":"2026-12-31","revision":i,"text":"双语报道"} for i in (1,2)]
+        with patch("paperfathom.publisher.ISSUE_BYTES",len(encode(items[:1]))-1):
+            with self.assertRaisesRegex(ValueError,"oversized issue revision"):
+                list(issue_parts(items))
+        with self.assertRaisesRegex(ValueError,"missing issue volume"):
+            list(issue_parts(items,3))
+        with self.assertRaisesRegex(ValueError,"revision order"):
+            joined_issues(self.root,{"issues.json":items[::-1]},{"issue_count":2})
+
     def test_monthly_parts_restore_and_protect_against_missing_shards(self):
         from unittest.mock import patch
         run(root=self.root,fetch=fixture)

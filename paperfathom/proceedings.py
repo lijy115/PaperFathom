@@ -24,6 +24,10 @@ def entries(name,source,body):
         m=re.search(pattern,source,re.I|re.S)
         return m[1] if m else ""
     name=source.get("parser",name)
+    if name=="iclr":
+        pattern=r'<li><a href="(/virtual/'+source["year"]+r'/poster/[1-9]\d*)">(.*?)</a></li>'
+        for link,heading in re.findall(pattern,body,re.S):
+            yield heading,[],link,None,None
     if name=="bmvc":
         # Only the numbered rows of the official proceedings are publications.
         # Author affiliations can have nested parentheses and embedded commas.
@@ -97,7 +101,7 @@ def candidates(name,source,body):
     sections=ijcai_sections(body,source["year"]) if source.get("volume_sections") else {}
     for title,authors,path,doi,abstract in entries(name,source,body):
         title=text(title)
-        if not path or not title or not authors or not authors[0].strip():
+        if not path or not title or (source.get("parser")!="iclr" and (not authors or not authors[0].strip())):
             continue
         url=urljoin(home,path)
         if urlsplit(url).hostname!=urlsplit(home).hostname or not re.fullmatch(r"https://[\w./:-]+",url):
@@ -139,12 +143,13 @@ def abstract_text(body):
 
 
 def official_index(source):
-    if source.get("parser")!="bmvc":
+    if source.get("parser") not in ("bmvc","iclr"):
         return download(source["url"])
     from .bulletin import robot_rules,read_public
     url=source["url"]
     host=urlsplit(url).hostname
-    if host!=f"bmvc{source['year']}.bmva.org":
+    wanted="iclr.cc" if source.get("parser")=="iclr" else f"bmvc{source['year']}.bmva.org"
+    if host!=wanted or (wanted=="iclr.cc" and url!=f"https://iclr.cc/virtual/{source['year']}/papers.html"):
         raise ValueError("unexpected proceedings host")
     policy,reason=robot_rules(host,read_public)
     if reason or not policy.can_fetch("PaperFathom",url):
@@ -164,10 +169,50 @@ def bmvc_abstract(body):
     return text(re.sub(r"<br\s*/?>"," ",block[1],flags=re.I))
 
 
+def iclr_metadata(item,body):
+    """Confirm an organizer program entry without following media or review links."""
+    from .collector import contains_contact
+    match=re.fullmatch(r"https://iclr\.cc/virtual/(20\d\d)/poster/[1-9]\d*",item["url"])
+    if (not match or item['source']!="iclr"+match[1][-2:] or not body or len(body)>600000 or
+            re.search(r"<meta[^>]+(?:noindex|noai|nosnippet)",body,re.I)):
+        raise ValueError("unverified ICLR presentation")
+
+    def single(tag,cls):
+        found=re.findall(r'<'+tag+r'\s+[^>]*class="'+cls+r'"[^>]*>(.*?)</'+tag+'>',body,re.S|re.I)
+        return text(found[0]) if len(found)==1 else ""
+
+    heading=single("h1","event-title")
+    if (not heading or normalized(heading)!=normalized(item['title']) or
+            re.search(r"\b(?:withdrawn|retracted|cancelled)\b",heading,re.I)):
+        raise ValueError("presentation title")
+    byline=single("div","event-organizers")
+    authors=[name.strip() for name in re.split(r"\s*⋅\s*|\s+·\s+",byline)]
+    if (contains_contact(byline) or re.search(r"@|https?:",byline,re.I) or len(authors)>220 or
+            not all(name and len(name)<=140 and any(c.isalpha() for c in name) for name in authors)):
+        raise ValueError("presentation byline")
+    inspect_text(json.dumps(authors,ensure_ascii=False))
+    item["authors"]=authors
+    abstract=single("div","abstract-text-inner")
+    if (len(abstract)>=150 and not contains_contact(abstract) and not
+            re.search(r"please (?:login|sign in)|login required|abstract (?:not available|withheld)",abstract,re.I)):
+        name=item["source"]
+        item["directory_proof"]=dict(via=[name],abstract_source=name,
+            fingerprint=hashlib.sha256(abstract.encode()).hexdigest(),
+            checked=datetime.now(timezone.utc).date().isoformat())
+
+
 def read_page(item):
     from .bulletin import robot_rules,read_public
     policy,reason=robot_rules(urlsplit(item["url"]).hostname,read_public)
     if reason or not policy.can_fetch("PaperFathom",item["url"]):
+        if urlsplit(item["url"]).hostname=="iclr.cc":
+            raise ValueError("presentation policy unavailable")
+        return
+    if urlsplit(item["url"]).hostname=="iclr.cc":
+        if not re.fullmatch(r"https://iclr\.cc/virtual/20\d\d/poster/[1-9]\d*",item["url"]):
+            raise ValueError("unexpected program address")
+        time.sleep(max(8,policy.crawl_delay("PaperFathom") or 0))
+        iclr_metadata(item,read_public(item["url"],600001))
         return
     time.sleep(policy.crawl_delay("PaperFathom") or 0)
     bmvc=urlsplit(item["url"]).hostname=="bmvc2025.bmva.org"
@@ -330,9 +375,18 @@ def connections(root=ROOT,fetch=download):
 def directory_snapshot(name, source, rules, body):
     """Hash the source order separately from the scoped candidate population."""
     rows=list(entries(name,source,body))
-    if not rows or any(not text(title) or not authors or not text(authors[0]) or not url for title,authors,url,*_ in rows):
+    presentations=source.get("parser")=="iclr"
+    if not rows or any(not text(title) or not url or (not presentations and (not authors or not text(authors[0])))
+                       for title,authors,url,*_ in rows):
         raise ValueError("incomplete directory metadata")
     parser=source.get("parser",name)
+    if presentations:
+        year=source["year"]
+        if (not re.fullmatch(r"20\d\d",year) or name!="iclr"+year[-2:] or source.get("venue")!="ICLR"
+                or source["url"]!=f"https://iclr.cc/virtual/{year}/papers.html"
+                or f"<title>ICLR {year} Papers</title>" not in body or "</html>" not in body
+                or body.count(f'<li><a href="/virtual/{year}/poster/')!=len(rows)):
+            raise ValueError("unverified ICLR program")
     if parser=="bmvc":
         year=source["year"]
         if (urlsplit(source["url"]).hostname!=f"bmvc{year}.bmva.org"
@@ -390,6 +444,11 @@ def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,li
             failures.append(i)
         elif found:
             owner=next(iter(found))
+            if source.get("parser")=="iclr":
+                raw=json.loads(db.execute("SELECT payload FROM entries WHERE id=?",(owner,)).fetchone()[0])
+                if not raw.get("authors") or normalized(raw["title"])!=normalized(item["title"]):
+                    failures.append(i)
+                    continue
             identified.add(owner)
             owners.append(owner)
             proof=evidence.get(item["url"])
@@ -413,13 +472,18 @@ def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,li
     if old.get("directory_revision")==revision:
         pos=old.get("next_position",0)
         unseen.sort(key=lambda i:(i<pos,i))
-    chosen=unseen[:limit]
+    allowance=unseen[:limit]
+    attempted=0
     checks=0
     cooldown={}
     selected=[]
-    for i in chosen:
+    for i in allowance:
         item=dict(eligible[i])
         proof=evidence.get(item["url"])
+        if source.get("parser")=="iclr" and not item.get("authors") and (checks>=metadata_checks or cooldown):
+            # The title list alone cannot support a publication record.
+            break
+        attempted+=1
         if proof and not item.get("abstract"):
             if not re.fullmatch(r"[a-f0-9]{64}",proof["hash"]) or proof["count"]<150:
                 raise ValueError("incomplete abstract receipt")
@@ -434,11 +498,14 @@ def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,li
                 cooldown=directory_failure(exc,old,datetime.now(timezone.utc))
                 failures.append(i)
                 continue
+        if source.get("parser")=="iclr" and not item.get("authors"):
+            failures.append(i)
+            continue
         selected.append((item,source["venue"],i))
     items,conflicts=consolidate(db,selected,stamp,rules)
     failures.extend(c["audit"] for c in conflicts)
     identified.update(r["id"] for r in items)
-    waiting=unseen[len(chosen):]+failures
+    waiting=unseen[attempted:]+failures
     complete=not waiting
     new=sum(r["first_seen_at"]==stamp for r in items)
     matched=len(eligible)-len(waiting)

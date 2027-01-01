@@ -44,6 +44,47 @@ def anthology_main(row,code):
             and venue=="Proceedings of the "+year+" Conference on Empirical Methods in Natural Language Processing")
 
 
+# Approved program editions, keyed to the IEEE volume and a revision of the
+# organizer's public table (in list order). DOI prefixes alone cannot set a track.
+PROGRAMS = {
+    "CVPR": ("2025", "Conference on Computer Vision and Pattern Recognition", "52734", 2871,
+             "0f4ff37179a7768001acfcf3ef9faf70121234a24b1d7883e41d41d3d6526491"),
+    "ICCV": ("2025", "International Conference on Computer Vision", "51701", 2701,
+             "a8caa2d58edce9836f06dcf7ad45986a7f7062ffee1c75395238a7e2f4af6b2d"),
+    "WACV": ("2026", "Winter Conference on Applications of Computer Vision", "61042", 831,
+             "3a6f692884ab633ea03eb3ea777cdb1f2b372bb0613b1534a4201d0475f2d542"),
+}
+
+
+def program_binding(row, code, position):
+    """Bind an independently checked table position to one deposited paper."""
+    if code not in PROGRAMS or type(position) is not int:
+        return ""
+    year, venue, volume, length, revision = PROGRAMS[code]
+    doi = str(row.get("doi") or "").lower()
+    authors = row.get("authors")
+    if (not 1 <= position <= length or row.get("kind") != "paper"
+            or row.get("publisher") != "IEEE" or row.get("record_type") != "proceedings-article"
+            or row.get("venue") != f"{year} IEEE/CVF {venue} ({code})"
+            or not re.fullmatch(rf"10\.1109/{code.lower()}{volume}\.{year}\.\d{{5}}", doi)
+            or not row.get("title") or not isinstance(authors,list) or not authors
+            or not all(isinstance(a,str) and a.strip() for a in authors)):
+        return ""
+    elements = [revision, position, doi, row["title"], authors]
+    raw = json.dumps(elements, ensure_ascii=False, separators=(",", ":")).encode()
+    return str(position)+"-"+hashlib.sha256(raw).hexdigest()
+
+
+def accepted_program(row, code):
+    """Discard a stale match after a title, author or identity correction."""
+    token = row.get("program_check")
+    if not isinstance(token, str) or not re.fullmatch(r"[1-9]\d{0,3}-[a-f0-9]{64}", token):
+        return ""
+    if token != program_binding(row,code,int(token.split("-")[0])):
+        return ""
+    return f"https://{code.lower()}.thecvf.com/Conferences/{PROGRAMS[code][0]}/AcceptedPapers"
+
+
 def identify(row, watch):
     venue = normalized(row.get("venue"))
     from .serials import issn as canonical
@@ -106,13 +147,18 @@ def identify(row, watch):
         row.update(venue_code=code,venue_kind="conference",track=track or "unknown",
                    presentation=next((k for k in watch["presentations"] if contains(venue,k)),None),
                    proceedings="https://"+source)
+        if track in (None,"main") and row.get("status")=="published" and not row.get("alerts"):
+            program=accepted_program(row,code)
+            if program:
+                row.update(track="main",proceedings=program)
     elif journal and row.get("status")!="preprint" and not row.get("track"):
         row.update(venue_code=journal,venue_kind="journal")
     if row.get("venue_kind"):
         year = re.search(r"\b(?:19|20)\d{2}\b",venue) or re.match(r"(?:19|20)\d{2}",row.get("published_at") or row.get("date",""))
         row["venue_year"] = year[0] if year else None
-
-
+    if (row.get("venue_code")=="ICLR" and row.get("venue_year") and
+            re.fullmatch(r"https://iclr\.cc/virtual/"+row["venue_year"]+r"/poster/[1-9]\d*",row.get("url") or "")):
+        row["proceedings"]="https://iclr.cc/virtual/"+row["venue_year"]+"/papers.html"
     verification=row.get("verification",{})
     if camera and row.get("venue_code")=="MICCAI" and row.get("venue_year")==edition[1]:
         page=verification["camera"]

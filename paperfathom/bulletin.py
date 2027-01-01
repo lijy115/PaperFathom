@@ -495,7 +495,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 continue
             prior=row.get("check",{})
             proof=row["check"]=dict(at=stamp,result=result,**{k:prior[k] for k in
-                ("digest","via","review","declined_focus","rejections","previous","alternates","recovered","first_live") if k in prior})
+                ("digest","via","review","declined_focus","rejections","decline","previous","alternates","recovered","first_live") if k in prior})
             retry=checked+timedelta(hours=24)
             if delay:
                 until=instant(ai.now())+timedelta(seconds=delay)

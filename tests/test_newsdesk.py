@@ -95,6 +95,43 @@ class EventDesk(unittest.TestCase):
                      "inputs.briefs_only","!inputs.collect","!inputs.news_only","!inputs.live_editor"):
             self.assertIn(gate,step)
 
+    def test_failed_lookup_preserves_why_identical_material_was_rejected(self):
+        from unittest.mock import patch
+        from paperfathom import ai, bulletin
+        spec={"press":{"url":"https://example.org/feed","source_type":"media"}}
+        text=("The research team compared multiple satellite images with ground observations in a coastal wetland "
+              "and described its field measurements in the accompanying paper.")
+        for status in ("robots_unavailable","no_description","robots","unavailable"):
+            for reason in ("omitted","claim","content"):
+                with self.subTest(status=status,reason=reason):
+                    row=report("field","Wetland satellite measurements",sources=["press"],news_level="E0",
+                               check=dict(at=NOW,result="material",digest=ai.sha(text),via="feed",
+                                          rejections=1,decline=reason,review=bulletin.REPAIR))
+                    def fetch(page,limit):
+                        if page.endswith("/robots.txt"):
+                            if status=="robots_unavailable":
+                                raise TimeoutError
+                            return "User-agent: *\n"+("Disallow: /" if status=="robots" else "Allow: /")
+                        if status=="unavailable":
+                            raise TimeoutError
+                        return "<html></html>"
+                    with patch.object(bulletin.time,"sleep"),patch.object(ai,"now",return_value=NOW):
+                        bulletin.acquire([row],spec,read=fetch,history=True)
+                        self.assertEqual(row["check"]["result"],status)
+                        self.assertEqual(row["check"]["decline"],reason)
+                        self.assertEqual(row["check"]["rejections"],1)
+                        row["abstract"]=text
+                        bulletin.acquire([row],spec,read=fetch,history=True)
+                        self.assertEqual(row["check"]["decline"],reason)
+                        if reason=="omitted":
+                            self.assertEqual(bulletin.brief_queue(row),"declined")
+                            self.assertNotIn("_excerpt",row)
+                        row["abstract"]=text+" Further observations documented seasonal vegetation changes."
+                        bulletin.acquire([row],spec,read=fetch,history=True)
+                        self.assertEqual(row["_excerpt"],row["abstract"])
+                        self.assertNotIn("decline",row["check"])
+                        self.assertEqual(row["check"]["previous"]["decline"],reason)
+
     def test_github_blog_feed_migration_requires_a_matching_article_and_policy(self):
         from unittest.mock import patch
         from paperfathom import bulletin

@@ -20,7 +20,7 @@ from .reviewer import annotate, refine, assessment
 from .news import group, related
 from .reading import cues, question, title_guide
 
-FIELDS = """record_type platform isbn edition_checked publication admission_hold linked_published linked_preprint linked_version_of version_of extension_of preprint_record publication_record id kind title authors institutions venue doi arxiv_id pmid connections openalex_id forum_id dblp_id first_public_at published_at
+FIELDS = """program_check record_type platform isbn edition_checked publication admission_hold linked_published linked_preprint linked_version_of version_of extension_of preprint_record publication_record id kind title authors institutions venue doi arxiv_id pmid connections openalex_id forum_id dblp_id first_public_at published_at
 publisher promoted first_indexed_at first_fulltext_at first_abstract_at version_at version online_at issue_at volume issue pmcid first_seen_at last_substantive_update backfill ingestion_mode collected_at category directions domains topics evidence""".split()
 EMAIL = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 
@@ -153,6 +153,9 @@ def validate_rows(rows):
                 from datetime import datetime
                 if not datetime.fromisoformat(row[k]).tzinfo:
                     raise ValueError("missing observation zone")
+        if "program_check" in row and (row.get("kind")!="paper" or
+                not re.fullmatch(r"[1-9]\d{0,3}-[a-f0-9]{64}",str(row["program_check"]))):
+            raise ValueError("conference program receipt")
         if row.get("publisher_rule") not in (None,"publisher","issn","journal","related","pending") or (
                 row.get("publisher_rule") and (formal(row) or row.get("focus"))):
             raise ValueError("publisher scope")
@@ -313,15 +316,68 @@ def monthly_parts(month,items,minimum=1):
         yield name,data
 
 
+# Keep the newest revisions at the original URL. Older volumes are immutable on append.
+ISSUE_BYTES=48*1024*1024
+ISSUE_PART=re.compile(r"issues_part([0-9]{4})\.json")
+
+
+def issue_parts(issues, minimum=1):
+    """Partition only between complete revisions, including the JSON array framing."""
+    if minimum<1 or minimum>max(1,len(issues)):
+        raise ValueError("missing issue volume")
+    if not issues:
+        yield "issues.json",encode([])
+        return
+    number=1
+    batch=bytearray(b"[")
+    for pos,row in enumerate(issues):
+        data=encode(row)[:-1]
+        if len(data)+3>ISSUE_BYTES:
+            raise ValueError("oversized issue revision")
+        if len(batch)>1 and (len(batch)+len(data)+2>ISSUE_BYTES or len(issues)-pos<=minimum-number):
+            batch[-1:]=b"]\n"
+            yield f"issues_part{number:04d}.json",batch
+            number+=1
+            batch=bytearray(b"[")
+        batch.extend(data)
+        batch.extend(b",")
+    batch[-1:]=b"]\n"
+    yield "issues.json",batch
+
+
+def joined_issues(path, files, manifest):
+    """Validate and replay older parts before the latest issue file."""
+    volumes=sorted(name for name in files if ISSUE_PART.fullmatch(name))
+    if {p.name for p in path.glob("issues_part*.json")}!=set(volumes):
+        raise ValueError("issue volume inventory")
+    if "issues.json" not in files or volumes!=[f"issues_part{i+1:04d}.json" for i in range(len(volumes))]:
+        raise ValueError("issue volume order")
+    history=[]
+    for name in [*volumes,"issues.json"]:
+        block=files[name]
+        if not isinstance(block,list) or (volumes and not block):
+            raise ValueError("empty or invalid issue volume")
+        history.extend(block)
+    if volumes or "issue_count" in manifest:
+        if manifest.get("issue_count")!=len(history):
+            raise ValueError("issue volume count")
+        keys=[(r["day"],r["revision"]) for r in history]
+        if keys!=sorted(keys):
+            raise ValueError("issue revision order")
+    return history
+
+
 def archive(path, rows, issues, checks, meta):
     path.mkdir(parents=True, exist_ok=True)
     (path/".gitattributes").write_bytes(b"*.json text eol=lf\n*.jsonl text eol=lf\n")
     groups = {}
     for row in rows:
         groups.setdefault(row["added"][:7], []).append(row)
-    files = {"issues.json":encode(issues),"coverage.json":encode(dict(meta=meta, checkpoints=checks))}
+    files = {"coverage.json":encode(dict(meta=meta, checkpoints=checks))}
     previous=path/"manifest.json"
     known=json.loads(previous.read_bytes())["files"] if previous.is_file() else {}
+    minimum=1+sum(bool(ISSUE_PART.fullmatch(k)) for k in known)
+    files.update(issue_parts(issues,minimum))
     for month,items in groups.items():
         minimum=sum(k.startswith(month) and k.endswith(".jsonl") for k in known)
         files.update(monthly_parts(month,items,max(1,minimum)))
@@ -329,7 +385,10 @@ def archive(path, rows, issues, checks, meta):
     for name, data in files.items():
         sums[name] = hashlib.sha256(data).hexdigest()
         (path/name).write_bytes(data)
-    (path/"manifest.json").write_bytes(encode(dict(schema=1, files=sums, count=len(rows))))
+    index=dict(schema=1,files=sums,count=len(rows))
+    if any(ISSUE_PART.fullmatch(k) for k in sums):
+        index["issue_count"]=len(issues)
+    (path/"manifest.json").write_bytes(encode(index))
 
 
 def read_archive(path):
@@ -345,7 +404,7 @@ def read_archive(path):
             if (expected==1 and part[2]) or int(part[2] or 1)!=expected:
                 raise ValueError("archive part order")
             parts[part[1]]=expected
-        elif name not in ("issues.json","coverage.json"):
+        elif name not in ("issues.json","coverage.json") and not ISSUE_PART.fullmatch(name):
             raise ValueError("invalid archive name")
         data = (path/name).read_bytes()
         if hashlib.sha256(data).hexdigest() != signature:
@@ -364,12 +423,13 @@ def read_archive(path):
     if any(set(row.get("connections",{}))-ids for row in rows):
         raise ValueError("unknown connection")
     seen = set()
-    for item in files["issues.json"]:
+    history=joined_issues(path,files,manifest)
+    for item in history:
         if (item["day"],item["revision"]) in seen or any(
                 set(keys)-ids for keys in item["groups"].values()):
             raise ValueError("issue reference")
         seen.add((item["day"],item["revision"]))
-    return rows, files["issues.json"], files["coverage.json"]
+    return rows, history, files["coverage.json"]
 
 
 def restore(root=ROOT):
