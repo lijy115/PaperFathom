@@ -43,6 +43,10 @@ def admit(title,source):
         return bool(re.search(r"經濟|金融|投資|股市|預算|資本|證券|基金|債券|市場|科技|融資|上市|稅務",title)) and not re.search(r"致辭|答覆|講辭|訪問行程|會見傳媒",title)
     if source=="nbswire":
         return bool(re.search(r"经济|价格|企业利润|增加值|生产总值|运行情况|居民收入|投资|工业|消费|PMI|就业|采购经理|能源|房地产|大宗|流通领域|景气指数",title))
+    if source=="eurostat":
+        return bool(re.search(r"\b(euro area|EU|European Union)\b",title,re.I) and
+                    re.search(r"\b(inflation|GDP|unemployment|labour|employment|production|prices?|trade|"
+                              r"vacancy|deficit|debt|income|savings?|investment|consumption|surplus|exports?|imports?)\b",title,re.I))
     if source=="ecbwire":
         return bool(re.search(r"monetary|bank|interest rates?|policy|inflation|ECB|Eurosystem|payments|financial|wage|euro area",title,re.I))
     if source=="uktreasury":

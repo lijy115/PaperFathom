@@ -221,6 +221,30 @@ class PublisherPolicyError(ValueError):
     """Keep an unavailable robots policy distinct from a malformed document."""
 
 
+def euro_indicators(client, name):
+    """Use the publisher's dated release code for a query-free permanent address."""
+    from .bulletin import robot_rules,read_public
+    from .classifier import indicator_feed
+    source=client.policy["sources"][name]
+    if name!="eurostat" or source["url"]!=indicator_feed():
+        raise ValueError("indicator feed")
+    policy,error=robot_rules("ec.europa.eu",read_public)
+    if error or not policy.can_fetch("PaperFathom",source["url"]):
+        raise PublisherPolicyError(error or "robots")
+    items=list(parse_rss(client.get(name)))
+    seen=set()
+    for item in items:
+        link=re.fullmatch(r"https://ec\.europa\.eu/eurostat/product\?code=([1-9]-(\d{8})-[a-z]{2})",item.get("url") or "")
+        if (not link or link[1] in seen or not item.get("published_at") or not item.get("title") or
+                datetime.strptime(link[2],"%d%m%Y").date().isoformat()!=item["published_at"][:10]):
+            raise ValueError("invalid or duplicate Euro indicator")
+        item["url"]="https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/"+link[1]
+        if not policy.can_fetch("PaperFathom",item["url"]):
+            raise PublisherPolicyError("robots")
+        seen.add(link[1])
+    return items
+
+
 def treasury_releases(client, name, payload, start, audit, *, targets=None):
     """GOV.UK syndicates edit times. Verify each original announcement before admission."""
     from .bulletin import robot_rules, read_public, clean
@@ -947,6 +971,8 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                 if name=="hktreasury":
                     params.pop("official")
                 data=list(fiscal_releases(client,name,client.get(name,params),start,end,audit))
+            elif spec.get("adapter")=="indicators":
+                data=euro_indicators(client,name)
             elif spec.get("adapter")=="treasury":
                 data=list(treasury_releases(client,name,client.get(name),start,audit))
             elif spec.get("adapter")=="statistics":

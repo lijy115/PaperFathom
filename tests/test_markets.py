@@ -14,6 +14,62 @@ class Wire(unittest.TestCase):
         self.policy=dict(rules["scoring"]["event_attention"],sources={},window_hours=rules["scoring"]["news"]["window_hours"])
         self.assertEqual(self.policy["window_hours"],24)
 
+    def test_indicator_code_date_and_public_policy(self):
+        from unittest.mock import Mock,patch
+        from paperfathom import collector,static
+        from paperfathom.classifier import indicator_feed,validate
+        rules=load_rules()
+        spec=rules["sources"]["daily_feeds"]["eurostat"]
+        self.assertEqual(spec["url"],indicator_feed())
+        feed=dict(sources={"eurostat":spec},feed_days=2)
+        client=collector.Client(feed)
+        item="""<entry><link href="https://ec.europa.eu/eurostat/product?code=2-28122026-ap"/>
+          <title>Euro area annual inflation</title><published>2026-12-28T10:00:00Z</published>
+          <updated>2026-12-29T14:00:00Z</updated>
+          <summary>The monthly release contains updated inflation figures and a new estimate for the euro area.</summary></entry>"""
+        prefix='<feed xmlns="http://www.w3.org/2005/Atom">'
+        policy=Mock(can_fetch=Mock(return_value=True))
+        with patch.object(bulletin,"robot_rules",return_value=(policy,"")),patch.object(client,"get") as get:
+            get.return_value=(prefix+item+"</feed>").encode()
+            one,=collector.euro_indicators(client,"eurostat")
+            self.assertEqual(one["published_at"],"2026-12-28T10:00:00+00:00")
+            self.assertEqual(one["source_updated_at"],"2026-12-29T14:00:00+00:00")
+            self.assertEqual(one["url"],"https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/2-28122026-ap")
+            self.assertEqual(one["url"],publisher.link(one["url"]))
+            old=dict(one,sources=["eurostat"])
+            self.assertIn("CC BY 4.0",static.indicator_credit(old))
+            self.assertEqual(static.indicator_credit(dict(one,sources=["other"])),"")
+            for invalid in [item+item,item.replace("28122026","29122026"),item.replace("published","created"),
+                            item.replace("ec.europa.eu","example.org"),item.replace("-ap","-ap/../other")]:
+                get.return_value=(prefix+invalid+"</feed>").encode()
+                with self.assertRaises(ValueError):
+                    collector.euro_indicators(client,"eurostat")
+            get.reset_mock()
+            policy.can_fetch.return_value=False
+            with self.assertRaises(collector.PublisherPolicyError):
+                collector.euro_indicators(client,"eurostat")
+            get.assert_not_called()
+        spec["url"]+="&extra=1"
+        with self.assertRaises(ValueError):
+            validate(rules)
+        self.assertTrue(markets.admit("GDP in the euro area","eurostat"))
+        self.assertFalse(markets.admit("Trade for unrelated countries","eurostat"))
+        self.assertFalse(markets.admit("Euro area conference announced","eurostat"))
+
+    def test_indicator_retry_requires_identical_publisher_title_and_timestamp(self):
+        from unittest.mock import patch
+        from paperfathom import collector
+        spec=load_rules()["sources"]["daily_feeds"]["eurostat"]
+        feeds=dict(sources={"eurostat":spec},feed_days=30)
+        entry=dict(url="https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/2-28122026-ap",
+                   title="Euro area annual inflation",published_at="2026-12-28T10:00:00+00:00",
+                   abstract="The statistical office released an updated estimate of annual inflation for the reporting month.")
+        target=report("news-"+"4"*24,entry["title"],url=entry["url"],published_at=entry["published_at"],sources=["eurostat"])
+        for update in [dict(title="A different indicator"),dict(published_at="2026-12-29T13:00:00Z"),{}]:
+            with patch.object(collector,"euro_indicators",return_value=[dict(entry,**update)]):
+                bulletin.backread([target],feeds)
+                self.assertEqual(bool(target.get("abstract")),not update)
+
     def test_boundary(self):
         for at,expected in [("2026-12-28T07:59:59Z",False),("2026-12-28T08:00:00Z",False),
                             ("2026-12-28T08:00:01Z",True),(self.stamp,True),("2026-12-29T08:00:01Z",False)]:

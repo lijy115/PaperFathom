@@ -1081,7 +1081,7 @@ def _archived_bulletins(feed, targets, today, *, read=None):
 
 def backread(rows, feeds):
     """One pass over publishers' feeds for old records outside the normal catch-up window."""
-    from .collector import Client,parse_rss,parse_releases,collect,treasury_releases
+    from .collector import Client,parse_rss,parse_releases,collect,treasury_releases,euro_indicators
     groups=defaultdict(dict)
     for r in rows:
         if not clean(r.get("abstract"),r["title"]):
@@ -1094,6 +1094,8 @@ def backread(rows, feeds):
             spec=feeds["sources"][source]
             if spec.get("release"):
                 entries=parse_releases(client.get(source),spec["url"])
+            elif spec.get("adapter")=="indicators":
+                entries=euro_indicators(client,source)
             elif spec.get("adapter")=="treasury":
                 cutoff=datetime.fromisoformat(ai.now()).date()-timedelta(days=feeds["feed_days"]-1)
                 entries=treasury_releases(client,source,client.get(source),cutoff,{"warnings":[]},targets=groups[source])
@@ -1105,9 +1107,9 @@ def backread(rows, feeds):
             for entry in entries:
                 match=groups[source].get((entry.get("url") or "").split("?")[0].rstrip("/"))
                 if match:
-                    if spec.get("adapter") in ("treasury","statistics") and entry["title"]!=match["title"]:
+                    if spec.get("adapter") in ("treasury","statistics","indicators") and entry["title"]!=match["title"]:
                         continue
-                    if spec.get("adapter")=="treasury" and (
+                    if spec.get("adapter") in ("treasury","indicators") and (
                             instant(entry["published_at"])!=instant(match["published_at"])):
                         continue
                     if spec.get("release") and (entry["title"]!=match["title"] or not entry.get("published_at")

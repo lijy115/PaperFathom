@@ -10,6 +10,15 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def indicator_feed():
+    """Pin Eurostat's published Atom link and allow no other query parameters."""
+    portlet="estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK"
+    return ("https://ec.europa.eu/eurostat/news/euro-indicators?"
+            f"_{portlet}_collection=CAT_PREREL&_{portlet}_pageNumber=1&_{portlet}_pageSize=11&"
+            f"_{portlet}_sort=lastUpdateDate&p_p_cacheability=cacheLevelPage&p_p_id={portlet}"
+            "&p_p_lifecycle=2&p_p_mode=view&p_p_resource_id=atom&p_p_state=normal")
+
+
 def _unique(pairs):
     out = {}
     for name, value in pairs:
@@ -78,7 +87,8 @@ def validate(r):
                   spec["url"]=="https://api.data.gov.hk/v1/pressrelease/search?official=sfst")
         uk=(name=="uktreasury" and spec.get("adapter")=="treasury" and
             spec["url"]=="https://www.gov.uk/search/news-and-communications.atom?organisations%5B%5D=hm-treasury")
-        _require(url.scheme == "https" and url.hostname and not url.username and (not url.query or treasury or uk)
+        indicators=(name=="eurostat" and spec.get("adapter")=="indicators" and spec["url"]==indicator_feed())
+        _require(url.scheme == "https" and url.hostname and not url.username and (not url.query or treasury or uk or indicators)
                  and not url.fragment and spec["delay"] >= limits.get(name, 1)
                  and spec["kind"] == ("paper" if name in limits or name=="epmc" or name in src.get("preprints",{}) else "news")
                  and spec["label"] and spec["date"] and spec["weight"] > 0, "source policy")

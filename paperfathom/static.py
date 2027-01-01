@@ -145,6 +145,14 @@ def linkout(url, label):
     return a(external(url), label)
 
 
+def indicator_credit(row):
+    if "eurostat" not in row.get("sources",[]):
+        return ""
+    return ("<small>英文原始公告由欧盟统计局（Eurostat）在 Europa 发布，© European Union "+
+            e(row["published_at"][:4])+" · "+linkout("https://creativecommons.org/licenses/by/4.0/","CC BY 4.0")+
+            "。PaperFathom 独立编写双语摘要并负责中文表述。欧盟统计局不承担改写责任，原文为准。</small>")
+
+
 def title(row):
     return row.get("title_zh") or text(row["title"])
 
@@ -585,7 +593,7 @@ class Site:
                 body+="<p>"+e(x["news_level"]+" · "+x["nature"]+" · "+x["brief"])+"</p>"
             elif x.get("news_level")=="E0":
                 body+="<p>仅有题名线索，待补查</p>"
-            body += "<h2>事件时间线</h2>"
+            body += indicator_credit(x)+"<h2>事件时间线</h2>"
             for k in x.get("reports",[]):
                 r = self.rows[k]
                 body += "<p>"+e(r["date"])+" · "+linkout(r["url"],r["title"])+"</p>"
@@ -989,7 +997,7 @@ class Site:
                         body+="<h2>"+label+"</h2><p>"+e(text)+"</p>"
             body+="<h2>报道时间线</h2>"
             for item in reports:
-                body+='<p>'+e(item["published_at"])+" · "+self.item(item)+" · "+a(item["url"],"原文")+"</p>"
+                body+='<p>'+e(item["published_at"])+" · "+self.item(item)+" · "+a(item["url"],"原文")+"</p>"+indicator_credit(item)
             cited=list(dict.fromkeys(u for item in reports for u in item.get("attribution",{}).get("cited",[])))
             if cited:
                 body+="<h2>报道引用的论文与资源</h2>"+"".join("<p>"+linkout(u,u.split("//",1)[1])+"</p>" for u in cited)
