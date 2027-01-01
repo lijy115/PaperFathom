@@ -390,7 +390,7 @@ def select(rows, entries, task, day):
         if r["id"] in blocked:
             continue
         current(r)
-        if task=="library" and (r["kind"]!="paper" or not r.get("quality",{}).get("state") or not formal(r)
+        if task in ("library","details") and (r["kind"]!="paper" or not r.get("quality",{}).get("state") or not formal(r)
                                 or r.get("alerts") or r.get("status") in ("notice","withdrawn","retracted")):
             continue
         if task in ("new","daily") and r["kind"]=="paper" and r.get("quality",{}).get("state") in ("EXCLUDED","NOTICE"):
@@ -452,8 +452,6 @@ def select(rows, entries, task, day):
         pool.append((r,job))
     print("AI cache hits",hits,"eligible",len(pool))
     pool.sort(key=lambda t:(bool(t[0].get("focus")),t[0].get("date","")),reverse=True)
-    if task=="details" and any(r.get("signals") for r,_ in pool):
-        pool=[(r,j) for r,j in pool if r.get("signals") and r.get("level",0)>=2]
     if task in ("pilot","expand"):
         sample = []
         for pattern in ["world model","multimodal|vision.language","3d.*(medic|ct |mri)","medical|lesion",
@@ -467,6 +465,8 @@ def select(rows, entries, task, day):
         if task=="pilot":
             sample.sort(key=lambda t:t[0].get("material",{}).get("source")=="crossref",reverse=True)
         pool=sample+pool
+    elif task=="details":
+        pool.sort(key=lambda t:not (t[0].get("signals") and t[0].get("level",0)>=2))
     elif task=="daily":
         news = [t for t in pool if t[0]["kind"]=="news"]
         history = [t for t in pool if t[0].get("baseline")]
@@ -689,11 +689,27 @@ def run(stage,task,root=ROOT,credential=None):
             write_rows(db,rows)
             return
         if stage=="materials":
-            recover_material(rows,seconds=55 if task=="pilot" else 230)
-            if task in ("details","daily"):
-                from .collector import acl_materials, arxiv_materials
-                acl_materials(rows)
-                arxiv_materials(rows)
+            from .collector import material_checks, acl_materials, arxiv_materials
+            from .serials import exclusions
+            folder=root/"data"
+            checks=material_checks(folder)
+            health={}
+            for raw, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
+                for key,value in json.loads(raw).items():
+                    health.setdefault(key,value)
+            blocked=exclusions(rows)
+            eligible=[]
+            for r in rows:
+                r.pop("_licensed",None)
+                if r["kind"]=="paper" and r["id"] not in blocked:
+                    eligible.append(r)
+            try:
+                recover_material(eligible,seconds=55 if task=="pilot" else 230,checks=checks,health=health)
+                if task in ("details","daily"):
+                    acl_materials(eligible,checks)
+                    arxiv_materials(eligible,checks)
+            finally:
+                write_checked(folder/"material-checks.json",checks)
             for r in rows:
                 current(r)
                 r.setdefault("ai_state","ready")

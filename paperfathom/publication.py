@@ -215,7 +215,7 @@ def fetch(url):
         return json.loads(res.read(9_000_000))
 
 
-def lookup(rows,proofs,day,limit=24):
+def lookup(rows,proofs,day,limit=24,checks=None):
     """Rotate unresolved works. Every batch is bounded and keyed by DOI and title."""
     from datetime import date
     due=[]
@@ -233,22 +233,27 @@ def lookup(rows,proofs,day,limit=24):
     due.sort(key=lambda x:x["id"])
     offset=(date.fromisoformat(day).toordinal()*limit)%len(due)
     queue=(due[offset:]+due[:offset])[:limit]
+    from .collector import material_batch, material_failure
+    checks=checks if checks is not None else {}
+    state=None
     found=0
     for start in range(0,len(queue),8):
         batch=queue[start:start+8]
         args={"filter":",".join("doi:"+x["doi"] for x in batch),"rows":8}
         try:
+            state=material_batch(checks,"crossref",len(batch),state)
             records=fetch("https://api.crossref.org/works?"+urllib.parse.urlencode(args))["message"]["items"]
             for item in batch:
                 for record in records:
                     proof=receipt(item,record,day)
                     if proof:
                         proofs[item["id"]]=proof
+                        state["matched"]+=1
                         found+=1
                         break
         except (ValueError,KeyError,TypeError,IndexError,OSError) as exc:
             print("Crossref metadata deferred",type(exc).__name__)
-            if getattr(exc,"code",None)==429:
+            if material_failure(state,exc):
                 break
         time.sleep(3)
     print("Edition checks",len(queue),"matched",found)
@@ -398,7 +403,11 @@ def collect(root):
         if states:
             db.execute("INSERT INTO runs VALUES(?,?,?)",("preprints-"+stamp,stamp,json.dumps(states)))
         papers=[public_row(json.loads(v),rules) for v, in db.execute("SELECT payload FROM entries WHERE kind='paper'")]
-    lookup(papers,proofs,local(stamp))
+    from .collector import material_checks, material_blocked
+    checks=material_checks(folder)
+    if not material_blocked(checks,"crossref",history):
+        lookup(papers,proofs,local(stamp),checks=checks)
+        write_checked(folder/"material-checks.json",checks)
     write_checked(path,proofs)
 
 

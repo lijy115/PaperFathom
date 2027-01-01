@@ -895,6 +895,10 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False, checkpoint=False)
                 ids=set(health[key].get("identified",{}))
                 if ids:
                     health[key]["indexed_entries"]=sum(r["id"] in ids and formal(r) for r in rows)
+        from .collector import material_checks
+        receipts_by_host=material_checks(folder,prior_meta)
+        if receipts_by_host:
+            meta["material_checks"]=receipts_by_host
         missing=sampling(meta,prior_meta,folder,rules["sources"]["sources"])
         coverage(meta,reports,rules,missing)
         meta["tasks"]=tasks(health,old_tasks,rows,pulse,issues,rules["sources"]["sources"])

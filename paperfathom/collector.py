@@ -1077,6 +1077,84 @@ def pmc_permission(document,doi):
             and len(licenses)==1 and bool(grants) and all(open_by([url]) for url in grants))
 
 
+def material_checks(folder, meta=None):
+    """Keep supplementary request receipts separate from successful date-window scans."""
+    from .ai import read_checked
+    if meta is None:
+        path=folder/"public/coverage.json"
+        meta=json.loads(path.read_bytes())["meta"] if path.is_file() else {}
+    result={}
+    for group in (meta.get("material_checks",{}),read_checked(folder/"material-checks.json")):
+        for host,receipt in group.items():
+            if host not in ("crossref","epmc","datacite","acl","arxiv"):
+                raise ValueError("unknown material host")
+            stamp=datetime.fromisoformat(receipt["checked_at"])
+            if not stamp.tzinfo or set(receipt)-{"checked_at","batches","requested","matched","errors",
+                                                  "error","http","next_retry","last_id"}:
+                raise ValueError("invalid material receipt")
+            if any(type(receipt.get(k)) is not int or receipt[k]<0 for k in ("batches","requested","matched","errors")):
+                raise ValueError("invalid material counters")
+            if receipt.get("error") not in (None,"throttled","denied","network","timeout","dns","tls",
+                                             "parse","configuration","upstream","budget"):
+                raise ValueError("invalid material error")
+            if "http" in receipt and (type(receipt["http"]) is not int or not 100<=receipt["http"]<=599):
+                raise ValueError("invalid material response")
+            if receipt.get("last_id") and not re.fullmatch(r"paper-[a-f0-9]{24}",receipt["last_id"]):
+                raise ValueError("invalid material cursor")
+            if receipt.get("next_retry") and not datetime.fromisoformat(receipt["next_retry"]).tzinfo:
+                raise ValueError("invalid retry time")
+            if host not in result or stamp >= datetime.fromisoformat(result[host]["checked_at"]):
+                result[host]=receipt
+    return result
+
+
+def material_blocked(checks, host, health=None, now=None):
+    """Observe a shared host's cooldown without treating an old receipt as a poll."""
+    now=now or datetime.now(timezone.utc)
+    states=[checks.get(host,{})]
+    if health and host in ("crossref","epmc"):
+        origin=health.get(host,{})
+        if origin.get("retry_after") or set(origin.get("errors",{})) & {
+                "throttled","denied","upstream","timeout","network"}:
+            states.append(origin)
+    return any(r.get("next_retry") and now<datetime.fromisoformat(r["next_retry"]) for r in states)
+
+
+def material_batch(checks, host, count, earlier=None):
+    state=earlier if earlier is not None else dict(batches=0,requested=0,matched=0,errors=0)
+    state["batches"]+=1
+    state["requested"]+=count
+    state["checked_at"]=datetime.now(timezone.utc).isoformat(timespec="seconds")
+    checks[host]=state
+    return state
+
+
+def material_failure(state, exc):
+    """Stop only the affected host. Never export exception text or a query URL."""
+    state["errors"]+=1
+    state["error"]=category(exc)
+    delay=0
+    if isinstance(exc,HTTPError):
+        state["http"]=exc.code
+        delay=retry_seconds((exc.headers or {}).get("Retry-After","").strip())
+        if exc.code in (401,403,429,408) or exc.code>=500:
+            delay=max(delay,86400 if exc.code in (401,403) else 3600 if exc.code==429 else 600)
+    if state["errors"]>=3 and state["errors"]==state["batches"]:
+        delay=max(delay,600)
+    if delay:
+        state["next_retry"]=(datetime.now(timezone.utc)+timedelta(seconds=delay)).isoformat(timespec="seconds")
+        return True
+    return False
+
+
+def rotate_material(todo, checks, host, limit):
+    if material_blocked(checks,host):
+        return []
+    last=checks.get(host,{}).get("last_id")
+    start=next((i+1 for i,r in enumerate(todo) if last and r.get("id")==last),0)
+    return (todo[start:]+todo[:start])[:limit]
+
+
 def lookup(group, source):
     """Only exact public identifiers. Return a transient abstract and item-level rights."""
     def get(url, params):
@@ -1104,6 +1182,9 @@ def lookup(group, source):
                 try:
                     with urlopen("https://www.ebi.ac.uk/europepmc/webservices/rest/"+x["pmcid"]+"/fullTextXML",timeout=12) as f:
                         granted=pmc_permission(f.read(6_000_000),key)
+                except HTTPError as exc:
+                    if exc.code in (401,403,408,429) or exc.code>=500 or (exc.headers or {}).get("Retry-After"):
+                        raise
                 except (ET.ParseError,OSError,HTTPException,ValueError):
                     pass
             yield (key,x.get("title"),plaintext(x.get("abstractText")),granted,None)
@@ -1134,7 +1215,7 @@ def acl_origin(r):
     return None
 
 
-def acl_materials(rows):
+def acl_materials(rows, checks=None):
     """Match individual ACL papers to the Anthology grant, never to a third-party venue."""
     import hashlib
     from .classifier import normalized
@@ -1143,8 +1224,13 @@ def acl_materials(rows):
           r.get("ai",{}).get("basis")=="title" and r.get("level",0)>=2 and not r.get("alerts")
           and r.get("status") not in ("notice","retracted","withdrawn")
           and acl_origin(r)]
-    for r in todo[:8]:
+    checks=checks if checks is not None else {}
+    state=None
+    for r in rotate_material(todo,checks,"acl",8):
         time.sleep(2.1)
+        state=material_batch(checks,"acl",1,state)
+        if r.get("id"):
+            state["last_id"]=r["id"]
         try:
             url=acl_origin(r)
             req=Request(url,headers={"User-Agent":"PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
@@ -1164,18 +1250,18 @@ def acl_materials(rows):
                 continue
             inspect_text(body)
             r["_licensed"]=body
-            r["evidence"]="E1"
+            if r.get("evidence") not in ("E2","E3","E4"):
+                r["evidence"]="E1"
             r["material"]=dict(source="acl",checked=date.today().isoformat(),found=True,
                                title=hashlib.sha256(r["title"].encode()).hexdigest(),version=r.get("version"),
                                fingerprint=hashlib.sha256(body.encode()).hexdigest(),license="CC BY 4.0")
-        except HTTPError as err:
-            if err.code in (403,429):
+            state["matched"]+=1
+        except (ValueError,OSError,HTTPException) as exc:
+            if material_failure(state,exc):
                 break
-        except (ValueError,OSError,HTTPException):
-            continue
 
 
-def arxiv_materials(rows):
+def arxiv_materials(rows, checks=None):
     """Recheck the exact HTML version for prior version-bound CC BY receipts."""
     from . import deep
     import hashlib
@@ -1183,8 +1269,13 @@ def arxiv_materials(rows):
           and r.get("material",{}).get("source")=="arxiv" and r["material"].get("license")=="CC BY 4.0"
           and r.get("ai",{}).get("basis")=="title" and not r.get("alerts")
           and r.get("status") not in ("notice","retracted","withdrawn")]
-    for r in todo[:6]:
+    checks=checks if checks is not None else {}
+    state=None
+    for r in rotate_material(todo,checks,"arxiv",6):
         time.sleep(3.5)
+        state=material_batch(checks,"arxiv",1,state)
+        if r.get("id"):
+            state["last_id"]=r["id"]
         try:
             url=deep.url(r)
             req=Request(url,headers={"User-Agent":"PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
@@ -1203,11 +1294,10 @@ def arxiv_materials(rows):
             if (100<=len(body)<=7000 and hashlib.sha256(body.encode()).hexdigest()==r["material"]["fingerprint"]
                     and not contains_contact(body)):
                 r["_licensed"]=body
-        except HTTPError as err:
-            if err.code in (403,429):
+                state["matched"]+=1
+        except (ValueError,OSError,HTTPException) as exc:
+            if material_failure(state,exc):
                 break
-        except (OSError,ValueError,HTTPException):
-            continue
 
 
 def material_title(text):
@@ -1217,17 +1307,19 @@ def material_title(text):
     return re.sub(r"[\W_]","",value.casefold())
 
 
-def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
+def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=None, health=None):
     """Keep protected text out of exports. Store only attribution and checksums in public rows."""
     import hashlib
     from .pipeline import inspect_text
+    from .quality import formal
+    checks=checks if checks is not None else {}
     # Independent hosts share a wall-clock deadline, never parallel calls to the same host.
     if seconds>55 and fetch is lookup:
         from concurrent.futures import ThreadPoolExecutor
         groups = [[r for r in rows if bool(r.get("arxiv_id"))==arxiv] for arxiv in (True,False)]
         if all(groups):
             with ThreadPoolExecutor(max_workers=2) as pool:
-                futures=[pool.submit(recover_material,items,seconds,fetch,sleep) for items in groups]
+                futures=[pool.submit(recover_material,items,seconds,fetch,sleep,checks,health) for items in groups]
                 for future in futures:
                     future.result()
             return
@@ -1235,7 +1327,10 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
     today = date.today()
     pending, found, permits = {}, {}, set()
     for r in rows:
-        if r["kind"]!="paper" or r.get("status")=="notice":
+        if r["kind"]!="paper":
+            continue
+        r.pop("_licensed",None)
+        if r.get("alerts") or r.get("status") in ("notice","retracted","withdrawn") or r.get("publisher_rule"):
             continue
         old = r.get("material",{})
         if old.get("version")==r.get("version") and old.get("title")==hashlib.sha256(r["title"].encode()).hexdigest():
@@ -1244,12 +1339,10 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                 continue
             if (old.get("found") or old.get("source")=="unavailable") and not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") and not (r.get("level",0)>=2 and r.get("ai",{}).get("basis")=="title") else 2)).isoformat():
                 continue
-        if old.get("source")=="arxiv" and old.get("license") and old.get("version")==r.get("version") and old.get("title")==hashlib.sha256(r["title"].encode()).hexdigest():
-            r.pop("_licensed",None)
-            continue
+            if old.get("source") in ("acl","arxiv") and old.get("license"):
+                continue
         k = (r.get("arxiv_id") or r.get("doi") or "").lower()
         if k and re.fullmatch(r"[\w./();:+-]+",k):
-            r.pop("_licensed",None)
             pending[k] = r
     errors = 0
     checked = set()
@@ -1257,7 +1350,12 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
     for source in ("crossref","datacite","epmc") if seconds<=55 else ("datacite","crossref","epmc"):
         keys = [k for k,r in pending.items() if bool(r.get("arxiv_id"))==(source=="datacite")
                 and (source!="epmc" or k not in found or k not in permits)]
-        keys.sort(key=lambda k:(not pending[k].get("material",{}).get("license"),pending[k].get("material",{}).get("checked",""), k))
+        if material_blocked(checks,source,health):
+            continue
+        # Prioritize admitted work and confirmed grants, then rotate older checks first.
+        keys.sort(key=lambda k:(not formal(pending[k]),not pending[k].get("material",{}).get("license"),
+                                pending[k].get("material",{}).get("checked",""),k))
+        state=None
         size = 8 if source=="datacite" else 16
         if seconds<=55 and source=="crossref":
             keys=[k for k in keys if pending[k].get("material",{}).get("license")]
@@ -1265,8 +1363,11 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
         for i in range(0,len(keys),size):
             if time.monotonic()-begin>deadline:
                 break
-            sleep(.6)
+            sleep(1.05 if source=="crossref" else .65)
+            if time.monotonic()-begin>deadline:
+                break
             batch = keys[i:i+size]
+            state=material_batch(checks,source,len(batch),state)
             try:
                 for key,title,abstract,allowed,version in fetch(batch,source):
                     label=material_title(title)
@@ -1275,6 +1376,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                     r = pending[key]
                     if version and r.get("version") and str(version).lstrip("v")!=r["version"].lstrip("v"):
                         continue
+                    state["matched"]+=1
                     if allowed or source in ("crossref","datacite"):
                         rights_checked.add(key)
                     if abstract and len(abstract)>70 and (allowed or key not in found):
@@ -1284,8 +1386,10 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                             permits.add(key)
                 if source=='epmc':
                     checked.update(batch)
-            except (OSError,ValueError,TypeError,KeyError,IndexError,HTTPException):
+            except (OSError,ValueError,TypeError,KeyError,IndexError,HTTPException) as exc:
                 errors += 1
+                if material_failure(state,exc):
+                    break
     for key,r in pending.items():
         src,body = found.get(key,(None,None))
         if not body and r.get("ai",{}).get("abstract_zh"):
@@ -1318,7 +1422,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
                              title=hashlib.sha256(r["title"].encode()).hexdigest(),version=r.get("version"),
                              fingerprint=hashlib.sha256(body.encode()).hexdigest() if body else None,
                              license="CC BY 4.0" if allow else None)
-        if body:
+        if body and r.get("evidence") not in ("E2","E3","E4"):
             r["evidence"]="E1"
     print("Material checks",len(pending),"matched",len(found),"licensed",
           sum(bool(x.get("_licensed")) for x in rows),"source exceptions",errors)

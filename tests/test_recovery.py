@@ -41,6 +41,114 @@ class Replies:
 
 
 class Retrieval(unittest.TestCase):
+    def test_material_order_and_host_specific_retry_survive_next_runner(self):
+        rows=[dict(kind="paper",id="paper-"+format(i,"024x"),title="Vision "+str(i),
+                   authors=["Author"],doi="10.9999/"+str(i).zfill(3),
+                   quality={"state":"INDEXED" if i>=25 else "REVIEW"}) for i in range(48)]
+        rows[-1].update(status="retracted",_licensed="No longer eligible.")
+        rows[-2]["alerts"]=["withdrawal"]
+        calls=[]
+        checks={}
+        waits=[]
+        def fetch(keys,origin):
+            calls.append((origin,list(keys)))
+            if origin=="crossref":
+                raise HTTPError("https://example.org/",429,"rate limited",{"Retry-After":"10000"},None)
+            for key in keys:
+                yield key,"Vision "+str(int(key.split("/")[-1])),"Independent secondary abstract. "*5,False,None
+        start=datetime.now(timezone.utc)
+        collector.recover_material(rows,fetch=fetch,sleep=waits.append,checks=checks)
+        self.assertEqual([a for a,b in calls],["crossref","epmc","epmc","epmc"])
+        self.assertEqual(calls[0][1],[r["doi"] for r in rows[25:41]])
+        self.assertGreaterEqual(waits[0],1)
+        self.assertEqual(checks["crossref"]["batches"],1)
+        self.assertEqual(checks["crossref"]["http"],429)
+        self.assertGreaterEqual(datetime.fromisoformat(checks["crossref"]["next_retry"]),start+timedelta(seconds=9999))
+        self.assertEqual(checks["epmc"]["matched"],46)
+        self.assertNotIn("_licensed",rows[-1])
+        self.assertFalse(any("_licensed" in r for r in rows))
+        self.assertNotIn("material",rows[-2])
+        with tempfile.TemporaryDirectory() as folder:
+            folder=Path(folder)
+            ai.write_checked(folder/"material-checks.json",checks)
+            saved=collector.material_checks(folder)
+            self.assertEqual(checks,saved)
+            with tempfile.TemporaryDirectory() as other:
+                second=collector.material_checks(Path(other),{"material_checks":saved})
+            calls.clear()
+            collector.recover_material([dict(kind="paper",doi="10.9999/050",title="Vision 50")],
+                                       fetch=fetch,sleep=lambda d:None,checks=second)
+            self.assertEqual([a for a,b in calls],["epmc"])
+            self.assertFalse(collector.material_blocked(second,"crossref",now=start+timedelta(hours=4)))
+            self.assertNotIn("https:",json.dumps(second))
+
+    def test_material_empty_and_failed_batches_preserve_grants_and_do_not_fake_checks(self):
+        import hashlib
+        title="Vision model"
+        receipt=dict(license="CC BY 4.0",found=True,title=hashlib.sha256(title.encode()).hexdigest(),
+                     fingerprint="a"*64,source="crossref",version=None)
+        rows=[dict(kind="paper",doi="10.9999/01",title=title,material=dict(receipt)),
+              dict(kind="paper",doi="10.9999/02",title="Different title")]
+        checks={}
+        def fetch(keys,origin):
+            raise HTTPError("https://example.org/",403 if origin=="crossref" else 503,"blocked",{},None)
+        collector.recover_material(rows,fetch=fetch,sleep=lambda d:None,checks=checks)
+        self.assertEqual(rows[0]["material"],receipt)
+        self.assertNotIn("_licensed",rows[0])
+        self.assertNotIn("material",rows[1])
+        self.assertEqual(checks["crossref"]["error"],"denied")
+        self.assertEqual(checks["epmc"]["error"],"upstream")
+        self.assertTrue(all(collector.material_blocked(checks,key) for key in checks))
+
+    def test_material_cooldown_does_not_block_unrelated_apis(self):
+        later=(NOW+timedelta(hours=2)).isoformat()
+        history={"crossref":{"next_retry":later,"errors":{"throttled":1}}}
+        self.assertTrue(collector.material_blocked({},"crossref",history,NOW))
+        self.assertFalse(collector.material_blocked({},"epmc",history,NOW))
+        self.assertFalse(collector.material_blocked({},"crossref",history,NOW+timedelta(hours=2)))
+        checks={"acl":{"last_id":"two"}}
+        rows=[{"id":k} for k in ("one","two","three")]
+        self.assertEqual(collector.rotate_material(rows,checks,"acl",2),[rows[2],rows[0]])
+
+    def test_epmc_xml_throttle_propagates_to_the_host(self):
+        from io import BytesIO
+        key="10.9999/1"
+        item={"doi":key,"pmcid":"PMC123","license":"cc by","title":"Vision"}
+        page=BytesIO(json.dumps({"resultList":{"result":[item]}}).encode())
+        err=HTTPError("https://example.org/",429,"slow down",{"Retry-After":"45"},None)
+        with patch.object(collector,"urlopen",side_effect=[page,err]) as call:
+            with self.assertRaises(HTTPError):
+                list(collector.lookup([key],"epmc"))
+        self.assertEqual(call.call_count,2)
+
+    def test_edition_batch_stops_at_first_upstream_error(self):
+        papers=[dict(id=str(i),doi=f"10.9999/{i}",title=f"Vision {i}") for i in range(24)]
+        checks={}
+        err=HTTPError("https://example.org/",500,"upstream",{},None)
+        with patch.object(publication,"fetch",side_effect=err) as call:
+            publication.lookup(papers,{},str(DAY),checks=checks)
+        self.assertEqual(call.call_count,1)
+        self.assertEqual(checks["crossref"]["http"],500)
+        self.assertTrue(collector.material_blocked(checks,"crossref"))
+
+    def test_admitted_licensed_papers_use_remaining_capacity_without_downgrading_evidence(self):
+        history=[dict(task=k,accepted=40,open=0,history=0,day="2026-12-27",amount=0,pilot=0)
+                 for k in ("pilot","expand")]
+        rows=[dict(id=f"paper-{i:024x}",title="Vision evaluation "+str(i),kind="paper",level=2,
+                   doi=f"10.9999/{i}",authors=["Researcher"],quality={"state":state},evidence="E2")
+              for i,state in enumerate(("INDEXED","FEATURED","REVIEW","EXCLUDED"))]
+        rows[1]["signals"]={"key":ai.source_key(rows[1])}
+        def fetch(keys,origin):
+            for key in keys:
+                yield key,rows[int(key.split("/")[-1])]["title"],"Visual generalization is evaluated on two independent datasets. "*2,True,None
+        collector.recover_material(rows,fetch=fetch,sleep=lambda d:None)
+        self.assertTrue(all(r["evidence"]=="E2" for r in rows))
+        jobs=ai.select(rows,history,"details","2026-12-27")
+        self.assertEqual([r["id"] for r,j in jobs],[rows[1]["id"],rows[0]["id"]])
+        self.assertTrue(all(j["full"] for r,j in jobs))
+        rows[0]["_licensed"]+="corrupted"
+        self.assertEqual(len(ai.select(rows,history,"details","2026-12-27")),1)
+
     def test_material_titles_preserve_words_and_indices(self):
         for label,source,expected in (
                 ("S2D network","S&lt;sup&gt;2&lt;/sup&gt;D network",True),
