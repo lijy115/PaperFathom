@@ -14,7 +14,7 @@ from paperfathom.classifier import ROOT
 from paperfathom.digest import BASE, feed
 from paperfathom.pipeline import run
 from paperfathom.publisher import publish, read_archive, encode, views
-from paperfathom.static import (aliases, citation, external, inventory, jsdata, stage,
+from paperfathom.static import (aliases, checked_sizes, citation, external, inventory, jsdata, stage,
                                 permitted, public_base, resources, route, sitemap)
 from test_pipeline import fixture
 
@@ -33,6 +33,29 @@ class Static(unittest.TestCase):
         run(root=self.root,fetch=fixture)
         publish(self.root,True)
         return read_archive(self.root/"data/public")
+
+    def test_staged_recheck_preserves_sizes_order_and_coverage(self):
+        files = {f"{n:03d}.html":("字"*n).encode() for n in range(260,-1,-1)}
+        for name,data in files.items():
+            (self.root/name).write_bytes(data)
+        expected = [(name,len(files[name])) for name in sorted(files)]
+        for parallel in (False,True):
+            self.assertEqual(list(checked_sizes(self.root,files,parallel=parallel).items()),expected)
+
+    def test_parallel_recheck_aborts_on_failed_or_missing_content(self):
+        first = self.root/"first.html"
+        first.write_bytes(b"\xff")
+        names = {"first.html","missing.html"}
+        for parallel in (False,True):
+            with self.assertRaises(UnicodeDecodeError):
+                checked_sizes(self.root,names,parallel=parallel)
+        first.write_bytes(b"ok")
+        with self.assertRaises(FileNotFoundError):
+            checked_sizes(self.root,names,parallel=True)
+        with patch("paperfathom.static.inspect_file",side_effect=ValueError("credential")) as guard:
+            with self.assertRaisesRegex(ValueError,"credential"):
+                checked_sizes(self.root,["first.html"],parallel=True)
+            guard.assert_called_once_with("site/first.html",b"ok")
 
     def test_papers_entry_and_permanent_tabs(self):
         self.prepare()

@@ -1,5 +1,6 @@
 """Static public documents. Only the validated projection enters this module."""
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from hashlib import sha256
 from html import escape, unescape
@@ -1014,11 +1015,7 @@ class Site:
             raise ValueError("missing internal link "+str(sorted(self.targets-self.files)[:2]))
         if inventory(self.dest)!=self.files:
             raise ValueError("site manifest mismatch")
-        sizes = {}
-        for name in sorted(self.files):
-            raw = (self.dest/name).read_bytes()
-            sizes[name] = len(raw)
-            inspect_file("site/"+name,raw)
+        sizes = checked_sizes(self.dest,self.files,parallel=os.name=="nt" and len(self.files)>=256)
         total = sum(sizes.values())
         if total >= 1_000_000_000:
             raise ValueError("published site size limit")
@@ -1029,6 +1026,24 @@ class Site:
                     issues=len(self.issues),urls=len(self.urls),sitemaps=sum(k.startswith("sitemap") for k in sizes),
                     bytes=total,average_html=sum(html)//len(html),max_html=max(html),
                     home=sum(sizes[k] for k in ("index.html","style.css","app.js","preferences.js","mark.svg","start.json")))
+
+
+def checked_sizes(root, names, *, parallel=False):
+    """Read back every staged byte. Bound outstanding reads and report errors in manifest order."""
+    def verify(name):
+        raw = (root/name).read_bytes()
+        inspect_file("site/"+name,raw)
+        return name,len(raw)
+
+    ordered = sorted(names)
+    if not parallel:
+        return dict(map(verify,ordered))
+    sizes = {}
+    # The first read of newly written files can stall on Windows. No shared writes.
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for start in range(0,len(ordered),128):
+            sizes.update(pool.map(verify,ordered[start:start+128]))
+    return sizes
 
 
 def permitted(name):
