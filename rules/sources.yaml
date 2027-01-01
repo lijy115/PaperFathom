@@ -5,8 +5,8 @@
   },
   "version":"2.10",
   "preprint_pages":16,
-  "lanes":{"fresh":[24,220],"recent":[24,230],"history":[20,190],"conference":[24,240],"journal":[20,180],"trouble":[12,150]},
-  "crossref_walk":{"rows":350,"venue_rows":500,"pages":3,"retry_pages":10,"split":true,"partition_after":4200,"slice_rows":500,"slice_pages":7,"slices_per_run":3,"dense_rows":950,"dense_pages":24},
+  "lanes":{"fresh":[24,220],"recent":[24,230],"recent_only":[60,480],"history":[20,190],"conference":[24,240],"journal":[20,180],"trouble":[12,150]},
+  "crossref_walk":{"rows":350,"retry_rows":650,"venue_rows":500,"pages":3,"retry_pages":10,"split":true,"partition_after":4200,"slice_rows":500,"slice_pages":7,"slices_per_run":3,"dense_rows":950,"dense_pages":24},
   "verified_containers":{
     "2025":{
       "Medical Image Computing and Computer Assisted Intervention":"Medical Image Computing and Computer Assisted Intervention – MICCAI 2025"
@@ -89,8 +89,8 @@
   "sources": {
     "arxiv":{"kind":"paper","label":"arXiv","url":"https://export.arxiv.org/api/query","delay":3.5,"daily_retries":2,"batch_size":100,"timeout":32,"date":"submittedDate UTC","weight":1},
     "crossref":{"kind":"paper","label":"Crossref","url":"https://api.crossref.org/works","delay":2.5,"batch_size":350,"date":"pub-date","weight":1},
-    "pubmed":{"kind":"paper","label":"PubMed","url":"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/","delay":0.6,"date":"pdat","weight":1},
-    "hf":{"kind":"paper","label":"Hugging Face Daily Papers","url":"https://huggingface.co/api/daily_papers","delay":1.2,"date":"daily listing date","weight":1},
+    "pubmed":{"kind":"paper","label":"PubMed","url":"https://eutils.ncbi.nlm.nih.gov/entrez/eutils/","delay":0.6,"resume_size":100,"resume_pages":4,"date":"pdat","weight":1},
+    "hf":{"kind":"paper","label":"Hugging Face Daily Papers","url":"https://huggingface.co/api/daily_papers","delay":1.2,"resume_pages":4,"date":"daily listing date","weight":1},
     "msr":{"kind":"news","label":"Microsoft Research","url":"https://www.microsoft.com/en-us/research/feed/","delay":2,"date":"pubDate UTC","weight":1,"timeout":10,"retries":1,"homepage":"https://www.microsoft.com/","source_type":"research","org":"Microsoft","language":"en","category":"科研前沿","priority":2,"enabled":true},
     "hf_blog":{"kind":"news","label":"Hugging Face Blog","url":"https://huggingface.co/blog/feed.xml","delay":2,"date":"pubDate UTC","weight":1,"timeout":10,"retries":1,"homepage":"https://huggingface.co/","source_type":"opensource","org":"Hugging Face","language":"en","category":"开源与开发","priority":2,"enabled":true}
   },

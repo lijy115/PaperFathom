@@ -210,11 +210,15 @@ def resume(client, name, policy, queries, end):
     result=[]
     spent={}
     limits=policy.get("lanes",{}) if name=="crossref" else {}
-    for lane,(label,q,lo,hi,cursor,retry) in fair_windows(jobs,prior.get("queue",[]),end,now):
+    scheduled=list(fair_windows(jobs,prior.get("queue",[]),end,now))
+    recent_only=limits.get("recent_only") if scheduled and all(k=="recent" for k,_ in scheduled) else None
+    for lane,(label,q,lo,hi,cursor,retry) in scheduled:
         if len(result)>=policy["catchup_budget"] or client and name in client.blocked:
             break
         count,seconds=spent.get(lane,(0,0))
-        bound=limits.get(lane)
+        # Use the dedicated recent-only allowance only when no other lane is due.
+        # The client still enforces the original source request and clock limits.
+        bound=recent_only or limits.get(lane)
         if bound and (count>=bound[0] or seconds>=bound[1]):
             continue
         tick=time.monotonic()

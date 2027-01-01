@@ -782,6 +782,8 @@ def crossref_walk(client, query, start, end, audit, append, *, created=None):
     params,filters=crossref_query(client,query,start,end)
     config=client.policy.get("crossref_walk",{})
     size=config.get("venue_rows" if query.startswith("CONF ") else "rows",client.policy["page_size"])
+    if audit["resume"] and not query.startswith("CONF "):
+        size=config.get("retry_rows",size)
     pages=config.get("retry_pages" if audit["resume"] else "pages",client.policy["pages"])
     if created:
         # Inclusive UTC creation dates subdivide a single publication day without
@@ -1037,6 +1039,11 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
             rows.append(item)
     previous = len(client.calls)
     page_size = client.policy["page_size"]
+    pages = client.policy.get("pages",1)
+    if resume and name in ("hf","pubmed"):
+        pages=spec.get("resume_pages",pages)
+        if name=="pubmed":
+            page_size=spec.get("resume_size",page_size)
     try:
         if spec["kind"] == "news":
             if spec.get("window"):
@@ -1103,16 +1110,35 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
         elif name == "hf":
             for i in range((end-start).days+1):
                 day = end - timedelta(days=i)
-                for p in range(offset//50, offset//50 + client.policy["pages"]):
+                seen=set()
+                for p in range(offset//50, offset//50 + pages):
                     batch = list(parse_hf(client.get(name, dict(date=str(day), p=p, limit=50))))
+                    ids={item["arxiv_id"] for item in batch}
+                    if seen.intersection(ids) or (resume and len(ids)!=len(batch)):
+                        audit.update(error="repeated_page",limited=True)
+                        audit["warnings"].append("overlapping daily pages")
+                        break
+                    seen.update(ids)
                     append(batch, p+1)
                     if len(batch) < 50:
                         break
                 else:
                     audit["limited"] = True
         else:
-            for p in range(client.policy["pages"]):
+            seen=set()
+            for p in range(pages):
                 batch, total = paper_page(client, name, query, start, end, page_size, offset+p*page_size)
+                if name=="pubmed" and resume:
+                    ids={item["pmid"] for item in batch}
+                    if len(ids)!=len(batch) or seen.intersection(ids):
+                        audit.update(error="repeated_page",limited=True)
+                        audit["warnings"].append("overlapping PubMed pages")
+                        break
+                    if (p and total!=audit["total"]) or offset+len(rows)+len(batch)>total:
+                        audit.update(error="total_changed",limited=True)
+                        audit["warnings"].append("PubMed count changed")
+                        break
+                    seen.update(ids)
                 append(batch, offset//page_size+p+1)
                 audit["total"] = total
                 if offset + len(rows) >= total:
@@ -1120,7 +1146,7 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                 if len(batch) < page_size:
                     audit["warnings"].append("short page")
                     break
-            audit["limited"] = offset + len(rows) < total
+            audit["limited"] = audit["limited"] or offset + len(rows) < total
     except (BudgetError, OSError, ValueError, TypeError, IndexError, KeyError, AttributeError,
             HTTPException, ET.ParseError) as exc:
         if isinstance(exc,HTTPError) and exc.code==304 and spec["kind"]=="news" and name!="ustreasury":

@@ -119,6 +119,9 @@ def remember(db, meta):
         if (a.get("query") or a["source"]=="hf") and (a["limited"] or a["status"] != "ok"):
             start, end = a["start"], a["end"]
             offset = a.get("offset", 0) + (a["returned"] if a["status"]=="ok" else 0)
+            if a["source"] in ("pubmed","hf") and a.get("error") in ("total_changed","repeated_page"):
+                # Replay an unstable list from its dated boundary without closing the checkpoint.
+                offset=0
             if a.get("walk")=="cursor":
                 offset=max(a.get("offset",0),a.get("position",0))
             if start != end and a["limited"]:

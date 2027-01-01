@@ -282,6 +282,82 @@ class Retrieval(unittest.TestCase):
                 [(_,_,audit)]=health.resume(collector.Client(policy),source,policy,[("Vision","vision")],end)
                 self.assertEqual((audit["start"],audit["end"]),(str(last+timedelta(days=1)),str(end)))
 
+    def test_only_recent_windows_can_use_their_spare_capacity(self):
+        today=str(DAY)
+        earlier=str(DAY-timedelta(days=14))
+        for mixed,cap,want in [(True,84,24),(False,84,60),(False,30,30)]:
+            schedule=load_rules()["sources"]
+            catchup={("crossref","Vision"):[[today,today,0]]}
+            if mixed:
+                catchup[("crossref","Language")]=[[earlier,earlier,0]]
+            schedule.update(catchup=catchup,supplement={"crossref":"retry"},request_budget=cap,time_budget=113)
+            client=collector.Client(schedule)
+            before=copy.deepcopy(client.policy)
+            limits={}
+            def fetch(c,name,left,right,*args):
+                limits[str(left)]=[c.policy["request_budget"],c.policy["time_budget"]]
+                return [],dict(calls=[])
+            with patch.object(collector,"collect",side_effect=fetch):
+                health.resume(client,"crossref",schedule,[("Vision","vision"),("Language","language")],DAY)
+            self.assertEqual(limits[today],[want,113])
+            self.assertEqual(client.policy,before)
+            if mixed:
+                self.assertEqual(limits[earlier],[20,113])
+
+    def test_crossref_resume_changes_page_size_but_requires_a_terminal_page(self):
+        for resume,size in [(False,350),(True,650)]:
+            c=Replies(page(1,"1"))
+            c.policy["crossref_walk"]=load_rules()["sources"]["crossref_walk"]
+            rows,a=collector.collect(c,"crossref",DAY,DAY,"vision",0,resume)
+            self.assertEqual(c.calls[0]["query"]["rows"],size)
+            self.assertEqual((len(rows),a["position"],a["terminal"]),(1,1,"short"))
+
+    def test_pubmed_recovery_uses_saved_offset_and_rejects_unstable_results(self):
+        def batch(i,n):
+            return [dict(title="Paper",pmid=str(j),url="https://example.org/"+str(j)) for j in range(i,i+n)]
+        for reason in ("complete","total_changed","repeated_page"):
+            c=Replies()
+            c.policy.update(sources=load_rules()["sources"]["sources"],pages=1,page_size=24)
+            starts=[]
+            def lookup(client,name,query,start,end,n,offset):
+                client.calls.append(dict(at=STAMP,query={"retstart":offset,"retmax":n}))
+                starts.append((n,offset))
+                if len(starts)==1:
+                    return batch(offset,n),134
+                return batch(123 if reason=="repeated_page" else offset,10),135 if reason=="total_changed" else 134
+            with patch.object(collector,"paper_page",side_effect=lookup):
+                rows,a=collector.collect(c,"pubmed",DAY,DAY,"vision",24,True)
+            self.assertEqual(starts,[(100,24),(100,124)])
+            self.assertEqual(len(rows),110 if reason=="complete" else 100)
+            self.assertEqual(a.get("error","complete"),reason)
+            self.assertEqual(a["limited"],reason!="complete")
+            if reason!="complete":
+                with closing(catalog.connect(":memory:")) as db:
+                    a.update(topic="Vision")
+                    tracker.remember(db,dict(batch="1",collected_at=STAMP,health={},audits=[dict(a,
+                                     resume=False,status="ok",returned=24,offset=0,error=None)]))
+                    tracker.remember(db,dict(batch="2",collected_at=STAMP,health={},audits=[a]))
+                    self.assertEqual(tracker.pending(db)[("pubmed","Vision")],[[str(DAY),str(DAY),0]])
+        c=Replies()
+        c.policy.update(sources=load_rules()["sources"]["sources"],pages=1,page_size=24)
+        with patch.object(collector,"paper_page",return_value=(batch(0,24),25)) as lookup:
+            rows,a=collector.collect(c,"pubmed",DAY,DAY,"vision")
+            self.assertEqual(lookup.call_count,1)
+            self.assertEqual(len(rows),24)
+            self.assertTrue(a["limited"])
+
+    def test_hf_resumes_from_page_two_and_requires_distinct_ids(self):
+        def listing(start,count):
+            return json.dumps([{"paper":{"title":"Paper","id":"2612."+str(i).zfill(5)}} for i in range(start,start+count)])
+        for repeated in (False,True):
+            c=Replies(listing(50,50),listing(98 if repeated else 100,3))
+            c.policy.update(sources=load_rules()["sources"]["sources"],pages=1)
+            rows,a=collector.collect(c,"hf",DAY,DAY,None,50,True)
+            self.assertEqual([x["query"]["p"] for x in c.calls],[1,2])
+            self.assertEqual(len(rows),50 if repeated else 53)
+            self.assertEqual(a["limited"],repeated)
+            if repeated:self.assertEqual(a["error"],"repeated_page")
+
     def test_count_at_full_page_needs_terminal_probe(self):
         rows,a,c=self.check(page(4,"1","2"),page(4,"3","4"),page(4),offset=120)
         self.assertEqual((len(rows),a["terminal"],a["pages"],a["limited"]),(4,"empty",3,False))
