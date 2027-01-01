@@ -405,7 +405,12 @@ def prepare_feeds(policy, db, now, light=False):
     sources = policy["sources"]
     wanted = {name for name, spec in sources.items() if spec["kind"] == "news"}
     history = {}
+    paused=set()
     if wanted and db is not None:
+        from .bulletin import publisher_pauses
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entries'").fetchone():
+            payloads=db.execute("SELECT payload FROM entries WHERE kind='news' AND instr(payload,'origin_retry')")
+            paused=publisher_pauses((json.loads(value) for value, in payloads),now)
         for payload, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
             for name, state in json.loads(payload).items():
                 if name in wanted:
@@ -418,7 +423,8 @@ def prepare_feeds(policy, db, now, light=False):
         if old.get("feed_url", spec["url"]) != spec["url"]:
             old = {}
         retry = old.get("next_retry")
-        if (not spec.get("enabled", True) or (light and spec.get("priority", 2) != 1)
+        if (urlsplit(spec["url"]).hostname in paused or not spec.get("enabled", True)
+                or (light and spec.get("priority", 2) != 1)
                 or (retry and datetime.fromisoformat(retry) > now)):
             del sources[name]
             continue

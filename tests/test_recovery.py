@@ -765,6 +765,66 @@ class Wire(unittest.TestCase):
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/other/"))
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/earth/../other/"))
 
+    def test_publisher_pause_survives_restore_without_inventing_article_requests(self):
+        until=NOW+timedelta(days=2)
+        for policy,status in [(False,429),(False,503),(True,429),(True,503)]:
+            a=dict(self.row)
+            b=dict(self.row,id="news-"+"b"*24,url=self.fed+"-followup")
+            hits=[]
+            def read(url,size):
+                hits.append(url)
+                if not policy and url.endswith("/robots.txt"):
+                    return "User-agent: *\nAllow: /"
+                raise HTTPError(url,status,"",{"Retry-After":"172800"},None)
+            with patch.object(bulletin.time,"sleep"),patch.object(ai,"now",return_value=STAMP):
+                bulletin.acquire([a,b],self.source,read=read)
+            self.assertEqual(len(hits),1 if policy else 2)
+            self.assertEqual(a["check"]["result"],("robots_" if policy else "")+"http_"+str(status))
+            self.assertGreaterEqual(news.instant(a["check"]["retry"]),until)
+            self.assertGreaterEqual(news.instant(a["check"]["origin_retry"]),until)
+            self.assertNotIn("check",b)
+            bulletin.metadata(a)
+            cloned=json.loads(json.dumps(a))
+            denied=unittest.mock.Mock(side_effect=AssertionError("no metadata requests during backoff"))
+            with patch.object(ai,"now",return_value=(NOW+timedelta(hours=25)).isoformat()):
+                bulletin.acquire([cloned,b],self.source,read=denied)
+                # A feed excerpt can be processed without requesting the website.
+                cloned["abstract"]=self.text
+                bulletin.acquire([cloned,b],self.source,read=denied)
+            denied.assert_not_called()
+            self.assertIn("_excerpt",cloned)
+            self.assertEqual(cloned["check"]["origin_retry"],a["check"]["origin_retry"])
+            self.assertEqual(cloned["check"]["result"],"material")
+            bulletin.metadata(cloned)
+            with tempfile.TemporaryDirectory() as tmp,closing(catalog.connect(Path(tmp)/"snapshot.sqlite3")) as db:
+                db.execute("insert into entries values(?,?,?,?,?)",(cloned["id"],"news",STAMP,STAMP,json.dumps(cloned)))
+                for delta,wanted in [(25,{"peer"}),(49,{"peer","fedwire"})]:
+                    feeds=dict(sources={"fedwire":dict(self.source["fedwire"],kind="news"),
+                                        "peer":dict(kind="news",url="https://example.org/feed")},feed_days=7)
+                    collector.prepare_feeds(feeds,db,NOW+timedelta(hours=delta))
+                    self.assertEqual(set(feeds["sources"]),wanted)
+
+    def test_publisher_robots_response_is_complete_and_decodable(self):
+        import gzip
+        from email.message import Message
+        body=b"User-agent: *\nDisallow: /sensitive"
+        for payload,mime,block,allowed in [(gzip.compress(body),"text/plain",False,True),
+                                           (gzip.compress(body)[:-6],"text/plain",False,False),
+                                           (body,"application/json",False,False),
+                                           (b"x"*131073,"text/plain",False,False),
+                                           (b"\xff\xfa","text/plain",False,False),
+                                           (body,"text/plain",True,False)]:
+            with patch.object(bulletin,"build_opener") as opener:
+                response=opener.return_value.open.return_value.__enter__.return_value
+                response.headers=Message()
+                response.headers["Content-Type"]=mime
+                if block:
+                    response.headers["X-Robots-Tag"]="noai"
+                response.read.side_effect=lambda size:payload[:size]
+                rules,reason=bulletin.robot_rules("example.org",bulletin.read_public)
+                self.assertEqual(reason,"" if allowed else "robots_unavailable")
+                self.assertFalse(rules.can_fetch("PaperFathom","https://example.org/sensitive"))
+
     def test_publisher_receipts_compare_instants_across_offsets(self):
         rows=[]
         for suffix,at,retry in [

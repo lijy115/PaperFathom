@@ -100,14 +100,36 @@ class Direct(HTTPRedirectHandler):
 
 
 def read_public(url, size):
-    req=Request(url,headers={"User-Agent":"PaperFathom/2.4 (+https://lijy115.github.io/PaperFathom/)",
-                             "Accept":"text/html,text/plain"})
+    from .collector import decode_body
+    req=Request(url,headers={"User-Agent":"PaperFathom/2.6 (+https://lijy115.github.io/PaperFathom/)",
+                             "Accept":"text/html,text/plain","Accept-Encoding":"identity"})
+    policy=urlsplit(url).path=="/robots.txt"
     with build_opener(Direct).open(req,timeout=7) as response:
-        if response.headers.get_content_type() not in ("text/plain","text/html","application/xhtml+xml"):
+        if (response.headers.get_content_type() not in ("text/plain","text/html","application/xhtml+xml")
+                or re.search(r"noai|noindex|nosnippet",response.headers.get("X-Robots-Tag",""),re.I)):
+            if policy:
+                raise ValueError("unreadable publisher policy")
             return ""
-        if re.search(r"noai|noindex|nosnippet",response.headers.get("X-Robots-Tag",""),re.I):
-            return ""
-        return response.read(size).decode("utf8","replace")
+        encoding=response.headers.get("Content-Encoding","identity").lower()
+        raw=response.read(size+1 if policy else size)
+        if encoding not in ("identity","gzip") or encoding=="gzip" and not raw.startswith(b"\x1f\x8b"):
+            raise ValueError("unsupported publisher encoding")
+        # Never treat a truncated, compressed or undecodable policy as an empty allow list.
+        if policy or raw.startswith(b"\x1f\x8b"):
+            raw=decode_body(raw,size)
+        return raw.decode("utf-8-sig","strict" if policy else "replace")
+
+
+def publisher_delay(exc):
+    from .collector import retry_seconds
+    wait=retry_seconds((exc.headers or {}).get("Retry-After","").strip())
+    return max(wait,3600 if exc.code==429 else 900 if exc.code==503 else 0)
+
+
+def publisher_pauses(rows,now):
+    """Only a server hold spans the origin. Per-article failures stay local."""
+    return {urlsplit(row["url"]).hostname for row in rows
+            if row.get("check",{}).get("origin_retry") and instant(row["check"]["origin_retry"])>now}
 
 
 def linked_publisher(spec,url):
@@ -164,9 +186,11 @@ def robot_rules(host, read):
             return policy,"robots_unavailable"
         policy.parse(body.splitlines())
     except HTTPError as exc:
+        exc.close()
         if exc.code==404:
             policy.allow_all=True
         else:
+            policy.publisher_delay=publisher_delay(exc)
             return policy,"robots_http_"+str(exc.code)
     except (ValueError,OSError,ai.HTTPException):
         return policy,"robots_unavailable"
@@ -342,10 +366,11 @@ def _recheck_terms(row,revision,prior):
     return revision
 
 
-def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False, allowed=None):
+def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False, allowed=None, paused=None):
     """Review every candidate, rotate bounded, per-origin retries and retain only evidence receipts."""
     stamp=ai.now()
     checked=instant(stamp)
+    paused=publisher_pauses(rows,checked) if paused is None else paused
     deadline=time.monotonic()+seconds
     queue=defaultdict(list)
     for r in rows:
@@ -384,11 +409,13 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
         if url.scheme!="https" or url.netloc!=url.hostname or not permitted(url.hostname,spec,r["url"]):
             r["check"]=dict(receipt,at=stamp,result="unlisted_origin")
             continue
-        queue[url.hostname].append(r)
+        if url.hostname not in paused:
+            queue[url.hostname].append(r)
 
     def recover(pair):
         host,batch=pair
         rules,blocked=robot_rules(host,read)
+        delay=getattr(rules,"publisher_delay",0) if blocked else 0
         pause=max([.65,rules.crawl_delay("PaperFathom") or 0]+[
             sources.get((r.get("sources") or [r.get("source")])[0],{}).get("delay",0) for r in batch])
         for row in batch:
@@ -418,17 +445,24 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                     result="material" if text else "no_description"
                 except HTTPError as exc:
                     result="http_"+str(exc.code)
-                    if exc.code in (401,403,429):
-                        blocked=result
+                    delay=publisher_delay(exc)
+                    exc.close()
                 except (OSError,ValueError,AssertionError,ai.HTTPException):
                     result="unavailable"
             if result=="material":
                 continue
             prior=row.get("check",{})
-            row["check"]=dict(at=stamp,result=result,**{k:prior[k] for k in
-                ("digest","via","review","declined_focus","rejections","previous","alternates","recovered","first_live","decline") if k in prior})
-            if result!="material":
-                row["check"]["retry"]=(checked+timedelta(hours=24)).isoformat()
+            proof=row["check"]=dict(at=stamp,result=result,**{k:prior[k] for k in
+                ("digest","via","review","declined_focus","rejections","previous","alternates","recovered","first_live") if k in prior})
+            retry=checked+timedelta(hours=24)
+            if delay:
+                until=instant(ai.now())+timedelta(seconds=delay)
+                retry=max(retry,until)
+                proof["origin_retry"]=until.isoformat()
+            proof["retry"]=retry.isoformat()
+            if delay or result in ("http_401","http_403"):
+                # Peers have not been fetched. Do not write fabricated HTTP results for them.
+                break
 
     def priority_key(row):
         last=row.get("check",{}).get("at")
@@ -469,6 +503,8 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 r.pop("_via",None)
                 continue
             receipt=r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key,review=revision)
+            if proof.get("origin_retry") and instant(proof["origin_retry"])>checked:
+                receipt["origin_retry"]=proof["origin_retry"]
             for field in ("recovered","first_live"):
                 if field in proof:
                     receipt[field]=proof[field]
@@ -780,6 +816,10 @@ def metadata(row):
         or any(not isinstance(t,str) or len(t)>1100 for t in row["fine_tags"]))):
         raise ValueError("news section")
     proof=row.get("check",{})
+    if "origin_retry" in proof:
+        stamp=proof["origin_retry"]
+        if not isinstance(stamp,str) or not datetime.fromisoformat(stamp.replace("Z","+00:00")).tzinfo:
+            raise ValueError("publisher retry")
     older=proof.get("alternates",[])
     if not isinstance(older,list) or len(older)>3 or "alternates" in proof and not (older and "previous" in proof):
         raise ValueError("review history")
@@ -797,7 +837,7 @@ def metadata(row):
         or "decline" in proof and not proof.get("rejections")
         or type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
         or "declined_focus" in proof and not re.fullmatch("[a-f0-9]{64}",proof["declined_focus"])
-        or set(proof)-{"at","retry","digest","result","via","rejections","decline","declined_focus","review","previous","alternates","recovered","first_live"} or proof and
+        or set(proof)-{"at","retry","origin_retry","digest","result","via","rejections","decline","declined_focus","review","previous","alternates","recovered","first_live"} or proof and
         (not re.fullmatch(r"(?:material|robots|robots_http_\d{3}|robots_unavailable|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
          or "digest" in proof and not re.fullmatch("[a-f0-9]{64}",proof["digest"]))):
         raise ValueError("news evidence")
@@ -1310,7 +1350,8 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False,catchup=False):
             else:
                 targets=rows
             acquire(targets,sources,
-                    800 if history else 48,90 if catchup else 240 if history else 75,history=history,allowed=eligible["sources"])
+                    800 if history else 48,90 if catchup else 240 if history else 75,history=history,allowed=eligible["sources"],
+                    paused=publisher_pauses(rows,instant(ai.now())))
             with db:
                 for r in rows:
                     db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(r,ensure_ascii=False),r["id"]))
