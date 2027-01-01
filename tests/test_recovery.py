@@ -907,6 +907,43 @@ class Wire(unittest.TestCase):
                     collector.prepare_feeds(feeds,db,NOW+timedelta(hours=delta))
                     self.assertEqual(set(feeds["sources"]),wanted)
 
+    def test_unavailable_publishers_report_only_bounded_failure_classes(self):
+        import io
+        from contextlib import redirect_stdout
+        from urllib.error import URLError
+        for reason,exc in [("timeout",URLError(TimeoutError("private"))),("byte_limit",ValueError("response too large")),
+                           ("invalid",ValueError("private")),("connection",OSError("private")),
+                           ("charset",UnicodeError("private")),("protocol",ai.HTTPException("private"))]:
+            for stage in ("article","policy"):
+                def read(url,size):
+                    if url.endswith("robots.txt") and stage=="article":
+                        return "User-agent: *\nAllow: /"
+                    raise exc
+                row=dict(self.row)
+                log=io.StringIO()
+                with redirect_stdout(log),patch.object(bulletin.time,"sleep"):
+                    bulletin.acquire([row],self.source,read=read)
+                self.assertEqual(log.getvalue().splitlines()[0],f"Evidence access fedwire {stage} {reason} 1")
+                self.assertNotIn("private",log.getvalue())
+                self.assertEqual(row["check"]["result"],"unavailable" if stage=="article" else "robots_unavailable")
+                self.assertNotIn("_excerpt",row)
+                self.assertNotIn("private",json.dumps(row))
+                bulletin.metadata(row)
+
+    def test_repeated_publisher_directives_cannot_mask_a_restriction(self):
+        from email.message import Message
+        with patch.object(bulletin,"build_opener") as opener:
+            response=opener.return_value.open.return_value.__enter__.return_value
+            response.headers=Message()
+            response.headers["Content-Type"]="text/html"
+            response.headers["X-Robots-Tag"]="all"
+            response.headers["X-Robots-Tag"]="nosnippet"
+            self.assertEqual(bulletin.read_public(self.fed,262144),"")
+            response.read.assert_not_called()
+            _,reason=bulletin.robot_rules("example.org",bulletin.read_public)
+            self.assertEqual(reason,"robots_unavailable")
+            response.read.assert_not_called()
+
     def test_publisher_robots_response_is_complete_and_decodable(self):
         import gzip
         from email.message import Message

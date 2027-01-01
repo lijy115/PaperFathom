@@ -100,6 +100,21 @@ class Descriptions(HTMLParser):
             self.blocked=True
 
 
+def publisher_issue(exc):
+    """Closed diagnostics for ephemeral network failures. Never log an exception body."""
+    if isinstance(exc, TimeoutError) or isinstance(getattr(exc,"reason",None),TimeoutError):
+        return "timeout"
+    if isinstance(exc, UnicodeError):
+        return "charset"
+    if isinstance(exc, ai.HTTPException):
+        return "protocol"
+    if isinstance(exc, OSError):
+        return "connection"
+    return {"response too large":"byte_limit","invalid gzip":"gzip",
+            "unsupported publisher encoding":"encoding","unreadable publisher policy":"policy",
+            "response policy":"content_guard"}.get(str(exc),"invalid")
+
+
 class Direct(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -112,7 +127,8 @@ def read_public(url, size):
     policy=urlsplit(url).path=="/robots.txt"
     with build_opener(Direct).open(req,timeout=7) as response:
         if (response.headers.get_content_type() not in ("text/plain","text/html","application/xhtml+xml")
-                or re.search(r"noai|noindex|nosnippet",response.headers.get("X-Robots-Tag",""),re.I)):
+                or any(re.search(r"noai|noindex|nosnippet",tag,re.I)
+                       for tag in response.headers.get_all("X-Robots-Tag",[]))):
             if policy:
                 raise ValueError("unreadable publisher policy")
             return ""
@@ -204,7 +220,8 @@ def robot_rules(host, read):
         else:
             policy.publisher_delay=publisher_delay(exc)
             return policy,"robots_http_"+str(exc.code)
-    except (ValueError,OSError,ai.HTTPException):
+    except (ValueError,OSError,ai.HTTPException) as exc:
+        policy.failure=publisher_issue(exc)
         return policy,"robots_unavailable"
     return policy,""
 
@@ -520,6 +537,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
         host,batch=pair
         rules,blocked=robot_rules(host,read)
         delay=getattr(rules,"publisher_delay",0) if blocked else 0
+        issues=Counter()
+        if blocked=="robots_unavailable":
+            issues["policy",getattr(rules,"failure","invalid")]+=1
         pause=max([.65,rules.crawl_delay("PaperFathom") or 0]+[
             sources.get((r.get("sources") or [r.get("source")])[0],{}).get("delay",0) for r in batch])
         for row in batch:
@@ -560,7 +580,8 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                     result="http_"+str(exc.code)
                     delay=publisher_delay(exc)
                     exc.close()
-                except (OSError,ValueError,AssertionError,ai.HTTPException):
+                except (OSError,ValueError,AssertionError,ai.HTTPException) as exc:
+                    issues["article",publisher_issue(exc)]+=1
                     result="unavailable"
             if result=="material":
                 continue
@@ -576,6 +597,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             if delay or result in ("http_401","http_403"):
                 # Peers have not been fetched. Do not write fabricated HTTP results for them.
                 break
+        return issues
 
     def priority_key(row):
         last=row.get("check",{}).get("at")
@@ -586,7 +608,13 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
     for r in priority[:limit]:
         tasks[urlsplit(r["url"]).hostname].append(r)
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(recover,tasks.items()))
+        for host,issues in zip(tasks,pool.map(recover,tasks.items())):
+            # Only the configured source code is public. Never expose URLs or network errors.
+            names={(r.get("sources") or [r.get("source")])[0] for r in tasks[host]}
+            source=names.pop() if len(names)==1 else None
+            label=source if source in sources and re.fullmatch("[a-z0-9_]{1,48}",source or "") else "publisher"
+            for (stage,reason),count in sorted(issues.items()):
+                print("Evidence access",label,stage,reason,count)
     for r in rows:
         if r.get("_excerpt"):
             proof=r.get("check",{})
