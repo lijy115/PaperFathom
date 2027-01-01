@@ -1210,6 +1210,13 @@ def arxiv_materials(rows):
             continue
 
 
+def material_title(text):
+    """Compare title text without paired inline typesetting, keeping all words and exponents."""
+    value=html.unescape(text or "")
+    value=re.sub(r"<(i|b|em|strong|sup|sub)>([^<>]+)</\1>",r"\2",value,flags=re.I)
+    return re.sub(r"[\W_]","",value.casefold())
+
+
 def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
     """Keep protected text out of exports. Store only attribution and checksums in public rows."""
     import hashlib
@@ -1227,8 +1234,6 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
     begin = time.monotonic()
     today = date.today()
     pending, found, permits = {}, {}, set()
-    def norm(t):
-        return re.sub(r"[\W_]","",html.unescape(t or "").casefold())
     for r in rows:
         if r["kind"]!="paper" or r.get("status")=="notice":
             continue
@@ -1244,6 +1249,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
             continue
         k = (r.get("arxiv_id") or r.get("doi") or "").lower()
         if k and re.fullmatch(r"[\w./();:+-]+",k):
+            r.pop("_licensed",None)
             pending[k] = r
     errors = 0
     checked = set()
@@ -1263,17 +1269,19 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep):
             batch = keys[i:i+size]
             try:
                 for key,title,abstract,allowed,version in fetch(batch,source):
-                    if key not in batch or norm(title)!=norm(pending[key]["title"]):
+                    label=material_title(title)
+                    if key not in batch or not label or label!=material_title(pending[key]["title"]):
                         continue
                     r = pending[key]
                     if version and r.get("version") and str(version).lstrip("v")!=r["version"].lstrip("v"):
                         continue
                     if allowed or source in ("crossref","datacite"):
                         rights_checked.add(key)
-                    if allowed:
-                        permits.add(key)
                     if abstract and len(abstract)>70 and (allowed or key not in found):
                         found[key] = (source,abstract)
+                        # Never transfer a permission from an empty response to another provider's text.
+                        if allowed:
+                            permits.add(key)
                 if source=='epmc':
                     checked.update(batch)
             except (OSError,ValueError,TypeError,KeyError,IndexError,HTTPException):

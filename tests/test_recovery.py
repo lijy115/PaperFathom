@@ -41,6 +41,36 @@ class Replies:
 
 
 class Retrieval(unittest.TestCase):
+    def test_material_titles_preserve_words_and_indices(self):
+        for label,source,expected in (
+                ("S2D network","S&lt;sup&gt;2&lt;/sup&gt;D network",True),
+                ("<i>Model</i> evaluation","Model evaluation",True),
+                ("A <em>visual</em> corpus","A visual corpus",True),
+                ("S2D network","S<sup>3</sup>D network",False),
+                ("Network and optimization","Network",False),
+                ("Model evaluation","<i>Model evaluation",False)):
+            with self.subTest(label=label,source=source):
+                item=dict(kind="paper",title=label,authors=["Author"],doi="10.9999/a")
+                def fetch(keys,origin):
+                    yield keys[0],source,"Study of supervised transfer on two separate test sets. "*3,False,None
+                collector.recover_material([item],fetch=fetch,sleep=lambda seconds:None)
+                self.assertEqual(item["material"]["found"],expected)
+                self.assertEqual(item["title"],label)
+                self.assertNotIn("_licensed",item)
+
+    def test_rights_without_text_cannot_license_a_different_excerpt(self):
+        item=dict(kind="paper",title="Model evaluation",authors=["Author"],doi="10.9999/a",
+                  _licensed="Transient text from the previous version.")
+        def fetch(keys,origin):
+            if origin=="crossref":
+                yield keys[0],item["title"],None,True,None
+            else:
+                yield keys[0],item["title"],"Separately sourced description of evaluation. "*3,False,None
+        collector.recover_material([item],fetch=fetch,sleep=lambda seconds:None)
+        self.assertTrue(item["material"]["found"])
+        self.assertIsNone(item["material"]["license"])
+        self.assertNotIn("_licensed",item)
+
     def check(self,*replies,offset=0):
         client=Replies(*replies)
         result,audit=collector.collect(client,"crossref",DAY,DAY,"computer vision",offset,True)
@@ -734,6 +764,25 @@ class Wire(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"review history"):
                 bulletin.metadata(dict(row,check=dict(last,alternates=damaged)))
 
+    def test_interrupted_archive_batches_keep_a_bounded_repair_window(self):
+        from urllib.parse import parse_qs,urlsplit
+        spec=dict(url="https://www.info.gov.hk/gia/rss/general_zh.xml")
+        url="https://www.info.gov.hk/gia/general/202612/28/P2026122800012.htm"
+        today=date(2027,1,28)
+        row=dict(title="Announcement",published_at="2026-12-28T09:00:00+00:00",
+                 ingestion_mode="backfill",first_seen_at="2027-01-27T04:00:00+00:00",backfill=True)
+        seen=[]
+        def read(link):
+            args=parse_qs(urlsplit(link).query)
+            seen.append((args["start"][0],args["end"][0]))
+            return json.dumps({"timestamps":[],"data-files":[]})
+        bulletin._archived_bulletins(spec,{url:row},today,read=read)
+        self.assertEqual(seen,[("20261228","20270126"),("20270127","20270127")])
+        for change in (dict(first_seen_at="2026-12-29T01:00:00+00:00"),dict(ingestion_mode="live"),
+                       dict(first_seen_at="2027-01-31T04:00:00+00:00"),dict(backfill=False)):
+            bulletin._archived_bulletins(spec,{url:dict(row,**change)},today,read=read)
+        self.assertEqual(len(seen),2)
+
     def test_daily_archive_requires_verified_release_metadata_and_origin(self):
         from io import BytesIO
         from zipfile import ZipFile
@@ -816,6 +865,33 @@ class Wire(unittest.TestCase):
         bulletin.acquire([r],self.source,history=True)
         self.assertIn("_excerpt",r)
         bulletin.metadata(r)
+
+    def test_statistics_recovery_requires_a_signed_timed_release_and_new_prose(self):
+        heading="统计核算公开发布"
+        summary="统计部门按原有规则整理了公开的统计档案，并发布了上个核算年度的分类汇总资料。"
+        body="本期核算覆盖主要行业的统计单位，公告说明了各项数据来源、核算方法与不确定性，并列出修订后的行业分类。"
+        url="https://www.stats.gov.cn/sj/zxfb/202612/t20261230_12345.html"
+        html=('<meta name="ContentSource" content="国家统计局"><meta name="ArticleTitle" content="'+heading+'">'
+              '<meta name="PubDate" content="2026/12/30 11:25"><div class="txt-content"><p>'+body+
+              '</p><table><tr><td><p>'+summary+'</p></td></tr></table></div>')
+        spec={"nbswire":dict(url=url,adapter="statistics",source_type="official",market=True)}
+        row=dict(self.row,title=heading,url=url,sources=["nbswire"],abstract=summary,published_at=STAMP,
+                 check=dict(review=bulletin.REPAIR,digest=ai.sha(summary),rejections=2,decline="omitted"))
+        self.assertEqual(bulletin.press_excerpt(row,html),body)
+        styled=html.replace("<p>","<style>p {line-height:2}</style><p>").replace(body,"<span>"+body+"</span>")
+        self.assertEqual(bulletin.press_excerpt(row,styled),body)
+        for doc in [html.replace("国家统计局",""),html.replace("11:25","11:26"),html.replace(heading,"异名"),
+                    html.replace(body,""),html+"不得转载"]:
+            self.assertFalse(bulletin.press_excerpt(row,doc))
+        read=lambda u,n: "" if u.endswith("robots.txt") else html
+        with patch("paperfathom.bulletin.time.sleep"):
+            bulletin.acquire([row],spec,read=read,history=True)
+            self.assertEqual(row["_excerpt"],body)
+            self.assertEqual(row["check"]["previous"]["digest"],ai.sha(summary))
+            row["check"].update(decline="omitted",rejections=1)
+            bulletin.acquire([row],spec,read=read,history=True)
+            self.assertNotIn("_excerpt",row)
+            self.assertEqual(len(bulletin._failed_reviews(row["check"])),2)
 
     def test_repaired_e0_readable_without_rejuvenation(self):
         row=dict(self.row,check={"recovered":True})
@@ -986,6 +1062,29 @@ class Timing(unittest.TestCase):
         record=dict(kind="news",eligible=True,heat={"24":23},event_at=(NOW-timedelta(hours=24)).isoformat())
         self.assertFalse(recovery.can_skip(meta,status,STAMP,[record],24))
         self.assertFalse(recovery.can_skip(meta,{"a":dict(statuses=dict(failed=1))},STAMP,[],24))
+
+    def test_expiring_evidence_refreshes_a_still_live_story(self):
+        unchanged={"source":dict(statuses={"unchanged":1})}
+        older={"stamp":(NOW-timedelta(minutes=20)).isoformat()}
+        lead=dict(kind="news",eligible=True,heat={"24":12.5},event_at=(NOW-timedelta(hours=2)).isoformat())
+        companion=dict(lead,eligible=False,published_at=(NOW-timedelta(hours=24)).isoformat())
+        self.assertTrue(recovery.can_skip(older,unchanged,STAMP,[lead],24))
+        self.assertFalse(recovery.can_skip(older,unchanged,STAMP,iter([companion,lead]),24))
+        for other in (dict(companion,backfill=True),dict(companion,ingestion_mode="recovery"),
+                      dict(companion,attribution={"copy":True}),
+                      dict(companion,published_at=(NOW-timedelta(hours=25)).isoformat())):
+            self.assertTrue(recovery.can_skip(older,unchanged,STAMP,[lead,other],24))
+
+    def test_a_not_modified_response_cannot_hide_another_failure_or_change(self):
+        meta={"stamp":STAMP}
+        tick=dict(statuses={"unchanged":1})
+        for outcome in [dict(tick,changed=1),dict(tick,limited=1),dict(tick,errors={"timeout":1}),
+                        dict(tick,statuses={"unchanged":1,"failed":1}),dict(tick,statuses={"unchanged":1,"partial":1})]:
+            self.assertFalse(recovery.can_skip(meta,{"one":outcome},STAMP,[],24))
+        midnight=NOW.replace(hour=16,minute=0,second=0)
+        prior={"stamp":(midnight-timedelta(seconds=1)).isoformat()}
+        self.assertFalse(recovery.can_skip(prior,{"one":tick},midnight.isoformat(),[],24))
+        self.assertFalse(recovery.can_skip(meta,{"one":tick},(NOW-timedelta(seconds=2)).isoformat(),[],24))
 
     def test_explicit_live_review_does_not_override_history_or_brief_repair(self):
         text=(ROOT/".github/workflows/refresh.yml").read_text("utf8")

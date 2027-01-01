@@ -143,9 +143,46 @@ def robot_rules(host, read):
     return policy,""
 
 
+def statistical_release(row,html):
+    """Use signed NBS prose with identical public metadata. Never interpret a flattened table."""
+    from .collector import plaintext
+    from .digest import CN
+    if not re.fullmatch(r"https://www\.stats\.gov\.cn/sj/zxfb/\d{6}/t\d{8}_\d+\.html",row.get("url","")):
+        return ""
+    if re.search(r"不得转载|未经许可不得|<meta[^>]+(?:noindex|noai|nosnippet)",html,re.I):
+        return ""
+    fields={key:plaintext(value) for key,value in re.findall(
+        r'<meta\s+name="(ContentSource|ArticleTitle|PubDate)"\s+content="([^"]*)"',html)}
+    if fields.get("ContentSource")!="国家统计局" or fields.get("ArticleTitle")!=row.get("title"):
+        return ""
+    if re.search("记者|评论|专访|转载|解读|报道",row["title"]):
+        return ""
+    try:
+        dated=datetime.strptime(fields.get("PubDate") or "","%Y/%m/%d %H:%M").replace(tzinfo=CN)
+        if dated!=datetime.fromisoformat(row.get("published_at") or ""):
+            return ""
+    except ValueError:
+        return ""
+    visible=re.sub(r"<!--.*?-->|<(style|script)\b.*?</\1>", " ",html,flags=re.I|re.S)
+    body=re.split(r'<div\b[^>]*\bclass=["\x27]txt-content["\x27][^>]*>',visible,maxsplit=1,flags=re.I)
+    if len(body)!=2:
+        return ""
+    first=re.split(r'<(?:table|script|style|iframe|aside|footer)\b|</div>',body[1],maxsplit=1,flags=re.I)[0]
+    parts=[]
+    for part in re.findall(r"<p\b[^>]*>(.*?)</p>",first,re.I|re.S):
+        text=plaintext(re.sub(r"</?span\b[^>]*>","",part,flags=re.I)) or ""
+        if len(text)>=35 and re.search(r"[\u4e00-\u9fff]",text) and text not in parts:
+            parts.append(text)
+        if len(parts)>=3:
+            break
+    return clean(" ".join(parts),row["title"])
+
+
 def press_excerpt(row,html):
     """Use only official, attributable newsroom paragraphs on approved release routes."""
     url=urlsplit(row["url"])
+    if url.hostname=="www.stats.gov.cn" and "nbswire" in (row.get("sources") or [row.get("source")]):
+        return statistical_release(row,html)
     fed=(url.hostname=="www.federalreserve.gov" and
          re.fullmatch(r"/newsevents/pressreleases/[a-z]+\d{8}[a-z]?\.htm",url.path))
     ecb=(url.hostname=="www.ecb.europa.eu" and
@@ -199,6 +236,12 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             any(INSUFFICIENT.search(r["story"].get(k,"")) for k in TEXT) and
             ai.sha(value)==r.get("check",{}).get("digest")):
             value=""
+        # Once a feed excerpt has been declined, an independently signed
+        # release can supply different evidence. Keep both rejection histories.
+        if (history and value and spec.get("adapter")=="statistics" and not usable_story(r)
+                and any(digest==ai.sha(value) and (prior["count"]>=2 or prior.get("decline")=="omitted")
+                        for (_,digest),prior in _failed_reviews(r.get("check",{})).items())):
+            value=""
         if value:
             r.update(_excerpt=value,_via="feed")
             continue
@@ -239,7 +282,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                         article=press_excerpt(row,html)
                         if article:
                             text=article
-                        elif urlsplit(row["url"]).hostname=="www.ecb.europa.eu":
+                        elif urlsplit(row["url"]).hostname in ("www.ecb.europa.eu","www.stats.gov.cn"):
                             text=""
                     if text:
                         row.update(_excerpt=text,_via="metadata")
@@ -706,7 +749,13 @@ def _archived_bulletins(feed, targets, today, *, read=None):
                 and row["check"].get("decline")=="omitted"):
             continue
         instant=datetime.fromisoformat(row["published_at"]).astimezone(CN)
-        if (today-timedelta(days=29)<=instant.date()<today
+        # An interrupted import can reach the editor a few days after the
+        # original 30-day query. Allow a short retry only for known archive IDs.
+        age=(today-instant.date()).days
+        seen=row.get("first_seen_at")
+        delayed=(30<=age<=36 and seen and row.get("ingestion_mode")=="backfill"
+                 and 0<=(today-datetime.fromisoformat(seen).astimezone(CN).date()).days<7)
+        if ((0<age<=29 or delayed)
                 and re.fullmatch(r"https://www\.info\.gov\.hk/gia/general/\d{6}/\d{2}/P\d+\.htm",link)
                 and instant.strftime("/%Y%m/%d/") in link):
             pending[link]=instant
@@ -736,16 +785,30 @@ def _archived_bulletins(feed, targets, today, *, read=None):
                 raise ValueError("oversized archive")
             return content
     fetch=read or retrieve
-    params=dict(url=url,start=min(pending.values()).strftime("%Y%m%d"),end=(today-timedelta(days=1)).strftime("%Y%m%d"))
-    manifest=json.loads(fetch(base+"list-file-versions?"+urlencode(params)))
-    stamps=sorted(datetime.strptime(x,"%Y%m%d-%H%M").replace(tzinfo=CN) for x in manifest["timestamps"])
+    start=min(pending.values()).date()
+    end=today-timedelta(days=1)
+    stamps=set()
+    listings={}
+    first=start
+    while first<=end:
+        last=min(end,first+timedelta(days=29))
+        params=dict(url=url,start=first.strftime("%Y%m%d"),end=last.strftime("%Y%m%d"))
+        manifest=json.loads(fetch(base+"list-file-versions?"+urlencode(params)))
+        stamps.update(datetime.strptime(x,"%Y%m%d-%H%M").replace(tzinfo=CN) for x in manifest["timestamps"])
+        for item in manifest["data-files"]:
+            day=item["timestamp"]
+            if item["period"]=="D" and params["start"]<=day<=params["end"]:
+                if day in listings and listings[day]!=item:
+                    raise ValueError("conflicting archive listings")
+                listings[day]=item
+        first=last+timedelta(days=1)
+    stamps=sorted(stamps)
     wanted={next((v.strftime("%Y%m%d") for v in stamps if v>=t),None) for t in pending.values()}
-    files=[v for v in manifest["data-files"] if v["timestamp"] in wanted and v["period"]=="D"]
-    for item in sorted(files,key=lambda v:v["timestamp"])[:14]:
-        day=item["timestamp"]
+    for day in sorted(set(listings)&wanted)[:14]:
+        item=listings[day]
         name=item["filename"]
         if (not re.fullmatch(r"[a-f0-9]{64}-"+day+r"\.zip",name)
-                or not params["start"]<=day<=params["end"] or not 0<item["size"]<=3000000):
+                or not start.strftime("%Y%m%d")<=day<=end.strftime("%Y%m%d") or not 0<item["size"]<=3000000):
             raise ValueError("archive listing")
         try:
             data=fetch(base+"get-file?"+urlencode(dict(url=url,time=day)))

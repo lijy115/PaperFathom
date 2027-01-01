@@ -172,15 +172,32 @@ def coverage(meta, reports, rules, missing):
 
 
 def can_skip(meta, health, stamp, rows, window):
-    if (not health or stamp[:10]!=meta["stamp"][:10] or
-        not all(h["statuses"].get("unchanged") or (h["statuses"].get("ok") and
-                not h.get("added") and not h.get("changed") and not h.get("limited")
-                and not h.get("errors") and not h.get("replay_from") and
-                (not h.get("kept") or "added" in h and "changed" in h)) for h in health.values())):
-        return False
+    """A validator cannot hide an earlier contribution expiring or a failed sibling request."""
+    from .news import archival
     now=instant(stamp)
-    return not any(r.get("kind")=="news" and r.get("eligible") and r.get("heat",{}).get(str(window)) is not None
-                   and (now-instant(r["event_at"])).total_seconds()>=window*3600 for r in rows)
+    previous=instant(meta["stamp"])
+    if (not health or now<previous or now.date()!=previous.date()
+            or now.astimezone(CN).date()!=previous.astimezone(CN).date()):
+        return False
+    for h in health.values():
+        status=h.get("statuses",{})
+        if (not (status.get("unchanged") or status.get("ok"))
+                or any(count and key not in ("ok","unchanged") for key,count in status.items())
+                or any(h.get(k) for k in ("added","changed","limited","errors","replay_from"))
+                or status.get("ok") and h.get("kept") and not {"added","changed"}<=h.keys()):
+            return False
+    interval=timedelta(hours=window)
+    for row in rows:
+        if row.get("kind")!="news" or row.get("heat",{}).get(str(window)) is None or archival(row):
+            continue
+        if row.get("eligible") and now-instant(row["event_at"])>=interval:
+            return False
+        # Every independent member carries its event's score. A source may
+        # drop out of that score before the most recent real development does.
+        if (row.get("published_at") and not (row.get("attribution") or {}).get("copy")
+                and previous-interval<instant(row["published_at"])<=now-interval):
+            return False
+    return True
 
 
 if __name__=="__main__":
