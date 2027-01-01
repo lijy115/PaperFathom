@@ -85,6 +85,86 @@ class Wire(unittest.TestCase):
             self.assertEqual(r["story"]["brief"],draft["brief"])
             self.assertIsNone(bulletin._release_proposal(r))
 
+    def test_us_fiscal_index_rollover_partial_and_untrusted_slices(self):
+        from datetime import date
+        from unittest.mock import Mock,patch
+        from paperfathom import collector
+        config=load_rules()["sources"]
+        name="ustreasury"
+        spec=config["daily_feeds"][name]
+        client=collector.Client(dict(config,sources={name:spec}))
+        def sample(year):
+            entry=dict(sectionSlug="press-releases",date=f"{year}-01-01",datetime=f"{year}-01-01T16:00:00Z",
+                       url=f"/news/press-releases/id{year}/",title="Treasury announces investment fund rules")
+            return dict(category="press-releases",count=1,items=[entry],range=dict(startYear=year,endYear=year))
+        def shard(year):
+            return dict(startYear=year,endYear=year,count=1,path=f"/news-data/press-releases/search/{year}.json")
+        def get(index,*parts):
+            config["news_mode"]="backfill"
+            client.get=Mock(side_effect=[json.dumps(item) for item in (index,*parts)])
+            return collector.us_fiscal(client,name,date(2025,12,30),date(2026,1,2),{})
+        with patch.object(collector.time,"sleep"),patch.object(bulletin,"read_public",return_value="User-agent: *\nAllow: /"):
+            current=shard(2026)
+            first=dict(category="press-releases",searchShards=[current,shard(2025)],total=2)
+            rows=get(first,sample(2026),sample(2025))
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[0]["published_at"],"2026-01-01T16:00:00+00:00")
+            self.assertEqual(rows[0]["abstract"],"")
+            self.assertTrue(rows[0]["url"].startswith("https://home.treasury.gov/news/press-releases/"))
+            self.assertEqual(len(get(dict(first,searchShards=[shard(2025)],total=1),sample(2025))),1)
+            for invalid in (dict(first,total=1),dict(first,searchShards=[current,current]),
+                            dict(first,searchShards=[current],total=1),
+                            dict(first,searchShards=[dict(current,path="//example.org/search/2026.json"),shard(2025)])):
+                with self.assertRaises(ValueError):
+                    get(invalid)
+                self.assertEqual(client.get.call_count,1)
+            for changes in (dict(datetime="2026-01-01"),dict(date="2025-12-25"),
+                            dict(url="/not/official"),dict(url="//example.org/news/press-releases/id1/"),
+                            dict(title=""),dict(sectionSlug="unknown")):
+                bad=sample(2026)
+                bad["items"][0].update(changes)
+                with self.assertRaises(ValueError):
+                    get(first,bad)
+            with self.assertRaises(ValueError):
+                get(first,dict(sample(2026),items=[]))
+            for slug in ("statements-remarks","testimonies",".","readouts"):
+                other=sample(2026)
+                other["items"][0]["sectionSlug"]=slug
+                self.assertEqual(len(get(first,other,sample(2025))),1)
+            with patch.object(bulletin,"read_public",return_value="User-agent: *\nDisallow: /news-data/"):
+                with self.assertRaises(collector.PublisherPolicyError):
+                    get(first)
+                client.get.assert_not_called()
+
+    def test_us_fiscal_release_verifies_metadata_against_the_exact_record(self):
+        from unittest.mock import patch
+        spec=load_rules()["sources"]["daily_feeds"]["ustreasury"]
+        title="Treasury announces investment fund rules"
+        self.assertTrue(markets.admit(title,"ustreasury"))
+        for excluded in ("Readout of a meeting on capital investment","Stock picks for funds","Secretary remarks on financial markets"):
+            self.assertFalse(markets.admit(excluded,"ustreasury"))
+        base="https://home.treasury.gov/news/press-releases/id2026"
+        page=('<link rel="canonical" href="'+base+'"><meta property="og:title" content="'+title+'">'
+              '<time datetime=2026-01-01T16:00:00Z></time><meta name="description" content="The department issued '
+              'new reporting requirements for investment fund managers following a public consultation.">')
+        def acquire(body):
+            row=report("test",title,sources=["ustreasury"],url=base+"/",published_at="2026-01-01T16:00:00+00:00")
+            def fetch(url,size):
+                if url.endswith("/robots.txt"):
+                    return "User-agent: *\nAllow: /"
+                self.assertEqual(url,row["url"])
+                return body
+            with patch.object(bulletin.time,"sleep"):
+                bulletin.acquire([row],{"ustreasury":spec},history=True,read=fetch)
+            return row["check"]["result"]
+        self.assertEqual(acquire(page),"material")
+        for other in (page.replace(title,"Markets statement"),page.replace("16:00","15:59"),
+                      page.replace("00Z","00"),page.replace(base,base+"8"),page+page,
+                      page+'<meta name="robots" content="nosnippet">'):
+            self.assertEqual(acquire(other),"no_description")
+        for url in (base+"?id=1",base.replace("gov/","gov.example.org/"),base.replace("https:","http:")):
+            self.assertFalse(bulletin.permitted("home.treasury.gov",spec,url))
+
     def test_indicator_code_date_and_public_policy(self):
         from unittest.mock import Mock,patch
         from paperfathom import collector,static

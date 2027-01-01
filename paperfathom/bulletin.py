@@ -164,6 +164,9 @@ def linked_headline(row,spec,html):
 
 def permitted(host,spec,url=""):
     # Only publishers already configured by the project. Never follow an article redirect.
+    if spec.get("adapter")=="us_fiscal":
+        return bool(host=="home.treasury.gov" and
+                    re.fullmatch(r"https://home[.]treasury[.]gov/news/press-releases/[a-z]{1,6}[0-9]{1,8}/?",url))
     allowed={urlsplit(spec.get(k) or "").hostname for k in ("homepage","url")}
     if linked_publisher(spec,url) and urlsplit(url).netloc==host:
         return True
@@ -250,6 +253,33 @@ def same_release(row,doc):
         return instant(doc.published[0])==instant(row.get("published_at") or "")
     except ValueError:
         return False
+
+
+class FiscalRelease(Descriptions):
+    """The official US index and announcement must agree on identity and time."""
+    def __init__(self):
+        super().__init__()
+        self.headlines=[]
+        self.times=[]
+
+    def handle_starttag(self,tag,attrs):
+        super().handle_starttag(tag,attrs)
+        data=dict(attrs)
+        if tag=="meta" and data.get("property")=="og:title":
+            self.headlines.append(data.get("content") or "")
+        if tag=="time" and "datetime" in data:
+            self.times.append(data["datetime"] or "")
+
+    def matches(self,row):
+        from .collector import material_title
+        url=row["url"]
+        if (not re.fullmatch(r"https://home\.treasury\.gov/news/press-releases/[a-z]{1,6}\d{1,8}/?",url)
+                or self.canonical not in ([url],[url.rstrip("/")]) or len(self.times)!=1
+                or self.published and self.published!=self.times or len(self.headlines)!=1
+                or not material_title(row["title"]) or material_title(self.headlines[0])!=material_title(row["title"])):
+            return False
+        self.published=self.times
+        return same_release(dict(row,url=self.canonical[0]),self)
 
 
 def earth_description(row,html,doc):
@@ -464,10 +494,12 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             if not result:
                 time.sleep(pause)
                 try:
-                    doc=Descriptions()
+                    source=(row.get("sources") or [row.get("source")])[0]
+                    doc=FiscalRelease() if source=="ustreasury" else Descriptions()
                     html=read(row["url"],262144)
                     doc.feed(html)
-                    source=(row.get("sources") or [row.get("source")])[0]
+                    if source=="ustreasury" and not doc.matches(row):
+                        doc.blocked=True
                     publication=linked_publisher(sources.get(source,{}),row["url"])
                     if (not linked_headline(row,sources.get(source,{}),html) or
                             publication=="The GitHub Blog" and not same_release(row,doc)):
@@ -1153,6 +1185,9 @@ def backread(rows, feeds):
             spec=feeds["sources"][source]
             if spec.get("release"):
                 entries=parse_releases(client.get(source),spec["url"])
+            elif spec.get("adapter")=="us_fiscal":
+                # This source supplies only an index. acquire() verifies the release itself.
+                return
             elif spec.get("adapter")=="indicators":
                 entries=euro_indicators(client,source)
             elif spec.get("adapter")=="treasury":

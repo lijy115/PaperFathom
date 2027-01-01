@@ -221,6 +221,74 @@ class PublisherPolicyError(ValueError):
     """Keep an unavailable robots policy distinct from a malformed document."""
 
 
+US_RELEASES="https://home.treasury.gov/news-data/press-releases/manifest.json"
+
+
+def us_fiscal(client,name,start,end,audit):
+    """Read only the official press-release index and the requested annual slices."""
+    from .bulletin import robot_rules,read_public
+    spec=client.policy["sources"][name]
+    if name!="ustreasury" or spec.get("url")!=US_RELEASES or spec.get("adapter")!="us_fiscal":
+        raise ValueError("unknown fiscal publisher")
+    policy,blocked=robot_rules("home.treasury.gov",read_public)
+    if blocked or not policy.can_fetch("PaperFathom",US_RELEASES):
+        raise PublisherPolicyError(blocked or "robots")
+    if (policy.crawl_delay("PaperFathom") or 0)>spec["delay"]:
+        raise PublisherPolicyError("crawl delay")
+    time.sleep(spec["delay"])
+    index=json.loads(client.get(name))
+    buckets=index.get("searchShards")
+    if (index.get("category")!="press-releases" or not isinstance(buckets,list) or not buckets or
+            any(not isinstance(v,dict) or type(v.get("startYear"))!=int or
+                v.get("endYear")!=v["startYear"] for v in buckets)):
+        raise ValueError("fiscal index")
+    years={v["startYear"]:v for v in buckets}
+    if len(years)!=len(buckets) or not index.get("total") or sum(v["count"] for v in buckets)!=index["total"]:
+        raise ValueError("fiscal index count")
+    # On January 1 the new annual shard may not exist until the first announcement.
+    if (max(years)<end.year-1 or any(y not in years for y in range(start.year,min(end.year,max(years))+1))):
+        raise ValueError("missing fiscal year")
+    seen=set()
+    records=[]
+    for year in range(min(end.year,max(years)),min(start.year,max(years))-1,-1):
+        part=years[year]
+        path=f"/news-data/press-releases/search/{year}.json"
+        if part.get("path")!=path or type(part.get("count"))!=int or part["count"]<=0:
+            raise ValueError("fiscal shard")
+        if not policy.can_fetch("PaperFathom",urljoin(US_RELEASES,path)):
+            raise PublisherPolicyError("robots")
+        annual=json.loads(client.get(name,route=path))
+        rows=annual.get("items")
+        if (annual.get("category")!="press-releases" or not isinstance(rows,list)
+                or annual.get("range")!={"startYear":year,"endYear":year}
+                or annual.get("count")!=part["count"] or len(rows)!=part["count"]):
+            raise ValueError("incomplete fiscal shard")
+        for entry in rows:
+            link=entry["url"]
+            stamp=entry["datetime"]
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z",stamp):
+                raise ValueError("fiscal date")
+            when=datetime.strptime(stamp,"%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+            # Annual files also contain readouts, testimony and older category pages.
+            if entry.get("sectionSlug") in ("readouts","statements-remarks","testimonies","."):
+                continue
+            if entry.get("sectionSlug")!="press-releases":
+                raise ValueError("fiscal section")
+            local=date.fromisoformat(entry["date"])
+            if local.year!=year or (when.date()-local).days not in (0,1):
+                raise ValueError("inconsistent fiscal date")
+            if not re.fullmatch(r"/news/press-releases/[a-z]{1,6}\d{1,8}/?",link) or link.rstrip("/") in seen:
+                raise ValueError("duplicate or invalid fiscal release")
+            seen.add(link.rstrip("/"))
+            title=plaintext(entry["title"])
+            if not title or len(title)>700:
+                raise ValueError("fiscal title")
+            records.append(dict(kind="news",title=title,url=urljoin(US_RELEASES,link),
+                                published_at=when.isoformat(),abstract=""))
+    audit["channel_size"]=len(records)
+    return records
+
+
 def euro_indicators(client, name):
     """Use the publisher's dated release code for a query-free permanent address."""
     from .bulletin import robot_rules,read_public
@@ -619,7 +687,7 @@ class Client:
         req = Request(url, headers={"User-Agent": "PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
         if name == "crossref":
             req.add_header("Accept-Encoding", "gzip")
-        if spec["kind"] == "news" and url == spec["url"]:
+        if spec["kind"] == "news" and url == spec["url"] and name!="ustreasury":
             for key, value in feed_validators(spec.get("validators", {})).items():
                 req.add_header("If-None-Match" if key == "ETag" else "If-Modified-Since", value)
         retries = spec.get("retries",self.policy["retries"])
@@ -637,7 +705,15 @@ class Client:
             self.calls.append(call)
             delay = max(6,spec["delay"])+random.random() if name=="arxiv" else spec["delay"]
             try:
-                with urlopen(req, timeout=spec.get("timeout",self.policy["timeout"])) as response:
+                opener=urlopen
+                if name=="ustreasury":
+                    from .bulletin import Direct
+                    from urllib.request import build_opener
+                    opener=build_opener(Direct).open
+                with opener(req, timeout=spec.get("timeout",self.policy["timeout"])) as response:
+                    if name=="ustreasury" and (response.headers.get_content_type()!="application/json"
+                            or re.search("noai|noindex|nosnippet",response.headers.get("X-Robots-Tag",""),re.I)):
+                        raise ValueError("invalid fiscal response")
                     call["status"] = response.status
                     if spec["kind"] == "news":
                         call["validators"] = feed_validators(response.headers)
@@ -971,6 +1047,8 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                 if name=="hktreasury":
                     params.pop("official")
                 data=list(fiscal_releases(client,name,client.get(name,params),start,end,audit))
+            elif spec.get("adapter")=="us_fiscal":
+                data=us_fiscal(client,name,start,end,audit)
             elif spec.get("adapter")=="indicators":
                 data=euro_indicators(client,name)
             elif spec.get("adapter")=="treasury":
@@ -1045,7 +1123,7 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
             audit["limited"] = offset + len(rows) < total
     except (BudgetError, OSError, ValueError, TypeError, IndexError, KeyError, AttributeError,
             HTTPException, ET.ParseError) as exc:
-        if isinstance(exc,HTTPError) and exc.code==304 and spec["kind"]=="news":
+        if isinstance(exc,HTTPError) and exc.code==304 and spec["kind"]=="news" and name!="ustreasury":
             audit.update(status="unchanged",calls=client.calls[previous:],returned=0,
                          completed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
             return [],audit

@@ -49,6 +49,13 @@ def admit(title,source):
                               r"vacancy|deficit|debt|income|savings?|investment|consumption|surplus|exports?|imports?)\b",title,re.I))
     if source=="ecbwire":
         return bool(re.search(r"monetary|bank|interest rates?|policy|inflation|ECB|Eurosystem|payments|financial|wage|euro area",title,re.I))
+    if source=="ustreasury":
+        if re.search(r"\b(?:readout|meeting|remarks|speech|sanctions?|appoints?|statement by|testimony|visit|travel)\b",title,re.I):
+            return False
+        return bool(re.search(r"\b(?:banks?|banking|financial|financing|markets?|investment|securities|"
+                              r"funds?|borrowing|debt|bonds?|capital|inflation|stablecoins?|GENIUS Act|"
+                              r"tax credits?|fiscal|budget|cash flows?|exchange rates?|refunding|"
+                              r"retirement|IRA provider|suspicious activity|economic growth)\b",title,re.I))
     if source=="uktreasury":
         if re.search(r"\b(?:appoints?|appointment|work experience|internships?|vacanc(?:y|ies))\b",title,re.I):
             return False
