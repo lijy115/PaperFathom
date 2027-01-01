@@ -29,6 +29,20 @@ class SignalTests(unittest.TestCase):
         body="We examine the generalization of an image prediction system across independent datasets. "*3
         return row,'<html><head>'+head+'</head><body><div id="abstract" class="abstract">'+body+'</div></body></html>'
 
+    def test_numeric_comparisons_and_detection_thresholds_preserve_author_text(self):
+        from paperfathom.collector import pmlr_abstract, contains_contact
+        row,page=self.pmlr_sample()
+        metric="mAP@0.5 and PCK@0.10"
+        self.assertFalse(contains_contact(metric))
+        for item in ("mAP@0.5.example","x.mAP@0.5","mAP@0.5a","mAP@0.5 author@example.org"):
+            self.assertTrue(contains_contact(item))
+        for sign in ("<", "&lt;"):
+            text=metric+" with error "+sign+"0.05 and score >0.9"
+            article=page.replace("prediction",text)
+            self.assertIn(metric+" with error <0.05 and score >0.9",pmlr_abstract(row,article))
+            for other in ("<script>","<a href='invalid'>","<0.5abc>","owner@example.com"):
+                self.assertIsNone(pmlr_abstract(row,article.replace("and score",other+" and score")))
+
     def test_corl_2026_requires_the_new_edition_and_its_own_directory(self):
         from paperfathom.classifier import load_rules
         from paperfathom.collector import pmlr_abstract

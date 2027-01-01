@@ -1527,8 +1527,8 @@ def lookup(group, source, *, deadline=None, approve=None):
 
 
 def contains_contact(text):
-    """A bounded keypoint metric such as PCK@0.10 is not an address. Keep the original text."""
-    scan=re.sub(r"(?<![\w.+@-])PCK@0\.[0-9]{1,4}(?![\w@-]|\.[\w-])","",text)
+    """Recognize isolated PCK and mAP thresholds without changing the original text."""
+    scan=re.sub(r"(?<![\w.+@-])(?:PCK|mAP)@0\.[0-9]{1,4}(?![\w@-]|\.[\w-])","",text)
     return bool(re.search(r"[\w.+-]+@[\w.-]+\.\w+",scan))
 
 
@@ -1588,9 +1588,13 @@ def pmlr_abstract(row,page):
             or any(not x for x in values("author"))):
         return
     parts=re.findall(r'<div id="abstract" class="abstract">(.*?)</div>',page,re.S)
-    if len(parts)!=1 or re.search(r"<(?!/?(?:i|em|strong|b|sub|sup|p|br)\s*/?>)[!/\w]",parts[0],re.I):
+    if len(parts)!=1:
         return
-    body=plaintext(parts[0])
+    # Preserve literal decimal inequalities across tag stripping and entity decoding.
+    part=re.sub(r"<(?=0\.[0-9]{1,8}(?![\w-]))","&lt;",parts[0])
+    if re.search(r"<(?!/?(?:i|em|strong|b|sub|sup|p|br)\s*/?>)[!/\w]",part,re.I):
+        return
+    body=plaintext(part)
     if not body or not 100<=len(body)<=7000 or contains_contact(body):
         return
     try:
