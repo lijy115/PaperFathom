@@ -263,5 +263,24 @@
     "before_zh": "e72f4284bfe132f29de38acb6d3938152de72aa8dd128ad93dc4973d24a982ed",
     "brief": "有购车者使用人工智能协商车价。经销商软件供应商 DriveCentric 表示，正在开发识别自动询价的工具。",
     "brief_en": "Some car buyers use AI to negotiate prices. Dealer software provider DriveCentric says it is developing tools to identify automated inquiries."
+  },
+  "news-e16bdaab4840507e30220147": {
+    "source": "https://home.treasury.gov/news/press-releases/sb0712/",
+    "reference": "https://home.treasury.gov/system/files/136/TIC-press-notice-Dec-2026.pdf",
+    "reason": "Distinguish aggregate, private and official flows in the October TIC release. Compare the signs in rows 30 to 32.",
+    "published": "2026-12-15T21:00:00+00:00",
+    "origin": "ustreasury",
+    "revision": "desk-26.1",
+    "material": "941f95c707a0cb30756ac70e89d852aa739a140ce164e32f40b638c7da0a9330",
+    "source_key": "94f0fd38c979632e03830aeae9c70efc6f409eeda79ea831419cfd814e0c2096",
+    "proposal": {
+      "title_zh": "美国十月国际资本净流入，私人和官方资金流向相反",
+      "title_en": "U.S. records a net capital inflow in October as private and official flows diverge",
+      "brief": "美国财政部公布的2026年十月国际资本流动数据显示，境外私人部门资金净流入美国，境外官方部门资金净流出，两者合计为净流入。",
+      "brief_en": "U.S. Treasury data for October 2026 show that net private inflows from abroad exceeded net outflows from foreign official institutions, leaving an overall net inflow.",
+      "entities": [
+        "美国财政部"
+      ]
+    }
   }
 }

@@ -449,10 +449,14 @@ def _release_proposal(row):
     if not isinstance(entry,dict) or not isinstance(entry.get("proposal"),dict):
         return None
     revision=entry.get("revision")
-    allowed={SESSION:("hkbulletins","feed"),STATISTIC:("nbswire","metadata"),REPAIR:("eurostat","feed")}
+    origin=(row.get("sources") or [""])[0]
+    allowed={"hkbulletins":(SESSION,"feed"),"nbswire":(STATISTIC,"metadata"),
+             "eurostat":(REPAIR,"feed"),"ustreasury":(REPAIR,"metadata")}
+    if origin=="ustreasury" and not re.fullmatch(
+            r"https://home\.treasury\.gov/news/press-releases/[a-z]{1,6}\d{1,8}/?",row.get("url","")):
+        return None
     digest=ai.sha(row["_excerpt"])
-    if (not isinstance(revision,str) or revision not in allowed
-            or allowed[revision]!=((row.get("sources") or [""])[0],row.get("_via"))
+    if (not isinstance(revision,str) or allowed.get(origin)!=(revision,row.get("_via"))
             or entry.get("source")!=row["url"] or entry.get("origin")!=row["sources"][0]
             or entry.get("published")!=row["published_at"] or entry.get("source_key")!=ai.source_key(row)
             or entry.get("material")!=digest or set(entry["proposal"])!=set(TEXT+("entities",))
@@ -775,6 +779,11 @@ Check the euro area and the EU separately. Bind each percentage or monetary figu
 to its measure, direction, unit and reference period. Check that Chinese calendar
 months denote the same English months. Reject a reversed comparison, changed currency
 or ungrounded scale. The publication date alone cannot establish a reference period."""
+            if proposal.get("origin")=="ustreasury":
+                prompt+="""
+Check the reporting period against the figures, not the publication or next release date.
+Distinguish overall net flows from private and official flows. Confirm each direction
+and preserve the distinction between holdings, purchases and net transactions."""
             cap=320
         elif review==STATISTIC:
             prompt+="""

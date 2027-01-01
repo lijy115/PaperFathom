@@ -85,6 +85,54 @@ class Wire(unittest.TestCase):
             self.assertEqual(r["story"]["brief"],draft["brief"])
             self.assertIsNone(bulletin._release_proposal(r))
 
+    def test_treasury_review_needs_prior_claim_rejection_and_direct_material(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from copy import deepcopy
+        url="https://home.treasury.gov/news/press-releases/op730/"
+        body=("The Treasury reported net inflows in October 2026. Net foreign private inflows "
+              "exceeded net foreign official outflows during the month.")
+        r=report("news-"+"b"*24,"Treasury international capital data",url=url,published_at=self.stamp,
+                 backfill=True,ingestion_mode="backfill",source_type="official",category="财经市场",
+                 sources=["ustreasury"],_excerpt=body,_via="metadata")
+        draft=dict(title_zh="美国十月国际资本净流入",title_en="U.S. records net capital inflows",
+                   brief="美国财政部的十月数据显示，境外私人部门资金净流入超过了境外官方部门资金净流出。",
+                   brief_en="The Treasury reported that private net inflows outweighed official net outflows in October.",
+                   entities=["美国财政部"])
+        entry=dict(origin="ustreasury",source=url,published=self.stamp,material=ai.sha(body),
+                   source_key=ai.source_key(r),proposal=draft,revision=bulletin.REPAIR)
+        with tempfile.TemporaryDirectory() as tmp,patch.object(ai,"ROOT",Path(tmp)):
+            edits=Path(tmp)/"rules"/"edits.yaml"
+            edits.parent.mkdir()
+            edits.write_text(json.dumps({r["id"]:entry}),encoding="utf8")
+            self.assertIsNone(bulletin._release_proposal(r))
+            r["check"]=dict(at=self.stamp,via="metadata",result="material",digest=ai.sha(body),
+                            review=bulletin.REPAIR,decline="claim",rejections=1)
+            self.assertEqual(bulletin._release_proposal(r),entry)
+            for change in (dict(_via="feed"),dict(_excerpt=body+" Update."),dict(ingestion_mode="live"),
+                           dict(check=dict(r["check"],decline="content")),dict(event_notice=True)):
+                self.assertIsNone(bulletin._release_proposal(dict(r,**change)))
+            for other in (url.replace(".gov/",".gov.example.org/"),url+"?ref=home",url.replace("https:","http:")):
+                changed=dict(r,url=other)
+                altered=dict(entry,source=other,source_key=ai.source_key(changed))
+                edits.write_text(json.dumps({r["id"]:altered}),encoding="utf8")
+                self.assertIsNone(bulletin._release_proposal(changed))
+            edits.write_text(json.dumps({r["id"]:entry}),encoding="utf8")
+            self.assertEqual(bulletin._recheck_terms(r,bulletin.REPAIR,r["check"]),bulletin.REVIEW)
+            r["check"].update(review=bulletin.REVIEW,previous=dict(count=1,decline="claim",
+                              review=bulletin.REPAIR,digest=ai.sha(body)))
+            for k in ("decline","rejections"):
+                del r["check"][k]
+            job=next(bulletin.repair_briefs([r]))[1][0]
+            checks=dict.fromkeys(bulletin.CHECKS,True)
+            with self.assertRaises(ValueError):
+                bulletin.accept(deepcopy(job),dict(checks,translations_agree=False))
+            self.assertNotIn("story",r)
+            self.assertEqual(bulletin.accept(job,checks),1)
+            self.assertEqual(r["story"]["brief"],draft["brief"])
+            self.assertIsNone(bulletin._release_proposal(r))
+
     def test_us_fiscal_index_rollover_partial_and_untrusted_slices(self):
         from datetime import date
         from unittest.mock import Mock,patch
