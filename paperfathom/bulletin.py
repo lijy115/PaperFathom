@@ -965,13 +965,55 @@ def budget(jobs, entries, day, limit):
     return accepted
 
 
-def run(stage,history,root=ai.ROOT,*,briefs_only=False):
+def overdue_briefs(rows, sources, stamp, limit=36):
+    """Choose old E0 reports for a scheduled, evidence-only recheck by origin."""
+    from .news import instant
+    now=instant(stamp)
+    grouped=defaultdict(list)
+    for row in rows:
+        prior=row.get("_restored") or row
+        proof=row.get("check",{})
+        source=(row.get("sources") or [None])[0]
+        if (source not in sources or prior.get("news_level")!="E0" or row.get("event_notice")
+                or row.get("summary_from") or usable_story(row) or NOISE.search(row["title"])
+                or not row.get("published_at") or not row.get("first_seen_at")
+                or now-instant(row["published_at"])<timedelta(hours=24)
+                or now-instant(row["first_seen_at"])<timedelta(hours=3)
+                or proof.get("retry") and instant(proof["retry"])>now):
+            continue
+        # A new review schema is an independent reason to inspect earlier failures.
+        # Otherwise allow time for changed descriptions, even for exhausted jobs.
+        fresh=proof.get("review")==VERSION and proof.get("result")=="material"
+        failed=(proof.get("rejections",0)>=2 or proof.get("decline")=="omitted")
+        cooldown=timedelta(hours=1 if fresh else 24 if failed else 6)
+        if proof.get("at") and now-instant(proof["at"])<cooldown:
+            continue
+        grouped[source].append(((not fresh,proof.get("result")!="material",
+                                 proof.get("at",""),row["first_seen_at"],row["id"]),row))
+    ranked=[(i,order,r) for group in grouped.values() for i,(order,r) in enumerate(sorted(group,key=lambda x:x[0]))]
+    return [x[2] for x in sorted(ranked,key=lambda x:x[:2])[:limit]]
+
+
+def editor_inputs(rows, catchup):
+    """Keep live grouping intact, with a disjoint set of transient excerpts."""
+    if catchup:
+        return [r for r in rows if r.get("_scheduled_brief")]
+    for row in rows:
+        if row.get("_scheduled_brief"):
+            row.pop("_excerpt",None)
+            row.pop("_via",None)
+    return rows
+
+
+def run(stage,history,root=ai.ROOT,*,briefs_only=False,catchup=False):
     import os
     import subprocess
     from contextlib import closing
     from .classifier import load_rules
     from .catalog import connect
     key=os.environ.pop("OPENAI_API_KEY","")
+    if catchup and not (history and briefs_only):
+        raise ValueError("scheduled catch-up must only repair briefs")
     rules=load_rules(root)
     feeds=rules["sources"]
     sources=feeds["sources"]
@@ -991,16 +1033,26 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
             prepare_feeds(eligible,db,datetime.fromisoformat(ai.now()))
             if history:
                 # A source in backoff cannot be fetched by an editorial retry.
-                targets=[r for r in rows if not usable_story(r) and r["sources"][0] in eligible["sources"]]
+                if catchup:
+                    targets=overdue_briefs(rows,eligible["sources"],ai.now())
+                    # The marker stays inside the runner's transient database.
+                    for row in targets:
+                        row["_scheduled_brief"]=True
+                    print("Scheduled brief rechecks",len(targets))
+                else:
+                    targets=[r for r in rows if not usable_story(r) and r["sources"][0] in eligible["sources"]]
                 backread(targets,eligible)
             else:
                 targets=rows
             acquire(targets,sources,
-                    800 if history else 48,240 if history else 75,history=history,allowed=eligible["sources"])
+                    800 if history else 48,90 if catchup else 240 if history else 75,history=history,allowed=eligible["sources"])
             with db:
                 for r in rows:
                     db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(r,ensure_ascii=False),r["id"]))
             return
+    rows=editor_inputs(rows,catchup)
+    if catchup and not rows:
+        return
     if (stage!="edit" or not key or os.environ.get("GITHUB_REPOSITORY")!="lijy115/PaperFathom"
             or os.environ.get("GITHUB_REF")!="refs/heads/main"):
         raise ValueError("trusted editor required")
@@ -1020,7 +1072,7 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
     entries=ai.load_ledger(ledger)
     day=ai.now()[:10]
     start=time.monotonic()
-    max_seconds=1440 if history else 300
+    max_seconds=180 if catchup else 1440 if history else 300
     print("News cache",sum(usable_story(r) for r in rows),"of",len(rows))
     # Snapshot the grade before planning. Only a normal live pass may finish a
     # provisional grade from a metadata-only poll. No historical run can do so.
@@ -1035,7 +1087,7 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
         for start_at in range(0,len(jobs),30):
             if (ai.now()[:10]!=day or ai.now()[11:16]>="23:40" or time.monotonic()-start>max_seconds):
                 return
-            wave=budget(jobs[start_at:start_at+30],entries,day,30 if history else 8)
+            wave=budget(jobs[start_at:start_at+30],entries,day,12 if catchup else 30 if history else 8)
             if not wave:
                 break
             bucket=ai.reserve(wave,task,day)
@@ -1088,7 +1140,9 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False):
 if __name__=="__main__":
     import sys
     try:
-        run(sys.argv[1],sys.argv[2] in ("history","briefs"),briefs_only=sys.argv[2]=="briefs")
+        mode=sys.argv[2]
+        run(sys.argv[1],mode in ("history","briefs","catchup"),briefs_only=mode in ("briefs","catchup"),
+            catchup=mode=="catchup")
     except Exception as exc:
         import traceback
         point=traceback.extract_tb(exc.__traceback__)[-1]

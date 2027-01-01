@@ -428,6 +428,51 @@ class Wire(unittest.TestCase):
                         sources=["fedwire"],published_at=STAMP)
         self.text="The Committee provided details of the timing of the next public policy meeting and the text of its collective decision."
 
+    def test_scheduled_recheck_is_bounded_fair_and_respects_delays(self):
+        earlier=(NOW-timedelta(days=2)).isoformat()
+        recent=(NOW-timedelta(hours=1)).isoformat()
+        row=dict(self.row,published_at=earlier,first_seen_at=earlier,news_level="E0",
+                 check=dict(review=bulletin.VERSION,at=earlier,result="material"))
+        other=dict(row,id="news-"+"f"*24,sources=["science"])
+        accepted=[row,dict(row,id="news-"+"b"*24),other]
+        sources={"fedwire":{},"science":{}}
+        for change in (dict(news_level="E1"),dict(published_at=recent),dict(first_seen_at=recent),
+                       dict(summary_from="other"),dict(sources=["blocked"]),dict(event_notice=True),
+                       dict(_restored={"news_level":"E2"}),dict(check=dict(retry=(NOW+timedelta(days=1)).isoformat())),
+                       dict(check=dict(at=recent,review=bulletin.REPAIR,rejections=2))):
+            self.assertEqual(bulletin.overdue_briefs([dict(row,**change)],sources,STAMP),[])
+        self.assertEqual(bulletin.overdue_briefs(accepted,sources,STAMP,limit=2),[row,other])
+        self.assertEqual(bulletin.overdue_briefs(accepted,sources,STAMP,limit=0),[])
+        with self.assertRaisesRegex(ValueError,"only repair"):
+            bulletin.run("evidence",False,catchup=True)
+
+    def test_schedule_keeps_archive_requests_away_from_credentials(self):
+        text=(ROOT/".github/workflows/refresh.yml").read_text("utf8")
+        evidence,review=text.split("      - name: Recheck overdue evidence",1)[1].split("      - name: Edit the digest",1)
+        self.assertIn("github.event.schedule == '41 * * * *'",evidence)
+        self.assertIn("evidence catchup",evidence)
+        self.assertNotIn("OPENAI_API_KEY",evidence)
+        self.assertIn("steps.recheck.outcome == 'success'",review)
+        self.assertIn("edit catchup",review)
+        self.assertIn("PF_REFRESH_START < 1800",review)
+
+    def test_live_and_repair_evidence_are_disjoint(self):
+        rows=[dict(id="a",_excerpt="live"),dict(id="b",_excerpt="archive",_scheduled_brief=True)]
+        delta=bulletin.editor_inputs(copy.deepcopy(rows),False)
+        repair=bulletin.editor_inputs(copy.deepcopy(rows),True)
+        self.assertEqual([x["id"] for x in delta],["a","b"])
+        self.assertEqual([x["_excerpt"] for x in delta if x.get("_excerpt")],["live"])
+        self.assertEqual([x["_excerpt"] for x in repair],["archive"])
+        self.assertFalse(bulletin.editor_inputs([rows[0]],True))
+
+    def test_only_preprint_pages_get_the_extended_timeout(self):
+        with patch("urllib.request.urlopen") as fetch:
+            fetch.return_value.__enter__.return_value.read.return_value=b"{}"
+            publication.fetch("https://api.biorxiv.org/details/biorxiv/a/b/90/json")
+            self.assertEqual(fetch.call_args.kwargs["timeout"],55)
+            publication.fetch("https://example.org/metadata")
+            self.assertEqual(fetch.call_args.kwargs["timeout"],22)
+
     def test_access_exceptions_and_official_release(self):
         for outcome,expected in [(404,"material"),(403,"robots_http_403"),(503,"robots_http_503"),
                                  (None,"robots_unavailable"),(200,"robots")]:

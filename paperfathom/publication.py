@@ -209,7 +209,9 @@ def check(rows):
 
 def fetch(url):
     req=urllib.request.Request(url,headers={"User-Agent":"PaperFathom/2.3 (+https://github.com/lijy115/PaperFathom)"})
-    with urllib.request.urlopen(req,timeout=22) as res:
+    # A full preprint page can take longer than a single DOI lookup.
+    timeout=55 if url.startswith("https://api.biorxiv.org/details/") else 22
+    with urllib.request.urlopen(req,timeout=timeout) as res:
         return json.loads(res.read(9_000_000))
 
 

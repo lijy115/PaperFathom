@@ -86,6 +86,8 @@ jobs:
       checksum: ${{ steps.check.outputs.checksum }}
       unchanged: ${{ steps.delta.outputs.unchanged }}
     steps:
+      - name: Record the refresh start time
+        run: echo "PF_REFRESH_START=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
         with:
           ref: main
@@ -238,16 +240,29 @@ jobs:
         env:
           RANGE: ${{ inputs.analysis == 'news' && !(inputs.live_editor && inputs.news_only && !inputs.historical_news && !inputs.briefs_only) && 'history' || 'delta' }}
         run: python -m paperfathom.bulletin evidence "$RANGE"
+      - name: Recheck overdue evidence during full scheduled polls
+        id: recheck
+        if: github.event_name == 'schedule' && github.event.schedule == '41 * * * *' && steps.evidence.outcome == 'success'
+        continue-on-error: true
+        run: |
+          if (( $(date +%s) - PF_REFRESH_START < 1440 )); then
+            python -m paperfathom.bulletin evidence catchup
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Edit the digest and run only explicitly selected analysis
         if: inputs.restore_revision == '' && !inputs.trending_only && (steps.evidence.outcome == 'success' || (!inputs.news_only && (inputs.compose || (steps.plan.outputs.digest == 'true' && github.event.schedule == '41 * * * *') || github.event.schedule == '17 2,7,13 * * *' || (github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'deep' || inputs.analysis == 'daily' || inputs.analysis == 'scope' || inputs.analysis == 'challenge' || inputs.analysis == 'backfill' || inputs.analysis == 'library'))) && github.ref == 'refs/heads/main' && github.repository == 'lijy115/PaperFathom'
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           EVIDENCE: ${{ steps.evidence.outcome }}
           RANGE: ${{ inputs.analysis == 'news' && (inputs.briefs_only && 'briefs' || inputs.live_editor && inputs.news_only && !inputs.historical_news && 'delta' || 'history') || 'delta' }}
+          RECHECK: ${{ steps.recheck.outcome == 'success' && steps.recheck.outputs.ready == 'true' }}
           MODE: ${{ (inputs.compose || (steps.plan.outputs.digest == 'true' && github.event.schedule == '41 * * * *') || github.event.schedule == '17 2,7,13 * * *') && 'briefing' || ((github.event_name == 'schedule' && github.event.schedule == '17 22 * * *') || inputs.analysis == 'daily') && 'scope-daily' || inputs.analysis }}
         run: |
           if [ "$EVIDENCE" = "success" ]; then
             python -u -m paperfathom.bulletin edit "$RANGE" || echo "::warning::Using checked news receipts only"
+          fi
+          if [[ "$RECHECK" = true ]] && (( $(date +%s) - PF_REFRESH_START < 1800 )); then
+            python -u -m paperfathom.bulletin edit catchup || echo "::warning::Keeping previously checked briefs"
           fi
           if [[ -z "$MODE" || "$MODE" = news || "$MODE" = off_mode ]]; then exit 0; fi
           python -m paperfathom.ai "$MODE"
