@@ -39,7 +39,10 @@ INSUFFICIENT = re.compile(
 VERSION = "desk-24.1"
 REPAIR = "desk-26.1"
 ACTION = "desk-26.2"
-REVIEWS = (VERSION,REPAIR,ACTION)
+SESSION = "desk-26.3"
+STATISTIC = "desk-26.4"
+ISOLATED = (ACTION,SESSION,STATISTIC)
+REVIEWS = (VERSION,REPAIR,*ISOLATED)
 _ZH = re.compile("[\u3400-\u9fff]")
 
 
@@ -217,6 +220,25 @@ def _failed_reviews(proof):
     return seen
 
 
+def _recheck_terms(row,revision,prior):
+    """Allow one isolated recheck only for the affected, authenticated source units."""
+    if prior.get("decline")!="claim" or not market_item(row):
+        return revision
+    source=(row.get("sources") or [row.get("source")])[0]
+    url=urlsplit(row["url"])
+    if url.scheme!="https" or url.netloc!=url.hostname:
+        return revision
+    if (revision==ACTION and source=="hkbulletins" and row["_via"]=="feed"
+            and url.hostname=="www.info.gov.hk" and re.fullmatch(r"/gia/general/\d{6}/\d{2}/P\d+\.htm",url.path)
+            and "收市後" in row["_excerpt"]):
+        return SESSION
+    if (revision==REPAIR and source=="nbswire" and row["_via"]=="metadata"
+            and url.hostname=="www.stats.gov.cn" and re.fullmatch(r"/sj/zxfb/\d{6}/t\d{8}_\d+\.html",url.path)
+            and re.search(r"\d\s*个百分点",row["_excerpt"])):
+        return STATISTIC
+    return revision
+
+
 def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False, allowed=None):
     """Review every candidate, rotate bounded, per-origin retries and retain only evidence receipts."""
     stamp=ai.now()
@@ -318,6 +340,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 if revision==VERSION:
                     revision=REPAIR
                 prior=failures.get((revision,key),{})
+                revision=_recheck_terms(r,revision,prior)
                 if (revision==REPAIR and market_item(r) and prior.get("count")==2
                         and prior.get("decline")=="claim"):
                     revision=ACTION
@@ -325,7 +348,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             # An older export can have a rejected digest with no reason.
             # Suppress a blind replay on return to that prior material.
             if (prior and not usable_story(r) and proof.get("digest")!=key and
-                    (prior["count"]>=2 or prior.get("decline") in (None,"omitted") or revision==ACTION)):
+                    (prior["count"]>=2 or prior.get("decline") in (None,"omitted") or revision in ISOLATED)):
                 r.pop("_excerpt",None)
                 r.pop("_via",None)
                 continue
@@ -344,7 +367,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 receipt["rejections"]=prior["count"]
                 if prior.get("decline"):
                     receipt["decline"]=prior["decline"]
-                if (prior["count"]>=2 or prior.get("decline")=="omitted" or revision==ACTION) and not usable_story(r):
+                if (prior["count"]>=2 or prior.get("decline")=="omitted" or revision in ISOLATED) and not usable_story(r):
                     r.pop("_excerpt",None)
     print("News evidence",dict(Counter(x.get("check",{}).get("result","queued") for x in rows)))
 
@@ -429,17 +452,31 @@ conditional. Include source indices in refs (zero-based, short array). Chinese a
         prompt+="\n"+markets.PROMPT
         fields["market"]=structure({k+suffix:string for k in markets.FIELDS for suffix in ("","_en")})
         cap+=300*len(batch)
-    action=mode=="flash" and any(x.get("check",{}).get("review")==ACTION for x in batch)
-    if action:
+    isolated=mode=="flash" and any(x.get("check",{}).get("review") in ISOLATED for x in batch)
+    if isolated:
         if len(batch)!=1 or not market:
             raise ValueError("isolated market review required")
-        prompt+="""
+        review=batch[0]["check"]["review"]
+        if review==STATISTIC:
+            prompt+="""
+Report only the official statistical release. Distinguish the reported share (%) from
+a change in percentage points (个百分点). For directional changes write 提高 or 下降
+and rose by or fell by immediately before the value. Keep the period, digits, direction and
+units in both languages, without conversion. Do not imply a stock move, issue a forecast
+or add exchange symbols. Keep all unsupported fields empty. Omit ambiguous claims."""
+        else:
+            prompt+="""
 This single official or reported market action failed exact numeric verification.
 Report only who did what, and one independently stated non-numeric fact from the excerpt
 about the instrument, rationale, process or institution. Keep attribution. Use no numbers,
 fractions, dates, currency symbols, tickers, codes, acronyms in parentheses or predictions
 in ANY field, including titles and entities. Set desk to 财经市场. All market fields must
 be empty strings. Omit the item if the decision cannot be stated accurately without quantities."""
+            if review==SESSION:
+                prompt+="""
+Use the stated trading session (收市後 means after-hours). Spell out institutional names
+in both languages. Avoid numeral characters even in Chinese idioms, currency values,
+company abbreviations and parenthetical notes. Describe the disclosed mechanism only."""
     schema=structure(dict(items=dict(type="array",items=structure(fields))))
     payload=dict(model=model,input=ai.encode(facts).decode(),instructions=POLICY+"\n"+prompt,
                  store=False,service_tier="default",max_output_tokens=cap,reasoning=dict(effort="none"),
@@ -447,8 +484,8 @@ be empty strings. Omit the item if the decision cannot be stated accurately with
     raw=ai.encode(payload)
     upper=((len(raw)+4096)*max(250,ai.PRICES[model][2])+cap*ai.PRICES[model][3])*11//10
     revision=REPAIR if mode=="flash" and any(r.get("check",{}).get("review")==REPAIR for r in batch) else VERSION
-    if action:
-        revision=ACTION
+    if isolated:
+        revision=review
     return dict(model=model,raw=raw,full=True,revision=revision,upper=upper,mode=mode,batch=batch,market=market,
                 key=ai.sha(revision+raw.decode()))
 
@@ -541,10 +578,15 @@ def accept(job, result):
                     continue
                 safe_strings(info.values(),source)
                 values=[v for v in fields.values() if isinstance(v,str)]+item["entities"]+list(info.values())
-                if job.get("revision")==ACTION and (item["desk"]!="财经市场" or any(info.values()) or
+                if job.get("revision") in (ACTION,SESSION) and (item["desk"]!="财经市场" or any(info.values()) or
                         any(char.isnumeric() or char in "%％$£€¥" for value in values
                             for char in re.sub(r"下一次|下一步|一致|统一|另一项","",value))):
                     raise ValueError("unsupported market claim")
+                if job.get("revision")==STATISTIC:
+                    if item["desk"]!="财经市场" or item["nature"]!="官方发布":
+                        raise ValueError("unsupported market claim")
+                    markets.check_statistics(" ".join([item["title_zh"],item["brief"],*(info.get(k,"") for k in markets.FIELDS)]),
+                                             " ".join([item["title_en"],item["brief_en"],*(info.get(k+"_en","") for k in markets.FIELDS)]),source)
                 markets.check_market(values,source)
                 if any(info.values()):
                     fields["market"]=info
@@ -560,7 +602,7 @@ def accept(job, result):
             if mode=="flash":
                 job["declines"][i]="claim" if key.startswith("unsupported ") else "content"
             issues[key if key in ("unsupported number","unsupported market claim","unsafe field",
-                   "unsupported exchange and ticker pair","unsupported market identifier") else "schema"]+=1
+                   "unsupported exchange and ticker pair","unsupported market identifier","unsupported reporting period") else "schema"]+=1
             continue
     expected=len(batch)//2 if mode=="match" else len(batch) if mode=="flash" else 1
     if len(taken)<expected:
@@ -930,7 +972,7 @@ def repair_briefs(rows):
                 or row["check"].get("rejections",0)>=2 or row["check"].get("decline")=="omitted"
                 or NOISE.search(row["title"])):
             continue
-        if row["check"].get("review")==ACTION:
+        if row["check"].get("review") in ISOLATED:
             if not row["check"].get("rejections") and market_item(row):
                 isolated.append(row)
             continue
@@ -1003,9 +1045,9 @@ def plan(rows, policy, stamp, history):
             or (root["chains"]>=2 and len(batch)>1 and sum(len(r.get("_excerpt") or r.get("brief","")) for r in batch)>=460)):
             deep.append(batch)
     yield "synthesis",[request(b,"focus") for b in deep[:(16 if history else 1)]]
-    restricted=[r for r in missing if r.get("check",{}).get("review")==ACTION and not usable_story(r)
+    restricted=[r for r in missing if r.get("check",{}).get("review") in ISOLATED and not usable_story(r)
                 and not r["check"].get("rejections") and market_item(r)]
-    remaining=[r for r in missing if not usable_story(r) and r.get("check",{}).get("review")!=ACTION]
+    remaining=[r for r in missing if not usable_story(r) and r.get("check",{}).get("review") not in ISOLATED]
     second_pass=history and len(remaining)<400
     remaining.sort(key=lambda r:r.get("category")!="财经市场")
     size=3 if second_pass else 5

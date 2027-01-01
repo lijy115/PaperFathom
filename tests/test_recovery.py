@@ -609,6 +609,74 @@ class Wire(unittest.TestCase):
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/other/"))
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/earth/../other/"))
 
+    def test_market_units_require_the_same_literal_and_session(self):
+        equivalents=(("收市後交易時段","after-hours trading"),("盤後交易","盘后交易"),
+                     ("盤前交易","pre-market trading"),("4.75%","4.75 percent"),
+                     ("0.14个百分点","0.14 percentage points"),("1個百分點","1 percentage point"),
+                     ("14个基点","14 basis points"),("5個基點","5 bps"))
+        for original,translated in equivalents:
+            markets.check_market([translated],original)
+            markets.check_market([original],translated)
+        for output,evidence in [("收市後公布","pre-market trading"),("盘中公布","收市後交易"),
+                                ("premarket","收市後交易時段"),("盘后","盘前"),
+                                ("0.14 percentage points","0.14"),("0.14%","0.14个百分点"),
+                                ("0.14个百分点","0.14基点"),("0.14 percent","0.14 basis points"),
+                                ("14 basis points","0.14个百分点"),("14基点","-14 bps"),
+                                ("year-over-year","quarter-over-quarter")]:
+            with self.subTest(output=output),self.assertRaises(ValueError):
+                markets.check_market([output],evidence)
+
+    def test_statistical_changes_must_agree_in_both_languages(self):
+        zh="比重为4.75%，比上年提高0.14个百分点"
+        en="The share rose by 0.14 percentage points to 4.75 percent"
+        markets.check_statistics(zh,en,zh)
+        for invalid in (en.replace("rose","fell"),en.replace("percent","basis"),
+                        en.replace("4.75","4.57"),"The share was 4.75%"):
+            with self.assertRaises(ValueError):
+                markets.check_statistics(zh,invalid,zh)
+        with self.assertRaises(ValueError):
+            markets.check_statistics(zh,en,zh.replace("提高","下降"))
+
+    def test_only_rejected_session_claims_receive_one_isolated_review(self):
+        url="https://www.info.gov.hk/gia/general/202612/09/P2026120900001.htm"
+        spec={"hkbulletins":dict(url=url,source_type="official",market=True)}
+        text=self.text+" 衍生產品收市後交易時段"
+        r=dict(self.row,abstract=text,category="财经市场",sources=["hkbulletins"],url=url)
+        bulletin.acquire([r],spec,history=True)
+        r["check"].update(review=bulletin.ACTION,decline="claim",rejections=1)
+        for change in [dict(url=url.replace("gov.hk","gov.hk.example")),dict(abstract=self.text),
+                       dict(check=dict(r["check"],decline="omitted"))]:
+            other=dict(copy.deepcopy(r),**change)
+            bulletin.acquire([other],spec,history=True)
+            self.assertNotEqual(other["check"]["review"],bulletin.SESSION)
+        bulletin.acquire([r],spec,history=True)
+        self.assertEqual(r["check"]["previous"]["review"],bulletin.ACTION)
+        job=next(bulletin.repair_briefs([r]))[1][0]
+        self.assertEqual(job["revision"],bulletin.SESSION)
+        with self.assertRaises(ValueError):
+            bulletin.request([r,self.row],"flash",True)
+        r["check"].update(decline="claim",rejections=1)
+        bulletin.acquire([r],spec,history=True)
+        self.assertFalse(next(bulletin.repair_briefs([r]))[1])
+        self.assertEqual(len(bulletin._failed_reviews(r["check"])),2)
+
+    def test_statistical_review_requires_freshly_authenticated_percentage_point_material(self):
+        url="https://www.stats.gov.cn/sj/zxfb/202612/t20261230_12345.html"
+        row=dict(self.row,category="财经市场",url=url,sources=["nbswire"],
+                 _via="metadata",_excerpt="同口径核算的占比分别比上期提高0.14个百分点。")
+        prior=dict(count=1,decline="claim")
+        check=bulletin._recheck_terms
+        self.assertEqual(check(row,bulletin.REPAIR,prior),bulletin.STATISTIC)
+        for change in (dict(_via="feed"),dict(_excerpt="比上期提高0.14%"),
+                       dict(sources=["other"]),dict(url=url.replace("www.","archive."))):
+            self.assertEqual(check(dict(row,**change),bulletin.REPAIR,prior),bulletin.REPAIR)
+        row["check"]=dict(review=bulletin.STATISTIC)
+        job=next(bulletin.repair_briefs([row]))[1][0]
+        self.assertEqual(job["revision"],bulletin.STATISTIC)
+        self.assertIn(b"percentage points",job["raw"])
+        row["check"].update(decline="claim",rejections=1)
+        self.assertFalse(next(bulletin.repair_briefs([row]))[1])
+
     def test_isolated_market_review_can_only_recover_an_attributed_action(self):
         r=dict(self.row,abstract=self.text+" The central bank kept the policy rate at 4%.",category="财经市场")
         bulletin.acquire([r],self.source,history=True)
