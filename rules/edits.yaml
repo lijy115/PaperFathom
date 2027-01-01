@@ -253,5 +253,15 @@
         "Eurostat"
       ]
     }
+  },
+  "news-997751381bad1b464a86aa4c": {
+    "source": "https://www.tomshardware.com/tech-industry/artificial-intelligence/auto-dealers-face-relentless-ai-negotiators-cutting-potential-upsells-and-revenue-would-be-customers-use-ai-agents-to-get-the-best-out-the-door-price",
+    "reference": "https://www.tomshardware.com/tech-industry/artificial-intelligence/auto-dealers-face-relentless-ai-negotiators-cutting-potential-upsells-and-revenue-would-be-customers-use-ai-agents-to-get-the-best-out-the-door-price",
+    "reason": "Attribute the detection tools to the software supplier and distinguish development from dealer adoption.",
+    "fingerprint": "60bd5df2d93326703244601a9d8755b6604bd2be68c5aeafaeb4ca7860950885",
+    "before": "eb9bcf5cb33c6aa10362cfdce158e4948b75bc04516b797bd72d955e9f2cde21",
+    "before_zh": "e72f4284bfe132f29de38acb6d3938152de72aa8dd128ad93dc4973d24a982ed",
+    "brief": "有购车者使用人工智能协商车价。经销商软件供应商 DriveCentric 表示，正在开发识别自动询价的工具。",
+    "brief_en": "Some car buyers use AI to negotiate prices. Dealer software provider DriveCentric says it is developing tools to identify automated inquiries."
   }
 }

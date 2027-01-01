@@ -282,6 +282,43 @@ class FiscalRelease(Descriptions):
         return same_release(dict(row,url=self.canonical[0]),self)
 
 
+def fiscal_description(row,html,doc,summary):
+    """Finish a truncated Treasury description only in the matching official release."""
+    from .collector import plaintext
+    if (not isinstance(doc,FiscalRelease) or (row.get("sources") or [row.get("source")])[0]!="ustreasury" or not doc.matches(row)
+            or not 160<=len(summary)<=340 or re.search(r'[.!?][”"]?$',summary)):
+        return ""
+    if not any(clean(value,row["title"])==summary for value in doc.values):
+        return ""
+    body=re.sub(r"<!--.*?-->|<(script|style|nav|aside|footer|figure|blockquote|template)\b.*?</\1>", " ", html, flags=re.I|re.S)
+    blocks=re.findall(r'<div\b[^>]*\sclass="(?:[^"]*\s)?field--name-field-news-body(?:\s[^"]*)?"[^>]*>(.*?)</div\s*>',
+                      body,re.I|re.S)
+    if len(blocks)!=1:
+        return ""
+    # Never follow embeds, use quoted speakers or carry unrelated third-party material.
+    parts=[]
+    for fragment in re.findall(r"<p\b[^>]*>(.*?)</p>",blocks[0],re.I|re.S)[:3]:
+        value=plaintext(fragment) or ""
+        if not value:
+            continue
+        if (re.search(r"(?i)<(?:img|object|iframe|video|audio|script|svg)\b",fragment)
+                or re.search(r'(?i)[“”"©]|\b(?:copyright|permission|attribution|transcript|sponsor|courtesy|contact|third.party|press inquiries)\b',value)
+                or len(" ".join([*parts,value]))>800):
+            break
+        parts.append(value)
+        if len(" ".join(parts))>=max(400,len(summary)+60):
+            break
+    excerpt=" ".join(parts)
+    # Whitespace can vary around inline tags. Retain signs, decimals, units and case.
+    prefix=re.sub(r"\s+","",summary.removesuffix("…").removesuffix("..."))
+    if (len(excerpt)<len(summary)+35 or not re.search(r"[.!?]$",excerpt)
+            or not re.search(r"(?i)\bWASHINGTON\b",excerpt[:110])
+            or not re.search(r"\b(?:Treasury|FinCEN|IRS|Financial Stability Oversight Council)\b",excerpt)
+            or not re.sub(r"\s+","",excerpt).startswith(prefix)):
+        return ""
+    return excerpt if clean(excerpt,row["title"])==excerpt else ""
+
+
 def earth_description(row,html,doc):
     """Use a single attributed NASA Earth description, without media or credits."""
     from .collector import plaintext
@@ -506,7 +543,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                         doc.blocked=True
                     text="" if doc.blocked else max((clean(v,row["title"]) for v in doc.values),key=len,default="")
                     if not doc.blocked:
-                        if source=="nasa" and publication=="NASA Science":
+                        if source=="ustreasury" and history and not usable_story(row):
+                            article=fiscal_description(row,html,doc,text)
+                        elif source=="nasa" and publication=="NASA Science":
                             article=earth_description(row,html,doc)
                         else:
                             article=press_excerpt(row,html)

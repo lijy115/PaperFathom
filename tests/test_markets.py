@@ -165,6 +165,62 @@ class Wire(unittest.TestCase):
         for url in (base+"?id=1",base.replace("gov/","gov.example.org/"),base.replace("https:","http:")):
             self.assertFalse(bulletin.permitted("home.treasury.gov",spec,url))
 
+    def test_fiscal_recheck_accepts_only_the_matching_official_continuation(self):
+        from unittest.mock import patch
+        url="https://home.treasury.gov/news/press-releases/op730"
+        title="Treasury updates the investment fund reporting rules"
+        stamp="2026-01-01T16:00:00Z"
+        spec=load_rules()["sources"]["daily_feeds"]["ustreasury"]
+        opening=("WASHINGTON – The Treasury Department issued an updated set of reporting rules for "
+                 "investment fund managers following a public consultation with investor groups. "
+                 "The proposal reflects feedback from")
+        continued=opening+" small firms on how the department can simplify the filing process."
+        meta=(f'<link rel="canonical" href="{url}"><meta property="og:title" content="{title}">'
+              f'<time datetime="{stamp}"></time><meta name="description" content="{opening}">')
+        body='<div class="text field--name-field-news-body field__item"><p>'+continued+'</p></div>'
+        row=report("test",title,sources=["ustreasury"],url=url,published_at=stamp)
+        def review(html,record=row,claimed=opening):
+            doc=bulletin.FiscalRelease()
+            doc.feed(html)
+            return bulletin.fiscal_description(record,html,doc,claimed)
+        self.assertEqual(review(meta+body),continued)
+        self.assertEqual(review(meta+'<aside>'+body+'</aside>'+body),continued)
+        rate=meta.replace("reporting rules","1.5% reporting rules")
+        self.assertEqual(review(rate+body.replace("reporting rules","15% reporting rules"),
+                                claimed=opening.replace("reporting rules","1.5% reporting rules")),"")
+        self.assertEqual(review(rate+body.replace("reporting rules","-1.5% reporting rules"),
+                                claimed=opening.replace("reporting rules","1.5% reporting rules")),"")
+        for variant in (body+body,body.replace("investment","community"),
+                        body.replace("news-body","news-body-copy"),
+                        body.replace("process.","process"),body.replace("small","sponsor"),
+                        body.replace("small","“small”"),body.replace("small",'<img src="cover">small'),
+                        body.replace("small","©"),body.replace("small","long "*160),
+                        f"<blockquote>{body}</blockquote>",f"<script>{body}</script>"):
+            self.assertEqual(review(meta+variant),"")
+        for variant in (meta.replace(stamp,"2026-01-01T17:00:00Z"),meta.replace(title,"Other"),
+                        meta.replace(url,url+"8"),meta+'<meta name="robots" content="nosnippet">'):
+            self.assertEqual(review(variant+body),"")
+        self.assertEqual(review(meta+body,dict(row,sources=["fedwire"])),"")
+        self.assertEqual(review(meta+body,claimed=opening[:-8]),"")
+        self.assertEqual(review(meta.replace(opening,continued)+body,claimed=continued),"")
+        def fetch(address,size):
+            if address.endswith("robots.txt"):
+                return "User-agent: *\nAllow: /"
+            self.assertEqual(url,address)
+            return meta+body
+        with patch.object(bulletin.time,"sleep"):
+            bulletin.acquire([row],{"ustreasury":spec},read=fetch)
+            self.assertEqual(row["_excerpt"],opening)
+            row["check"].update(decline="omitted",rejections=1)
+            bulletin.acquire([row],{"ustreasury":spec},read=fetch,history=True)
+            self.assertEqual(row["_excerpt"],continued)
+            self.assertEqual(row["check"]["digest"],ai.sha(continued))
+            self.assertEqual(row["check"]["previous"]["digest"],ai.sha(opening))
+            row["check"].update(decline="omitted",rejections=1)
+            bulletin.acquire([row],{"ustreasury":spec},read=fetch,history=True)
+            self.assertNotIn("_excerpt",row)
+            self.assertNotIn("story",row)
+
     def test_indicator_code_date_and_public_policy(self):
         from unittest.mock import Mock,patch
         from paperfathom import collector,static
@@ -338,6 +394,30 @@ class Wire(unittest.TestCase):
         self.assertFalse(markets.amounts("2027 Cadillac, 2026 European releases"))
         with self.assertRaises(ValueError):
             markets.check_market(["7 crore"],"7 lakh")
+
+    def test_bilingual_correction_is_atomic_and_requires_both_earlier_texts(self):
+        uid="news-"+"a"*24
+        story=dict(level="E1",model=ai.MODEL,at=self.stamp,entities=[],refs=[uid],nature="媒体报道",
+                   desk="政策与产业",brief="先前导读。",brief_en="Earlier report.",fingerprint="8"*64)
+        row=report(uid,"Software release",story=story)
+        edit=dict(source=row["url"],reference="https://example.org/update",reason="Correct the release stage",
+                  fingerprint=story["fingerprint"],before=ai.sha(story["brief_en"]),
+                  before_zh=ai.sha(story["brief"]),brief="软件尚在开发中。",brief_en="The software is in development.")
+        for key in ("before_zh","brief"):
+            partial=dict(edit)
+            del partial[key]
+            publisher.apply_news_edits([row],{uid:partial})
+            self.assertIs(row["story"],story)
+        for change in (dict(before="0"*64),dict(before_zh="0"*64),dict(brief=""),dict(brief_en=" "),
+                       dict(brief=None),dict(brief_en=[]),dict(fingerprint="9"*64)):
+            publisher.apply_news_edits([row],{uid:dict(edit,**change)})
+            self.assertIs(row["story"],story)
+        publisher.apply_news_edits([row],{uid:edit})
+        self.assertEqual(row["story"],dict(story,brief=edit["brief"],brief_en=edit["brief_en"]))
+        corrected=row["story"]
+        publisher.apply_news_edits([row],{uid:edit})
+        self.assertIs(row["story"],corrected)
+        self.assertEqual(story["brief_en"],"Earlier report.")
 
     def test_verified_correction_preserves_prior_reading(self):
         from pathlib import Path

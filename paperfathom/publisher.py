@@ -119,7 +119,14 @@ def apply_news_edits(reports,edits):
                 or story.get("fingerprint")!=edit["fingerprint"]
                 or hashlib.sha256(story.get("brief_en","").encode()).hexdigest()!=edit["before"]):
             continue
+        if not isinstance(edit.get("brief_en"),str) or not edit["brief_en"].strip():
+            continue
         corrected=dict(story,brief_en=edit["brief_en"])
+        if "before_zh" in edit or "brief" in edit:
+            if (not isinstance(edit.get("brief"),str) or not edit["brief"].strip()
+                    or not story.get("brief") or hashlib.sha256(story["brief"].encode()).hexdigest()!=edit.get("before_zh")):
+                continue
+            corrected["brief"]=edit["brief"]
         metadata(dict(row,story=corrected))
         row["story"]=corrected
 
