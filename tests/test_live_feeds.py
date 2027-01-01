@@ -225,6 +225,72 @@ class LiveFeeds(unittest.TestCase):
             self.assertNotIn("replay_from", store(full, 90, "ok")["ars"])
             self.assertEqual(tick(120, False)["sources"]["ars"]["validators"], VALIDATORS)
 
+    def test_github_limit_is_distinct_from_a_permission_error(self):
+        conf = policy("cvlib")
+        url = conf["sources"]["cvlib"]["url"]
+        start = int(NOW.timestamp())
+        for headers, reason, delay in [
+                ({"X-RateLimit-Remaining": "17"}, "denied", 0),
+                ({"X-RateLimit-Reset": str(start + 91)}, "denied", 0),
+                ({"X-RateLimit-Remaining": "0", "x-ratelimit-reset": str(start + 91)}, "throttled", 92),
+                ({"Retry-After": "73"}, "throttled", 74),
+                ({"x-ratelimit-remaining": "0", "x-ratelimit-reset": "unknown"}, "throttled", 3601)]:
+            with self.subTest(headers=headers), patch("paperfathom.collector.time.time", return_value=start), patch(
+                    "paperfathom.collector.urlopen", side_effect=HTTPError(url, 403, "", headers, None)) as send:
+                rows, audit = collector.collect(collector.Client(conf), "cvlib", DAY, DAY)
+                self.assertEqual((rows, send.call_count, audit["error"]), ([], 1, reason))
+                call = audit["calls"][0]
+                self.assertEqual(call["retry_after"], delay)
+                self.assertEqual(call.get("release_pause"), start + delay if delay else None)
+
+    def test_release_pause_survives_restoration_without_faking_a_poll(self):
+        start = int(NOW.timestamp())
+        data = policy("cvlib", "torchrel", "ars")
+        reply = MagicMock()
+        reply.__enter__.return_value.status = 200
+        reply.__enter__.return_value.read.return_value = b"[]"
+        reply.__enter__.return_value.headers = {
+            "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(start + 89), "X-Trace": "not-public"}
+        visited = []
+        def poll(job):
+            visited.append(job[0])
+            return [(None, *collector.collect(collector.Client(data), job[0], DAY, DAY))]
+        with patch("paperfathom.collector.time.time", return_value=start), patch(
+                "paperfathom.collector.urlopen", return_value=reply):
+            result = list(collector.release_batches([(k,data) for k in data["sources"]], poll))
+        self.assertEqual(visited, ["cvlib"])
+        self.assertEqual(len(result), 1)
+        audit = result[0][2]
+        state = {}
+        collector.feed_health(data, "cvlib", [audit], NOW.isoformat(), state)
+        self.assertEqual(state["release_pause"], start + 90)
+        self.assertEqual(state["http_status"], 200)
+        self.assertNotIn("not-public", json.dumps(state))
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.executescript(tracker.DDL)
+            db.execute("INSERT INTO runs VALUES (?,?,?)", ("a", str(NOW), json.dumps({"cvlib": state})))
+            for seconds, remaining in [(30, {"ars"}), (90, {"ars", "cvlib", "torchrel"})]:
+                current = policy("cvlib", "torchrel", "ars")
+                collector.prepare_feeds(current, db, NOW + timedelta(seconds=seconds))
+                self.assertEqual(set(current["sources"]), remaining)
+
+    def test_release_requests_respect_delay_across_clients(self):
+        conf = policy("cvlib", "torchrel", "ars")
+        jobs = [(n, conf) for n in conf["sources"]]
+        with patch("paperfathom.collector.time.monotonic", return_value=100), patch(
+                "paperfathom.collector.time.sleep") as pause:
+            result = list(collector.release_batches(jobs, lambda job: [(None, [], {"calls": [{"status": 200}]})]))
+        self.assertEqual(len(result), 2)
+        pause.assert_called_once_with(conf["sources"]["cvlib"]["delay"])
+
+    def test_unrelated_statuses_do_not_pause_release_feeds(self):
+        data = policy("ars", "cvlib")
+        hdr = {"X-RateLimit-Remaining": "0", "Retry-After": "180"}
+        self.assertEqual(collector.release_quota(data["sources"]["ars"], 429, hdr), 0)
+        other = dict(data["sources"]["cvlib"], url="https://example.org/releases")
+        self.assertEqual(collector.release_quota(other, 403, hdr), 0)
+        self.assertEqual(collector.category(HTTPError(other["url"], 444, "", {}, None)), "upstream")
+
     def test_throttle_defers_instead_of_repeated_requests(self):
         client = collector.Client(policy("ars"))
         error = HTTPError("https://example.org", 429, "", {"Retry-After": "120"}, None)

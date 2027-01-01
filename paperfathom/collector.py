@@ -492,6 +492,44 @@ def feed_validators(headers):
     return values
 
 
+def release_quota(spec, status, headers):
+    """Share only explicit rate-limit evidence from the GitHub release API."""
+    if not spec.get("release") or urlsplit(spec["url"]).netloc != "api.github.com":
+        return 0
+    fields = {k.lower(): str(v).strip() for k, v in (headers or {}).items()
+              if k.lower() in ("retry-after", "x-ratelimit-remaining", "x-ratelimit-reset")}
+    now = int(time.time())
+    exhausted = fields.get("x-ratelimit-remaining") == "0"
+    delay = retry_seconds(fields.get("retry-after", "")) if status in (403, 429) else 0
+    if exhausted:
+        expiry = fields.get("x-ratelimit-reset", "")
+        reset = int(expiry) if re.fullmatch(r"[0-9]{1,10}", expiry) else 0
+        delay = max(delay, reset - now if now < reset <= now + 86400 else 3600)
+    if status == 429 or delay:
+        return now + max(60, delay) + 1
+    return 0
+
+
+def release_batches(config, fetch):
+    """Respect per-host pacing across the otherwise independent feed clients."""
+    ready = 0
+    for job in config:
+        name, policy = job[:2]
+        spec = policy["sources"][name]
+        if not spec.get("release"):
+            continue
+        wait = ready - time.monotonic()
+        if wait > 0:
+            time.sleep(wait)
+        scans = list(fetch(job))
+        yield from scans
+        calls = [c for _, _, scan in scans for c in scan.get("calls", [])]
+        if any(c.get("release_pause") for c in calls):
+            break
+        if calls:
+            ready = time.monotonic() + spec["delay"]
+
+
 def prepare_feeds(policy, db, now, light=False):
     """Restore per-endpoint validators from the last accepted snapshot and respect backoff."""
     sources = policy["sources"]
@@ -509,6 +547,8 @@ def prepare_feeds(policy, db, now, light=False):
                     history.setdefault(name, state)
             if history.keys() >= wanted:
                 break
+    release_blocked = any(sources[n].get("release") and state.get("feed_url") == sources[n]["url"]
+                          and state.get("release_pause", 0) > now.timestamp() for n, state in history.items())
     for name in wanted:
         spec = sources[name]
         old = history.get(name, {})
@@ -516,6 +556,7 @@ def prepare_feeds(policy, db, now, light=False):
             old = {}
         retry = old.get("next_retry")
         if (urlsplit(spec["url"]).hostname in paused or not spec.get("enabled", True)
+                or (release_blocked and spec.get("release"))
                 or (light and spec.get("priority", 2) != 1)
                 or (retry and datetime.fromisoformat(retry) > now)):
             del sources[name]
@@ -575,6 +616,10 @@ def feed_health(policy, name, scans, stamp, state):
                  feed_days=spec.get("window", policy["feed_days"]))
     # Record only status codes, never validators, payloads or request identifiers.
     calls=[c for scan in scans for c in scan.get("calls",[])]
+    if spec.get("release"):
+        pause = max((c.get("release_pause", 0) for c in calls), default=0)
+        if pause:
+            state["release_pause"] = pause
     state["http_status"]=next((c["status"] for c in reversed(calls)
                                if c.get("status") and c.get("url","").split("?")[0]==spec["url"].split("?")[0]),
                               calls[0].get("status") if calls else None)
@@ -610,7 +655,7 @@ class BudgetError(Exception):
 def category(exc):
     reason = getattr(exc, "reason", exc)
     if isinstance(exc, HTTPError):
-        return {401:"denied",403:"denied",408:"timeout",429:"throttled"}.get(
+        return {401:"denied",403:"denied",408:"timeout",429:"throttled",444:"upstream"}.get(
             exc.code, "upstream" if exc.code >= 500 else "configuration")
     for cls, name in [(BudgetError,"budget"), (socket.gaierror,"dns"),
                       (ssl.SSLError,"tls"), (TimeoutError,"timeout"),
@@ -717,6 +762,8 @@ class Client:
                     call["status"] = response.status
                     if spec["kind"] == "news":
                         call["validators"] = feed_validators(response.headers)
+                        if pause := release_quota(spec, response.status, response.headers):
+                            call["release_pause"] = pause
                     return decode_body(response.read(12_000_001))
             except (OSError, HTTPError, HTTPException) as exc:
                 call["error"] = error_code(exc)
@@ -724,6 +771,9 @@ class Client:
                 if isinstance(exc, HTTPError):
                     call["status"] = exc.code
                     wait = retry_seconds((exc.headers or {}).get("Retry-After", ""))
+                    if pause := release_quota(spec, exc.code, exc.headers):
+                        call["release_pause"] = pause
+                        wait = max(wait, pause - int(time.time()))
                     call["retry_after"] = wait
                     if name == "hf" and exc.code == 400 and b"must be less than or equal to" in exc.read(512):
                         call["date_unavailable"] = True
@@ -1154,6 +1204,9 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
                          completed_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
             return [],audit
         audit["error"] = category(exc)
+        if (isinstance(exc, HTTPError) and exc.code == 403 and len(client.calls) > previous
+                and client.calls[-1].get("release_pause")):
+            audit["error"] = "throttled"
         if spec["kind"]=="news" and isinstance(exc,PublisherPolicyError):
             reason=str(exc)
             audit["policy_failure"]=reason if re.fullmatch(r"robots_http_\d{3}|robots_unavailable",reason) else "robots_unavailable"

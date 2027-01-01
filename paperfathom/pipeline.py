@@ -671,7 +671,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
     if not news_only and path.exists() and not supplement:
         with closing(connect(path)) as db:
             defer_papers(policy,db,now)
-    from .collector import prepare_feeds, feed_health, material_checks, material_blocked
+    from .collector import prepare_feeds, feed_health, material_checks, material_blocked, release_batches
     if not news_only:
         checks=material_checks(folder)
         for host in ("crossref","epmc","arxiv"):
@@ -704,8 +704,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
                     time.sleep(spec["delay"])
                 fiscal=True
                 groups.extend(fetch(job))
-            elif spec.get("release"):
-                groups.extend(fetch(job))
+        groups.extend(release_batches(config, fetch))
     if not groups:
         return None,None
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
