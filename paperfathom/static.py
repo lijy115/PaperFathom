@@ -345,7 +345,9 @@ def analysis(x):
     body = f'<div class="evidence"><b>{label}</b><p>{e(ai["one_line"])}</p></div>'
     if ai.get("abstract_zh"):
         body += '<h2>中文摘要</h2><p>'+e(ai["abstract_zh"].replace("\\%","%"))+'</p>'
-        body += '<small>译自上列作者的摘要，译文有改动。'+linkout(x["url"],"原文")+" · "+linkout(
+        article=re.fullmatch(r"https://proceedings\.mlr\.press/v(\d+)/[a-z0-9-]+\.html",x["url"])
+        credit=("PMLR "+article[1]+" · "+x["venue"]) if article and x.get("venue") else "原文"
+        body += '<small>译自上列作者的摘要，译文有改动。'+linkout(x["url"],credit)+" · "+linkout(
             "https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")+"</small>"
         keys = {"background":"研究背景","question":"研究问题","method":"核心方法","approach":"方法",
                 "contribution":"主要贡献","experiments":"实验设置","findings":"作者报告的发现",

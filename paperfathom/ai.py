@@ -382,7 +382,7 @@ def pending_review(row, task):
 
 def refresh_materials(rows, task, checks, health):
     """Recover the permitted source in the current runner, including limited review passes."""
-    from .collector import acl_materials, arxiv_materials
+    from .collector import acl_materials, arxiv_materials, pmlr_materials
     review=task in ("repair","precision")
     if review:
         rows=[r for r in rows if pending_review(r,task)]
@@ -396,6 +396,10 @@ def refresh_materials(rows, task, checks, health):
             selected=rows if review else [r for r in rows if r.get("ai_state") not in ("needs_review","blocked")]
             acl_materials(selected,checks)
             arxiv_materials(selected,checks)
+            # Read only as many newly permitted abstracts as the existing queue can use.
+            available=90-sum(bool(r.get("_licensed")) for r in selected)
+            bound=60 if task=="details" else 12 if review else 2
+            pmlr_materials(selected,checks,health,min(available,bound))
     finally:
         if review:
             # Keep shared-host cooldowns and counts without moving the normal queue's cursor.

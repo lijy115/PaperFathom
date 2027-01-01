@@ -17,6 +17,99 @@ def sample():
 
 
 class SignalTests(unittest.TestCase):
+    def pmlr_sample(self):
+        row=dict(kind="paper",id="paper-"+"e"*24,authors=["Sam Lee","Mary Chen"],level=2,
+            publication="conference",status="published",title="Learning & inference",venue="ICML 2026",
+            venue_code="ICML",date="2026",url="https://proceedings.mlr.press/v306/lee26a.html",
+            proceedings="https://proceedings.mlr.press",sources=["icml26"],quality={"state":"INDEXED"})
+        tags=[("abstract_html_url",row["url"]),("publication_date","2026/09/29"),("publisher","PMLR"),
+              ("title","Learning &amp; inference"),("conference_title","International Conference on Machine Learning"),
+              ("author","Sam Lee"),("author","Mary Chen")]
+        head="".join(f'<meta name="citation_{key}" content="{value}"/>' for key,value in tags)
+        body="We examine the generalization of an image prediction system across independent datasets. "*3
+        return row,'<html><head>'+head+'</head><body><div id="abstract" class="abstract">'+body+'</div></body></html>'
+
+    def test_pmlr_requires_a_reviewed_edition_and_the_exact_byline(self):
+        from paperfathom.collector import pmlr_abstract
+        r,doc=self.pmlr_sample()
+        self.assertIn("prediction",pmlr_abstract(r,doc))
+        for key,value in [("url",r["url"]+"?other"),("url",r["url"].replace("v306","v309")),
+                          ("url",r["url"].replace("mlr.press","invalid.org")),("sources",["pmlr"]),
+                          ("venue","ICML 2025"),("venue_code","MIDL"),("date","2025"),("publisher_rule","excluded"),
+                          ("doi","10.1234/conflict"),("authors",["Sam Lee"]),("version","v1"),
+                          ("status","withdrawn"),("title","Learning inference"),("quality",{"state":"EXCLUDED"})]:
+            self.assertIsNone(pmlr_abstract(dict(r,**{key:value}),doc),key)
+        for key,value in [("Mary Chen","Chen Mary"),("lee26a","lee26b"),("Learning &amp;","Learning +"),
+                          ("PMLR","Other"),("2026/","2025/"),("Machine Learning","Statistics"),
+                          ("prediction","research@example.com"),("prediction","retraction notice"),
+                          ("</html>",""),("prediction","<script>example</script>"),("prediction","noai"),
+                          ("prediction","CC BY-NC 4.0"),("prediction","all rights reserved")]:
+            self.assertIsNone(pmlr_abstract(r,doc.replace(key,value)),key)
+        self.assertIsNone(pmlr_abstract(r,doc+doc))
+
+    def test_pmlr_boundaries_backoff_and_cache(self):
+        from paperfathom import collector
+        from urllib.error import HTTPError
+        import hashlib
+        r,doc=self.pmlr_sample()
+        calls=[]
+        def read(url,cap):
+            calls.append(url)
+            if url.endswith("/robots.txt"):
+                return "User-agent: *\nCrawl-delay: 5\nAllow: /"
+            if url.endswith("/pmlr-license-agreement.html"):
+                return "accepted"
+            return doc
+        then=[]
+        checks={}
+        with patch.object(collector,"PMLR_AGREEMENT",hashlib.sha256(b"accepted").hexdigest()):
+            collector.pmlr_materials([r],checks,{},1,reader=read,sleep=then.append)
+            self.assertEqual(then,[5,5])
+            self.assertEqual(calls[-1],r["url"])
+            self.assertIn("prediction",r["_licensed"])
+            self.assertEqual(r["material"]["license"],"CC BY 4.0")
+            self.assertNotIn("prediction",json.dumps(r["material"]))
+            self.assertEqual(checks["pmlr"]["matched"],1)
+            from tempfile import TemporaryDirectory
+            from pathlib import Path
+            with TemporaryDirectory() as tmp:
+                self.assertEqual(checks,collector.material_checks(Path(tmp),{"material_checks":checks}))
+            r.pop("_licensed")
+            ready=dict(r,ai={"abstract_zh":"已完成"})
+            collector.pmlr_materials([ready],checks,{},1,reader=read,sleep=then.append)
+            collector.pmlr_materials([r],checks,{},0,reader=read,sleep=then.append)
+            collector.pmlr_materials([r],checks,{},1,reader=read,sleep=then.append,seconds=1)
+            self.assertEqual(len(calls),4)
+            def limited(url,cap):
+                if url==r["url"]:
+                    raise HTTPError(url,429,"limit",{"Retry-After":"7200"},None)
+                return read(url,cap)
+            collector.pmlr_materials([r],checks,{},1,reader=limited,sleep=then.append)
+            state=checks["pmlr"]
+            self.assertEqual((state["http"],state["error"],state["matched"]),(429,"throttled",0))
+            self.assertTrue(collector.material_blocked(checks,"pmlr"))
+            collector.pmlr_materials([r],checks,{},1,reader=lambda *a:self.fail("premature retry"))
+            self.assertNotIn("_licensed",r)
+        checks={}
+        collector.pmlr_materials([r],checks,{},1,reader=read,sleep=then.append)
+        self.assertEqual(checks["pmlr"]["error"],"configuration")
+        self.assertNotIn("_licensed",r)
+
+    def test_pmlr_honors_access_policy_and_date_of_the_volume(self):
+        from paperfathom import collector
+        r,page=self.pmlr_sample()
+        r.update(venue="MIDL 2025",venue_code="MIDL",sources=["midl25"],date="2025",url=r["url"].replace("v306","v301"))
+        page=page.replace("v306","v301").replace("International Conference on Machine Learning",
+            "The 8th International Conference on Medical Imaging with Deep Learning")
+        self.assertIsNotNone(collector.pmlr_abstract(r,page))
+        self.assertIsNone(collector.pmlr_abstract(r,page.replace("2026/","2025/")))
+        for denial in ("User-agent: *\nDisallow: /","<!DOCTYPE html>"):
+            checks={}
+            collector.pmlr_materials([r],checks,{},1,reader=lambda *a:denial,sleep=lambda n:self.fail("blocked"))
+            self.assertEqual(checks["pmlr"]["requested"],0)
+            self.assertTrue(collector.material_blocked(checks,"pmlr"))
+            self.assertNotIn("_licensed",r)
+
     def test_contact_filter_preserves_only_bounded_keypoint_metrics(self):
         from paperfathom.collector import contains_contact
         self.assertFalse(contains_contact("PCK@0.10 and PCK@0.5."))

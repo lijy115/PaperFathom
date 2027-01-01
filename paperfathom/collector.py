@@ -1197,7 +1197,7 @@ def material_checks(folder, meta=None):
     result={}
     for group in (meta.get("material_checks",{}),read_checked(folder/"material-checks.json")):
         for host,receipt in group.items():
-            if host not in ("crossref","epmc","datacite","acl","arxiv","arxiv_index","pmc_fm"):
+            if host not in ("crossref","epmc","datacite","acl","arxiv","arxiv_index","pmc_fm","pmlr"):
                 raise ValueError("unknown material host")
             stamp=datetime.fromisoformat(receipt["checked_at"])
             extra=set()
@@ -1448,6 +1448,150 @@ def contains_contact(text):
     return bool(re.search(r"[\w.+-]+@[\w.-]+\.\w+",scan))
 
 
+# Only proceedings for which the final submission instructions require the PMLR
+# publication agreement. No inference from the host, a free PDF or the series name.
+PMLR_VOLUMES = {
+    "v267": ("pmlr", "ICML 2025", "International Conference on Machine Learning"),
+    "v306": ("icml26", "ICML 2026", "International Conference on Machine Learning"),
+    "v301": ("midl25", "MIDL 2025", "The 8th International Conference on Medical Imaging with Deep Learning"),
+    "v315": ("midl26", "MIDL 2026", "Medical Imaging with Deep Learning"),
+    "v305": ("corl25", "CoRL 2025", "Conference on Robot Learning"),
+    "v258": ("aistats25", "AISTATS 2025", "International Conference on Artificial Intelligence and Statistics"),
+    "v300": ("aistats26", "AISTATS 2026", "International Conference on Artificial Intelligence and Statistics"),
+    "v286": ("uai25", "UAI 2025", "Conference on Uncertainty in Artificial Intelligence"),
+    "v337": ("uai26", "UAI 2026", "Conference on Uncertainty in Artificial Intelligence"),
+}
+PMLR_AGREEMENT = "6dcc4b8627fbf806ccc1ad8defaffe3fb9e1b190c6c7a903c8710e033feabff3"
+
+
+def pmlr_volume(row):
+    """Check the official directory, edition, venue and permanent publication URL together."""
+    from .quality import formal
+    if (row.get("kind")!="paper" or row.get("status")!="published" or row.get("publication")!="conference"
+            or not isinstance(row.get("authors"),list) or not row["authors"] or not row.get("title") or not formal(row)
+            or row.get("level",0)<2
+            or row.get("alerts") or row.get("publisher_rule") or row.get("version") or row.get("doi")
+            or row.get("arxiv_id") or row.get("proceedings")!="https://proceedings.mlr.press"):
+        return
+    match=re.fullmatch(r"https://proceedings\.mlr\.press/(v\d+)/[a-z][a-z0-9-]*\.html",row.get("url") or "")
+    if match and match[1] in PMLR_VOLUMES:
+        source,venue,_=PMLR_VOLUMES[match[1]]
+        if (source in row.get("sources",()) and row.get("venue")==venue and row.get("venue_code")==venue.split()[0]
+                and (row.get("date") or "")[:4]==venue[-4:]):
+            return match[1]
+
+
+def pmlr_abstract(row,page):
+    """Accept one byline-matched publisher abstract, never a PDF, attachment or portal summary."""
+    from .pipeline import inspect_text
+    volume=pmlr_volume(row)
+    if (not volume or "</html>" not in page or "\ufffd" in page or
+            re.search(r"(?i)withdrawn|retracted|retraction notice|noai|nosnippet|noindex|noarchive|"
+                      r"all rights reserved|creativecommons\.org|(?:rel|name)=['\"]license|"
+                      r"\bcc[\s-]+by\b|(?:may not|no) (?:be )?reproduc",page)):
+        return
+    pairs=re.findall(r'<meta name="citation_([^"]+)" content="([^"]*)"',page)
+    def values(key):
+        return [clean(html.unescape(v)) for k,v in pairs if k==key]
+    # The eighth MIDL proceedings were published in the following calendar year.
+    year="2026" if volume=="v301" else row["venue"][-4:]
+    dates=values("publication_date")
+    if (values("publisher")!=["PMLR"] or values("abstract_html_url")!=[row["url"]]
+            or values("conference_title")!=[PMLR_VOLUMES[volume][2]]
+            or len(dates)!=1 or not re.fullmatch(year+r"/\d\d/\d\d",dates[0] or "")
+            or values("title")!=[clean(row["title"])] or values("author")!=[clean(x) for x in row["authors"]]
+            or any(not x for x in values("author"))):
+        return
+    parts=re.findall(r'<div id="abstract" class="abstract">(.*?)</div>',page,re.S)
+    if len(parts)!=1 or re.search(r"<(?!/?(?:i|em|strong|b|sub|sup|p|br)\s*/?>)[!/\w]",parts[0],re.I):
+        return
+    body=plaintext(parts[0])
+    if not body or not 100<=len(body)<=7000 or contains_contact(body):
+        return
+    try:
+        inspect_text(body)
+    except ValueError:
+        return
+    return body
+
+
+def pmlr_materials(rows,checks,health,limit,*,reader=None,sleep=time.sleep,seconds=215):
+    """Bound the public metadata pass and preserve per-host backoff on a new runner."""
+    from .bulletin import robot_rules,read_public
+    if limit<=0 or material_blocked(checks,"pmlr"):
+        return
+    if any(material_blocked({"pmlr":health.get(k,{})},"pmlr") for k,_,_ in PMLR_VOLUMES.values()
+           if health.get(k,{}).get("errors")):
+        return
+    available=sorted((r for r in rows if pmlr_volume(r)),key=lambda r:r["id"])
+    queue=[r for r in rotate_material(available,checks,"pmlr",len(available)) if not r.get("_licensed")
+           and r.get("ai_state")!="edited" and not r.get("ai",{}).get("abstract_zh")
+           and (not r.get("material",{}).get("license") or r["material"].get("source")=="pmlr")]
+    if not queue:
+        return
+    read=reader or read_public
+    end=time.monotonic()+seconds
+    previous=checks.get("pmlr",{}).get("last_id")
+    policy,problem=robot_rules("proceedings.mlr.press",read)
+    state=material_batch(checks,"pmlr",0)
+    if previous:
+        state["last_id"]=previous
+    def hold(reason,delay):
+        state.update(error=reason,errors=state["errors"]+1,
+                     next_retry=(datetime.now(timezone.utc)+timedelta(seconds=delay)).isoformat(timespec="seconds"))
+    if problem:
+        if problem.startswith("robots_http_"):
+            state["http"]=int(problem.rsplit("_",1)[-1])
+        code=state.get("http")
+        reason={429:"throttled",401:"denied",403:"denied"}.get(code,"upstream" if code else "network")
+        hold(reason,max(getattr(policy,"publisher_delay",0),86400 if reason=="denied" else 3600))
+        return
+    rate=policy.request_rate("PaperFathom")
+    wait=max(3,policy.crawl_delay("PaperFathom") or 0,rate.seconds/max(1,rate.requests) if rate else 0)
+    agreement="https://proceedings.mlr.press/pmlr-license-agreement.html"
+    for row in [None]+queue[:min(60,limit)]:
+        url=row["url"] if row else agreement
+        if not policy.can_fetch("PaperFathom",url):
+            hold("denied",86400)
+            break
+        if time.monotonic()+wait+7>end:
+            state["error"]="budget"
+            break
+        sleep(wait)
+        if row:
+            state["requested"]+=1
+        try:
+            page=read(url,240000)
+            if row is None:
+                if hashlib.sha256(page.encode()).hexdigest()!=PMLR_AGREEMENT:
+                    hold("configuration",86400)
+                    break
+                continue
+            body=pmlr_abstract(row,page)
+        except (OSError,ValueError,HTTPException) as exc:
+            stop=material_failure(state,exc)
+            if isinstance(exc,HTTPError):
+                exc.close()
+            if row is None or stop or state["errors"]>=3:
+                if not state.get("next_retry"):
+                    state["next_retry"]=(datetime.now(timezone.utc)+timedelta(minutes=10)).isoformat(timespec="seconds")
+                break
+            state["last_id"]=row["id"]
+            continue
+        state["last_id"]=row["id"]
+        if not body:
+            continue
+        row["_licensed"]=body
+        if row.get("evidence") not in ("E2","E3","E4"):
+            row["evidence"]="E1"
+        row["material"]=dict(source="pmlr",checked=date.today().isoformat(),found=True,
+            title=hashlib.sha256(row["title"].encode()).hexdigest(),version=row.get("version"),
+            fingerprint=hashlib.sha256(body.encode()).hexdigest(),license="CC BY 4.0")
+        state["matched"]+=1
+    if len(queue)==state["requested"] and not state["matched"] and not state.get("next_retry"):
+        state["next_retry"]=(datetime.now(timezone.utc)+timedelta(hours=24)).isoformat(timespec="seconds")
+
+
 def acl_origin(r):
     """Require one ACL-owned proceedings identifier without conflicting DOI and URL hints."""
     code=r"202\d\.(?:acl-long|aacl-long|naacl-long|emnlp-main)\.[1-9]\d*"
@@ -1667,7 +1811,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
                 continue
             if (old.get("found") or old.get("source")=="unavailable") and not old.get("license") and old.get("checked","")>(today-timedelta(days=14 if old.get("found") and not (r.get("level",0)>=2 and r.get("ai",{}).get("basis")=="title") else 2)).isoformat():
                 continue
-            if old.get("source") in ("acl","arxiv") and old.get("license"):
+            if old.get("source") in ("acl","arxiv","pmlr") and old.get("license"):
                 continue
         k = (r.get("arxiv_id") or r.get("doi") or "").lower()
         if k and re.fullmatch(r"[\w./();:+-]+",k):

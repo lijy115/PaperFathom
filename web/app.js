@@ -1948,9 +1948,11 @@ function aiReading(x){
   return '<p><small class="basis-note">'+state+'</small></p>'
  }
  if(!a)return note()
+ const mlr=x.url?.match(/^https:\/\/proceedings\.mlr\.press\/v(\d+)\/[a-z0-9-]+\.html$/)
+ const original=mlr&&x.venue?esc('PMLR '+mlr[1]+' · '+x.venue):t('原文','Source')
  const fields=[['background','研究背景','Context'],['question','研究问题','Question'],['method','核心方法','Method'],['contribution','主要贡献','Contribution'],['experiments','实验设置','Experiments'],['findings','作者报告的发现','Reported findings'],['scope','适用范围','Scope'],['limitations','作者指出的局限','Limitations'],['gap','证据缺口','Evidence gaps'],['reason','阅读理由','Why read'],['future','后续问题','Open questions'],['transfer','迁移设想 · 尚未验证','Transfer hypothesis · untested']]
  return '<div class="evidence ai"><b>'+t('AI 导读','AI brief')+' · '+(a.abstract_zh?t('依据摘要','Abstract'):t('仅依据题名','Title only'))+'</b><p>'+esc(a.one_line)+'</p><small>'+esc(a.model)+' / '+esc(a.prompt)+' · '+stamp(a.at)+'</small><p class="tags">'+[...a.technical,...a.application].map(k=>'<small>'+esc(label(k))+'</small>').join(' · ')+'</p></div>'+
- bodyLink()+note()+(a.abstract_zh?'<details open><summary>'+t('AI 中文摘要翻译','AI translation · Chinese')+'</summary><p>'+esc(a.abstract_zh.replaceAll('\\%','%'))+'</p><small>'+t('原作者见上，译文有改动。','Adapted from the authors above. ')+link(x.url,t('原文','Source'))+' · '+link('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0')+'</small></details><h2>'+t('AI 结构化解读','AI analysis · Chinese')+'</h2><dl>'+fields.filter(([k])=>a[k]).map(([k,z,e])=>'<dt>'+t(z,e)+'</dt><dd>'+esc(a[k])+'</dd>').join('')+'</dl>':'')
+ bodyLink()+note()+(a.abstract_zh?'<details open><summary>'+t('AI 中文摘要翻译','AI translation · Chinese')+'</summary><p>'+esc(a.abstract_zh.replaceAll('\\%','%'))+'</p><small>'+t('原作者见上，译文有改动。','Adapted from the authors above. ')+link(x.url,original)+' · '+link('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0')+'</small></details><h2>'+t('AI 结构化解读','AI analysis · Chinese')+'</h2><dl>'+fields.filter(([k])=>a[k]).map(([k,z,e])=>'<dt>'+t(z,e)+'</dt><dd>'+esc(a[k])+'</dd>').join('')+'</dl>':'')
 }
 function transfer(x){
  if(x.transfer?.kind!=='rule')return ''

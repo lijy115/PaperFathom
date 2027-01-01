@@ -1,5 +1,19 @@
 # Public Evidence from Three Reference Projects and PaperFathom Trade-offs
 
+## Publication agreements for selected PMLR volumes
+
+The [PMLR publication agreement](https://proceedings.mlr.press/pmlr-license-agreement.html) grants [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) rights for covered articles. It requires a reference to the original proceedings and a hyperlink to the paper. These final submission instructions require the publisher's agreement.
+
+| Conference | Volume and final submission instructions |
+| --- | --- |
+| ICML | [267 · 2025](https://icml.cc/Conferences/2025/AuthorInstructions), [306 · 2026](https://icml.cc/Conferences/2026/AuthorInstructions) |
+| MIDL | [301 · 2025](https://2025.midl.io/camera-ready), [315 · 2026](https://2026.midl.io/camera-ready) |
+| CoRL | [305 · 2025](https://2025.corl.org/contributions/instruction-for-authors) |
+| UAI | [286 · 2025](https://www.auai.org/uai2025/camera-ready_instructions), [337 · 2026](https://www.auai.org/uai2026/camera-ready_instructions) |
+| AISTATS | [258 · 2025](https://aistats.org/aistats2025/camera.html), [300 · 2026](https://virtual.aistats.org/Conferences/2026/CameraReadyInstructions) |
+
+Directory collection still uses metadata only. The separate reading pass checks access rules, the reviewed agreement fingerprint, the volume, official URL, venue, publication year, title and ordered byline before accepting a publisher abstract. MIDL 2025 was published in 2026. Exclude conflicting rights notices, withdrawn records, additional identifiers and unreviewed volumes. The adapter leaves the source abstract out of public exports. The publication page and interactive reader name the authors, identify the translation as an adaptation and link to the article and license. The check relies on the publisher's terms and conference requirements. It does not inspect private author signatures.
+
 ## 2026-12-30 Collection and attribution review
 
 - [Crossref REST guidance](https://www.crossref.org/documentation/retrieve-metadata/rest-api/tips-for-using-the-crossref-rest-api/) describes short-lived cursors. Replay stable intervals and retain count discrepancies for review. Use server-specific positions for [bioRxiv and medRxiv](https://api.biorxiv.org/) and stable identifiers for [ACL Anthology](https://aclanthology.org/volumes/2026.emnlp-main/).
