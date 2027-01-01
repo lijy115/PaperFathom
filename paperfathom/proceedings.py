@@ -24,6 +24,23 @@ def entries(name,source,body):
         m=re.search(pattern,source,re.I|re.S)
         return m[1] if m else ""
     name=source.get("parser",name)
+    if name=="bmvc":
+        # Only the numbered rows of the official proceedings are publications.
+        # Author affiliations can have nested parentheses and embedded commas.
+        for row in re.findall(r'<tr id="paper">(.*?)</tr>',body,re.S):
+            number=field(r'<strong>([1-9]\d*)</strong>\s*</span>',row)
+            link=re.search(r'<a href="(/proceedings/([1-9]\d*)/)">([^<>]+)</a></strong>\s*'
+                           r'<br\s*/?>\s*([^<>]+?)\s*<br\s*/?>',row,re.S)
+            if not link or number!=link[2]:
+                raise ValueError("invalid proceedings identifier")
+            authors=[]
+            for label in text(link[4]).split("; "):
+                author,sep,affiliation=label.partition(" (")
+                if (not author.strip() or not sep or not affiliation.endswith(")")
+                        or affiliation.count("(")+1!=affiliation.count(")")):
+                    raise ValueError("invalid author affiliation")
+                authors.append(author.strip())
+            yield link[3],authors,link[1],None,None
     if name=="neurips":
         for path,title,authors in re.findall(
                 r'<a title="paper title" href="(/paper_files/paper/\d{4}/hash/[a-f0-9]+-Abstract-(?:Conference|Datasets_and_Benchmarks_Track|Position_Paper_Track)\.html)">(.*?)</a>\s*<span class="paper-authors">(.*?)</span>',body,re.S):
@@ -121,22 +138,53 @@ def abstract_text(body):
     return text(match[2]) if match else ""
 
 
+def official_index(source):
+    if source.get("parser")!="bmvc":
+        return download(source["url"])
+    from .bulletin import robot_rules,read_public
+    url=source["url"]
+    host=urlsplit(url).hostname
+    if host!=f"bmvc{source['year']}.bmva.org":
+        raise ValueError("unexpected proceedings host")
+    policy,reason=robot_rules(host,read_public)
+    if reason or not policy.can_fetch("PaperFathom",url):
+        raise ValueError("directory access policy")
+    time.sleep(max(source["delay"],policy.crawl_delay("PaperFathom") or 0))
+    body=read_public(url,4000001)
+    if not body or len(body)>4000000 or re.search(r"<meta[^>]+(?:noai|noindex|nosnippet)",body,re.I):
+        raise ValueError("directory not available")
+    return body
+
+
+def bmvc_abstract(body):
+    """Return the exact visible abstract for hashing, excluding the citation block."""
+    block=re.search(r'<h2 id="abstract">Abstract</h2>(.*?)<h2(?:\s[^>]*)?>',body,re.S|re.I)
+    if not block or re.search(r'<(?:script|style|nav|footer|iframe|table)\b',block[1],re.I):
+        return ""
+    return text(re.sub(r"<br\s*/?>"," ",block[1],flags=re.I))
+
+
 def read_page(item):
     from .bulletin import robot_rules,read_public
     policy,reason=robot_rules(urlsplit(item["url"]).hostname,read_public)
     if reason or not policy.can_fetch("PaperFathom",item["url"]):
         return
     time.sleep(policy.crawl_delay("PaperFathom") or 0)
-    body=download(item["url"])
+    bmvc=urlsplit(item["url"]).hostname=="bmvc2025.bmva.org"
+    body=read_public(item["url"],500001) if bmvc else download(item["url"])
+    if bmvc and len(body)>500000:
+        return
     if re.search(r"<meta[^>]+(?:noindex|noai|nosnippet)",body,re.I):
         return
     title=re.search(r'<title[^>]*>(.*?)</title>',body,re.S|re.I)
     if not title or normalized(item["title"]) not in normalized(text(title[1])):
         return
-    abstract=abstract_text(body)
+    if bmvc and normalized(item["title"])!=normalized(text(title[1])):
+        return
+    abstract=bmvc_abstract(body) if bmvc else abstract_text(body)
     if len(abstract)>=150:
         inspect_text(abstract)
-        if urlsplit(item["url"]).hostname=="ijcai.org":
+        if bmvc or urlsplit(item["url"]).hostname=="ijcai.org":
             name=item["source"]
             item["directory_proof"]=dict(via=[name],abstract_source=name,
                 fingerprint=hashlib.sha256(abstract.encode()).hexdigest(),
@@ -285,6 +333,13 @@ def directory_snapshot(name, source, rules, body):
     if not rows or any(not text(title) or not authors or not text(authors[0]) or not url for title,authors,url,*_ in rows):
         raise ValueError("incomplete directory metadata")
     parser=source.get("parser",name)
+    if parser=="bmvc":
+        year=source["year"]
+        if (urlsplit(source["url"]).hostname!=f"bmvc{year}.bmva.org"
+                or f"British Machine Vision Conference {year}: Proceedings</title>" not in body
+                or "</table>" not in body or len(re.findall(r"<tr\b",body))!=len(rows)
+                or len(re.findall(r'href="/proceedings/\d+/"',body))!=len(rows)):
+            raise ValueError("unverified BMVC proceedings")
     if parser=="pmlr":
         base=source["url"].rstrip("/")+"/"
         if any(not row[2].startswith(base) for row in rows) or body.count('<p class="title">')!=len(rows):
@@ -455,7 +510,7 @@ def ingest(root=ROOT,all_sources=False):
             if health:
                 time.sleep(source["delay"])
             try:
-                eligible,size,revision=directory_snapshot(name,source,rules,download(source["url"]))
+                eligible,size,revision=directory_snapshot(name,source,rules,official_index(source))
                 if size<(old.get("directory_entries") or 0)*.9:
                     raise ValueError("unexpected directory shrinkage")
             except (HTTPException,OSError,UnicodeError,ValueError) as exc:

@@ -336,6 +336,54 @@ class Retrieval(unittest.TestCase):
         self.assertEqual(changed["position"],0)
         self.assertTrue(changed["next_retry"])
 
+    def test_bmvc_metadata_joins_publication_number_title_and_affiliations(self):
+        from paperfathom.quality import identify
+        rules=load_rules()
+        spec=rules["sources"]["directories"]["bmvc25"]
+        t="World Models for Multimodal Video Generation"
+        line=('<tr id="paper"><td><span><strong>38</strong></span></td>'
+              '<td><strong><a href="/proceedings/38/">'+t+'</a></strong><br />'
+              'A Example (Research Group (Vision)); B Example (Institute, City)<br />'
+              '<a href="draft.pdf">PDF</a></td></tr>')
+        markup='<title>British Machine Vision Conference 2025: Proceedings</title><table>'+line+'</table>'
+        picked,size,_=proceedings.directory_snapshot("bmvc25",spec,rules,markup)
+        self.assertEqual((size,len(picked)),(1,1))
+        paper=picked[0]
+        identify(paper,rules["watchlist"])
+        self.assertEqual(paper["authors"],["A Example","B Example"])
+        self.assertEqual(paper["url"],"https://bmvc2025.bmva.org/proceedings/38/")
+        self.assertEqual((paper["venue_code"],paper["track"],paper["published_at"]),("BMVC","main","2025"))
+        self.assertIsNone(paper["doi"])
+        self.assertIsNone(paper["abstract"])
+        for broken in (markup.replace("2025","2026"),markup.replace("/38/","/48/"),
+                       markup.replace("</table>",""),markup.replace("</table>",line+"</table>"),
+                       markup.replace("</table>","<tr></tr></table>"),markup.replace("City)","City")):
+            with self.assertRaises(ValueError):
+                proceedings.directory_snapshot("bmvc25",spec,rules,broken)
+        with patch.object(bulletin,"robot_rules",return_value=(None,"robots_unavailable")), \
+             patch.object(bulletin,"read_public") as fetch:
+            with self.assertRaises(ValueError):
+                proceedings.official_index(spec)
+            fetch.assert_not_called()
+        article=('<title>'+t+'</title><h2 id="abstract">Abstract</h2>'
+                 +("Test text for abstract verification. "*7)+'<br><h2>Citation</h2>private notes')
+        self.assertNotIn("Citation",proceedings.bmvc_abstract(article))
+        self.assertEqual(proceedings.bmvc_abstract(article.replace("<br>","<script>")),"")
+        self.assertEqual(proceedings.bmvc_abstract(article.split("<br>")[0]),"")
+        with patch.object(bulletin,"robot_rules",return_value=(unittest.mock.Mock(can_fetch=lambda *_:True,
+                crawl_delay=lambda *_:0),"")),patch.object(bulletin,"read_public",return_value=article):
+            proceedings.read_page(paper)
+        self.assertIsNone(paper["abstract"])
+        self.assertEqual(paper["directory_proof"]["via"],["bmvc25"])
+        self.assertEqual(paper["directory_proof"]["fingerprint"],ai.sha(proceedings.bmvc_abstract(article)))
+
+    def test_web_conference_2025_container(self):
+        from paperfathom.quality import identify
+        article=dict(venue="Proceedings of the ACM on Web Conference 2025",record_type="proceedings-article")
+        identify(article,load_rules()["watchlist"])
+        self.assertEqual(article["venue_code"],"WWW")
+        self.assertEqual(article["venue_year"],"2025")
+
     def test_neurips_track_and_unparsed_paper_guards(self):
         from paperfathom.quality import identify
         rules=load_rules()

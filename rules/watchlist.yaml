@@ -62,7 +62,7 @@
     "paper-fe37ba73875ca4bcbeb4ea9a",
     "paper-fec6d3d1c38058bb235c2ebf"
   ],
-  "version": "2.3",
+  "version": "2.4",
   "conference_identity": [
     [
       "CVPR",
@@ -369,7 +369,7 @@
       "ACM",
       "www.thewebconf.org",
       "A02",
-      "International World Wide Web Conference,ACM Web Conference"
+      "International World Wide Web Conference,ACM Web Conference,ACM on Web Conference"
     ],
     [
       "CIKM",
