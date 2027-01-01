@@ -128,11 +128,45 @@ TICKER=re.compile(r"(?<![A-Za-z])(?:\$[A-Z]{1,6}\b|[A-Z]{1,6}\.(?:US|O|N)\b|\d{4
 PAIR=re.compile(r"(?<![A-Za-z])("+VENUE+r")\s*[:：]\s*([A-Z0-9]{1,7})(?![A-Za-z0-9])",re.I)
 
 
+# A chip or research article can contain financial facts before it reaches a market desk.
+# Keep the numeric literal, currency and magnitude together. Do not infer conversions.
+SCALES={"千":3,"万":4,"萬":4,"十万":5,"十萬":5,"百万":6,"百萬":6,"千万":7,"千萬":7,
+        "亿":8,"億":8,"十亿":9,"十億":9,"百亿":10,"百億":10,"千亿":11,"千億":11,"万亿":12,"萬億":12,
+        "thousand":3,"million":6,"billion":9,"trillion":12,"crore":7,"lakh":5,"bn":9,"mn":6}
+CURRENCIES={spelling:code for code,forms in {
+    "usd":"us$ 美元 美金", "hkd":"hk$ 港元 港币 港幣", "cny":"rmb 人民币 人民幣 yuan 元",
+    "gbp":"£ 英镑 英鎊 镑", "inr":"卢比 rupees", "jpy":"日元 日圓", "eur":"€ 欧元 歐元",
+    "cad":"c$ 加元", "aud":"a$ 澳元", "$":"dollars dollar", "¥":"￥", "%":"％"
+}.items() for spelling in [code,*forms.split()]}
+
+
+def _units(table):
+    return "(?:"+"|".join(re.escape(k)+(r"(?![a-z])" if k[-1].isascii() and k[-1].isalpha() else "")
+                          for k in sorted(table,key=len,reverse=True))+")"
+
+
+_CURRENCY=_units(CURRENCIES)
+_AMOUNT=re.compile(r"(?<![a-z0-9])(?:([+−-]?)(?P<currency>"+_CURRENCY+r")\s*)?([+−-]?\d+(?:,\d{3})*(?:\.\d+)?)"
+                   r"(?:\s*("+_units(SCALES)+r"|(?(currency)[kmb](?![a-z]))))?(?:\s*("+_CURRENCY+r"))?",re.I)
+
+
+def amounts(text):
+    result=set()
+    for sign,prefix,literal,scale,suffix in _AMOUNT.findall(text.lower()):
+        if not (prefix or scale or suffix):
+            continue
+        units=tuple(sorted({CURRENCIES[k] for k in (prefix,suffix) if k}))
+        power=SCALES.get(scale) or {"k":3,"m":6,"b":9}.get(scale,0)
+        result.add(((sign+literal).replace(",","").replace("−","-"),power,units))
+    return result
+
+
 def check_market(values,source):
+    supported=amounts(source)
     def tokens(s):
         return {re.sub(r"[\s,]","",n).lower().replace("％","%") for n in NUMBER.findall(s)}
     for text in values:
-        if ADVICE.search(text) or tokens(text)-tokens(source):
+        if ADVICE.search(text) or tokens(text)-tokens(source) or amounts(text)-supported:
             raise ValueError("unsupported market claim")
         if set(PAIR.findall(text.upper()))-set(PAIR.findall(source.upper())):
             raise ValueError("unsupported exchange and ticker pair")

@@ -108,6 +108,22 @@ def public_row(raw, rules):
     return row
 
 
+def apply_news_edits(reports,edits):
+    """A verified correction applies to one exact rendering, never to subsequent evidence."""
+    from .bulletin import metadata
+    for row in reports:
+        edit=edits.get(row["id"])
+        story=row.get("story")
+        if (not edit or not story or row.get("url")!=edit["source"]
+                or not edit["reference"].startswith("https://") or not edit["reason"].strip()
+                or story.get("fingerprint")!=edit["fingerprint"]
+                or hashlib.sha256(story.get("brief_en","").encode()).hexdigest()!=edit["before"]):
+            continue
+        corrected=dict(story,brief_en=edit["brief_en"])
+        metadata(dict(row,story=corrected))
+        row["story"]=corrected
+
+
 def apply_edit(row,edits):
     """Require exact source, rights and attribution for a separately curated rendering."""
     from .ai import sha
@@ -782,6 +798,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False, checkpoint=False)
         from .bulletin import merge_cache, prepare, promote
         reports=[r for r in rows if r["kind"]=="news"]
         merge_cache(reports,read_checked(folder/"public"/"newsroom.json"))
+        apply_news_edits(reports,edits)
         prepare(reports,policy)
         # Score at publication even when this is an editorial or expiry-only run.
         # Individual source timestamps and the observed sampling history never move.

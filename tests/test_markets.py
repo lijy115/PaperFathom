@@ -1,7 +1,7 @@
 """V2.4.1. Tests use fixed public-style fixtures only."""
 import json
 import unittest
-from paperfathom import bulletin, markets, news
+from paperfathom import ai, bulletin, markets, news, publisher
 from paperfathom.classifier import load_rules
 from test_newsdesk import report
 
@@ -77,6 +77,44 @@ class Wire(unittest.TestCase):
                       "收盘价为 8亿元","$TSLA","股价下跌 1%","环比 1%","盘中 1%","建议持有"):
             with self.subTest(claim=claim),self.assertRaises(ValueError):
                 markets.check_market([claim],source)
+
+    def test_amount_integrity_before_desk_assignment(self):
+        for source,claim in [("Revenue 1685.7亿美元","1685.7 billion dollars"),
+                             ("RMB6 billion","US$6 billion"),("60亿元","60 billion"),
+                             ("-US$6 billion","US$6 billion"),("$2m","$2b"),
+                             ("4.19 million","4.19 billion"),("12億港元","12港元"),
+                             ("-2.4%","2.4%"),("26.40港元","26.40美元"),("8 million","8%")]:
+            with self.subTest(claim=claim),self.assertRaisesRegex(ValueError,"unsupported market claim"):
+                bulletin.safe_strings([claim],source)
+        bulletin.safe_strings(["HK$26.40","60%","2027 Cadillac"],"价格26.40港元，比例60％，2027")
+        bulletin.safe_strings(["USD 4.19 billion"],"US$4.19 billion")
+        bulletin.safe_strings(["Q4","4.2 GHz"],"Q4 CPU runs at 4.2 GHz")
+        self.assertFalse(markets.amounts("2027 Cadillac, 2026 European releases"))
+        with self.assertRaises(ValueError):
+            markets.check_market(["7 crore"],"7 lakh")
+
+    def test_verified_correction_preserves_prior_reading(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        uid="news-"+"c"*24
+        story=dict(level="E1",model=ai.MODEL,at=self.stamp,entities=[],refs=[uid],nature="媒体报道",
+                   desk="芯片与算力",brief_en="An earlier rendering.",fingerprint="1"*64)
+        row=report(uid,"Chip revenue",story=story)
+        edit=dict(source=row["url"],reference="https://example.org/release",reason="Correct scale",
+                  fingerprint=story["fingerprint"],before=ai.sha(story["brief_en"]),brief_en="Verified scale.")
+        for override in (dict(source="https://example.org/new"),dict(fingerprint="2"*64),
+                         dict(before="3"*64),dict(reference=""),dict(reason="")):
+            publisher.apply_news_edits([row],{uid:dict(edit,**override)})
+            self.assertIs(row["story"],story)
+        prior=dict(row)
+        publisher.apply_news_edits([row],{uid:edit})
+        publisher.apply_news_edits([row],{uid:dict(edit,brief_en="Unexpected second edit.")})
+        self.assertEqual(row["story"],dict(story,brief_en=edit["brief_en"]))
+        with TemporaryDirectory() as tmp:
+            path=Path(tmp)/"readings.json"
+            publisher.retain_analysis(path,[prior],[row])
+            publisher.retain_analysis(path,[prior],[row])
+            self.assertEqual([x["story"] for x in ai.read_checked(path).values()],[story])
 
     def test_balance(self):
         rows=[dict(eligible=True,event=str(i),id=str(i),reports=[str(i)],sections=["财经市场"] if i<6 else ["医学科技"],

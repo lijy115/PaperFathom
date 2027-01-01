@@ -15,5 +15,14 @@
     "findings": "作者报告，同一检索在五月、九月和十一月分别得到 7,248、7,137 和 9,358 项成果。一个分校归属错误足以影响国家产出统计。",
     "gap": "摘要材料中“20”和“61”没有明确单位，译文保留原值。不能自行补成比例。相关性估计来自同一模型的重复运行，缺少独立人工判断。",
     "reason": "用于核对科研追踪平台的统计口径与归属漂移。属于文献计量研究，未纳入核心视觉方法推荐。"
+  },
+  "news-c01156395ce8b955c17075a6": {
+    "source": "https://www.tmtpost.com/8256864.html",
+    "reference": "https://www.trendforce.com/presscenter/news/20261218-13365.html",
+    "edited": "2027-01-01",
+    "reason": "Correct the English scale of third-quarter fabless IC revenue against the original TrendForce release.",
+    "fingerprint": "ccc763f7137e82b1a846233643ebc84fd43a29ce1dac41091926f75f34ff1eaa",
+    "before": "5ae93db472fa393b225f971820153ea700ee43726e17e5c8be12a3200139c5a1",
+    "brief_en": "Citing TrendForce data, the report says the top ten global fabless IC design companies recorded combined revenue of US$168.57 billion in the third quarter of 2026, up 81% year over year. Nvidia, Broadcom and AMD ranked first through third."
   }
 }

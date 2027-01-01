@@ -348,6 +348,8 @@ Require evidence of a change for update. Use different when unsure. confidence i
 brief is a factual Chinese news flash (40–100 characters where possible), brief_en an English counterpart.
 desk must be one of """+" / ".join(DESKS)+". nature one of "+" / ".join(NATURE)+""".
 entities is a short list of named subjects. Only paraphrase what is actually documented.
+Keep numeric literals, currencies and scales together on every desk. Never translate 亿 as billion.
+Omit a figure if its unit cannot be preserved exactly. Do not convert amounts or invent units.
 Return an empty items array for an unusable batch. Omit image descriptions, promotions,
 generic channel taglines and items lacking any concrete fact beyond the title. Never write
 summaries about missing materials. Preserve input indices even if an item was omitted."""
@@ -411,13 +413,17 @@ be empty strings. Omit the item if the decision cannot be stated accurately with
 def safe_strings(values,source):
     def numbers(s):
         return set(re.findall(r"\d+(?:\.\d+)?",s))
+    supported=markets.amounts(source)
+    literals=numbers(source)
     for value in values:
         if (not isinstance(value,str) or len(value)>1100 or ai.BANNED.search(value) or ai.EMAIL.search(value)
                 or TITLE_ONLY.search(value)):
             raise ValueError("unsafe field")
         inspect_text(value)
-        if numbers(value)-numbers(source):
+        if numbers(value)-literals:
             raise ValueError("unsupported number")
+        if markets.amounts(value)-supported:
+            raise ValueError("unsupported market claim")
 
 
 def decision_key(left,right):
