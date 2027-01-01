@@ -734,8 +734,16 @@ def views(site,catalog):
     shell.update(reading=write("reading",dict(issues=catalog["issues"],news=headlines,pulse=pulse,directory=directory)),
                  search=[write("search-"+str(i//160),index[i:i+160]) for i in range(0,len(index),160)])
     # Paper filters need the venue directory and issue statistics, never the news archive.
-    shell["library"]=write("library",dict(directory=directory,
-        positions={r["id"]:i//160 for i,r in enumerate(index)},
+    # A topic or linked resource can span several pages. Keep every contributing
+    # page so restoring mixed library items preserves attribution and order.
+    positions={r["id"]:i//160 for i,r in enumerate(index)}
+    topics={}
+    for r in index:
+        for topic in r.get("topics",[]):
+            topics.setdefault(topic,set()).add(positions[r["id"]])
+    shell["library"]=write("library",dict(directory=directory,positions=positions,
+        topicPages={k:sorted(v) for k,v in topics.items()},
+        resourcePages={v["id"]:sorted({positions[x["id"]] for x in v["papers"]}) for v in entries.values()},
         issues=[{k:i[k] for k in ("day","number","stats","groups") if k in i} for i in catalog["issues"]]))
     for file in chunks.iterdir():
         if file.name not in allowed:

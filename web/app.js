@@ -68,7 +68,7 @@ const url=(name,params={})=>{
  return root+(page==='home'?'':page+'/')+(key?encodeURIComponent(key)+'/':'')+(query?'?'+query:'')
 }
 const path=x=>x.items?url((x.kind==='resource'?'code/':'trending/')+x.id):x.kind==='resource'?url('code/'+db.resources[x.url]):url(x.kind+'/'+x.id)
-function primary(key){
+function primary(key,aliases=shell.paperAliases){
  if(!key||typeof key!=='string')return key
  let value=key
  const parts=value.split('#/')
@@ -77,7 +77,7 @@ function primary(key){
   if(!['paper','papers','news','trending','daily','code','resource'].includes(kind)||!id)return key
   value=id
  }
- return Object.hasOwn(shell.paperAliases,value)?shell.paperAliases[value]:value
+ return Object.hasOwn(aliases,value)?aliases[value]:value
 }
 // A landing or recent feed can use the compact 30-day index. Archives and
 // calendar lookups use complete coverage, even after an in-document transition.
@@ -109,7 +109,7 @@ function navigate(target){
  if(db===activePage?.packet.lite&&acceptsSnapshot()&&doc.startsWith('papers')&&activePage.packet.lite.order?.length){
   if(!dest.search||dest.search==='?page=1')mount(activePage)
   loadRoute()
- }else if(db===activePage?.packet.lite||db?.wireOnly&&!recentIndex(dest))loadRoute(true)
+ }else if(doc==='saved'||db===activePage?.packet.lite||db?.wireOnly&&!recentIndex(dest))loadRoute(true)
  else show()
 }
 async function legacy(){
@@ -3005,11 +3005,13 @@ document.addEventListener('click',async e=>{
     let data=JSON.parse(await file.text())
     if(!data||typeof data!=='object'||Array.isArray(data)||!['saved','recent','read','queue'].every(k=>data[k]===undefined||Array.isArray(data[k])))throw Error()
     if(!confirm(t('合并到此浏览器？','Merge into this browser?')))return
-    for(const k of ['saved','recent','read','queue'])prefs[k]=[...new Set([...prefs[k],...(data[k]||[]).map(primary).filter(v=>typeof v==='string'&&/^[\w.~-]{2,200}$/.test(v)).map(v=>map[v]?.reports?.[0]||map[v]?.id||v)])]
+    for(const k of ['saved','recent','read','queue'])prefs[k]=[...new Set([...prefs[k],...(data[k]||[]).map(v=>primary(v)).filter(v=>typeof v==='string'&&/^[\w.~-]{2,200}$/.test(v)).map(v=>map[v]?.reports?.[0]||map[v]?.id||v)])]
     prefs.watch={...validWatch(data.watch),...prefs.watch}
     if(Array.isArray(data.interests))prefs.interests=[...new Set([...prefs.interests,...data.interests.filter(v=>Object.hasOwn(axes,v)||Object.hasOwn(db.topics,v))])]
     for(const [day,pos] of Object.entries(data.progress||{}))if(/^\d{4}-\d{2}-\d{2}$/.test(day)&&Number.isFinite(pos))prefs.progress[day]=Math.max(0,Math.min(1,pos))
-    persist();render()
+    persist()
+    if(doc==='saved')await loadRoute(true)
+    else render()
    }catch{toast(t('导入失败','Import failed'))}
   }
   $('#file').click();return
@@ -3320,15 +3322,48 @@ function install(data){
  for(const i of db.issues)map[i.day]={kind:'daily',id:i.day,title:issueTitle(i),sources:[],topics:[],directions:[],domains:[],date:i.day}
 }
 let indexRequest
+// Resolve only the paper pages needed by the active personal view. Old
+// published indexes still support the full lookup for resources and topics.
+async function personalIndex(start,mode){
+ const reading=()=>readIndex(start)
+ const empty={issues:start.issues||[],news:[],pulse:{events:[]},directory:{}}
+ if(mode==='watch')return {pages:[],data:Object.keys(prefs.watch).length?reading():empty}
+ const follow=mode==='follow'
+ const ids=(mode==='recent'?prefs.recent:mode==='queue'?prefs.queue:prefs.saved)
+  .filter(k=>typeof k==='string').map(k=>primary(k,start.paperAliases))
+ if(!ids.length)return {pages:[],data:empty}
+ const needsNews=!follow&&ids.some(k=>!k.startsWith('paper-')&&!isoDate(k)&&!k.startsWith('shelf-')&&!Object.hasOwn(start.topics,k)&&!Object.hasOwn(axes,k))
+ const needsPapers=follow||ids.some(k=>k.startsWith('paper-')||/^(?:code-|hf-|r-)/.test(k))
+ if(!needsPapers)return {pages:[],data:needsNews?reading():readJSON(start.library)}
+ const [library,news]=await Promise.all([readJSON(start.library),needsNews?reading():null])
+ const data=news||library
+ const pages=new Set()
+ for(const id of ids){
+  let matches
+  if(follow){
+   if(!library.topicPages)return {pages:start.search,data}
+   matches=Object.hasOwn(library.topicPages,id)?library.topicPages[id]:[]
+  }else if(id.startsWith('paper-')){
+   matches=Object.hasOwn(library.positions,id)?[library.positions[id]]:[]
+  }else if(/^(?:code-|hf-|r-)/.test(id)){
+   if(!library.resourcePages)return {pages:start.search,data}
+   const key=start.resourceAliases[id]||id
+   matches=library.resourcePages[key]||[]
+  }else continue
+  for(const n of matches){
+   if(!Number.isInteger(n)||!start.search[n])throw Error('library version')
+   pages.add(n)
+  }
+ }
+ // Keep index order when multiple saved resources refer to the same project.
+ return {pages:[...pages].sort((a,b)=>a-b).map(n=>start.search[n]),data}
+}
 async function loadIndex(start,name,key){
  const onlyPapers=['papers','venues'].includes(name)&&start.library&&!key?.startsWith('paper-')
  const onlyNews=['news','trending','events'].includes(name)&&!key
  const params=new URLSearchParams(location.search)
- const savedOnly=name==='saved'&&!['watch','follow'].includes(params.get('mode'))
- const ids=savedOnly?[...prefs.saved,...prefs.recent,...prefs.queue].map(k=>start.paperAliases[k]||k):[]
- const papersOnly=savedOnly&&ids.every(k=>k.startsWith('paper-')||isoDate(k))
- const library=papersOnly&&start.library?await readJSON(start.library):null
- const pages=onlyNews?[]:library?[...new Set(ids.map(k=>start.search[library.positions[k]]).filter(Boolean))]:start.search
+ const personal=name==='saved'&&start.library?await personalIndex(start,params.get('mode')):null
+ const pages=onlyNews?[]:personal?personal.pages:start.search
  const getPapers=async()=>{
   const rows=[]
   for(let i=0;i<pages.length;i+=4){
@@ -3336,7 +3371,7 @@ async function loadIndex(start,name,key){
   }
   return rows
  }
- const [data,rows]=await Promise.all([library||(onlyPapers&&params.get('sort')!=='popularity'?readJSON(start.library):readIndex(start)),getPapers()])
+ const [data,rows]=await Promise.all([personal?.data||(onlyPapers&&params.get('sort')!=='popularity'?readJSON(start.library):readIndex(start)),getPapers()])
  return {...start,wireOnly:data.wireOnly,rows:[...(data.news||[]),...rows],issues:data.issues,
   pulse:data.pulse||{events:[]},directory:data.directory}
 }

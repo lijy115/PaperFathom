@@ -8,7 +8,7 @@ function json(name){
 }
 const shell=json('start.json'),reading=json(shell.reading)
 const library=json(shell.library)
-assert.ok(library.positions&&!library.news&&shell.revision)
+assert.ok(library.positions&&library.topicPages&&library.resourcePages&&!library.news&&shell.revision)
 for(const section of ['','news/','trending/','daily/','daily/archive/','code/','saved/','mail/','thanks/','feedback/',
  'papers/','papers/latest/','papers/preprints/','papers/conferences/','papers/journals/','papers/explore/']){
  const html=read(section+'index.html')
@@ -79,6 +79,15 @@ run("prefs.lang='zh';q={}")
 assert.ok(!run('select("institution","Institution",campusExamples.slice(0,128))').includes("data-choices="))
 delete ctx.building
 ctx.data={...shell,rows:[...reading.news,...shell.search.flatMap(json)],issues:reading.issues,pulse:reading.pulse}
+for(const r of ctx.data.rows){
+ if(r.kind!=='paper')continue
+ const page=library.positions[r.id]
+ assert.ok(Number.isInteger(page)&&shell.search[page])
+ for(const k of r.topics||[])assert.ok(library.topicPages[k]?.includes(page))
+ for(const u of [r.repository,...(r.cards||[]).map(c=>c.url)].filter(Boolean)){
+  assert.ok(library.resourcePages[shell.resources[u]]?.includes(page))
+ }
+}
 run("install(data);route='daily'")
 if(reading.news.length){
  const featured=run("news.find(x=>x.event)")
@@ -291,4 +300,40 @@ async function verifyPaperParts(){
  assert.ok(!Object.hasOwn(ready,'summaryPage'))
  console.log('Verified paper detail shards, sparse navigation and stale responses')
 }
-verifyPaperParts().catch(err=>{console.error(err.name,'Paper detail regression');process.exitCode=1})
+
+// A direct tracked-event link must not fetch a growing list of paper shards.
+// Include mixed imports, old identifiers, resource aliases and cross-page topics.
+async function verifyLibraryPages(){
+ const start={...shell,library:'library',reading:'reading',search:['s0','s1','s2'],topics:{vision:'Vision'},
+  paperAliases:{'paper-alias':'paper-three'},resourceAliases:{'code-paper-two':'r-link'}}
+ const details={positions:{'paper-two':1,'paper-three':2},topicPages:{vision:[0,2]},resourcePages:{'r-link':[0,1]}}
+ const files={library:details,reading:{news:[{id:'news-one'}]},s0:[{id:'paper-one'}],s1:[{id:'paper-two'}],s2:[{id:'paper-three'}]}
+ let seen=[]
+ ctx.readSlice=async path=>{seen.push(path);assert.ok(Object.hasOwn(files,path));return files[path]}
+ const load=run('readJSON=readSlice;loadIndex')
+ const check=async(mode,ids,expected,results)=>{
+  ctx.location=new URL(base+'saved/?mode='+mode)
+  ctx.savedIds=ids
+  run("prefs.saved=savedIds;prefs.queue=['paper-two'];prefs.recent=['news-one']")
+  seen=[]
+  const data=await load(start,'saved')
+  assert.deepEqual(seen.sort(),[...expected].sort())
+  assert.deepEqual(Array.from(data.rows,x=>x.id),results)
+ }
+ run('prefs.watch={}')
+ await check('watch',['paper-three'],[],[])
+ run("prefs.watch={'event-one':[]}")
+ await check('watch',['paper-three'],['reading'],['news-one'])
+ await check('recent',['paper-three'],['reading'],['news-one'])
+ await check('queue',['paper-three'],['library','s1'],['paper-two'])
+ await check('',['news-one','#/paper/paper-alias','paper-three'],['reading','library','s2'],['news-one','paper-three'])
+ await check('follow',['vision','paper-two'],['library','s0','s2'],['paper-one','paper-three'])
+ await check('',['code-paper-two','r-link','paper-two'],['library','reading','s0','s1'],['news-one','paper-one','paper-two'])
+ delete details.resourcePages
+ await check('',['r-link'],['library','reading','s0','s1','s2'],['news-one','paper-one','paper-two','paper-three'])
+ details.positions['paper-two']=10
+ ctx.location=new URL(base+'saved/?mode=queue')
+ await assert.rejects(load(start,'saved'),/library version/)
+ console.log('Verified tracked events, mixed saved items and bounded library requests')
+}
+verifyPaperParts().then(verifyLibraryPages).catch(err=>{console.error(err.name,'Paper and library regression');process.exitCode=1})
