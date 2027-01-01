@@ -109,9 +109,32 @@ def read_public(url, size):
         return response.read(size).decode("utf8","replace")
 
 
+def linked_publisher(spec,url):
+    """Allow only the observed article paths within each publisher's own network."""
+    if spec.get("url")=="https://www.nasa.gov/earth/feed/" and re.fullmatch(
+            r"https://science\.nasa\.gov/svs/eic-[a-z0-9]+(?:-[a-z0-9]+)*/",url):
+        return "NASA Science"
+    if spec.get("url")=="https://phys.org/rss-feed/technology-news/" and re.fullmatch(
+            r"https://techxplore\.com/news/20\d\d-(?:0[1-9]|1[0-2])-[a-z0-9]+(?:-[a-z0-9]+)*\.html",url):
+        return "Tech Xplore"
+    return ""
+
+
+def linked_headline(row,spec,html):
+    label=linked_publisher(spec,row["url"])
+    if not label:
+        return True
+    from .collector import material_title
+    titles=re.findall(r"(?is)<title\b[^>]*>([^<>]{1,1000})</title\s*>",html)
+    title,suffix=map(material_title,(row["title"],label))
+    return bool(title and len(titles)==1 and material_title(titles[0]) in {title,title+suffix,suffix+title})
+
+
 def permitted(host,spec,url=""):
     # Only publishers already configured by the project. Never follow an article redirect.
     allowed={urlsplit(spec.get(k) or "").hostname for k in ("homepage","url")}
+    if linked_publisher(spec,url) and urlsplit(url).netloc==host:
+        return True
     if (spec.get("url")=="https://www.nasa.gov/earth/feed/" and host=="science.nasa.gov"
             and re.fullmatch(r"https://science\.nasa\.gov/earth/[a-z0-9/-]+",url)):
         return True
@@ -378,6 +401,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                     doc=Descriptions()
                     html=read(row["url"],262144)
                     doc.feed(html)
+                    source=(row.get("sources") or [row.get("source")])[0]
+                    if not linked_headline(row,sources.get(source,{}),html):
+                        doc.blocked=True
                     text="" if doc.blocked else max((clean(v,row["title"]) for v in doc.values),key=len,default="")
                     if not doc.blocked:
                         article=press_excerpt(row,html)

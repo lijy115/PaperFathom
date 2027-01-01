@@ -765,6 +765,42 @@ class Wire(unittest.TestCase):
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/other/"))
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/earth/../other/"))
 
+    def test_publisher_crosslinks_require_the_exact_feed_host_and_path(self):
+        nasa={"url":"https://www.nasa.gov/earth/feed/"}
+        phys={"url":"https://phys.org/rss-feed/technology-news/"}
+        for spec,other,host,path in [
+                (nasa,phys,"science.nasa.gov","svs/eic-earth-mapping/"),
+                (phys,nasa,"techxplore.com","news/2026-11-robotic-mapping.html")]:
+            url="https://"+host+"/"+path
+            self.assertTrue(bulletin.permitted(host,spec,url))
+            self.assertFalse(bulletin.permitted(host,other,url))
+            self.assertFalse(bulletin.permitted("elsewhere.example",spec,url))
+            for bad in [url+"?redirect=bad",url+"../",url.replace(host,host+".example"),
+                        url.replace(host,host+":8443"),url.replace("https:","http:"),
+                        url.replace(path,"login"),url.replace(path,"news/2026-13-test.html")]:
+                self.assertFalse(bulletin.permitted(host,spec,bad))
+
+    def test_publisher_crosslinks_validate_headlines_and_obey_robots(self):
+        spec={"phys":{"url":"https://phys.org/rss-feed/technology-news/","source_type":"media"}}
+        url="https://techxplore.com/news/2026-11-robotic-mapping.html"
+        title="New satellite imagery and mapping"
+        def read_article(label,extra="",deny=False):
+            row=report("news-"+"a"*24,title,sources=["phys"],url=url)
+            def fetch(page,size):
+                if page.endswith("robots.txt"):
+                    return "User-agent: *\nDisallow: /" if deny else "User-agent: *\nAllow: /"
+                self.assertFalse(deny)
+                self.assertEqual(page,url)
+                return f'<title>{label}</title>{extra}<meta name="description" content="{self.text}">'
+            with patch.object(bulletin.time,"sleep"):
+                bulletin.acquire([row],spec,read=fetch,history=True)
+            return row["check"]["result"]
+        self.assertEqual(read_article(title+" - Tech Xplore"),"material")
+        self.assertEqual(read_article("Another headline"),"no_description")
+        self.assertEqual(read_article(title,"<title>Conflicting page</title>"),"no_description")
+        self.assertEqual(read_article(title,'<meta name="robots" content="nosnippet">'),"no_description")
+        self.assertEqual(read_article(title,deny=True),"robots")
+
     def test_chinese_participants_do_not_authorize_numerical_claims(self):
         for value in ("合资格结算参与者","結算參與者可參考公告","公司参加说明会"):
             self.assertFalse(bulletin._numeric_claim(value))
