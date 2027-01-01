@@ -1689,6 +1689,21 @@ function dismiss(){
  preview.querySelector("iframe")?.remove();preview.close();preview.remove();preview=null
  anchorBefore?.focus({preventScroll:true})
 }
+// A paper's immutable detail shard extends one exact search row. Sparse first
+// views can fetch both hashes concurrently, without walking the whole index.
+async function completePaper(x,active){
+ const path=x.part
+ const [details,index]=await Promise.all([readJSON(path),x.summaryPage?readJSON(x.summaryPage):null])
+ if(!active())return false
+ const row=details.find(r=>r.id===x.id)
+ const base=index?index.find(r=>r.id===x.id):x
+ if(!row||!base||base.part!==path||!row.title)throw Error('paper version')
+ Object.assign(x,base,row,{title:cleanTitle(row.title),readerReady:true})
+ delete x.summaryPage
+ // Keep the shard reference for other views using the same cached index.
+ return true
+}
+
 async function openPaper(x,how='push'){
  if(!x)return
  cancelVisit()
@@ -1729,11 +1744,7 @@ async function openPaper(x,how='push'){
     if(x.part)break
    }
   }
-  if(x.part){
-   const rows=await readJSON(x.part)
-   if(seq!==requestNo)return
-   for(const r of rows)if(map[r.id]){Object.assign(map[r.id],r,{title:cleanTitle(r.title)});map[r.id].readerReady=true;delete map[r.id].part}
-  }
+  if(x.part&&!x.readerReady&&!await completePaper(x,()=>seq===requestNo))return
   if(seq!==requestNo)return
   const layout=document.createElement('div')
   layout.innerHTML=detail(x)
@@ -3365,8 +3376,8 @@ function useSnapshot(slice){
   $('.pager').innerHTML=jump(p-1)+'<b>'+p+' / '+n+'</b>'+(p<n?jump(p+1):'')
  }
  last=slice?slice.rows:hits.map(k=>map[k]).filter(Boolean)
- results=(lite.order||[]).map(([key,n,publication,indexedDay])=>
-  map[key]??(map[key]={id:key,kind:'paper',part:lite.parts[n],title:'',topics:[],publication,indexedDay}))
+ results=(lite.order||[]).map(([key,n,publication,indexedDay,index])=>
+  map[key]??(map[key]={id:key,kind:'paper',part:lite.parts[n],summaryPage:lite.search[index],title:'',topics:[],publication,indexedDay}))
  if(results.length)papers=results.slice()
  hydrating=true
  try{show();syncDates()}finally{hydrating=false}
@@ -3429,11 +3440,7 @@ async function loadRoute(expand=false){
   shell=start
   revision=start.revision
   install(data)
-  if(name==='papers'&&map[key]?.part){
-   const part=await readJSON(map[key].part)
-   if(gen!==generation)return
-   for(const row of part)if(Object.hasOwn(map,row.id)){Object.assign(map[row.id],row,{title:cleanTitle(row.title)});delete map[row.id].part}
-  }
+  if(name==='papers'&&map[key]?.part&&!map[key].readerReady&&!await completePaper(map[key],()=>gen===generation))return
   $('main').removeAttribute('aria-busy')
   $('#failure')?.remove()
   show()

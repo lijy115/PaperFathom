@@ -39,7 +39,8 @@ for(const [key,reader] of Object.entries(input)){
   reading:archive,wire,search,library,summary,issues:[],pulse:{events:[]},rows:[],
   meta:{day:meta.day,stamp:meta.stamp,news_window:meta.news_window,news_hours:meta.news_hours,health:{}}}
  if(simple&&!['mail','feedback'].includes(key)){
-  lite.rows=data.rows.map(r=>byId.has(r.id)?{...r,part:byId.get(r.id).part}:r)
+  // Cards on the home page and in the digest can open a paper in one request.
+  lite.rows=data.rows.map(r=>byId.has(r.id)?{...byId.get(r.id),...r}:r)
   lite.issues=data.issues
   lite.pulse=shell.pulse
   if(key==='thanks')lite.meta=meta

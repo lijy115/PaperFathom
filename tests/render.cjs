@@ -262,3 +262,33 @@ const states=run(`(()=>{
 })()`)
 assert.equal(states,'waiting/delayed/running/partial/success/failed/unknown')
 console.log('Rendered home, feed panels, topic aliases, reading positions, dated issues, metric lists and Beijing health transitions')
+
+// A sparse neighbor and a visible card must resolve the same version. Never
+// install an incomplete entry after a stale click or a mismatched response.
+async function verifyPaperParts(){
+ if(!shell.search.length)return
+ const trace=[]
+ const page=shell.search[0]
+ const first=json(page)[0]
+ const waiting={id:first.id,kind:'paper',part:first.part,summaryPage:page,title:'',topics:[]}
+ const ready={...first}
+ ctx.capturePart=async path=>{trace.push(path);return json(path)}
+ const resolve=run('readJSON=capturePart; completePaper')
+ const current=()=>true
+ const stale={...waiting}
+ assert.equal(await resolve(stale,()=>false),false)
+ assert.deepEqual(stale,waiting)
+ await assert.rejects(resolve({...waiting,id:'missing'},current),/paper version/)
+ trace.length=0
+ assert.ok(await resolve(ready,current))
+ assert.deepEqual(trace,[first.part])
+ trace.length=0
+ assert.ok(await resolve(waiting,current))
+ assert.deepEqual(trace,[first.part,page])
+ assert.deepEqual(waiting,ready)
+ assert.equal(ready.part,first.part)
+ assert.equal(ready.readerReady,true)
+ assert.ok(!Object.hasOwn(ready,'summaryPage'))
+ console.log('Verified paper detail shards, sparse navigation and stale responses')
+}
+verifyPaperParts().catch(err=>{console.error(err.name,'Paper detail regression');process.exitCode=1})

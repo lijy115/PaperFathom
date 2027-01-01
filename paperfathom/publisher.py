@@ -655,6 +655,9 @@ def views(site,catalog):
         return "./records/"+filename
     index, months = [],{}
     trim = {"signals","body_check","ai","editorial","study","qstudy","deep","material","links","transfer","assessment","question","versions","guide","guided","goal_terms","resource_changes","issn","cautions"}
+    # A search row already contains the bibliographic fields. Keep the exact
+    # title and restore any fields reduced or derived by the index below.
+    detail=trim|{"id","title","quality","backfill","has_revision","activity","indexedDay","groups"}
     memberships={}
     for key,g in shelves.items():
         for uid in g["ids"]:
@@ -666,7 +669,7 @@ def views(site,catalog):
     for month,batch in months.items():
         for start in range(0,len(batch),128):
             page = batch[start:start+128]
-            url = write(month+"-"+str(start//128),page)
+            url = write(month+"-"+str(start//128),[{k:v for k,v in row.items() if k in detail} for row in page])
             for row in page:
                 summary_row={k:v for k,v in row.items() if k not in trim}
                 if len(row.get("versions",{}))>1:

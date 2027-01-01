@@ -32,6 +32,43 @@ class Views(unittest.TestCase):
             self.assertNotIn("news",load(json.loads((root/"start.json").read_bytes())["library"]))
             self.assertFalse((root/start["search"][0]).exists())
 
+    def test_detail_shards_complete_only_their_own_immutable_index_rows(self):
+        rows = [dict(id=str(k), kind="paper", title=f"Paper {k}", date="2026-12-31",
+                     authors=["Researcher"], url="https://example.org/paper/"+str(k),
+                     assessment={"grade":"U"}, quality={"R":75,"checks":["identity"]},
+                     guide="Check the figures", versions={"v1":"2026-12-31T10:00:00Z"},
+                     verification={"camera":True}, topics=["vision"], directions=["A01"], domains=["B01"])
+                for k in range(322)]
+        catalog = dict(rows=rows, meta={"health":{}}, issues=[])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            load = lambda name:json.loads((root/name).read_bytes())
+            def projection():
+                views(root,catalog)
+                index = [row for path in load("start.json")["search"] for row in load(path)]
+                parts = {name:{row["id"]:row for row in load(name)} for name in {i["part"] for i in index}}
+                for row in index:
+                    source = rows[int(row["id"])]
+                    detail = parts[row["part"]][row["id"]]
+                    self.assertNotIn("authors",detail)
+                    self.assertNotIn("guide",row)
+                    self.assertNotIn("checks",row["quality"])
+                    merged = {**row,**detail}
+                    self.assertEqual({k:merged[k] for k in source},source)
+                return [r["part"] for r in index],load("start.json")["revision"]
+            initial,stamp = projection()
+            rows[161]["authors"] = ["Updated author"]
+            updated,second = projection()
+            self.assertEqual(updated,initial)
+            self.assertNotEqual(stamp,second)
+            rows[161]["guide"] = "Expanded evidence"
+            revised,third = projection()
+            self.assertNotEqual(second,third)
+            self.assertNotEqual(revised[161],updated[161])
+            self.assertEqual(revised[127],updated[127])
+            self.assertEqual(revised[256],updated[256])
+            self.assertFalse((root/updated[161]).exists())
+
     def test_wire_uses_news_instead_of_community(self):
         now="2026-12-28T01:30:00+00:00"
         root=dict(id="a",kind="news",title="Notice",brief="Brief",date=now[:10],sources=["lab"],
