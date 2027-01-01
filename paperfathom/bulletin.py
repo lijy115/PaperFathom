@@ -328,7 +328,7 @@ def _release_proposal(row):
     if not isinstance(entry,dict) or not isinstance(entry.get("proposal"),dict):
         return None
     revision=entry.get("revision")
-    allowed={SESSION:("hkbulletins","feed"),STATISTIC:("nbswire","metadata")}
+    allowed={SESSION:("hkbulletins","feed"),STATISTIC:("nbswire","metadata"),REPAIR:("eurostat","feed")}
     digest=ai.sha(row["_excerpt"])
     if (not isinstance(revision,str) or revision not in allowed
             or allowed[revision]!=((row.get("sources") or [""])[0],row.get("_via"))
@@ -347,7 +347,7 @@ def _recheck_terms(row,revision,prior):
     """Allow one isolated recheck only for the affected, authenticated source units."""
     if prior.get("decline")!="claim" or not market_item(row):
         return revision
-    if revision in (SESSION,STATISTIC):
+    if revision in (SESSION,STATISTIC,REPAIR):
         proposal=_release_proposal(row)
         if proposal and proposal["revision"]==revision:
             return REVIEW
@@ -602,6 +602,12 @@ conditional. Include source indices in refs (zero-based, short array). Chinese a
     market=mode!="match" and any(market_item(x) for x in batch)
     if market:
         prompt+="\n"+markets.PROMPT
+        if any("eurostat" in x.get("sources",[]) for x in batch):
+            prompt+="""
+For Eurostat, distinguish the euro area from the EU, rate levels from changes, and the
+reference period from the release date. In both briefs preserve the same explicit
+measurements and complete month or quarter with its year. Never convert a currency or
+magnitude. Keep monetary literals as supplied. Leave unsupported fields empty."""
         fields["market"]=structure({k+suffix:string for k in markets.FIELDS for suffix in ("","_en")})
         cap+=300*len(batch)
     proposal=None
@@ -622,6 +628,12 @@ unverified entities and inaccurate attribution. Check percentages separately fro
 in percentage points, and trading sessions separately from publication times. Require an
 informative fact beyond the title. No suggestions, speculation or investment advice.
 Respond only with the independent boolean checks. If uncertain, return false."""
+            if proposal.get("origin")=="eurostat":
+                prompt+="""
+Check the euro area and the EU separately. Bind each percentage or monetary figure
+to its measure, direction, unit and reference period. Check that Chinese calendar
+months denote the same English months. Reject a reversed comparison, changed currency
+or ungrounded scale. The publication date alone cannot establish a reference period."""
             cap=320
         elif review==STATISTIC:
             prompt+="""
@@ -658,7 +670,7 @@ company abbreviations and parenthetical notes. Describe the disclosed mechanism 
                 key=ai.sha(revision+raw.decode()))
 
 
-def safe_strings(values,source):
+def safe_strings(values,source,*,indicator=False):
     def numbers(s):
         return set(re.findall(r"\d+(?:\.\d+)?",s))
     supported=markets.amounts(source)
@@ -668,7 +680,7 @@ def safe_strings(values,source):
                 or TITLE_ONLY.search(value)):
             raise ValueError("unsafe field")
         inspect_text(value)
-        if numbers(value)-literals:
+        if numbers(markets.calendar_text(value,source) if indicator else value)-literals:
             raise ValueError("unsupported number")
         if markets.amounts(value)-supported:
             raise ValueError("unsupported market claim")
@@ -743,7 +755,8 @@ def accept(job, result):
                 issues["content"]+=1
                 continue
             fields={k:item[k] for k in TEXT+("desk","nature","entities")}
-            safe_strings([item[k] for k in TEXT]+item["entities"],source)
+            indicator=(mode=="flash" and r.get("sources")==["eurostat"] and r.get("source_type")=="official")
+            safe_strings([item[k] for k in TEXT]+item["entities"],source,indicator=indicator)
             level="E1"
             if mode!="flash":
                 if not all(item[k].strip() for k in ("overview","highlights","overview_en","highlights_en")):
@@ -770,12 +783,14 @@ def accept(job, result):
                 if revision in (ACTION,SESSION) and (item["desk"]!="财经市场" or any(info.values()) or
                         any(_numeric_claim(value) for value in values)):
                     raise ValueError("unsupported market claim")
+                if indicator and revision==REPAIR and job.get("proposal"):
+                    markets.check_indicator(item["brief"],item["brief_en"],source)
                 if revision==STATISTIC:
                     if item["desk"]!="财经市场" or item["nature"]!="官方发布":
                         raise ValueError("unsupported market claim")
                     markets.check_statistics(" ".join([item["title_zh"],item["brief"],*(info.get(k,"") for k in markets.FIELDS)]),
                                              " ".join([item["title_en"],item["brief_en"],*(info.get(k+"_en","") for k in markets.FIELDS)]),source)
-                markets.check_market(values,source)
+                markets.check_market(values,source,indicator=indicator)
                 if any(info.values()):
                     fields["market"]=info
             r["story"]=dict(fields,refs=[x["id"] for x in cited],level=level,prompt=VERSION,

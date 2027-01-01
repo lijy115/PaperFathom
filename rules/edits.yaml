@@ -63,5 +63,195 @@
         "国家统计局"
       ]
     }
+  },
+  "news-beb3ce959ab7f219c251f2d9": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-18122026-ap",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-18122026-ap",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-18T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "84cff350029e49221bd3e20765ad5150620ac50223857c72f456523a8bd9e2af",
+    "source_key": "7627366402b9e95e10e707d2e1e9e234cffbfe5a63c7dca9802b7e011ce2f117",
+    "proposal": {
+      "title_zh": "欧元区和欧盟建筑业产出均下降",
+      "title_en": "Construction output declines across the euro area and the EU",
+      "brief": "欧盟统计局初估，2026年10月欧元区和欧盟经季节调整的建筑业产出均比2026年9月下降0.4%。",
+      "brief_en": "Eurostat’s first estimates put seasonally adjusted construction output in both the euro area and the EU 0.4% lower in October 2026 than in September 2026.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-019af7425640c04d5bc1865b": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/3-17122026-bp",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/3-17122026-bp",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-17T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "5618d64822dc4473fdc251588e8761d8034788c3fed9bf8b5943db53ac394df2",
+    "source_key": "a71e7065f7c859db3fd0d6eec53fe9d0e25f2a378c11bf3ed08ce1e0e240fc3c",
+    "proposal": {
+      "title_zh": "欧盟每小时劳动力成本增速略高于欧元区",
+      "title_en": "Hourly labour costs grow slightly faster in the EU than in the euro area",
+      "brief": "欧盟统计局公布，2026年第三季度，欧元区每小时劳动力成本较上年同季增长3.5%，欧盟增长3.6%。",
+      "brief_en": "Eurostat reported that in the third quarter of 2026 hourly labour costs were 3.5% higher in the euro area and 3.6% higher in the EU than in the same quarter a year earlier.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-c01efadf7a1312551fe010c6": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/2-17122026-ap",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/2-17122026-ap",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-17T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "26a50944394fecb9ec0d897640a19e2de1a197924bc80065f918dc7ab96ba2d6",
+    "source_key": "c424dd072e8248ca72c94dcb244fb32cad13b12a5145e35d03c5438485a31cf4",
+    "proposal": {
+      "title_zh": "欧元区与欧盟的年通胀率均回落",
+      "title_en": "Annual inflation slows in the euro area and the EU",
+      "brief": "据欧盟统计局，2026年11月欧元区和欧盟的年通胀率均为3.7%，低于上月的4.0%。上年同月，两者分别为2.1%和2.4%。",
+      "brief_en": "Eurostat put annual inflation in both the euro area and the EU at 3.7% in November 2026, down from 4.0% in October. A year earlier the rates were 2.1% and 2.4%, respectively.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-80075d00e0b17c5b3006e744": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/6-16122026-ap",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/6-16122026-ap",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-16T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "129f9185bfd68aa794c7ada1cf71f5a6069f21c85de5c28e2378ad88d60c6249",
+    "source_key": "9fba5a54c76b50b65bc75984f88f61288c13f3305d47f154bed45fd89016a7af",
+    "proposal": {
+      "title_zh": "欧元区对外货物贸易由顺差转为逆差",
+      "title_en": "Euro area goods trade shifts from surplus to deficit",
+      "brief": "欧盟统计局初估，欧元区与世界其他地区的货物贸易在2026年10月录得逆差（€18.3 bn），2025年10月则为顺差（€11.8 bn）。金额单位为十亿欧元。",
+      "brief_en": "Eurostat’s first estimates show that the euro area traded goods with the rest of the world at a deficit of €18.3 bn in October 2026, after a surplus of €11.8 bn in October 2025.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-7d4bc869e797d50f7f04893a": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/3-16122026-bp",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/3-16122026-bp",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-16T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "254e9ed9f3372762184a270ba8fc320a542b12b2611f01ebd8e3bf34bc38308b",
+    "source_key": "b8833ef83eafd5ae11f31aa29d1ed6f634bdb960d01d1a1e0d96ed7784a6233e",
+    "proposal": {
+      "title_zh": "欧元区职位空缺率降至2.0%",
+      "title_en": "Euro area job vacancy rate falls to 2.0%",
+      "brief": "欧盟统计局数据显示，欧元区职位空缺率在2026年第三季度为2.0%，低于2026年第二季度和2025年第三季度的2.1%。",
+      "brief_en": "Eurostat recorded a euro area job vacancy rate of 2.0% in the third quarter of 2026. The rate was 2.1% in both the second quarter of 2026 and the third quarter of 2025.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-260501ebf9bfc34d411cee55": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-15122026-ap",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-15122026-ap",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-15T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "f94eca1b3a63f6c2933bf4050724fe90c681dbc525ff3c85d06363bc221bc9b3",
+    "source_key": "b732a1538a5ab4297ce3015e124338faeeb6b33e16200078d1f9c2221d308d33",
+    "proposal": {
+      "title_zh": "欧元区工业产出增加，欧盟整体持平",
+      "title_en": "Euro area industrial output rises while EU output holds steady",
+      "brief": "欧盟统计局初估，与2026年9月相比，2026年10月经季节调整的工业产出在欧元区增长0.2%，在欧盟整体保持不变。",
+      "brief_en": "Eurostat’s initial figures show that seasonally adjusted industrial output rose 0.2% in the euro area between September 2026 and October 2026. EU output was unchanged.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-23bbae8f52981b2ddbf35ca8": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-07122026-bp",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-07122026-bp",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-07T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "b5c9cda8d531c5ef7686ac3b3004526c85d73eebbe05a52d6b5bd7845972683c",
+    "source_key": "cc6300b564fb6bc054afaffd4df19e7a1e4310b0f1ccd72e8e4ebdcaeae8e90f",
+    "proposal": {
+      "title_zh": "欧元区与欧盟服务业产出同步上升",
+      "title_en": "Services output rises in both the euro area and the EU",
+      "brief": "欧盟统计局初估，2026年9月，欧元区和欧盟经季节调整的服务业产出均比2026年8月增长0.2%。",
+      "brief_en": "Eurostat’s initial estimates show a 0.2% increase in seasonally adjusted services output from August 2026 to September 2026 for both the euro area and the EU.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-7001dd46ab2dce8e589930fe": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/2-07122026-ap",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/2-07122026-ap",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-07T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "be22b0cfa60b88d049124e684d603abc63eca2f5b712520498a126d7c7bb7c6e",
+    "source_key": "23aeb71a0e33371254d3410429514f3c572be23735e6d60e55e299b14dec9eba",
+    "proposal": {
+      "title_zh": "欧元区和欧盟第三季度经济增长",
+      "title_en": "Quarterly GDP increases in the euro area and the EU",
+      "brief": "据欧盟统计局估算，2026年第三季度经季节调整的国内生产总值较上一季度在欧元区增长0.4%，在欧盟增长0.5%。",
+      "brief_en": "Eurostat estimated that seasonally adjusted GDP in the third quarter of 2026 grew 0.4% in the euro area and 0.5% in the EU from the previous quarter.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-0fd75c0fbfecc91bb931261c": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-04122026-ap",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-04122026-ap",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-04T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "86559330600cc62473f5462cccc217f871a9968745696e9e6739a3456110f720",
+    "source_key": "14d1a16d845f68ada5d3027abf177f4c7d4ff36fdef38b3c8b02c68f31402d09",
+    "proposal": {
+      "title_zh": "欧元区零售贸易量增速高于欧盟整体",
+      "title_en": "Retail trade volume grows faster in the euro area than in the EU",
+      "brief": "欧盟统计局初估，2026年10月经季节调整的零售贸易量比2026年9月在欧元区增长0.4%，在欧盟增长0.3%。",
+      "brief_en": "Eurostat’s first estimates show a rise in seasonally adjusted retail trade volume from September 2026 to October 2026 of 0.4% in the euro area and 0.3% in the EU.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
+  },
+  "news-8e958cdad527be4283e1dcba": {
+    "source": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-03122026-ap",
+    "reference": "https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-03122026-ap",
+    "reason": "Verify the period, region and amount against Eurostat. Translation and adaptation, European Union 2026, CC BY 4.0.",
+    "published": "2026-12-03T10:00:00+00:00",
+    "origin": "eurostat",
+    "revision": "desk-26.1",
+    "material": "0169c626576ba6ec6989646a8784b40635dd2d8c5dac6f03334cb582f49423e8",
+    "source_key": "068dae5805e446b6f6d3c0ad0483c99bc200e2ea320d0401223f95b2329d0feb",
+    "proposal": {
+      "title_zh": "欧元区与欧盟工业生产者价格同步上涨",
+      "title_en": "Industrial producer prices rise across the euro area and the EU",
+      "brief": "欧盟统计局初估，与2026年9月相比，2026年10月欧元区和欧盟的工业生产者价格均上涨1.7%。",
+      "brief_en": "Eurostat’s initial estimates put industrial producer prices in the euro area and the EU 1.7% higher in October 2026 than in September 2026.",
+      "entities": [
+        "Eurostat"
+      ]
+    }
   }
 }

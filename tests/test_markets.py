@@ -14,6 +14,77 @@ class Wire(unittest.TestCase):
         self.policy=dict(rules["scoring"]["event_attention"],sources={},window_hours=rules["scoring"]["news"]["window_hours"])
         self.assertEqual(self.policy["window_hours"],24)
 
+    def test_month_translation_is_scoped_to_the_matching_official_period(self):
+        src="Output up by 1.2% in the euro area. The result covers October 2026 and September 2025."
+        zh="欧元区产出在2026年10月增长1.2%。"
+        en="Output in the euro area rose 1.2% in October 2026."
+        markets.check_indicator(zh,en,src)
+        for check in (markets.check_market,bulletin.safe_strings):
+            check([zh,en],src,indicator=True)
+            with self.assertRaises(ValueError):
+                check([zh],src)
+            for bad in ("2026年9月","2025年10月","2026年10月31日","2026年10月3%","2026年10.2月"):
+                with self.assertRaises(ValueError):
+                    check([zh.replace("2026年10月",bad)],src,indicator=True)
+        for other in ("September 2025","October 2025","September 2026"):
+            with self.assertRaises(ValueError):
+                markets.check_indicator(zh,en.replace("October 2026",other),src)
+        for wrong in (zh.replace("增长","下降"),zh.replace("1.2%","1.2个百分点"),
+                      zh.replace("1.2%","1.2万元"),zh+"另计2026年10月31日。"):
+            with self.assertRaises(ValueError):
+                markets.check_indicator(wrong,en,src)
+        with self.assertRaises(ValueError):
+            markets.check_indicator(zh,en.replace("rose","fell"),src)
+
+    def test_checked_quarter_and_trade_units(self):
+        src="The international goods trade deficit was €18.3 bn in the third quarter of 2026."
+        zh="欧元区货物贸易逆差在2026年第三季度达到€18.3 bn。"
+        markets.check_indicator(zh,src,src)
+        for original,change in (("€","$"),("18.3","18.4"),("bn","million"),("三","二")):
+            with self.assertRaises(ValueError):
+                markets.check_indicator(zh.replace(original,change),src,src)
+
+    def test_eurostat_repair_needs_unchanged_release_and_unanimous_review(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from copy import deepcopy
+        source="https://ec.europa.eu/eurostat/en/web/products-euro-indicators/w/4-28122026-ap"
+        feeds=load_rules()["sources"]["daily_feeds"]
+        released="2026-12-28T10:00:00+00:00"
+        body=("In October 2026, services output in the euro area rose 1.2%. "
+              "This was the first seasonally adjusted estimate for the reporting period.")
+        r=report("news-"+"a"*24,"Services output up by 1.2% in the euro area",url=source,
+                 published_at=released,sources=["eurostat"],abstract=body,backfill=True,ingestion_mode="backfill",
+                 source_type="official",category="财经市场")
+        bulletin.acquire([r],feeds,history=True,allowed=set())
+        r["check"].update(review=bulletin.REPAIR,decline="claim",rejections=1)
+        draft=dict(title_zh="欧元区服务业产出增长",title_en="Services output rises in the euro area",
+                   brief="据欧盟统计局初估，2026年10月欧元区经季节调整的服务业产出增长1.2%。",
+                   brief_en="The initial estimate shows seasonally adjusted services output in the euro area rose 1.2% in October 2026.",
+                   entities=["Eurostat"])
+        entry=dict(source=source,origin="eurostat",published=released,source_key=ai.source_key(r),
+                   revision=bulletin.REPAIR,material=r["check"]["digest"],proposal=draft)
+        checks=dict.fromkeys(bulletin.CHECKS,True)
+        with tempfile.TemporaryDirectory() as tmp,patch.object(ai,"ROOT",Path(tmp)):
+            edits=Path(tmp)/"rules"/"edits.yaml"
+            edits.parent.mkdir()
+            edits.write_text(json.dumps({r["id"]:entry}),encoding="utf8")
+            for mismatch in (dict(backfill=False),dict(ingestion_mode="live"),dict(published_at=self.stamp),
+                             dict(_excerpt=body+" Updated."),dict(source_type="media"),dict(url=source+"?other")):
+                self.assertIsNone(bulletin._release_proposal(dict(r,**mismatch)))
+            bulletin.acquire([r],feeds,history=True,allowed=set())
+            job=next(bulletin.repair_briefs([r]))[1][0]
+            self.assertEqual(job["revision"],bulletin.REVIEW)
+            for key in bulletin.CHECKS:
+                with self.assertRaises(ValueError):
+                    bulletin.accept(deepcopy(job),{**checks,key:False})
+            self.assertNotIn("story",r)
+            self.assertEqual(bulletin.accept(job,checks),1)
+            self.assertTrue(bulletin.usable_story(r))
+            self.assertEqual(r["story"]["brief"],draft["brief"])
+            self.assertIsNone(bulletin._release_proposal(r))
+
     def test_indicator_code_date_and_public_policy(self):
         from unittest.mock import Mock,patch
         from paperfathom import collector,static

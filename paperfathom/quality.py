@@ -27,6 +27,23 @@ def aaai_issue(row):
     return "main" if int(number)<=technical else "special" if int(number)<=separate else "mixed"
 
 
+def anthology_main(row,code):
+    """Recognize an organizer's long-paper list or an exact main-proceedings DOI."""
+    from .collector import acl_origin
+    page=acl_origin(row)
+    year=str(row.get("published_at") or row.get("date") or "")[:4]
+    if not page or not re.fullmatch(r"202\d",year):
+        return False
+    venue=row.get("venue")
+    if code=="ACL":
+        return (venue=="ACL "+year and row.get("url")==page and
+                page.startswith("https://aclanthology.org/"+year+".acl-long."))
+    return (code=="EMNLP" and page.startswith("https://aclanthology.org/"+year+".emnlp-main.")
+            and row.get("doi") and row.get("record_type")=="proceedings-article"
+            and row.get("publisher")=="Association for Computational Linguistics"
+            and venue=="Proceedings of the "+year+" Conference on Empirical Methods in Natural Language Processing")
+
+
 def identify(row, watch):
     venue = normalized(row.get("venue"))
     from .serials import issn as canonical
@@ -76,6 +93,8 @@ def identify(row, watch):
     if record:
         code,_,_,source,*_ = record
         track = next((k for k in watch["tracks"] if k not in ("main","unknown") and contains(venue,k)),None)
+        if not track and code in ("ACL","EMNLP") and anthology_main(row,code):
+            track="main"
         if code=="AAAI" and aaai_issue(row)=="main":
             track="main"
         if not track and code in ("EarthVision","WHISPERS"):

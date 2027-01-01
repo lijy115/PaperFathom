@@ -195,13 +195,55 @@ def check_statistics(zh,en,source):
             raise ValueError("unsupported market claim")
 
 
-def check_market(values,source):
+_MONTHS="January February March April May June July August September October November December".split()
+_MONTH_YEAR=re.compile(r"(?<![.\d])((?:19|20)\d{2})年(1[0-2]|[1-9])月(?!\s*[\d.%])")
+
+
+def calendar_text(text,source):
+    """A translated month must match one complete month and year in the evidence."""
+    if "月" not in text:
+        return text
+    def period(match):
+        label=_MONTHS[int(match[2])-1]+" "+match[1]
+        if re.search(r"\b"+label+r"\b",source,re.I):
+            return " "+label+"，"
+        return match[0]
+    return _MONTH_YEAR.sub(period,text)
+
+
+def check_indicator(zh,en,source):
+    """Check paired, time-bound Euro indicators before accepting an editorial translation."""
+    def periods(value):
+        value=calendar_text(value,source)
+        if re.search(r"(?:19|20)\d{2}年\s*\d+月",value):
+            raise ValueError("unsupported reporting period")
+        months={m.lower() for m in re.findall(r"\b(?:"+"|".join(_MONTHS)+r") (?:19|20)\d{2}\b",value,re.I)}
+        ordinal="first second third fourth".split()
+        quarters={(year,ordinal.index(n.lower())) for n,year in re.findall(
+            r"\b(first|second|third|fourth) quarter of ((?:19|20)\d{2})\b",value,re.I)}
+        quarters.update((year,"一二三四".index(n)) for year,n in re.findall(r"((?:19|20)\d{2})年第([一二三四])季度",value))
+        return months|quarters
+    dates=periods(zh)
+    if not dates or dates!=periods(en) or not dates<=periods(source):
+        raise ValueError("unsupported reporting period")
+    changes=((r"\b(?:up by|annual increase)\b",r"增长|上升|上涨|提高",r"\b(?:grew|higher|rose|up|rise|increase)\b"),
+             (r"\bdown (?:by|to)\b",r"下降|降低|回落|低于",r"\b(?:down|lower|fell|declined)\b"))
+    for headline,chinese,english in changes:
+        if (re.search("^.{0,70}?"+headline,source,re.I) and
+                (not re.search(chinese,zh) or not re.search(english,en,re.I))):
+            raise ValueError("unsupported indicator direction")
+    facts=amounts(zh)
+    if not facts or facts!=amounts(en) or not facts<=amounts(source):
+        raise ValueError("unsupported market claim")
+
+
+def check_market(values,source,*,indicator=False):
     supported=amounts(source)
     def tokens(s):
         return {re.sub(r"[\s,]","",n).lower().replace("％","%") for n in NUMBER.findall(_market_units(s))}
     supported_tokens=tokens(source)
     for text in values:
-        if ADVICE.search(text) or tokens(text)-supported_tokens or amounts(text)-supported:
+        if ADVICE.search(text) or tokens(calendar_text(text,source) if indicator else text)-supported_tokens or amounts(text)-supported:
             raise ValueError("unsupported market claim")
         if set(PAIR.findall(text.upper()))-set(PAIR.findall(source.upper())):
             raise ValueError("unsupported exchange and ticker pair")

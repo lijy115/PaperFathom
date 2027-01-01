@@ -1097,15 +1097,16 @@ def open_by(links):
 def pmc_permission(document,doi):
     """Require a single matching article and a machine-readable BY 4.0 grant."""
     root=ET.fromstring(document)
-    meta=root.find("./front/article-meta")
-    if meta is None:
+    records=root.findall("./front/article-meta")
+    if len(records)!=1 or root.get("article-type") in ("retraction","correction","expression-of-concern"):
         return False
+    meta=records[0]
     href="{http://www.w3.org/1999/xlink}href"
     licenses=meta.findall("permissions/license")
     links=[node.get(href) for license in licenses for node in license.iter() if node.get(href)]
     grants=[url for url in links if "creativecommons.org/licenses/" in url.lower()]
     return (root.tag=="article" and doi and
-            any((n.text or "").strip().lower()==doi.lower() for n in meta.findall("article-id[@pub-id-type='doi']"))
+            [(n.text or "").strip().lower() for n in meta.findall("article-id[@pub-id-type='doi']")]==[doi.lower()]
             and len(licenses)==1 and bool(grants) and all(open_by([url]) for url in grants))
 
 
@@ -1118,7 +1119,7 @@ def material_checks(folder, meta=None):
     result={}
     for group in (meta.get("material_checks",{}),read_checked(folder/"material-checks.json")):
         for host,receipt in group.items():
-            if host not in ("crossref","epmc","datacite","acl","arxiv"):
+            if host not in ("crossref","epmc","datacite","acl","arxiv","pmc_fm"):
                 raise ValueError("unknown material host")
             stamp=datetime.fromisoformat(receipt["checked_at"])
             if not stamp.tzinfo or set(receipt)-{"checked_at","batches","requested","matched","errors",
@@ -1187,7 +1188,110 @@ def rotate_material(todo, checks, host, limit):
     return (todo[start:]+todo[:start])[:limit]
 
 
-def lookup(group, source):
+def pmc_request_id(pmcid):
+    if not re.fullmatch(r"PMC[1-9][0-9]{0,11}",pmcid):
+        raise ValueError("invalid article id")
+    identifier="oai:pubmedcentral.nih.gov:"+pmcid[3:]
+    endpoint="https://pmc.ncbi.nlm.nih.gov/api/oai/v1/mh/?verb=GetRecord&identifier="+identifier+"&metadataPrefix=pmc_fm"
+    return identifier,endpoint
+
+
+def pmc_front(pmcid,doi,*,deadline=None,opener=None,delay=1.2):
+    """Read one exact OAI-PMH front-matter record. Never fetch a paper to check its license."""
+    identifier,endpoint=pmc_request_id(pmcid)
+    if deadline is not None and time.monotonic()+delay+1>=deadline:
+        raise BudgetError("article check budget")
+    time.sleep(delay)
+    timeout=20 if deadline is None else max(1,min(20,deadline-time.monotonic()))
+    req=Request(endpoint,headers={"User-Agent":"PaperFathom/2.6 (+https://lijy115.github.io/PaperFathom/)",
+                                  "Accept":"application/xml, text/xml","Accept-Encoding":"gzip, deflate"})
+    cap=1_500_000
+    with (opener or urlopen)(req,timeout=timeout) as response:
+        if response.geturl()!=endpoint or response.status!=200:
+            raise ValueError("unexpected permission response")
+        raw=response.read(cap+1)
+        coding=response.headers.get("Content-Encoding","identity").lower()
+    if len(raw)>cap or coding not in ("deflate","identity","gzip"):
+        raise ValueError("response policy")
+    if coding=="deflate":
+        decoder=zlib.decompressobj()
+        try:
+            raw=decoder.decompress(raw,cap+1)
+        except zlib.error as exc:
+            raise ValueError("invalid deflate") from exc
+        if not decoder.eof or decoder.unconsumed_tail or decoder.unused_data:
+            raise ValueError("invalid deflate")
+    raw=decode_body(raw,cap)
+    if b"<!DOCTYPE" in raw or b"\0" in raw:
+        raise ValueError("invalid article metadata")
+    doc=ET.fromstring(raw.decode("utf8"))
+    ns="{http://www.openarchives.org/OAI/2.0/}"
+    jats="{https://jats.nlm.nih.gov/ns/archiving/1.4/}"
+    records=doc.findall(ns+"GetRecord/"+ns+"record")
+    if doc.tag!=ns+"OAI-PMH" or len(records)!=1 or doc.find(ns+"error") is not None:
+        raise ValueError("missing article metadata")
+    headers=records[0].findall(ns+"header")
+    metadata=records[0].findall(ns+"metadata")
+    if (len(headers)!=1 or headers[0].get("status") or
+            [i.text for i in headers[0].findall(ns+"identifier")]!=[identifier] or
+            len(metadata)!=1 or len(metadata[0])!=1 or metadata[0][0].tag!=jats+"article"):
+        raise ValueError("mismatched article metadata")
+    article=metadata[0][0]
+    if [e.tag for e in article]!=[jats+"front"]:
+        raise ValueError("unexpected article content")
+    for element in article.iter():
+        if element.tag.startswith(jats):
+            element.tag=element.tag[len(jats):]
+    ids=article.findall("front/article-meta/article-id")
+    if ([e.text for e in ids if e.get("pub-id-type")=="pmcid"]!=[pmcid] or
+            [(e.text or "").strip().lower() for e in ids if e.get("pub-id-type")=="doi"]!=[doi.lower()]):
+        raise ValueError("mismatched article identity")
+    return pmc_permission(ET.tostring(article,encoding="utf-8"),doi)
+
+
+def article_approver(pending,checks,deadline,deferred):
+    """Keep PMC failure or rate limiting independent of Europe PMC discovery."""
+    from .bulletin import Direct,robot_rules,read_public
+    from urllib.request import build_opener
+    state=policy=None
+    paused=material_blocked(checks,"pmc_fm")
+    opener=build_opener(Direct).open
+    def check(key,pmcid):
+        nonlocal state,policy,paused
+        deferred.add(key)
+        if paused or time.monotonic()+3>=deadline or (state and state["requested"]>=60):
+            return None
+        state=material_batch(checks,"pmc_fm",1,state)
+        try:
+            if policy is None:
+                policy,reason=robot_rules("pmc.ncbi.nlm.nih.gov",read_public)
+                if reason:
+                    raise ValueError("publisher policy "+reason)
+            _,url=pmc_request_id(pmcid)
+            if not policy.can_fetch("PaperFathom",url):
+                raise ValueError("publisher policy restricted")
+            granted=pmc_front(pmcid,key,deadline=deadline,opener=opener,delay=max(1.2,policy.crawl_delay("PaperFathom") or 0))
+            deferred.remove(key)
+            state["matched"]+=int(bool(granted))
+            return granted
+        except (OSError,HTTPException,ValueError,BudgetError,ET.ParseError) as exc:
+            uid=pending[key].get("id")
+            if re.fullmatch(r"paper-[a-f0-9]{24}",uid or ""):
+                state["last_id"]=uid
+            paused=material_failure(state,exc)
+            if isinstance(exc,HTTPError):
+                exc.close()
+            if isinstance(exc,ValueError) and str(exc).startswith("publisher policy"):
+                blocked=str(exc).endswith(("restricted","_401","_403"))
+                delay=max(86400 if blocked else 3600,getattr(policy,"publisher_delay",0))
+                state["error"]="denied" if blocked else "throttled" if str(exc).endswith("_429") else "network"
+                state["next_retry"]=(datetime.now(timezone.utc)+timedelta(seconds=delay)).isoformat(timespec="seconds")
+                paused=True
+            return None
+    return check
+
+
+def lookup(group, source, *, deadline=None, approve=None):
     """Only exact public identifiers. Return a transient abstract and item-level rights."""
     def get(url, params):
         req = Request(url+"?"+urlencode(params), headers={
@@ -1207,18 +1311,19 @@ def lookup(group, source):
         data = get("https://www.ebi.ac.uk/europepmc/webservices/rest/search", {
             "query":" OR ".join('DOI:"'+k+'"' for k in group),"resultType":"core",
             "format":"json","pageSize":len(group)*2})
-        for x in data["resultList"]["result"]:
+        order={key:i for i,key in enumerate(group)}
+        # The service may reorder the results. Finish metadata-only matches first,
+        # then honor the saved order for the slower article permission requests.
+        ordered=sorted(data["resultList"]["result"],key=lambda x:(
+            x.get("license")=="cc by",order.get((x.get("doi") or "").lower(),len(order))))
+        for x in ordered:
             key=(x.get("doi") or "").lower()
-            granted=False
-            if (key in group and x.get("license")=="cc by" and re.fullmatch(r"PMC\d+",x.get("pmcid") or "")):
-                try:
-                    with urlopen("https://www.ebi.ac.uk/europepmc/webservices/rest/"+x["pmcid"]+"/fullTextXML",timeout=12) as f:
-                        granted=pmc_permission(f.read(6_000_000),key)
-                except HTTPError as exc:
-                    if exc.code in (401,403,408,429) or exc.code>=500 or (exc.headers or {}).get("Retry-After"):
-                        raise
-                except (ET.ParseError,OSError,HTTPException,ValueError):
-                    pass
+            if key not in order or x.get("isRetracted")=="Y":
+                continue
+            # A feed-level license label alone is not a rights decision for an article.
+            granted=None
+            if (key in group and x.get("license")=="cc by" and re.fullmatch(r"PMC[1-9]\d{0,11}",x.get("pmcid") or "")):
+                granted=approve(key,x["pmcid"]) if approve else pmc_front(x["pmcid"],key,deadline=deadline)
             yield (key,x.get("title"),plaintext(x.get("abstractText")),granted,None)
     else:
         data = get("https://api.crossref.org/works",{
@@ -1238,59 +1343,125 @@ def contains_contact(text):
 
 
 def acl_origin(r):
-    url=r.get("url","")
-    if re.fullmatch(r"https://aclanthology\.org/202[0-9]\.acl-long\.\d+/",url):
-        return url
-    doi=r.get("doi") or ""
-    if re.fullmatch(r"10\.18653/202[0-9]\.(?:acl-long|aacl-long|emnlp-main)\.\d+",doi):
-        return "https://aclanthology.org/"+doi.split("/")[1]+"/"
+    """Require one ACL-owned proceedings identifier without conflicting DOI and URL hints."""
+    code=r"202\d\.(?:acl-long|aacl-long|naacl-long|emnlp-main)\.[1-9]\d*"
+    page=re.fullmatch(r"https://aclanthology\.org/("+code+r")/",r.get("url") or "")
+    doi=(r.get("doi") or "").lower()
+    deposit=re.fullmatch(r"10\.18653/(?:v1/)?("+code+r")",doi)
+    if re.match(r"https?://aclanthology\.org/",r.get("url") or "",re.I) and not page:
+        return None
+    if doi and (not deposit or (page and page[1]!=deposit[1])):
+        return None
+    if page or deposit:
+        return "https://aclanthology.org/"+(page or deposit)[1]+"/"
     return None
 
 
-def acl_materials(rows, checks=None):
-    """Match individual ACL papers to the Anthology grant, never to a third-party venue."""
-    import hashlib
-    from .classifier import normalized
+def acl_records(raw,collection,track):
+    """Use the Anthology's official XML. Third-party proceedings do not share the ACL grant."""
+    if (len(raw)>12000000 or b"<!DOCTYPE" in raw or b"<!ENTITY" in raw or b"\0" in raw
+            or not re.fullmatch(r"202\d\.(?:acl|aacl|naacl|emnlp)",collection)):
+        raise ValueError("unsupported anthology metadata")
+    root=ET.fromstring(raw.decode("utf-8"))
+    year,venue=collection.split(".")
+    volumes=[v for v in root.findall("volume") if v.get("id")==track]
+    if (root.tag!="collection" or root.get("id")!=collection or len(volumes)!=1 or
+            track!=("main" if venue=="emnlp" else "long") or volumes[0].get("type")!="proceedings"):
+        raise ValueError("unexpected anthology volume")
+    prefix=collection+"-"+track
+    volume=volumes[0]
+    expected={"publisher":"Association for Computational Linguistics","year":year,"venue":venue}
+    identifiers=[n.text for n in volume.findall("meta/doi")]
+    if len(identifiers)!=1 or identifiers[0] not in ("10.18653/v1/"+prefix,"10.18653/"+prefix):
+        raise ValueError("unverified proceedings DOI")
+    if any([n.text for n in volume.findall("meta/"+key)]!=[value] for key,value in expected.items()):
+        raise ValueError("unverified proceedings rights")
+    records={}
+    for paper in volume.findall("paper"):
+        code=prefix+"."+paper.get("id","")
+        if code in records:
+            raise ValueError("duplicate paper identifier")
+        records[code]=paper
+    return identifiers[0],records
+
+
+def acl_abstract(r,volume,paper):
+    """Bind public metadata to the exact article and byline before using the CC BY abstract."""
     from .pipeline import inspect_text
-    todo=[r for r in rows if r.get("kind")=="paper" and r.get("authors") and
-          r.get("ai",{}).get("basis")=="title" and r.get("level",0)>=2 and not r.get("alerts")
-          and r.get("status") not in ("notice","retracted","withdrawn")
-          and acl_origin(r)]
+    page=acl_origin(r)
+    if paper is None or not page:
+        return
+    code=page.split("/")[3]
+    doi=volume+"."+paper.get("id","")
+    if (doi.rsplit("/",1)[-1]!=code or (r.get("doi") and r["doi"].lower()!=doi)
+            or [n.text for n in paper.findall("doi")]!=[doi]
+            or len(paper.findall("abstract"))!=1 or len(paper.findall("title"))!=1
+            or any(t.tag in ("withdrawal","retraction","license","revision","erratum","withdrawn") for t in paper)
+            or set(paper.attrib)!={"id"} or not r.get("authors")):
+        return
+    title=material_title("".join(paper.find("title").itertext()))
+    names=[material_title((a.findtext("first") or "")+" "+(a.findtext("last") or "")) for a in paper.findall("author")]
+    if (not title or title!=material_title(r["title"]) or not all(names)
+            or names!=[material_title(a) for a in r["authors"]]):
+        return
+    text=clean("".join(paper.find("abstract").itertext()))
+    if not text or not 100<=len(text)<=7000 or contains_contact(text):
+        return
+    try:
+        inspect_text(text)
+    except ValueError:
+        return
+    return text
+
+
+def acl_materials(rows, checks=None):
+    """Check a single ACL metadata file per pass, without downloading any paper or attachment."""
+    from .bulletin import Direct
+    from .quality import formal
+    from urllib.request import build_opener
     checks=checks if checks is not None else {}
-    state=None
-    for r in rotate_material(todo,checks,"acl",8):
-        time.sleep(2.1)
-        state=material_batch(checks,"acl",1,state)
-        if r.get("id"):
-            state["last_id"]=r["id"]
-        try:
-            url=acl_origin(r)
-            req=Request(url,headers={"User-Agent":"PaperFathom/1 (+https://github.com/lijy115/PaperFathom)"})
-            with urlopen(req,timeout=15) as resp:
-                if resp.geturl()!=url:
-                    continue
-                page=decode_body(resp.read(1000001),1000000).decode()
-            title=re.search(r"<title>(.*?) - ACL Anthology</title>",page,re.S)
-            section=re.search(r'(?is)(?:<div[^>]*(?:id|class)=["\x27]?(?:acl-)?abstract[^>]*>|<h[2-6][^>]*>\s*Abstract\s*</h[2-6]>)(.*?)(?:</div>|<h[2-6]|</section>)',page)
-            if (not title or not section or normalized(plaintext(title[1]))!=normalized(r["title"])
-                    or (r.get("doi") and r["doi"].lower() not in page.lower())
-                    or "creativecommons.org/licenses/by/4.0/" not in page
-                    or normalized(r["authors"][0]) not in normalized(plaintext(page))):
-                continue
-            body=plaintext(section[1])
-            if not body or not 100<=len(body)<=7000 or contains_contact(body):
-                continue
-            inspect_text(body)
-            r["_licensed"]=body
-            if r.get("evidence") not in ("E2","E3","E4"):
-                r["evidence"]="E1"
-            r["material"]=dict(source="acl",checked=date.today().isoformat(),found=True,
-                               title=hashlib.sha256(r["title"].encode()).hexdigest(),version=r.get("version"),
-                               fingerprint=hashlib.sha256(body.encode()).hexdigest(),license="CC BY 4.0")
-            state["matched"]+=1
-        except (ValueError,OSError,HTTPException) as exc:
-            if material_failure(state,exc):
-                break
+    todo=[r for r in rows if r.get("kind")=="paper" and r.get("authors") and formal(r)
+          and not r.get("alerts") and not r.get("publisher_rule") and r.get("level",0)>=2
+          and r.get("status") not in ("notice","retracted","withdrawn") and acl_origin(r)]
+    def key(r):
+        return acl_origin(r).split("/")[3].rsplit(".",1)[0]
+    todo.sort(key=lambda r:(key(r),r["id"]))
+    # Keep a completed record in the cursor order even after its brief becomes available.
+    batch=[r for r in rotate_material(todo,checks,"acl",len(todo)) if not r.get("_licensed")
+           and not r.get("ai",{}).get("abstract_zh") and r.get("ai_state")!="edited"
+           and (not r.get("material",{}).get("license") or r["material"].get("source")=="acl")][:60]
+    if not batch:
+        return
+    prefix=key(batch[0])
+    collection,track=prefix.split("-")
+    batch=[r for r in batch if key(r)==prefix]
+    state=material_batch(checks,"acl",len(batch))
+    state["last_id"]=batch[-1]["id"]
+    url="https://api.github.com/repos/acl-org/acl-anthology/contents/data/xml/"+collection+".xml?ref=master"
+    req=Request(url,headers={"User-Agent":"PaperFathom/2.6 (+https://lijy115.github.io/PaperFathom/)",
+                             "Accept":"application/vnd.github.raw+json","Accept-Encoding":"identity"})
+    try:
+        with build_opener(Direct).open(req,timeout=30) as resp:
+            if resp.status!=200 or resp.geturl()!=url:
+                raise ValueError("unexpected anthology response")
+            volume,records=acl_records(decode_body(resp.read(12000001)),collection,track)
+    except (ValueError,OSError,HTTPException,ET.ParseError) as exc:
+        material_failure(state,exc)
+        if isinstance(exc,HTTPError):
+            exc.close()
+        return
+    for r in batch:
+        code=acl_origin(r).split("/")[3]
+        body=acl_abstract(r,volume,records.get(code))
+        if not body:
+            continue
+        r["_licensed"]=body
+        if r.get("evidence") not in ("E2","E3","E4"):
+            r["evidence"]="E1"
+        r["material"]=dict(source="acl",checked=date.today().isoformat(),found=True,
+                           title=hashlib.sha256(r["title"].encode()).hexdigest(),version=r.get("version"),
+                           fingerprint=hashlib.sha256(body.encode()).hexdigest(),license="CC BY 4.0")
+        state["matched"]+=1
 
 
 def arxiv_materials(rows, checks=None):
@@ -1379,14 +1550,26 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
     errors = 0
     checked = set()
     rights_checked = set()
+    deferred=set()
     for source in ("crossref","datacite","epmc") if seconds<=55 else ("datacite","crossref","epmc"):
         keys = [k for k,r in pending.items() if bool(r.get("arxiv_id"))==(source=="datacite")
                 and (source!="epmc" or k not in found or k not in permits)]
         if material_blocked(checks,source,health):
             continue
         # Prioritize admitted work and confirmed grants, then rotate older checks first.
-        keys.sort(key=lambda k:(not formal(pending[k]),not pending[k].get("material",{}).get("license"),
-                                pending[k].get("material",{}).get("checked",""),k))
+        def priority(k):
+            return not formal(pending[k]),not pending[k].get("material",{}).get("license")
+        keys.sort(key=lambda k:(priority(k),pending[k].get("material",{}).get("checked",""),k))
+        approve=article_approver(pending,checks,begin+seconds,deferred) if keys and source=="epmc" and fetch is lookup else None
+        last=checks.get("pmc_fm",{}).get("last_id") if source=="epmc" else None
+        if last:
+            # One unavailable paper must not block its peers on every new runner.
+            resume=next((k for k in keys if pending[k].get("id")==last),None)
+            if resume:
+                peers=[k for k in keys if priority(k)==priority(resume)]
+                i=peers.index(resume)+1
+                begin_group=keys.index(peers[0])
+                keys[begin_group:begin_group+len(peers)]=peers[i:]+peers[:i]
         state=None
         size = 8 if source=="datacite" else 16
         if seconds<=55 and source=="crossref":
@@ -1401,7 +1584,8 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
             batch = keys[i:i+size]
             state=material_batch(checks,source,len(batch),state)
             try:
-                for key,title,abstract,allowed,version in fetch(batch,source):
+                answers=fetch(batch,source,deadline=begin+deadline,approve=approve) if fetch is lookup else fetch(batch,source)
+                for key,title,abstract,allowed,version in answers:
                     label=material_title(title)
                     if key not in batch or not label or label!=material_title(pending[key]["title"]):
                         continue
@@ -1409,8 +1593,8 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
                     if version and r.get("version") and str(version).lstrip("v")!=r["version"].lstrip("v"):
                         continue
                     state["matched"]+=1
-                    if allowed or source in ("crossref","datacite"):
-                        rights_checked.add(key)
+                    if allowed is not None:
+                        rights_checked.add((key,source))
                     if abstract and len(abstract)>70 and (allowed or key not in found):
                         found[key] = (source,abstract)
                         # Never transfer a permission from an empty response to another provider's text.
@@ -1418,11 +1602,16 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
                             permits.add(key)
                 if source=='epmc':
                     checked.update(batch)
-            except (OSError,ValueError,TypeError,KeyError,IndexError,HTTPException) as exc:
+            except (OSError,ValueError,TypeError,KeyError,IndexError,HTTPException,ET.ParseError,BudgetError) as exc:
                 errors += 1
+                if isinstance(exc,HTTPError):
+                    exc.close()
                 if material_failure(state,exc):
                     break
     for key,r in pending.items():
+        if key in deferred and key not in permits:
+            # Do not turn a failed verification into a multi-day negative cache hit.
+            continue
         src,body = found.get(key,(None,None))
         if not body and r.get("ai",{}).get("abstract_zh"):
             continue
@@ -1433,7 +1622,7 @@ def recover_material(rows, seconds=230, fetch=lookup, sleep=time.sleep, checks=N
         if not body and r.get("material",{}).get("found"):
             continue
         old=r.get("material",{})
-        if (key not in rights_checked and old.get("license")=="CC BY 4.0"
+        if (key not in permits and (key,old.get("source")) not in rights_checked and old.get("license")=="CC BY 4.0"
                 and old.get("version")==r.get("version") and old.get("title")==hashlib.sha256(r["title"].encode()).hexdigest()):
             # A fallback abstract does not give us a new rights decision.
             # Preserve the old receipt, but never send fresh material on a failed rights check.
