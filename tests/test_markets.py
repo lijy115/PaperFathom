@@ -116,6 +116,14 @@ class Wire(unittest.TestCase):
             publisher.retain_analysis(path,[prior],[row])
             self.assertEqual([x["story"] for x in ai.read_checked(path).values()],[story])
 
+    def test_reviewed_references_can_be_published(self):
+        bindings=self.policy["bindings"]
+        for uid,decision in bindings.items():
+            ref=decision.get("reference")
+            if ref:
+                with self.subTest(report=uid):
+                    self.assertTrue(ref.startswith("https://") and publisher.link(ref))
+
     def test_balance(self):
         rows=[dict(eligible=True,event=str(i),id=str(i),reports=[str(i)],sections=["财经市场"] if i<6 else ["医学科技"],
                    event_at=self.stamp,heat={"24":100-i}) for i in range(9)]
