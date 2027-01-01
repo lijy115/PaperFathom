@@ -183,6 +183,10 @@ def consolidate(db, selected, now, rules, batch=None):
         if item.get("updates"):
             row["updates"] = item["updates"]
         if newer:
+            # An older runner may still have a private abstract in its SQLite row.
+            # A version-only observation cannot authorize that text for the new edition.
+            if not item.get("abstract") and (row.get("version") or "hf" in row.get("sources",[])):
+                row.pop("abstract",None)
             row["version"] = version
         row.setdefault("version", None)
         # Directory membership establishes identity. It cannot stand in for an abstract.

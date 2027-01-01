@@ -1720,6 +1720,124 @@ class Timing(unittest.TestCase):
         self.assertIn("git -C data/public add -- polling.json",text)
 
 
+class PreprintEditions(unittest.TestCase):
+    def setUp(self):
+        self.rules=load_rules()
+        self.db=catalog.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.aid="2612.10101"
+        self.sent="2026-12-10T13:00:00Z"
+
+    def paper(self,n=0,number=1):
+        key="2612."+str(10101+n)
+        ver=f"v{number}" if number else ""
+        raw=dict(source="arxiv" if number else "hf",kind="paper",arxiv_id=key+ver,
+                 title="Visual world models",venue="arXiv",url="https://arxiv.org/abs/"+key+ver,
+                 authors=["Example Author"],first_public_at=self.sent,
+                 version_at=self.sent if number else None,abstract="Abstract from the previous edition.")
+        row=catalog.consolidate(self.db,[(raw,None,0)],self.sent,self.rules)[0][0]
+        row.update(status="preprint",venue="arXiv",versions={ver:self.sent} if number else {})
+        self.db.execute("UPDATE entries SET payload=? WHERE id=?",(json.dumps(row),row["id"]))
+        return row
+
+    def xml(self,*ids):
+        entries="".join(f"""<entry><id>https://arxiv.org/abs/{key}v2</id>
+            <title>Visual world models</title><author><name>Example Author</name></author>
+            <published>{self.sent}</published><updated>2026-12-23T12:00:00Z</updated></entry>""" for key in ids)
+        return f"<feed><totalResults>{len(ids)}</totalResults>{entries}</feed>".encode()
+
+    def test_latest_edition_keeps_identity_and_never_reuses_an_older_private_abstract(self):
+        row=self.paper()
+        reply=Replies(self.xml(self.aid))
+        checks={}
+        publication.check_editions(self.db,self.rules,{},checks,fetch=reply.get)
+        self.assertEqual(reply.calls[0]["query"],dict(id_list=self.aid,max_results=1))
+        self.assertEqual(checks["arxiv_index"]["advanced"],1)
+        current=json.loads(self.db.execute("SELECT payload FROM entries").fetchone()[0])
+        self.assertEqual(current["id"],row["id"])
+        self.assertEqual(current["first_seen_at"],row["first_seen_at"])
+        self.assertEqual(current["first_public_at"],self.sent)
+        self.assertEqual(current["version"],"v2")
+        self.assertFalse(current.get("abstract"))
+        self.assertEqual(dict(self.db.execute("SELECT detail,stamp FROM lifecycle WHERE event='version'")),
+                         {"v1":self.sent,"v2":"2026-12-23T12:00:00Z"})
+        self.assertFalse(self.db.execute("SELECT * FROM checkpoints").fetchall())
+        publication.check_editions(self.db,self.rules,{},checks,fetch=reply.get)
+        self.assertEqual(len(reply.calls),1)
+        self.assertEqual(publication.apply_edition(self.db,current,next(collector.parse_arxiv(self.xml(self.aid))),
+                                                   STAMP,self.rules),"current")
+
+    def test_daily_papers_observation_does_not_relabel_unknown_text(self):
+        row=self.paper(number=0)
+        checks={}
+        publication.check_editions(self.db,self.rules,{},checks,fetch=Replies(self.xml(self.aid)).get)
+        self.assertEqual(checks["arxiv_index"]["observed"],1)
+        self.assertEqual(json.loads(self.db.execute("SELECT payload FROM entries").fetchone()[0]),row)
+        self.assertEqual(publication.apply_edition(self.db,row,next(collector.parse_arxiv(self.xml(self.aid))),STAMP,self.rules),"current")
+        self.assertEqual(self.db.execute("SELECT detail FROM lifecycle WHERE event='version'").fetchone(),("v2",))
+
+        revision=next(collector.parse_arxiv(self.xml(self.aid)))
+        revision.update(arxiv_id=self.aid+"v3",url="https://arxiv.org/abs/"+self.aid+"v3",
+                        version_at="2026-12-24T12:00:00Z")
+        self.assertEqual(publication.apply_edition(self.db,row,revision,STAMP,self.rules),"advanced")
+        current=json.loads(self.db.execute("SELECT payload FROM entries").fetchone()[0])
+        self.assertEqual(current["version"],"v3")
+        self.assertFalse(current.get("abstract"))
+
+    def test_revisions_reject_unrelated_stale_and_unverified_versions(self):
+        row=self.paper()
+        item=next(collector.parse_arxiv(self.xml(self.aid)))
+        for change in (dict(first_public_at="2026-12-09T13:00:00Z"),dict(doi="10.9999/other"),
+                       dict(version_at=self.sent),dict(version_at="2026-12-31T13:00:00Z"),
+                       dict(version_at="2026-12-23T13:00:00"),dict(title="A different study"),
+                       dict(authors=["Another Author"]),dict(arxiv_id="2612.10102v2"),
+                       dict(url="https://example.org/abs/"+self.aid+"v2")):
+            self.assertEqual(publication.apply_edition(self.db,row,dict(item,**change),STAMP,self.rules),"review")
+        for change in (dict(status="retracted"),dict(doi="10.9999/item"),dict(alerts=["withdrawal"])):
+            self.assertFalse(publication.edition_candidate(dict(row,**change)))
+        self.assertEqual(self.db.execute("SELECT count(*) FROM entries").fetchone()[0],1)
+
+    def test_revision_slot_handles_partial_results_duplicate_pages_and_cross_runner_retry(self):
+        rows=sorted([self.paper(i) for i in range(5)],key=lambda row:row["id"])
+        checks={}
+        reply=Replies(self.xml(rows[0]["arxiv_id"]))
+        publication.check_editions(self.db,self.rules,{},checks,fetch=reply.get,size=2,pages=1)
+        state=checks["arxiv_index"]
+        self.assertEqual(state["pending"],[rows[1]["id"]])
+        self.assertEqual((state["last_id"],state["matched"]),(rows[1]["id"],1))
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/"material-checks.json"
+            ai.write_checked(path,checks)
+            saved=collector.material_checks(Path(tmp))
+            self.assertEqual(saved,checks)
+            for change in (dict(pending=["x"]),dict(observed=5),dict(advanced=-1),dict(extra=1)):
+                ai.write_checked(path,{"arxiv_index":dict(state,**change)})
+                with self.assertRaises(ValueError):
+                    collector.material_checks(Path(tmp))
+        reply=Replies(self.xml(rows[1]["arxiv_id"],rows[1]["arxiv_id"]))
+        publication.check_editions(self.db,self.rules,{},saved,fetch=reply.get,size=2,pages=1)
+        self.assertEqual(reply.calls[0]["query"]["id_list"],rows[1]["arxiv_id"]+","+rows[2]["arxiv_id"])
+        self.assertEqual(saved["arxiv_index"]["last_id"],state["last_id"])
+        self.assertEqual(saved["arxiv_index"]["errors"],1)
+        self.assertEqual(saved["arxiv_index"]["matched"],0)
+        self.assertTrue(collector.material_blocked(saved,"arxiv"))
+
+    def test_arxiv_index_honors_shared_server_backoff(self):
+        row=self.paper()
+        now=datetime.now(timezone.utc)
+        reply=Replies(HTTPError("https://example.org",429,"",{"Retry-After":"172800"},None))
+        checks={}
+        publication.check_editions(self.db,self.rules,{},checks,fetch=reply.get)
+        state=checks["arxiv_index"]
+        self.assertEqual(state["error"],"throttled")
+        self.assertGreaterEqual(news.instant(state["next_retry"]),now+timedelta(seconds=172799))
+        self.assertEqual(state["pending"],[row["id"]])
+        publication.check_editions(self.db,self.rules,{},checks,fetch=reply.get)
+        publication.check_editions(self.db,self.rules,{"arxiv":dict(state,errors={"throttled":1})},{},fetch=reply.get)
+        publication.check_editions(self.db,self.rules,{},{"arxiv":state},fetch=reply.get)
+        self.assertEqual(len(reply.calls),1)
+
+
 class ProductionReceipts(unittest.TestCase):
     def test_analysis_is_bound_to_its_source_version(self):
         old=dict(id="paper-A",kind="paper",version="v1",title="Study one",ai={"brief":"Original"},

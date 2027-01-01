@@ -367,6 +367,148 @@ def preprint_window(server, old, now, rules, *, pages=16, reader=None, sleep=tim
     return items,state
 
 
+def edition_candidate(row):
+    return (row.get("kind")=="paper" and row.get("status")=="preprint" and row.get("venue")=="arXiv"
+            and not any(row.get(k) for k in ("doi","alerts","published_at","publisher_rule","event_notice"))
+            and bool(re.fullmatch(r"\d{4}\.\d{4,5}",row.get("arxiv_id") or "")))
+
+
+def apply_edition(db,row,item,stamp,rules):
+    """Only advance an existing preprint. Submission date scans cannot detect every revision."""
+    from .catalog import consolidate,identity
+    from .collector import material_title,contains_contact
+    from .news import instant
+    from .pipeline import inspect_text
+    aid=row.get("arxiv_id")
+    if not edition_candidate(row) or item.get("doi"):
+        return "review"
+    keys,version=identity(item)
+    if (not version or not re.fullmatch("v[1-9][0-9]{0,2}",version) or keys!=["arxiv:"+aid]
+            or item.get("url")!="https://arxiv.org/abs/"+aid+version or not item.get("version_at")
+            or db.execute("SELECT id FROM aliases WHERE alias=?",("paper:arxiv:"+aid,)).fetchone()!=(row["id"],)):
+        return "review"
+    versions=row.get("versions",{})
+    previous=row.get("version")
+    if not previous:
+        versions={**versions,**dict(db.execute("SELECT detail,stamp FROM lifecycle WHERE id=? AND event='version'",(row["id"],)))}
+    known=max([int(v[1:]) for v in [previous,*versions] if re.fullmatch(r"v\d+",v or "")],default=0)
+    if int(version[1:])<known:
+        return "review"
+    if int(version[1:])==known:
+        return "current" if version==previous or versions.get(version)==item["version_at"] else "review"
+    try:
+        if any(not datetime.fromisoformat(t.replace("Z","+00:00")).tzinfo for t in
+               (item["first_public_at"],item["version_at"],stamp)):
+            return "review"
+        released=instant(item["first_public_at"])
+        updated=instant(item["version_at"])
+        authors=item["authors"]
+        byline=[material_title(v) for v in authors]
+        old=[material_title(v) for v in row["authors"]]
+        official=material_title(item["title"])
+        inspect_text(json.dumps([authors,item["title"]],ensure_ascii=False))
+        if (not released<=updated<=instant(stamp) or not official or official!=material_title(row["title"])
+                or not old or not byline or not all(byline) or old[0]!=byline[0]
+                or len(set(byline)&set(old))*2<len(set(old))
+                or contains_contact(" ".join(authors)) or len(authors)>200 and byline!=old
+                or any(len(a)>250 for a in authors)):
+            return "review"
+        if previous and (instant(row["first_public_at"])!=released or updated<=instant(row["version_at"])):
+            return "review"
+        if known and not previous and updated<=instant(versions["v"+str(known)]):
+            return "review"
+    except (ValueError,TypeError,KeyError,AttributeError):
+        return "review"
+    if not previous and "hf" not in row.get("sources",[]):
+        return "review"
+    if not known:
+        # A Daily Papers link lacks the underlying edition. Keep that original reading
+        # unversioned and start a dated baseline for the next exact-ID check.
+        db.execute("INSERT OR IGNORE INTO lifecycle VALUES(?,?,?,?)",
+                   (row["id"],"version",version,item["version_at"]))
+        return "observed"
+    entry=dict(source="arxiv",kind="paper",title=row["title"],venue="arXiv",
+               arxiv_id=aid+version,authors=authors,url=item["url"],pdf="https://arxiv.org/pdf/"+aid+version,
+               version_at=item["version_at"],first_public_at=item["first_public_at"])
+    records,conflicts=consolidate(db,[(entry,None,0)],stamp,rules)
+    if conflicts or len(records)!=1 or records[0]["id"]!=row["id"] or records[0]["version"]!=version:
+        raise ValueError("arXiv revision identity")
+    return "advanced"
+
+
+def check_editions(db,rules,history,checks,*,fetch=None,pages=3,size=52):
+    """Rotate exact identifiers separately from date coverage. Retry gaps alongside new IDs."""
+    from . import collector
+    from .news import instant
+    from datetime import timedelta
+    host="arxiv_index"
+    old=checks.get(host,{})
+    if (collector.material_blocked(checks,host,history) or
+            old.get("checked_at") and not old.get("errors") and not old.get("pending") and
+            datetime.now(timezone.utc)-instant(old["checked_at"])<timedelta(hours=4)):
+        return
+    pool={}
+    for uid,payload in db.execute("SELECT id,payload FROM entries WHERE kind='paper' AND payload LIKE '%\"arxiv_id\"%' ORDER BY id"):
+        row=json.loads(payload)
+        if edition_candidate(row):
+            pool[uid]=row
+    if not pool:
+        return
+    cursor=old.get("last_id","")
+    pending=set(old.get("pending",()))&pool.keys()
+    revisit=sorted(pending)[:max(1,size//4)]
+    queue=[k for k in pool if k>cursor]+[k for k in pool if k<=cursor]
+    queue=revisit+[k for k in queue if k not in revisit]
+    client=collector.Client(dict(rules["sources"],request_budget=pages,time_budget=110,incremental=True,retries=0))
+    state=None
+    for offset in range(0,min(len(queue),size*pages),size):
+        batch=queue[offset:offset+size]
+        targets={pool[k]["arxiv_id"]:pool[k] for k in batch}
+        if len(targets)!=len(batch):
+            raise ValueError("duplicate arXiv owner")
+        state=collector.material_batch(checks,host,len(batch),state)
+        pending.update(batch)
+        state.setdefault("advanced",0)
+        state.setdefault("observed",0)
+        if cursor:
+            state["last_id"]=cursor
+        try:
+            if fetch is None and not offset:
+                time.sleep(6)
+            raw=(fetch or client.get)("arxiv",dict(id_list=",".join(targets),max_results=len(batch)))
+            rows=list(collector.parse_arxiv(raw))
+            ids=[v["arxiv_id"].split("v")[0] for v in rows]
+            if not ids or not set(ids)<=targets.keys() or len(set(ids))!=len(ids):
+                raise ValueError("ambiguous arXiv edition results")
+        except (OSError,ValueError,collector.HTTPException,collector.BudgetError,collector.ET.ParseError) as exc:
+            collector.material_failure(state,exc)
+            if not state.get("next_retry"):
+                state["next_retry"]=(datetime.now(timezone.utc)+timedelta(minutes=15)).isoformat(timespec="seconds")
+            if client.calls and client.calls[-1].get("retry_after"):
+                retry=datetime.now(timezone.utc)+timedelta(seconds=client.calls[-1]["retry_after"])
+                if not state.get("next_retry") or retry>instant(state["next_retry"]):
+                    state["next_retry"]=retry.isoformat(timespec="seconds")
+            if isinstance(exc,collector.HTTPError):
+                exc.close()
+            break
+        stamp=datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for key,item in zip(ids,rows):
+            target=targets[key]
+            status=apply_edition(db,target,item,stamp,rules)
+            if status!="review":
+                pending.discard(target["id"])
+                state["matched"]+=1
+                if status!="current":
+                    state[status]+=1
+        regular=[k for k in batch if k not in revisit]
+        if regular:
+            cursor=state["last_id"]=regular[-1]
+    if state:
+        state["pending"]=sorted(pending)
+        print("arXiv editions",state["matched"],"matched",state["advanced"],"revised",
+              state["observed"],"new baselines",len(pending),"pending")
+
+
 def collect(root):
     from contextlib import closing
     from datetime import timedelta
@@ -382,6 +524,8 @@ def collect(root):
     stamp=now.isoformat(timespec="seconds")
     rules=load_rules(root)
     rules["sources"]["sources"].update(rules["sources"]["preprints"])
+    from .collector import material_checks,material_blocked
+    checks=material_checks(folder)
     with closing(connect(folder/"paperfathom.sqlite3")) as db, db:
         history={}
         for raw, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
@@ -402,12 +546,11 @@ def collect(root):
             print(server,state["returned"],"screened",len(records),"remaining",state["gaps"],"conflicts",len(conflicts))
         if states:
             db.execute("INSERT INTO runs VALUES(?,?,?)",("preprints-"+stamp,stamp,json.dumps(states)))
+        check_editions(db,rules,history,checks)
         papers=[public_row(json.loads(v),rules) for v, in db.execute("SELECT payload FROM entries WHERE kind='paper'")]
-    from .collector import material_checks, material_blocked
-    checks=material_checks(folder)
     if not material_blocked(checks,"crossref",history):
         lookup(papers,proofs,local(stamp),checks=checks)
-        write_checked(folder/"material-checks.json",checks)
+    write_checked(folder/"material-checks.json",checks)
     write_checked(path,proofs)
 
 

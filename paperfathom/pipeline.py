@@ -674,7 +674,7 @@ def run(root=ROOT, end=None, days=None, pages=None, fetch=by_source, daily=False
     from .collector import prepare_feeds, feed_health, material_checks, material_blocked
     if not news_only:
         checks=material_checks(folder)
-        for host in ("crossref","epmc"):
+        for host in ("crossref","epmc","arxiv"):
             if material_blocked(checks,host,now=now):
                 policy["sources"].pop(host,None)
     if daily or news_only:

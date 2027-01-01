@@ -1197,10 +1197,19 @@ def material_checks(folder, meta=None):
     result={}
     for group in (meta.get("material_checks",{}),read_checked(folder/"material-checks.json")):
         for host,receipt in group.items():
-            if host not in ("crossref","epmc","datacite","acl","arxiv","pmc_fm"):
+            if host not in ("crossref","epmc","datacite","acl","arxiv","arxiv_index","pmc_fm"):
                 raise ValueError("unknown material host")
             stamp=datetime.fromisoformat(receipt["checked_at"])
-            if not stamp.tzinfo or set(receipt)-{"checked_at","batches","requested","matched","errors",
+            extra=set()
+            if host=="arxiv_index":
+                extra={"advanced","observed","pending"}
+                pending=receipt.get("pending")
+                if (not isinstance(pending,list) or not all(isinstance(v,str) and re.fullmatch(r"paper-[a-f0-9]{24}",v) for v in pending)
+                        or len(pending)!=len(set(pending)) or any(type(receipt.get(k)) is not int or receipt[k]<0
+                            for k in ("advanced","observed","requested","matched"))
+                        or not receipt["advanced"]+receipt["observed"]<=receipt["matched"]<=receipt["requested"]):
+                    raise ValueError("invalid arXiv version receipt")
+            if not stamp.tzinfo or set(receipt)-extra-{"checked_at","batches","requested","matched","errors",
                                                   "error","http","next_retry","last_id"}:
                 raise ValueError("invalid material receipt")
             if any(type(receipt.get(k)) is not int or receipt[k]<0 for k in ("batches","requested","matched","errors")):
@@ -1223,8 +1232,10 @@ def material_blocked(checks, host, health=None, now=None):
     """Observe a shared host's cooldown without treating an old receipt as a poll."""
     now=now or datetime.now(timezone.utc)
     states=[checks.get(host,{})]
-    if health and host in ("crossref","epmc"):
-        origin=health.get(host,{})
+    if host in ("arxiv","arxiv_index"):
+        states.append(checks.get("arxiv" if host=="arxiv_index" else "arxiv_index",{}))
+    if health and host in ("crossref","epmc","arxiv","arxiv_index"):
+        origin=health.get("arxiv" if host=="arxiv_index" else host,{})
         if origin.get("retry_after") or set(origin.get("errors",{})) & {
                 "throttled","denied","upstream","timeout","network"}:
             states.append(origin)
