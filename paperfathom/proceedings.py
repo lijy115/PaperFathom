@@ -5,7 +5,7 @@ import json
 import re
 import time
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen,Request
 from http.client import HTTPException
@@ -282,9 +282,13 @@ def connections(root=ROOT,fetch=download):
 def directory_snapshot(name, source, rules, body):
     """Hash the source order separately from the scoped candidate population."""
     rows=list(entries(name,source,body))
-    if not rows or any(not title or not authors or not url for title,authors,url,*_ in rows):
+    if not rows or any(not text(title) or not authors or not text(authors[0]) or not url for title,authors,url,*_ in rows):
         raise ValueError("incomplete directory metadata")
     parser=source.get("parser",name)
+    if parser=="pmlr":
+        base=source["url"].rstrip("/")+"/"
+        if any(not row[2].startswith(base) for row in rows) or body.count('<p class="title">')!=len(rows):
+            raise ValueError("unverified proceedings volume")
     if parser in ("neurips","ijcai"):
         declared=(re.search(r'data-all="([\d,]+) papers"',body) if parser=="ijcai"
                   else re.search(r'\b([\d,]+) papers\b',body))
@@ -356,6 +360,7 @@ def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,li
         unseen.sort(key=lambda i:(i<pos,i))
     chosen=unseen[:limit]
     checks=0
+    cooldown={}
     selected=[]
     for i in chosen:
         item=dict(eligible[i])
@@ -365,12 +370,13 @@ def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,li
                 raise ValueError("incomplete abstract receipt")
             item["directory_proof"]=dict(via=[name],abstract_source=name,
                                          fingerprint=proof["hash"],checked=proof["checked"][:10])
-        elif not item.get("abstract") and checks<metadata_checks:
+        elif not item.get("abstract") and checks<metadata_checks and not cooldown:
             time.sleep(source["delay"])
             checks+=1
             try:
                 read_page(item)
-            except (HTTPException,OSError,ValueError):
+            except (HTTPException,OSError,ValueError) as exc:
+                cooldown=directory_failure(exc,old,datetime.now(timezone.utc))
                 failures.append(i)
                 continue
         selected.append((item,source["venue"],i))
@@ -394,8 +400,36 @@ def ingest_directory(db,name,source,rules,stamp,old,eligible,total,revision,*,li
         latest_add=stamp if new else old.get("latest_add"),
         statuses={"ok":1},position=position,next_position=position,returned=len(eligible),kept=len(items),
         added=new,changed=len(items)-new+enriched,limited=int(not complete),requests=1+checks,
-        failures=0,errors={"candidate":len(failures)} if failures else {},
+        failures=cooldown.get("failures",0),errors=cooldown.get("errors",{"candidate":len(failures)} if failures else {}),
+        next_retry=cooldown.get("next_retry"),host_limited=cooldown.get("host_limited",False),
         state="partial" if not complete else "normal" if items else "unchanged")
+
+
+def directory_queue(dirs,history,at):
+    """Give unfinished volumes a head start without starving stale completed volumes."""
+    active=[]
+    blocked=set()
+    for key,source in dirs.items():
+        h=history.get(key,{})
+        host=urlsplit(source["url"]).hostname
+        if h.get("next_retry") and datetime.fromisoformat(h["next_retry"])>at:
+            if h.get("host_limited"):
+                blocked.add(host)
+            continue
+        checked=datetime.fromisoformat(h["checked_at"]) if h.get("checked_at") else datetime(1970,1,1,tzinfo=timezone.utc)
+        boost=0 if h.get("directory_complete") or h.get("failures") else 7
+        active.append((checked-timedelta(days=boost),key,host))
+    return [key for _,key,host in sorted(active) if host not in blocked]
+
+
+def directory_failure(exc,old,at):
+    from .collector import category,retry_seconds
+    failure=category(exc)
+    header=(getattr(exc,"headers",None) or {}).get("Retry-After","")
+    failures=old.get("failures",0)+1
+    delay=max(retry_seconds(header),3600*2**min(failures-1,6),86400 if failure=="denied" else 0)
+    return dict(failures=failures,errors={failure:1},next_retry=(at+timedelta(seconds=delay)).isoformat(),
+                host_limited=failure in ("denied","throttled") or bool(header))
 
 
 def ingest(root=ROOT,all_sources=False):
@@ -407,13 +441,16 @@ def ingest(root=ROOT,all_sources=False):
         for (raw,) in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
             for name,state in json.loads(raw).items():
                 history.setdefault(name,state)
-        def priority(key):
-            h=history.get(key,{})
-            return (bool(h.get("directory_complete")),h.get("checked_at") or "",key)
-        keys=sorted(dirs,key=priority)
+        keys=directory_queue(dirs,history,datetime.fromisoformat(stamp))
         health={}
-        for name in keys if all_sources else keys[:rules["sources"].get("directory_batch",2)]:
+        blocked=set()
+        for name in keys:
+            if not all_sources and len(health)>=rules["sources"].get("directory_batch",2):
+                break
             source=dirs[name]
+            host=urlsplit(source["url"]).hostname
+            if host in blocked:
+                continue
             old=history.get(name,{})
             if health:
                 time.sleep(source["delay"])
@@ -422,15 +459,19 @@ def ingest(root=ROOT,all_sources=False):
                 if size<(old.get("directory_entries") or 0)*.9:
                     raise ValueError("unexpected directory shrinkage")
             except (HTTPException,OSError,UnicodeError,ValueError) as exc:
-                from .collector import category
                 health[name]=dict(old,checked_at=stamp,directory_complete=False,
-                    statuses={"failed":1},requests=1,added=0,changed=0,kept=0,
-                    failures=old.get("failures",0)+1,errors={category(exc):1},state="unavailable")
+                    statuses={"failed":1},requests=1,added=0,changed=0,kept=0,state="unavailable",
+                    **directory_failure(exc,old,datetime.now(timezone.utc)))
+                if health[name]["host_limited"]:
+                    blocked.add(host)
                 continue
             health[name]=ingest_directory(db,name,source,rules,stamp,old,eligible,size,revision,
                 limit=rules["sources"].get("directory_candidates",40),metadata_checks=1)
+            if health[name]["host_limited"]:
+                blocked.add(host)
             print("Directory",name,"matches",len(eligible),"remaining",health[name]["remaining_entries"])
-        db.execute("INSERT INTO runs VALUES(?,?,?)",("directories-"+stamp,stamp,json.dumps(health)))
+        if health:
+            db.execute("INSERT INTO runs VALUES(?,?,?)",("directories-"+stamp,stamp,json.dumps(health)))
 
 
 if __name__=="__main__":

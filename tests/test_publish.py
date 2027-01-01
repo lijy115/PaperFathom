@@ -23,6 +23,59 @@ class Publish(unittest.TestCase):
             shutil.copytree(ROOT/folder,self.root/folder)
         shutil.copyfile(ROOT/"VERSION",self.root/"VERSION")
 
+    def test_monthly_parts_restore_and_protect_against_missing_shards(self):
+        from unittest.mock import patch
+        run(root=self.root,fetch=fixture)
+        folder=self.root/"data"/"public"
+        publish(self.root,True,checkpoint=True)
+        expected=read_archive(folder)
+        ceiling=max(len(encode(row)) for row in expected[0])
+        with patch("paperfathom.publisher.PART_BYTES",ceiling):
+            publish(self.root,True,checkpoint=True)
+        self.assertEqual(expected,read_archive(folder))
+        parts=sorted(folder.glob("*.jsonl"))
+        self.assertGreater(len(parts),1)
+        self.assertTrue(all(f.stat().st_size<=ceiling for f in parts))
+        self.assertTrue(parts[1].name.endswith("_part0002.jsonl"))
+        (self.root/"data"/"paperfathom.sqlite3").rename(self.root/"original")
+        restore(self.root)
+        publish(self.root,True,checkpoint=True)
+        self.assertEqual(expected,read_archive(folder))
+        index=json.loads((folder/"manifest.json").read_bytes())
+        self.assertEqual(set(index["files"]),{f.name for f in parts}|{"issues.json","coverage.json"})
+        index["files"][parts[-1].name[:7]+"_part9999.jsonl"]=index["files"].pop(parts[-1].name)
+        (folder/"manifest.json").write_bytes(encode(index))
+        with self.assertRaisesRegex(ValueError,"part order"):
+            read_archive(folder)
+
+    def test_verified_checkpoint_then_final_build(self):
+        run(root=self.root,fetch=fixture)
+        folder=self.root/"data"/"public"
+        with self.assertRaises(ValueError):
+            publish(self.root,False,checkpoint=True)
+        publish(self.root,True,checkpoint=True)
+        before=read_archive(folder)
+        self.assertFalse((self.root/"site").exists())
+        (self.root/"data"/"paperfathom.sqlite3").rename(self.root/"original")
+        restore(self.root)
+        publish(self.root,True)
+        self.assertEqual(before,read_archive(folder))
+        site=self.root/"site"/"catalog.json"
+        self.assertEqual(json.loads(site.read_bytes())["rows"],before[0])
+        start=json.loads((site.parent/"start.json").read_bytes())
+        self.assertNotIn("counts",start["meta"])
+        reading=json.loads((site.parent/start["reading"]).read_bytes())
+        library=json.loads((site.parent/start["library"]).read_bytes())
+        for item in start["issues"]:
+            stats=reading["issues"][0].get("stats")
+            self.assertEqual(stats,library["issues"][0].get("stats"))
+            self.assertEqual(item.get("stats") or {},{k:v for k,v in (stats or {}).items()
+                                                      if k in {"indexed","changed","picks","status","news_status"}})
+        previous=site.read_bytes()
+        publish(self.root,True,checkpoint=True)
+        self.assertEqual(previous,site.read_bytes())
+        self.assertEqual(before,read_archive(folder))
+
     def test_archive_roundtrip(self):
         run(root=self.root,fetch=fixture)
         publish(self.root,True)

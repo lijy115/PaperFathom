@@ -1194,10 +1194,13 @@ def backfill(root=ROOT, *, library=False):
             break
         push(["usage.json"],"chore: reserve a bounded history reading batch")
         run("process",task,root,key)
-        publish(root,True)
+        # Persist the recoverable batch and its ledger atomically. The workflow
+        # still performs a complete static build and validation before deployment.
+        publish(root,True,checkpoint=True)
         verify(root)
-        rows,_,_=read_archive(path.parent)
-        files = ["coverage.json","issues.json","manifest.json","usage.json"]+sorted({r["added"][:7]+".jsonl" for r in rows})
+        read_archive(path.parent)
+        manifest=json.loads((path.parent/"manifest.json").read_bytes())
+        files=["manifest.json","usage.json",*sorted(manifest["files"])]
         files.extend(k for k in ("readings.json","newsroom.json") if path.with_name(k).exists())
         entry=load_ledger(path)[-1]
         push(files,"chore: archive history reading and settle usage")

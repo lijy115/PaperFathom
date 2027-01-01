@@ -27,10 +27,12 @@ def identify(row, watch):
         names = {normalized(v):k for k,v in watch["venue_names"].items()}
         names.update({normalized(v):k for v,k in watch["journal_aliases"].items()})
         journal = names.get(venue)
-    record = next((t for t in watch["conference_identity"] if
+    # ACM Multimedia Systems and Multimedia Retrieval are separate proceedings.
+    specific_series=bool(re.search(r"\bmultimedia (?:systems|retrieval)\b",venue))
+    record = next((t for t in watch["conference_identity"] if not (t[0]=="ACM MM" and specific_series) and (
                    any(contains(venue,k) for k in [t[1],*(t[5].split(",") if len(t)>5 else [])])
                    or (contains(venue,t[0]) and (venue==normalized(t[0]) or re.search(
-                       r"proceedings|conference|findings|workshop|20\d\d|symposium|annual meeting",venue)))),None)
+                       r"proceedings|conference|findings|workshop|20\d\d|symposium|annual meeting",venue))))),None)
     ambiguous_kdd=record and record[0]=="KDD" and not re.search(r"\b(?:sigkdd|kdd|acm)\b",venue)
     proof=row.get("verification") or {}
     camera=bool(record and record[0]=="MICCAI" and proof.get("camera") and proof.get("lncs")

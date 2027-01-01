@@ -73,7 +73,7 @@ def sample(health, run, mode="incremental", planned=None):
     backfill=sum(h.get("backfilled",0) for h in sampled)
     stamp=max(h["checked_at"] for h in attempted)
     planned=len(feeds) if planned is None else planned
-    success_hours={}
+    success_hours=set()
     hours={}
     for h in attempted:
         slot=instant(h["checked_at"]).replace(minute=0,second=0,microsecond=0).isoformat()
@@ -85,7 +85,10 @@ def sample(health, run, mode="incremental", planned=None):
         if h["statuses"].get("ok") or h["statuses"].get("unchanged"):
             part["successful"]+=1
             part["unchanged"]+=int(bool(h["statuses"].get("unchanged")))
-            success_hours[slot]=max(h["checked_at"],success_hours.get(slot,""))
+            # A rolling hour can cut through a UTC clock hour. Retain both
+            # observed endpoints, without treating a failed request as a poll.
+            part["first_ok"]=min(h["checked_at"],part.get("first_ok",h["checked_at"]))
+            part["last_ok"]=max(h["checked_at"],part.get("last_ok",h["checked_at"]))
         elif h["statuses"].get("partial"):
             part["partial"]+=1
         else:
@@ -94,11 +97,14 @@ def sample(health, run, mode="incremental", planned=None):
         archived=h.get("backfilled",0)
         part["added"]+=h.get("added",0)-archived
         part["backfilled"]+=archived
+    for part in hours.values():
+        if part["successful"]:
+            success_hours.update((part["first_ok"],part["last_ok"]))
     return dict(at=stamp,run=str(run) if str(run).isdecimal() else None,mode=mode,
                 hour=instant(stamp).replace(minute=0,second=0,microsecond=0).isoformat(),
                 planned=planned,requested=len(attempted),partially_parsed=len(partial),hours=hours,
                 successful=len(passed),unchanged=unchanged,no_additions=sum(not h.get("added") for h in passed),
-                failed=failures,added=added-backfill,backfilled=backfill,successful_hours=sorted(success_hours.values()),
+                failed=failures,added=added-backfill,backfilled=backfill,successful_hours=sorted(success_hours),
                 last_ok=max((h["checked_at"] for h in passed),default=None),
                 status="failed" if not sampled else "partial" if failures or partial or len(attempted)<planned
                 else "added" if added else "unchanged")

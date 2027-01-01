@@ -5,7 +5,7 @@ import json
 import re
 import shutil
 import tempfile
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import date as calendar_date, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -271,15 +271,44 @@ def retain_analysis(path, prior, rows):
         write_checked(path,records)
 
 
+# Preserve the original monthly URL. A second part is needed only on busy months.
+PART_BYTES=48*1024*1024
+MONTH_FILE=re.compile(r"(\d{4}-(?:0[1-9]|1[0-2]))(?:_part(\d{4}))?\.jsonl")
+
+
+def monthly_parts(month,items,minimum=1):
+    """Split only between records. Never leave a retired shard containing stale rows."""
+    if not re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])",month) or len(items)<minimum:
+        raise ValueError("invalid archive month or lost part")
+    number=1
+    name=month+".jsonl"
+    data=bytearray()
+    for pos,item in enumerate(items):
+        line=encode(item)
+        if len(line)>PART_BYTES:
+            raise ValueError("oversized metadata record")
+        if data and (len(data)+len(line)>PART_BYTES or len(items)-pos<=minimum-number):
+            yield name,data
+            data=bytearray()
+            number+=1
+            name=f"{month}_part{number:04d}.jsonl"
+        data.extend(line)
+    if data:
+        yield name,data
+
+
 def archive(path, rows, issues, checks, meta):
     path.mkdir(parents=True, exist_ok=True)
     (path/".gitattributes").write_bytes(b"*.json text eol=lf\n*.jsonl text eol=lf\n")
     groups = {}
     for row in rows:
-        groups.setdefault(row["added"][:7]+".jsonl", []).append(row)
+        groups.setdefault(row["added"][:7], []).append(row)
     files = {"issues.json":encode(issues),"coverage.json":encode(dict(meta=meta, checkpoints=checks))}
-    for name, items in groups.items():
-        files[name] = b"".join(map(encode, items))
+    previous=path/"manifest.json"
+    known=json.loads(previous.read_bytes())["files"] if previous.is_file() else {}
+    for month,items in groups.items():
+        minimum=sum(k.startswith(month) and k.endswith(".jsonl") for k in known)
+        files.update(monthly_parts(month,items,max(1,minimum)))
     sums = {}
     for name, data in files.items():
         sums[name] = hashlib.sha256(data).hexdigest()
@@ -292,14 +321,24 @@ def read_archive(path):
     if manifest["schema"] != 1 or manifest["count"] < 1:
         raise ValueError("archive version")
     files, rows = {}, []
-    for name, signature in manifest["files"].items():
-        if name not in ("issues.json","coverage.json") and not re.fullmatch(r"\d{4}-\d{2}\.jsonl",name):
+    parts={}
+    for name,signature in sorted(manifest["files"].items()):
+        part=MONTH_FILE.fullmatch(name)
+        if part:
+            expected=parts.get(part[1],0)+1
+            if (expected==1 and part[2]) or int(part[2] or 1)!=expected:
+                raise ValueError("archive part order")
+            parts[part[1]]=expected
+        elif name not in ("issues.json","coverage.json"):
             raise ValueError("invalid archive name")
         data = (path/name).read_bytes()
         if hashlib.sha256(data).hexdigest() != signature:
             raise ValueError("archive checksum")
         if name.endswith(".jsonl"):
-            rows.extend(map(json.loads, data.splitlines()))
+            batch=list(map(json.loads,data.splitlines()))
+            if not batch or any(row.get("added","")[:7]!=part[1] for row in batch):
+                raise ValueError("archive part month")
+            rows.extend(batch)
         else:
             files[name] = json.loads(data)
     if not len(rows) == len({r["id"] for r in rows}) == manifest["count"]:
@@ -507,7 +546,9 @@ def views(site,catalog):
     shell = {k:v for k,v in catalog.items() if k not in ("rows","issues","meta","pulse")}
     meta = catalog["meta"]
     health = {k:{n:x for n,x in h.items() if n not in ("queue","identified","receipts","topic_through","history_check","prior_poll","rejected","validators","feed_url","homepage","display_name","source_id","organization","last_attempt_at","last_success_at","last_content_at","failure_count","next_retry_at")} for k,h in meta["health"].items()}
-    meta={**meta,"counts":{k:v for k,v in meta.get("counts",{}).items() if k not in ("matches","observations")}}
+    # Daily audit membership can exceed the size of every other startup field
+    # combined. Full issue lists stay in the reading and library projections.
+    meta={k:v for k,v in meta.items() if k!="counts"}
     entries = resources(rows)
     from .static import collections
     shelves=collections(all_papers)
@@ -624,7 +665,12 @@ def views(site,catalog):
         info=featured[item["id"]].get("quality",{})
         if "depth" in info:
             item["quality"]={"depth":info["depth"],"P":info["P"]}
-    shell["issues"] = [dict(day=x["day"],number=x["number"],stats=x.get("stats")) for x in catalog["issues"][:1]]
+    shell["issues"]=[]
+    for issue in catalog["issues"][:1]:
+        stats=issue.get("stats")
+        if stats:
+            stats={k:stats[k] for k in ("indexed","changed","picks","status","news_status") if k in stats}
+        shell["issues"].append(dict(day=issue["day"],number=issue["number"],stats=stats))
     shell["revision"] = hashlib.sha256(encode(shell)).hexdigest()[:16]
     (site/"start.json").write_bytes(encode(shell))
 
@@ -647,7 +693,10 @@ def rate_paper(row,rules,day,previous,cache):
     row["assessment"] = {**assessment(row,rules["scoring"]),**row["assessment"]}
 
 
-def publish(root=ROOT, persist=False, *, prepare_digest=False):
+def publish(root=ROOT, persist=False, *, prepare_digest=False, checkpoint=False):
+    # An intermediate AI settlement is a verified archive, never a Pages artifact.
+    if checkpoint and (not persist or prepare_digest):
+        raise ValueError("a checkpoint requires archive persistence")
     rules = load_rules(root)
     rules["sources"]["sources"].update(rules["sources"].get("daily_feeds",{}))
     rules["sources"]["sources"].update(rules["sources"].get("extensions",{}))
@@ -859,7 +908,7 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                        topics={k:v[0] for k,v in rules["watchlist"]["topics"].items()})
         catalog["pulse"]=pulse
         validate_rows(rows)
-        with stage(root,catalog,views,encode):
+        with nullcontext() if checkpoint else stage(root,catalog,views,encode):
             if persist:
                 target = folder/"public"
                 if (target/"manifest.json").exists():
@@ -882,4 +931,4 @@ def publish(root=ROOT, persist=False, *, prepare_digest=False):
                     for r in reports:
                         missing.pop(r["id"],None)
                     write_checked(pending,missing)
-    print("published", len(rows), "records", len(issues), "issues", len(revisions), "revisions",meta["gaps"],"gaps")
+    print("checkpointed" if checkpoint else "published", len(rows), "records", len(issues), "issues", len(revisions), "revisions",meta["gaps"],"gaps")

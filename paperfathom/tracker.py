@@ -174,10 +174,14 @@ def remember(db, meta):
                 if a["status"]!="ok" or a["limited"]:
                     continue
                 key=(a.get("topic") or "",a["start"],a["end"])
+                observed=a.get("completed_at") or meta["collected_at"]
+                if (key in checked and datetime.fromisoformat(checked[key]["at"])>
+                        datetime.fromisoformat(observed)):
+                    continue
                 proof={k:a[k] for k in ("offset","returned","total","kept","pages","position","receipt",
                     "query_key","terminal","invalid_records","partitions") if k in a}
                 proof.setdefault("query_key",hashlib.sha256((a.get("query") or source).encode()).hexdigest())
-                checked[key]=dict(topic=key[0],start=key[1],end=key[2],at=a.get("completed_at") or meta["collected_at"],
+                checked[key]=dict(topic=key[0],start=key[1],end=key[2],at=observed,
                                   requests=len(a.get("calls",[])),**proof)
             # Keep venue history independently of the high-frequency rolling checks.
             proofs=sorted(checked.values(),key=lambda item:item["at"])

@@ -18,6 +18,11 @@
   "directories":{
     "acl26":{"venue":"ACL","year":"2026","url":"https://aclanthology.org/volumes/2026.acl-long/","label":"ACL 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},
     "midl26":{"venue":"MIDL","year":"2026","url":"https://proceedings.mlr.press/v315/","label":"MIDL 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
+    "midl25":{"venue":"MIDL","year":"2025","url":"https://proceedings.mlr.press/v301/","label":"MIDL 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
+    "aistats26":{"venue":"AISTATS","year":"2026","url":"https://proceedings.mlr.press/v300/","label":"AISTATS 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
+    "uai26":{"venue":"UAI","year":"2026","url":"https://proceedings.mlr.press/v337/","label":"UAI 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
+    "uai25":{"venue":"UAI","year":"2025","url":"https://proceedings.mlr.press/v286/","label":"UAI 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
+    "aistats25":{"venue":"AISTATS","year":"2025","url":"https://proceedings.mlr.press/v258/","label":"AISTATS 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
     "icml26":{"venue":"ICML","year":"2026","url":"https://proceedings.mlr.press/v306/","label":"ICML 2026","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
     "corl25":{"venue":"CoRL","year":"2025","url":"https://proceedings.mlr.press/v305/","label":"CoRL 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"pmlr","timeout":20},
     "emnlp25":{"venue":"EMNLP","year":"2025","url":"https://aclanthology.org/volumes/2025.emnlp-main/","label":"EMNLP 2025","kind":"paper","delay":3,"license":"metadata only","mode":"html","parser":"acl","track":"main","timeout":20},

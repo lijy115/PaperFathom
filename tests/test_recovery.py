@@ -371,6 +371,28 @@ class Retrieval(unittest.TestCase):
         self.assertNotIn("abstract",item)
         self.assertEqual(item["directory_proof"]["fingerprint"],ai.sha(first+" "+second))
 
+    def test_directory_host_backoff_and_fairness(self):
+        dirs={k:dict(url="https://"+host+".example/"+k+"/") for k,host in
+              (("one","a"),("two","a"),("active","b"),("stale","c"),("first","d"))}
+        problem=HTTPError(dirs["one"]["url"],429,"Slow down",{"Retry-After":"97000"},None)
+        history={"one":dict(checked_at=STAMP,**proceedings.directory_failure(problem,{},NOW)),
+                 "active":dict(checked_at=STAMP,directory_complete=False),
+                 "stale":dict(checked_at=(NOW-timedelta(days=8)).isoformat(),directory_complete=True)}
+        self.assertEqual(proceedings.directory_queue(dirs,history,NOW+timedelta(days=1)),["first","stale","active"])
+        self.assertEqual(set(proceedings.directory_queue(dirs,history,NOW+timedelta(seconds=97000))),set(dirs))
+        unavailable=proceedings.directory_failure(HTTPError("url",403,"Denied",{},None),{},NOW)
+        self.assertGreaterEqual(datetime.fromisoformat(unavailable["next_retry"]),NOW+timedelta(days=1))
+        self.assertFalse(proceedings.directory_failure(TimeoutError(),{},NOW)["host_limited"])
+
+    def test_reject_unrelated_or_incomplete_volumes(self):
+        source=dict(parser="pmlr",url="https://proceedings.mlr.press/v7/",year="2026",venue="MIDL")
+        body=('<div class="paper"><p class="title">Paper</p><span class="authors">A Author</span>'
+              '<a href="https://proceedings.mlr.press/v7/paper.html">Article</a></div>')
+        self.assertEqual(proceedings.directory_snapshot("midl",source,load_rules(),body)[1],1)
+        for invalid in (body.replace("/v7/","/v8/"),body.replace("A Author",""),body+'<p class="title">Lost</p>'):
+            with self.assertRaises(ValueError):
+                proceedings.directory_snapshot("midl",source,load_rules(),invalid)
+
     def test_revision_aware_directory(self):
         rules=load_rules()
         name="acl26"
@@ -607,6 +629,93 @@ class Wire(unittest.TestCase):
               dict(self.row,first_seen_at=(datetime.fromisoformat(STAMP)+timedelta(hours=24)).isoformat())]
         self.assertEqual([news.historical_report(x) for x in rows],[False,True,True])
 
+    def test_alternating_feed_and_description_never_reset_failed_reviews(self):
+        row=dict(self.row)
+        for suffix in ("The decision was unanimous.", "The minutes were released.", "The vote was public."):
+            row["abstract"]=self.text+" "+suffix
+            bulletin.acquire([row],self.source,history=True)
+            self.assertIn("_excerpt",row)
+            row["check"].update(rejections=1,decline="omitted")
+            bulletin.metadata(row)
+        last=copy.deepcopy(row["check"])
+        for suffix in ("The decision was unanimous.", "The minutes were released.")*2:
+            row["abstract"]=self.text+" "+suffix
+            bulletin.acquire([row],self.source,history=True)
+            self.assertNotIn("_excerpt",row)
+            self.assertEqual(row["check"],last)
+        row["abstract"]=self.text+" The committee issued a correction."
+        bulletin.acquire([row],self.source,history=True)
+        self.assertIn("_excerpt",row)
+        bulletin.metadata(row)
+        for damaged in ([{}],[dict(last["previous"],decline="unknown")],[last["previous"]]*4):
+            with self.assertRaisesRegex(ValueError,"review history"):
+                bulletin.metadata(dict(row,check=dict(last,alternates=damaged)))
+
+    def test_daily_archive_requires_verified_release_metadata_and_origin(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        spec=dict(url="https://www.info.gov.hk/gia/rss/general_zh.xml")
+        link="https://www.info.gov.hk/gia/general/202612/28/P2026122800012.htm"
+        original=dict(title="Committee update",published_at="2026-12-28T09:00:00+00:00",backfill=True)
+        stream=BytesIO()
+        with ZipFile(stream,"w") as z:
+            z.writestr("http%3A%2F%2Fwww.info.gov.hk%2Fgia%2Frss%2F/20261229-1045-general_zh.xml",
+                       f"<rss><channel><item><title>Committee update</title><link>{link}</link>"
+                       f"<pubDate>Mon, 28 Dec 2026 17:00:00 +0800</pubDate><description>{self.text}</description>"
+                       "</item></channel></rss>")
+            z.writestr("schema.pdf","ignored")
+        archive=stream.getvalue()
+        name="e"*64+"-20261229.zip"
+        file=dict(filename=name,timestamp="20261229",period="D",size=len(archive))
+        host="historical-resource-archive-daily.oss-cn-hongkong.aliyuncs.com"
+        def run(row,origin=host):
+            def read(url):
+                if "/list-file-versions?" in url:
+                    return json.dumps({"timestamps":["20261228-1045","20261229-1045"],"data-files":[file]})
+                if "/get-file?" in url:
+                    raise HTTPError(url,302,"",{"Location":"https://"+origin+"/"+name},None)
+                self.assertTrue(url.startswith("https://"+host+"/"))
+                return archive
+            bulletin._archived_bulletins(spec,{link:row},DAY,read=read)
+            return row
+        self.assertEqual(run(dict(original)),dict(original,abstract=self.text))
+        for change in (dict(backfill=False),dict(title="Different"),dict(published_at=STAMP),
+                       dict(published_at="2026-12-28T09:10:00+00:00"),dict(check=dict(via="feed",decline="omitted"))):
+            self.assertNotIn("abstract",run(dict(original,**change)))
+        with self.assertRaisesRegex(ValueError,"archive origin"):
+            run(dict(original),"other.example.org")
+        file["size"]+=1
+        with self.assertRaisesRegex(ValueError,"archive size"):
+            run(dict(original))
+
+    def test_legacy_omission_survives_origin_rejection(self):
+        first=ai.sha(self.text)
+        row=dict(self.row,url="https://other.example.org/unlisted",
+                 check=dict(at=STAMP,result="material",review=bulletin.REPAIR,via="feed",digest=ai.sha("later"),
+                            rejections=1,decline="omitted",previous=dict(count=1,digest=first,review=bulletin.REPAIR)))
+        bulletin.acquire([row],self.source,history=True)
+        self.assertEqual(row["check"]["result"],"unlisted_origin")
+        row["abstract"]=self.text
+        bulletin.acquire([row],self.source,history=True)
+        self.assertNotIn("_excerpt",row)
+        bulletin.metadata(row)
+
+    def test_alternating_retry_recovers_its_original_rejection_count(self):
+        row=dict(self.row,abstract=self.text)
+        bulletin.acquire([row],self.source,history=True)
+        row["check"].update(rejections=1,decline="content")
+        row["abstract"]+=" Another reading of the same statement."
+        bulletin.acquire([row],self.source,history=True)
+        row["check"].update(rejections=1,decline="omitted")
+        row["abstract"]=self.text
+        bulletin.acquire([row],self.source,history=True)
+        self.assertEqual(row["check"]["rejections"],1)
+        self.assertEqual(row["check"]["decline"],"content")
+        self.assertIn("_excerpt",row)
+        row["check"].update(rejections=2)
+        bulletin.acquire([row],self.source,history=True)
+        self.assertNotIn("_excerpt",row)
+
     def test_editorial_retry_is_versioned_and_bounded(self):
         r=dict(self.row,abstract=self.text)
         bulletin.acquire([r],self.source)
@@ -760,6 +869,20 @@ class Timing(unittest.TestCase):
         self.assertEqual((last["added"],last["backfilled"],last["unchanged"]),(2,2,1))
         self.assertEqual(evidence["successful_hours"],[STAMP])
 
+    def test_rolling_boundary_inside_one_clock_hour(self):
+        # At 03:25 UTC, 02:24 and 02:26 are two distinct rolling bins.
+        def poll(minute,status):
+            return dict(feed_url="https://example.org/",requests=1,statuses={status:1},
+                        checked_at=NOW.replace(hour=2,minute=minute).isoformat())
+        point=recovery.sample({"a":poll(1,"failed"),"b":poll(24,"ok"),
+                               "c":poll(26,"unchanged"),"d":poll(51,"failed")},"913")
+        self.assertEqual(point["successful_hours"],[NOW.replace(hour=2,minute=m).isoformat() for m in (24,26)])
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"public").mkdir()
+            ai.write_checked(root/"public/polling.json",{"one":point})
+            self.assertEqual(recovery.sampling(dict(stamp=STAMP,health={}),{},root,{}),22)
+
     def test_sampling_excludes_failures_and_backfills(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
@@ -831,6 +954,29 @@ class ProductionReceipts(unittest.TestCase):
         self.assertEqual((plan["market_due"],plan["news"]),(1,"full"))
         self.assertEqual(health.tasks({"market":state["market"]},{},[],{},[],
             {"market":{"kind":"news"}})["news"]["status"],"unknown")
+
+    def test_multimedia_container_does_not_swallow_adjacent_series(self):
+        from paperfathom.quality import identify
+        watch=load_rules()["watchlist"]
+        for venue,code in [
+                ("Proceedings of the ACM Multimedia Systems Conference 2026",None),
+                ("Proceedings of the 2026 ACM International Conference on Multimedia Retrieval","ACM ICMR"),
+                ("Proceedings of the 34th ACM International Conference on Multimedia","ACM MM")]:
+            row=dict(status="published",venue=venue,record_type="proceedings-article")
+            identify(row,watch)
+            self.assertEqual(row.get("venue_code"),code)
+
+    def test_older_merge_cannot_overwrite_a_newer_verified_receipt(self):
+        db=catalog.connect(":memory:")
+        self.addCleanup(db.close)
+        audit=dict(source="crossref",query="q",topic="q",start=str(DAY),end=str(DAY),limited=False,
+                   status="ok",walk="cursor",calls=[{"status":200}])
+        for offset in (0,-1):
+            h=dict(crossref={})
+            result=dict(audit,returned=7+offset,completed_at=(NOW+timedelta(hours=offset)).isoformat())
+            tracker.remember(db,dict(health=h,audits=[result],collected_at=STAMP,batch=str(offset)))
+        self.assertEqual(h["crossref"]["receipts"][0]["returned"],7)
+        self.assertEqual(h["crossref"]["receipts"][0]["at"],STAMP)
 
     def test_multiple_topics_are_not_one_coverage_receipt(self):
         db=catalog.connect(":memory:")

@@ -166,6 +166,20 @@ def press_excerpt(row,html):
     return clean(" ".join(parts),row["title"])
 
 
+def _failed_reviews(proof):
+    """Keep a bounded per-prompt history when feed and page excerpts alternate."""
+    seen={}
+    if proof.get("rejections") and proof.get("digest"):
+        item=dict(digest=proof["digest"],count=proof["rejections"],review=proof.get("review",VERSION))
+        if proof.get("decline"):
+            item["decline"]=proof["decline"]
+        seen[item["review"],item["digest"]]=item
+    if "previous" in proof:
+        for item in [proof["previous"],*proof.get("alternates",[])]:
+            seen.setdefault((item["review"],item["digest"]),item)
+    return seen
+
+
 def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False, allowed=None):
     """Review every candidate, rotate bounded, per-origin retries and retain only evidence receipts."""
     stamp=ai.now()
@@ -199,7 +213,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             continue
         url=urlsplit(r["url"])
         if url.scheme!="https" or url.netloc!=url.hostname or not permitted(url.hostname,spec,r["url"]):
-            r["check"]=dict(at=stamp,result="unlisted_origin")
+            r["check"]=dict(receipt,at=stamp,result="unlisted_origin")
             continue
         queue[url.hostname].append(r)
 
@@ -240,7 +254,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 continue
             prior=row.get("check",{})
             row["check"]=dict(at=stamp,result=result,**{k:prior[k] for k in
-                ("digest","via","review","declined_focus","rejections","previous","recovered","decline") if k in prior})
+                ("digest","via","review","declined_focus","rejections","previous","alternates","recovered","first_live","decline") if k in prior})
             if result!="material":
                 row["check"]["retry"]=(datetime.fromisoformat(stamp)+timedelta(hours=24)).isoformat()
 
@@ -256,27 +270,38 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             proof=r.get("check",{})
             key=ai.sha(r["_excerpt"])
             revision=proof.get("review",VERSION)
+            failures=_failed_reviews(proof)
             if history and not usable_story(r):
                 if revision==VERSION:
                     revision=REPAIR
-                elif (revision==REPAIR and market_item(r) and proof.get("rejections")==2
-                        and proof.get("decline")=="claim" and proof.get("digest")==key):
+                prior=failures.get((revision,key),{})
+                if (revision==REPAIR and market_item(r) and prior.get("count")==2
+                        and prior.get("decline")=="claim"):
                     revision=ACTION
-            upgraded=revision!=proof.get("review",VERSION)
-            r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key,review=revision)
-            for field in ("previous","recovered"):
+            prior=failures.pop((revision,key),None)
+            # An older export can have a rejected digest with no reason.
+            # Suppress a blind replay on return to that prior material.
+            if (prior and not usable_story(r) and proof.get("digest")!=key and
+                    (prior["count"]>=2 or prior.get("decline") in (None,"omitted") or revision==ACTION)):
+                r.pop("_excerpt",None)
+                r.pop("_via",None)
+                continue
+            receipt=r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key,review=revision)
+            for field in ("recovered","first_live"):
                 if field in proof:
-                    r["check"][field]=proof[field]
-            if proof.get("rejections") and (upgraded or proof.get("digest")!=key):
-                r["check"]["previous"]=dict(digest=proof["digest"],count=proof["rejections"],
-                                             review=proof.get("review",VERSION))
+                    receipt[field]=proof[field]
+            if failures:
+                recent=list(failures.values())[:4]
+                receipt["previous"]=recent[0]
+                if len(recent)>1:
+                    receipt["alternates"]=recent[1:]
             if proof.get("digest")==key and proof.get("declined_focus"):
-                r["check"]["declined_focus"]=proof["declined_focus"]
-            if proof.get("digest")==key and proof.get("rejections") and not upgraded:
-                r["check"]["rejections"]=proof["rejections"]
-                if proof.get("decline"):
-                    r["check"]["decline"]=proof["decline"]
-                if (proof["rejections"]>=2 or proof.get("decline")=="omitted" or revision==ACTION) and not usable_story(r):
+                receipt["declined_focus"]=proof["declined_focus"]
+            if prior:
+                receipt["rejections"]=prior["count"]
+                if prior.get("decline"):
+                    receipt["decline"]=prior["decline"]
+                if (prior["count"]>=2 or prior.get("decline")=="omitted" or revision==ACTION) and not usable_story(r):
                     r.pop("_excerpt",None)
     print("News evidence",dict(Counter(x.get("check",{}).get("result","queued") for x in rows)))
 
@@ -512,19 +537,24 @@ def metadata(row):
         or any(not isinstance(t,str) or len(t)>1100 for t in row["fine_tags"]))):
         raise ValueError("news section")
     proof=row.get("check",{})
-    previous=proof.get("previous",{})
-    if ("previous" in proof and (not isinstance(previous,dict) or set(previous)!={"count","digest","review"}
-            or type(previous["count"])!=int or previous["count"] not in (1,2)
-            or previous["review"] not in REVIEWS
-            or not re.fullmatch("[a-f0-9]{64}",previous["digest"]))):
+    older=proof.get("alternates",[])
+    if not isinstance(older,list) or len(older)>3 or "alternates" in proof and not (older and "previous" in proof):
         raise ValueError("review history")
+    if "previous" in proof:
+        for previous in [proof["previous"],*older]:
+            if (not isinstance(previous,dict) or set(previous)-{"decline"}!={"count","digest","review"}
+                    or type(previous["count"])!=int or previous["count"] not in (1,2)
+                    or previous.get("decline","content") not in ("omitted","claim","content")
+                    or previous["review"] not in REVIEWS or not isinstance(previous["digest"],str)
+                    or not re.fullmatch("[a-f0-9]{64}",previous["digest"])):
+                raise ValueError("review history")
     if (type(proof.get("recovered",False))!=bool or type(proof.get("first_live",False))!=bool
         or (proof.get("first_live") and proof.get("recovered")) or proof.get("review",VERSION) not in REVIEWS
         or proof.get("decline","content") not in ("omitted","claim","content")
         or "decline" in proof and not proof.get("rejections")
         or type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
         or "declined_focus" in proof and not re.fullmatch("[a-f0-9]{64}",proof["declined_focus"])
-        or set(proof)-{"at","retry","digest","result","via","rejections","decline","declined_focus","review","previous","recovered","first_live"} or proof and
+        or set(proof)-{"at","retry","digest","result","via","rejections","decline","declined_focus","review","previous","alternates","recovered","first_live"} or proof and
         (not re.fullmatch(r"(?:material|robots|robots_http_\d{3}|robots_unavailable|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
          or "digest" in proof and not re.fullmatch("[a-f0-9]{64}",proof["digest"]))):
         raise ValueError("news evidence")
@@ -653,6 +683,96 @@ def merge_cache(rows, cache):
                 row["check"].pop("first_live",None)
 
 
+def _archived_bulletins(feed, targets, today, *, read=None):
+    """Recover only matching releases from the official daily open-data RSS snapshots."""
+    from .collector import parse_rss
+    from .digest import CN
+    from urllib.parse import urlencode
+    from zipfile import ZipFile
+    from io import BytesIO
+    url="https://www.info.gov.hk/gia/rss/general_zh.xml"
+    if feed.get("url")!=url:
+        return
+    pending={}
+    for link,row in targets.items():
+        if (not row.get("backfill") or clean(row.get("abstract"),row["title"])
+                or not row.get("published_at") or row.get("check",{}).get("via")=="feed"
+                and row["check"].get("decline")=="omitted"):
+            continue
+        instant=datetime.fromisoformat(row["published_at"]).astimezone(CN)
+        if (today-timedelta(days=29)<=instant.date()<today
+                and re.fullmatch(r"https://www\.info\.gov\.hk/gia/general/\d{6}/\d{2}/P\d+\.htm",link)
+                and instant.strftime("/%Y%m/%d/") in link):
+            pending[link]=instant
+    if not pending:
+        return
+    base="https://app.data.gov.hk/v1/historical-archive/"
+    storage="historical-resource-archive-daily.oss-cn-hongkong.aliyuncs.com"
+    policies={}
+    deadline=time.monotonic()+135
+    def retrieve(link):
+        host=urlsplit(link).hostname
+        if host not in policies:
+            policies[host]=robot_rules(host,read_public)
+        policy,reason=policies[host]
+        if reason or not policy.can_fetch("PaperFathom",link):
+            raise ValueError("archive policy")
+        pause=max(4,feed.get("delay",0),policy.crawl_delay("PaperFathom") or 0)
+        if time.monotonic()+pause>deadline:
+            raise TimeoutError("archive budget")
+        time.sleep(pause)
+        req=Request(link,headers={"User-Agent":"PaperFathom/2.6 (+https://lijy115.github.io/PaperFathom/)"})
+        with build_opener(Direct).open(req,timeout=16) as response:
+            if re.search("noindex|noai|nosnippet",response.headers.get("X-Robots-Tag",""),re.I):
+                raise ValueError("archive policy")
+            content=response.read(3000001)
+            if len(content)>3000000:
+                raise ValueError("oversized archive")
+            return content
+    fetch=read or retrieve
+    params=dict(url=url,start=min(pending.values()).strftime("%Y%m%d"),end=(today-timedelta(days=1)).strftime("%Y%m%d"))
+    manifest=json.loads(fetch(base+"list-file-versions?"+urlencode(params)))
+    stamps=sorted(datetime.strptime(x,"%Y%m%d-%H%M").replace(tzinfo=CN) for x in manifest["timestamps"])
+    wanted={next((v.strftime("%Y%m%d") for v in stamps if v>=t),None) for t in pending.values()}
+    files=[v for v in manifest["data-files"] if v["timestamp"] in wanted and v["period"]=="D"]
+    for item in sorted(files,key=lambda v:v["timestamp"])[:14]:
+        day=item["timestamp"]
+        name=item["filename"]
+        if (not re.fullmatch(r"[a-f0-9]{64}-"+day+r"\.zip",name)
+                or not params["start"]<=day<=params["end"] or not 0<item["size"]<=3000000):
+            raise ValueError("archive listing")
+        try:
+            data=fetch(base+"get-file?"+urlencode(dict(url=url,time=day)))
+        except HTTPError as exc:
+            if exc.code!=302:
+                raise
+            location=exc.headers.get("Location","")
+            exc.close()
+            dest=urlsplit(location)
+            if dest.scheme!="https" or dest.netloc!=storage or not dest.path.endswith("/"+name):
+                raise ValueError("archive origin")
+            data=fetch(location)
+        if len(data)!=item["size"]:
+            raise ValueError("archive size")
+        with ZipFile(BytesIO(data)) as archive:
+            xml=[x for x in archive.infolist() if x.filename.endswith(".xml")]
+            if (len(xml)!=1 or xml[0].file_size>3000000 or
+                    not re.fullmatch(r"(?:https?%3A%2F%2Fwww\.info\.gov\.hk%2Fgia%2Frss%2F/)?"+
+                                     day+r"-\d{4}-general_zh\.xml",xml[0].filename)):
+                raise ValueError("archive member")
+            for entry in parse_rss(archive.read(xml[0])):
+                link=entry.get("url")
+                if link not in pending or not entry.get("published_at"):
+                    continue
+                row=targets[link]
+                if (entry["title"]==row["title"] and datetime.fromisoformat(entry["published_at"])==pending[link]
+                        and clean(entry.get("abstract"),row["title"])):
+                    row["abstract"]=entry["abstract"][:800]
+                    del pending[link]
+        if not pending:
+            break
+
+
 def backread(rows, feeds):
     """One pass over publishers' feeds for old records outside the normal catch-up window."""
     from .collector import Client,parse_rss,parse_releases,collect,treasury_releases
@@ -691,6 +811,9 @@ def backread(rows, feeds):
                         match["references"]=entry["references"]
                     if clean(entry.get("abstract"),match["title"]):
                         match["abstract"]=entry["abstract"][:1000]
+            if source=="hkbulletins":
+                from .digest import CN
+                _archived_bulletins(spec,groups[source],datetime.fromisoformat(ai.now()).astimezone(CN).date())
         except Exception as exc:
             print("History feed",source,type(exc).__name__)
             if isinstance(exc,HTTPError) and exc.code in (401,403,429):
