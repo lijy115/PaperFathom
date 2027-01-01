@@ -907,6 +907,92 @@ class Wire(unittest.TestCase):
                     collector.prepare_feeds(feeds,db,NOW+timedelta(hours=delta))
                     self.assertEqual(set(feeds["sources"]),wanted)
 
+    def test_article_failures_back_off_per_report_and_recover_without_resetting_rejections(self):
+        stamp=NOW
+        r=dict(self.row,check=dict(result="material",digest="b"*64,via="metadata",rejections=1,
+                                   at=(NOW-timedelta(days=3)).isoformat(),review=bulletin.REPAIR,decline="claim"))
+        hits=[]
+        def unavailable(url,size):
+            if url.endswith("robots.txt"):
+                return "User-agent: *\nAllow: /"
+            hits.append(url)
+            raise TimeoutError("not public")
+        for i,hours in enumerate((1,4,12,24,24),1):
+            with patch.object(ai,"now",return_value=stamp.isoformat()),patch.object(bulletin.time,"sleep"):
+                bulletin.acquire([r],self.source,history=True,read=unavailable)
+                bulletin.acquire([r],self.source,history=True,read=unavailable)
+            proof=r["check"]
+            self.assertEqual((len(hits),proof["retry_step"],proof["access"]),(i,min(4,i),"timeout"))
+            self.assertEqual(proof["rejections"],1)
+            self.assertNotIn("not public",json.dumps(proof))
+            stamp+=timedelta(hours=hours)
+            self.assertEqual(news.instant(proof["retry"]),stamp)
+            bulletin.metadata(r)
+        for bad in ({"access":"raw message"},{"access":"connection","retry_step":True},{"retry_step":5}):
+            with self.assertRaises(ValueError):
+                bulletin.metadata(dict(r,check=dict(r["check"],**bad)))
+        with patch.object(ai,"now",return_value=stamp.isoformat()),patch.object(bulletin.time,"sleep"):
+            bulletin.acquire([r],self.source,history=True,read=lambda url,size:
+                "User-agent: *\nAllow: /" if url.endswith("robots.txt") else f'<meta name="description" content="{self.text}">')
+        self.assertEqual(r["check"]["result"],"material")
+        self.assertNotIn("access",r["check"])
+        self.assertNotIn("retry_step",r["check"])
+        self.assertEqual(r["check"]["previous"]["count"],1)
+        bulletin.metadata(r)
+
+    def test_archive_timeout_and_origin_failures_are_bounded(self):
+        old=dict(self.row,check=dict(result="unavailable",at=STAMP))
+        with patch.object(bulletin,"read_public") as read,patch.object(bulletin.time,"monotonic",return_value=0):
+            bulletin.article_metadata(read,old,True,50)
+            read.assert_called_with(self.fed,262144,timeout=15)
+            for row,history,deadline in [(self.row,True,60),(old,False,60),(old,True,10)]:
+                bulletin.article_metadata(read,row,history,deadline)
+                read.assert_called_with(self.fed,262144)
+        for status,expected in ((403,1),(500,3)):
+            rows=[dict(self.row,id="news-"+x*24,url=self.fed+x)for x in "abcde"]
+            calls=[]
+            def failing(url,size):
+                if url.endswith("robots.txt"):
+                    return "User-agent: *\nAllow: /"
+                calls.append(url)
+                raise HTTPError(url,status,"",{},None)
+            with patch.object(bulletin.time,"sleep"),patch.object(ai,"now",return_value=STAMP):
+                bulletin.acquire(rows,self.source,read=failing)
+                bulletin.acquire(rows,self.source,read=failing)
+            self.assertEqual(len(calls),expected)
+            self.assertEqual(sum("check" in x for x in rows),expected)
+            self.assertTrue(bulletin.publisher_pauses(rows,NOW))
+            self.assertFalse(bulletin.publisher_pauses(rows,NOW,feeds=True))
+            if status==403:
+                self.assertNotIn("retry_step",rows[0]["check"])
+                self.assertGreaterEqual(news.instant(rows[0]["check"]["retry"]),NOW+timedelta(days=1))
+            else:
+                self.assertEqual(rows[0]["check"]["access"],"upstream")
+            for row in rows:bulletin.metadata(row)
+
+    def test_structured_description_requires_original_canonical_title_and_time(self):
+        r=report("news-"+"a"*24,"Updated science report",published_at=STAMP)
+        spec={"science":{"url":"https://example.org/feed"}}
+        def attempt(change=None,*,robots="",canonical=None,duplicate=False):
+            item={"@type":"NewsArticle","datePublished":STAMP,"headline":r["title"],"description":self.text,
+                  "mainEntityOfPage":{"@id":r["url"]},"articleBody":"Do not use unrelated or unlicensed article text. "*10}
+            item.update(change or {})
+            page='<link rel="canonical" href="'+(canonical or r["url"])+'">'+robots
+            page+='<script type="application/ld+json">'+json.dumps({"@graph":[item]*(2 if duplicate else 1)})+'</script>'
+            row=dict(r)
+            with patch.object(bulletin.time,"sleep"):
+                bulletin.acquire([row],spec,read=lambda url,size:"User-agent: *\nAllow: /" if url.endswith("robots.txt") else page)
+            bulletin.metadata(row)
+            return row.get("_excerpt")
+        self.assertEqual(attempt(),self.text)
+        for change in [{"@type":"Comment"},{"isAccessibleForFree":False},{"datePublished":NOW.date().isoformat()},
+                       {"datePublished":(NOW-timedelta(days=1)).isoformat()},{"headline":"Another title"},
+                       {"url":"https://example.org/other"},{"mainEntityOfPage":None},{"description":""}]:
+            self.assertIsNone(attempt(change),change)
+        self.assertIsNone(attempt(canonical="https://example.org/other"))
+        self.assertIsNone(attempt(duplicate=True))
+        self.assertIsNone(attempt(robots='<meta name="robots" content="nosnippet">'))
+
     def test_unavailable_publishers_report_only_bounded_failure_classes(self):
         import io
         from contextlib import redirect_stdout

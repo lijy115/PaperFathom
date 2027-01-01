@@ -83,8 +83,59 @@ class Descriptions(HTMLParser):
         self.canonical=[]
         self.published=[]
         self.blocked=False
+        self.schemas=[]
+        self.ld=False
+
+    def handle_data(self,value):
+        if self.ld and len(value)<=65536 and len(self.schemas)<8:
+            self.schemas.append(value)
+
+    def handle_endtag(self,tag):
+        if tag=="script":
+            self.ld=False
+
+    def structured(self,row):
+        """Accept publisher descriptions only when headline, canonical and timestamp agree."""
+        from .collector import clean as normalize
+        if (self.blocked or self.canonical!=[row["url"]] or not row.get("published_at")
+                or self.published and not same_release(row,self)):
+            return ""
+        found=[]
+        for script in self.schemas:
+            try:
+                doc=json.loads(script)
+            except (ValueError,RecursionError):
+                continue
+            items=doc.get("@graph",[doc]) if isinstance(doc,dict) else doc
+            if not isinstance(items,list):
+                continue
+            for item in items:
+                if not isinstance(item,dict) or item.get("@type") not in (
+                        "NewsArticle","Article","TechArticle","BlogPosting","ReportageNewsArticle"):
+                    continue
+                target=item.get("mainEntityOfPage",item.get("url"))
+                if isinstance(target,dict):
+                    target=target.get("@id")
+                if (target!=row["url"] or item.get("url",target)!=target or
+                        item.get("isAccessibleForFree",True) not in (True,"true","True") or
+                        not isinstance(item.get("headline"),str) or
+                        normalize(item["headline"])!=normalize(row["title"]) or
+                        not isinstance(item.get("description"),str)):
+                    continue
+                stamp=item.get("datePublished")
+                if not isinstance(stamp,str) or not re.fullmatch(
+                        r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})",stamp):
+                    continue
+                try:
+                    if instant(stamp)==instant(row["published_at"]):
+                        found.append(clean(item["description"],row["title"]))
+                except ValueError:
+                    continue
+        return found[0] if len(found)==1 else ""
 
     def handle_starttag(self, tag, attrs):
+        if tag=="script":
+            self.ld=(dict(attrs).get("type") or "").strip().lower()=="application/ld+json"
         if tag=="link" and (dict(attrs).get("rel") or "").lower()=="canonical":
             self.canonical.append(dict(attrs).get("href") or "")
         if tag!="meta":
@@ -120,12 +171,12 @@ class Direct(HTTPRedirectHandler):
         return None
 
 
-def read_public(url, size):
+def read_public(url, size, *, timeout=7):
     from .collector import decode_body
     req=Request(url,headers={"User-Agent":"PaperFathom/2.6 (+https://lijy115.github.io/PaperFathom/)",
                              "Accept":"text/html,text/plain","Accept-Encoding":"identity"})
     policy=urlsplit(url).path=="/robots.txt"
-    with build_opener(Direct).open(req,timeout=7) as response:
+    with build_opener(Direct).open(req,timeout=timeout) as response:
         if (response.headers.get_content_type() not in ("text/plain","text/html","application/xhtml+xml")
                 or any(re.search(r"noai|noindex|nosnippet",tag,re.I)
                        for tag in response.headers.get_all("X-Robots-Tag",[]))):
@@ -142,16 +193,42 @@ def read_public(url, size):
         return raw.decode("utf-8-sig","strict" if policy else "replace")
 
 
+NETWORK_ERRORS=("timeout","connection","protocol","upstream")
+ACCESS_ERRORS=NETWORK_ERRORS+("byte_limit","gzip","encoding","policy","content_guard","invalid","charset")
+RETRY_HOURS=(1,4,12,24)
+
+
+def article_retry(proof,prior,issue,checked):
+    """Keep a coarse diagnosis; never expose publisher text, cookies or exception messages."""
+    if issue:
+        proof["access"]=issue
+    if issue in NETWORK_ERRORS:
+        step=min(len(RETRY_HOURS),prior.get("retry_step",0)+1)
+        proof["retry_step"]=step
+        return checked+timedelta(hours=RETRY_HOURS[step-1])
+    return checked+timedelta(hours=24)
+
+
+def article_metadata(read,row,history,deadline):
+    """Give previously interrupted archival reads one longer socket timeout within the pass."""
+    old=row.get("check",{})
+    if (history and read is read_public and old.get("result")=="unavailable"
+            and old.get("access","timeout") in NETWORK_ERRORS and deadline-time.monotonic()>15):
+        return read(row["url"],262144,timeout=15)
+    return read(row["url"],262144)
+
+
 def publisher_delay(exc):
     from .collector import retry_seconds
     wait=retry_seconds((exc.headers or {}).get("Retry-After","").strip())
     return max(wait,3600 if exc.code==429 else 900 if exc.code==503 else 0)
 
 
-def publisher_pauses(rows,now):
-    """Only a server hold spans the origin. Per-article failures stay local."""
+def publisher_pauses(rows,now,*,feeds=False):
+    """A server hold spans the origin. Local article delays leave permitted feeds available."""
+    fields=("origin_retry",) if feeds else ("origin_retry","article_retry")
     return {urlsplit(row["url"]).hostname for row in rows
-            if row.get("check",{}).get("origin_retry") and instant(row["check"]["origin_retry"])>now}
+            if any(row.get("check",{}).get(key) and instant(row["check"][key])>now for key in fields)}
 
 
 def linked_publisher(spec,url):
@@ -533,6 +610,8 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
         url=urlsplit(r["url"])
         if url.scheme!="https" or url.netloc!=url.hostname or not permitted(url.hostname,spec,r["url"]):
             r["check"]=dict(receipt,at=stamp,result="unlisted_origin")
+            r["check"].pop("access",None)
+            r["check"].pop("retry_step",None)
             continue
         if url.hostname not in paused:
             queue[url.hostname].append(r)
@@ -542,6 +621,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
         rules,blocked=robot_rules(host,read)
         delay=getattr(rules,"publisher_delay",0) if blocked else 0
         issues=Counter()
+        consecutive=0
         if blocked=="robots_unavailable":
             issues["policy",getattr(rules,"failure","invalid")]+=1
         pause=max([.65,rules.crawl_delay("PaperFathom") or 0]+[
@@ -550,6 +630,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             if time.monotonic()+pause>deadline:
                 break
             result=blocked
+            issue=getattr(rules,"failure","") if result=="robots_unavailable" else ""
             if not result and not rules.can_fetch("PaperFathom",row["url"]):
                 result="robots"
             if not result:
@@ -557,7 +638,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 try:
                     source=(row.get("sources") or [row.get("source")])[0]
                     doc=FiscalRelease() if source=="ustreasury" else Descriptions()
-                    html=read(row["url"],262144)
+                    html=article_metadata(read,row,history,deadline)
                     doc.feed(html)
                     if source=="ustreasury" and not doc.matches(row):
                         doc.blocked=True
@@ -577,6 +658,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                             text=article
                         elif urlsplit(row["url"]).hostname in ("www.ecb.europa.eu","www.stats.gov.cn"):
                             text=""
+                        elif (not text and not publication and not sources[source].get("adapter")
+                              and not sources[source].get("release") and not sources[source].get("market")):
+                            text=doc.structured(row)
                     if text:
                         row.update(_excerpt=text,_via="metadata")
                     result="material" if text else "no_description"
@@ -585,20 +669,27 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                     delay=publisher_delay(exc)
                     exc.close()
                 except (OSError,ValueError,AssertionError,ai.HTTPException) as exc:
-                    issues["article",publisher_issue(exc)]+=1
+                    issue=publisher_issue(exc)
+                    issues["article",issue]+=1
                     result="unavailable"
+            if re.fullmatch("(?:robots_)?http_(?:408|500|502|503|504)",result or ""):
+                issue="upstream"
+            consecutive=consecutive+1 if issue in NETWORK_ERRORS and not blocked else 0
+            denied=result in ("http_401","http_403","robots_http_401","robots_http_403")
             if result=="material":
                 continue
             prior=row.get("check",{})
             proof=row["check"]=dict(at=stamp,result=result,**{k:prior[k] for k in
                 ("digest","via","review","declined_focus","rejections","decline","previous","alternates","recovered","first_live") if k in prior})
-            retry=checked+timedelta(hours=24)
+            retry=article_retry(proof,prior,issue,checked)
             if delay:
                 until=instant(ai.now())+timedelta(seconds=delay)
                 retry=max(retry,until)
                 proof["origin_retry"]=until.isoformat()
             proof["retry"]=retry.isoformat()
-            if delay or result in ("http_401","http_403"):
+            if denied or consecutive>=3:
+                proof["article_retry"]=(instant(ai.now())+timedelta(seconds=86400 if denied else 1800)).isoformat()
+            if delay or "article_retry" in proof:
                 # Peers have not been fetched. Do not write fabricated HTTP results for them.
                 break
         return issues
@@ -648,8 +739,9 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
                 r.pop("_via",None)
                 continue
             receipt=r["check"]=dict(at=stamp,result="material",via=r["_via"],digest=key,review=revision)
-            if proof.get("origin_retry") and instant(proof["origin_retry"])>checked:
-                receipt["origin_retry"]=proof["origin_retry"]
+            for field in ("origin_retry","article_retry"):
+                if proof.get(field) and instant(proof[field])>checked:
+                    receipt[field]=proof[field]
             for field in ("recovered","first_live"):
                 if field in proof:
                     receipt[field]=proof[field]
@@ -983,10 +1075,20 @@ def metadata(row):
         or any(not isinstance(t,str) or len(t)>1100 for t in row["fine_tags"]))):
         raise ValueError("news section")
     proof=row.get("check",{})
-    if "origin_retry" in proof:
-        stamp=proof["origin_retry"]
+    for key in ("origin_retry","article_retry","retry"):
+        if key not in proof:
+            continue
+        stamp=proof[key]
         if not isinstance(stamp,str) or not datetime.fromisoformat(stamp.replace("Z","+00:00")).tzinfo:
             raise ValueError("publisher retry")
+    if ("access" in proof and (proof["access"] not in ACCESS_ERRORS or
+            proof.get("result") not in ("robots_unavailable","unavailable") and
+            not re.fullmatch("(?:robots_)?http_(?:408|500|502|503|504)",proof.get("result","")))):
+        raise ValueError("publisher access")
+    if ("retry_step" in proof or proof.get("access") in NETWORK_ERRORS) and (
+            proof.get("access") not in NETWORK_ERRORS or type(proof.get("retry_step")) is not int
+            or not 1<=proof["retry_step"]<=len(RETRY_HOURS) or not proof.get("retry")):
+        raise ValueError("publisher retry step")
     older=proof.get("alternates",[])
     if not isinstance(older,list) or len(older)>3 or "alternates" in proof and not (older and "previous" in proof):
         raise ValueError("review history")
@@ -1004,7 +1106,7 @@ def metadata(row):
         or "decline" in proof and not proof.get("rejections")
         or type(proof.get("rejections",0))!=int or proof.get("rejections",0) not in range(3)
         or "declined_focus" in proof and not re.fullmatch("[a-f0-9]{64}",proof["declined_focus"])
-        or set(proof)-{"at","retry","origin_retry","digest","result","via","rejections","decline","declined_focus","review","previous","alternates","recovered","first_live"} or proof and
+        or set(proof)-{"at","retry","origin_retry","article_retry","access","retry_step","digest","result","via","rejections","decline","declined_focus","review","previous","alternates","recovered","first_live"} or proof and
         (not re.fullmatch(r"(?:material|robots|robots_http_\d{3}|robots_unavailable|no_description|unlisted_origin|unavailable|http_\d{3})",proof["result"])
          or "digest" in proof and not re.fullmatch("[a-f0-9]{64}",proof["digest"]))):
         raise ValueError("news evidence")
@@ -1462,7 +1564,7 @@ def overdue_briefs(rows, sources, stamp, limit=36):
         # Otherwise allow time for changed descriptions, even for exhausted jobs.
         fresh=proof.get("review")==VERSION and proof.get("result")=="material"
         failed=(proof.get("rejections",0)>=2 or proof.get("decline")=="omitted")
-        cooldown=timedelta(hours=1 if fresh else 24 if failed else 6)
+        cooldown=timedelta(hours=1 if fresh or proof.get("retry_step") else 24 if failed else 6)
         if proof.get("at") and now-instant(proof["at"])<cooldown:
             continue
         grouped[source].append(((not fresh,proof.get("result")!="material",

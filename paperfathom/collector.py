@@ -502,7 +502,7 @@ def prepare_feeds(policy, db, now, light=False):
         from .bulletin import publisher_pauses
         if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='entries'").fetchone():
             payloads=db.execute("SELECT payload FROM entries WHERE kind='news' AND instr(payload,'origin_retry')")
-            paused=publisher_pauses((json.loads(value) for value, in payloads),now)
+            paused=publisher_pauses((json.loads(value) for value, in payloads),now,feeds=True)
         for payload, in db.execute("SELECT health FROM runs ORDER BY stamp DESC,rowid DESC"):
             for name, state in json.loads(payload).items():
                 if name in wanted:
