@@ -13,6 +13,7 @@ from urllib.robotparser import RobotFileParser
 
 from . import ai, markets
 from .pipeline import inspect_text
+from .news import instant
 
 DESKS = ("人工智能","计算机视觉","世界模型","机器人与具身智能","芯片与算力","工业科技",
          "医学科技","遥感与航天","开源与开发","科研前沿","企业动态","政策与产业","财经市场")
@@ -188,7 +189,7 @@ def statistical_release(row,html):
         return ""
     try:
         dated=datetime.strptime(fields.get("PubDate") or "","%Y/%m/%d %H:%M").replace(tzinfo=CN)
-        if dated!=datetime.fromisoformat(row.get("published_at") or ""):
+        if dated!=instant(row.get("published_at") or ""):
             return ""
     except ValueError:
         return ""
@@ -344,6 +345,7 @@ def _recheck_terms(row,revision,prior):
 def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False, allowed=None):
     """Review every candidate, rotate bounded, per-origin retries and retain only evidence receipts."""
     stamp=ai.now()
+    checked=instant(stamp)
     deadline=time.monotonic()+seconds
     queue=defaultdict(list)
     for r in rows:
@@ -374,7 +376,7 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
         if allowed is not None and (r.get("sources") or [r.get("source")])[0] not in allowed:
             continue
         receipt=r.get("check",{})
-        if receipt.get("retry","")>stamp and not (
+        if receipt.get("retry") and instant(receipt["retry"])>checked and not (
                 history and receipt.get("result")=="robots" and "fedwire" in r.get("sources",[])
                 and not receipt.get("review")):
             continue
@@ -426,10 +428,13 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
             row["check"]=dict(at=stamp,result=result,**{k:prior[k] for k in
                 ("digest","via","review","declined_focus","rejections","previous","alternates","recovered","first_live","decline") if k in prior})
             if result!="material":
-                row["check"]["retry"]=(datetime.fromisoformat(stamp)+timedelta(hours=24)).isoformat()
+                row["check"]["retry"]=(checked+timedelta(hours=24)).isoformat()
 
-    priority=sorted((r for group in queue.values() for r in group),
-                    key=lambda x:(x.get("check",{}).get("at",""),-datetime.fromisoformat(x["published_at"]).timestamp()))
+    def priority_key(row):
+        last=row.get("check",{}).get("at")
+        return instant(last).timestamp() if last else float("-inf"),-instant(row["published_at"]).timestamp()
+
+    priority=sorted((r for group in queue.values() for r in group),key=priority_key)
     tasks=defaultdict(list)
     for r in priority[:limit]:
         tasks[urlsplit(r["url"]).hostname].append(r)
@@ -893,7 +898,6 @@ def promote(rows):
 
 def unreviewed_live(row, at):
     """A metadata-only poll has a provisional E0 until its first live editorial pass."""
-    from .news import instant
     if (row.get("news_level")!="E0" or row.get("ingestion_mode") not in ("live","incremental")
             or any(row.get(k) for k in ("backfill","story","summary_from","event_notice"))
             or not at or not row.get("first_seen_at") or not row.get("published_at")):
@@ -941,17 +945,17 @@ def _archived_bulletins(feed, targets, today, *, read=None):
                 or not row.get("published_at") or row.get("check",{}).get("via")=="feed"
                 and row["check"].get("decline")=="omitted"):
             continue
-        instant=datetime.fromisoformat(row["published_at"]).astimezone(CN)
+        released=instant(row["published_at"]).astimezone(CN)
         # An interrupted import can reach the editor a few days after the
         # original 30-day query. Allow a short retry only for known archive IDs.
-        age=(today-instant.date()).days
+        age=(today-released.date()).days
         seen=row.get("first_seen_at")
         delayed=(30<=age<=36 and seen and row.get("ingestion_mode")=="backfill"
-                 and 0<=(today-datetime.fromisoformat(seen).astimezone(CN).date()).days<7)
+                 and 0<=(today-instant(seen).astimezone(CN).date()).days<7)
         if ((0<age<=29 or delayed)
                 and re.fullmatch(r"https://www\.info\.gov\.hk/gia/general/\d{6}/\d{2}/P\d+\.htm",link)
-                and instant.strftime("/%Y%m/%d/") in link):
-            pending[link]=instant
+                and released.strftime("/%Y%m/%d/") in link):
+            pending[link]=released
     if not pending:
         return
     base="https://app.data.gov.hk/v1/historical-archive/"
@@ -1027,7 +1031,7 @@ def _archived_bulletins(feed, targets, today, *, read=None):
                 if link not in pending or not entry.get("published_at"):
                     continue
                 row=targets[link]
-                if (entry["title"]==row["title"] and datetime.fromisoformat(entry["published_at"])==pending[link]
+                if (entry["title"]==row["title"] and instant(entry["published_at"])==pending[link]
                         and clean(entry.get("abstract"),row["title"])):
                     row["abstract"]=entry["abstract"][:800]
                     del pending[link]
@@ -1064,10 +1068,10 @@ def backread(rows, feeds):
                     if spec.get("adapter") in ("treasury","statistics") and entry["title"]!=match["title"]:
                         continue
                     if spec.get("adapter")=="treasury" and (
-                            datetime.fromisoformat(entry["published_at"])!=datetime.fromisoformat(match["published_at"])):
+                            instant(entry["published_at"])!=instant(match["published_at"])):
                         continue
                     if spec.get("release") and (entry["title"]!=match["title"] or not entry.get("published_at")
-                            or datetime.fromisoformat(entry["published_at"])!=datetime.fromisoformat(match["published_at"])):
+                            or instant(entry["published_at"])!=instant(match["published_at"])):
                         continue
                     if entry.get("references") and (match.get("backfill") or not match.get("_restored")):
                         match["references"]=entry["references"]
@@ -1229,7 +1233,6 @@ def budget(jobs, entries, day, limit):
 
 def overdue_briefs(rows, sources, stamp, limit=36):
     """Choose old E0 reports for a scheduled, evidence-only recheck by origin."""
-    from .news import instant
     now=instant(stamp)
     grouped=defaultdict(list)
     for row in rows:

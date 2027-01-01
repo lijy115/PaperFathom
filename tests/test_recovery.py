@@ -765,6 +765,25 @@ class Wire(unittest.TestCase):
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/other/"))
         self.assertFalse(bulletin.permitted("science.nasa.gov",spec,"https://science.nasa.gov/earth/../other/"))
 
+    def test_publisher_receipts_compare_instants_across_offsets(self):
+        rows=[]
+        for suffix,at,retry in [
+                ("a","2026-12-31T23:30:00Z","2027-01-01T01:00:00Z"),
+                ("b","2027-01-01T07:00:00+08:00","2027-01-01T00:00:00Z"),
+                ("c","2026-12-31T23:10:00Z","2026-12-31T23:59:00Z")]:
+            rows.append(report("news-"+suffix*24,"Research update",url="https://example.org/"+suffix,
+                               check={"at":at,"retry":retry,"result":"unavailable"}))
+        seen=[]
+        def fetch(url,size):
+            seen.append(url)
+            return "User-agent: *\nAllow: /" if url.endswith("robots.txt") else ""
+        with patch.object(bulletin.time,"sleep"),patch.object(ai,"now",return_value="2027-01-01T08:00:00+08:00"):
+            bulletin.acquire(rows,{"science":{"url":"https://example.org/feed"}},limit=1,read=fetch)
+        self.assertEqual(seen,["https://example.org/robots.txt","https://example.org/b"])
+        self.assertEqual(rows[0]["check"]["retry"],"2027-01-01T01:00:00Z")
+        self.assertEqual(rows[1]["check"]["retry"],"2027-01-02T08:00:00+08:00")
+        self.assertEqual(rows[2]["check"]["result"],"unavailable")
+
     def test_publisher_crosslinks_require_the_exact_feed_host_and_path(self):
         nasa={"url":"https://www.nasa.gov/earth/feed/"}
         phys={"url":"https://phys.org/rss-feed/technology-news/"}
