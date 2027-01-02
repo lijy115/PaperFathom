@@ -947,6 +947,36 @@ class Retrieval(unittest.TestCase):
 
 
 class Wire(unittest.TestCase):
+    def test_paused_metadata_source_remains_archived_without_new_acquisition(self):
+        rules=load_rules()
+        feeds=rules["sources"]
+        feeds["sources"].update(feeds["daily_feeds"])
+        feeds["sources"].update(feeds["extensions"])
+        spec=feeds["sources"]["bbc"]
+        self.assertFalse(spec["enabled"])
+        self.assertEqual(spec["hold"],"metadata_permission")
+        r=dict(self.row,sources=["bbc"],url="https://example.org/item")
+        r.pop("abstract",None)
+        prior=copy.deepcopy(r)
+        with patch.object(collector.Client,"get")as fetch,patch.object(bulletin,"read_public")as read:
+            bulletin.backread([r],feeds)
+            bulletin.acquire([r],feeds["sources"],history=True,read=read)
+        fetch.assert_not_called()
+        read.assert_not_called()
+        self.assertEqual(r,prior)
+        self.assertEqual(bulletin.editorial_rows([r,self.row],feeds["sources"]),[self.row])
+        status=dict(gaps=0,health={"bbc":dict(last_success=STAMP,enabled=True,failures=1)})
+        recovery.coverage(status,[r],rules,3)
+        item=status["health"]["bbc"]
+        self.assertFalse(item["enabled"])
+        self.assertEqual((item["last_success"],item["hold"]),(STAMP,"metadata_permission"))
+        self.assertEqual(status["coverage"]["failed_news"],0)
+        item.update(statuses={"ok":1},checked_at=STAMP)
+        observed=health.freshness(status["health"],[],{},feeds["sources"],STAMP)
+        self.assertEqual(observed["bbc"]["state"],"paused")
+        collector.prepare_feeds(feeds,None,NOW)
+        self.assertNotIn("bbc",feeds["sources"])
+
     def setUp(self):
         rules=load_rules()
         self.policy=dict(rules["scoring"]["event_attention"],sources={},window_hours=24)

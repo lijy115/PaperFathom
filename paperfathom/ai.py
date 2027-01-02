@@ -780,6 +780,7 @@ def run(stage,task,root=ROOT,credential=None):
                 r.setdefault("ai_state","ready")
             write_rows(db,rows)
             return
+        candidates=rows
         # Bind freshly collected reports before reservation and replay the same selection at settlement.
         if task in ("daily","new","news"):
             from .classifier import load_rules
@@ -787,9 +788,13 @@ def run(stage,task,root=ROOT,credential=None):
             rules=load_rules(root)
             stamp=db.execute("SELECT MAX(stamp) FROM runs").fetchone()[0]
             bulletins=[dict(x) for x in rows if x["kind"]=="news" and x.get("published_at")]
+            feeds=rules["sources"]
+            policy=dict(rules["scoring"]["event_attention"],sources={**feeds["sources"],**feeds["daily_feeds"],**feeds["extensions"]})
+            if task=="news":
+                from .bulletin import editorial_rows
+                candidates=editorial_rows(rows,policy["sources"])
+                bulletins=editorial_rows(bulletins,policy["sources"])
             if stamp and bulletins:
-                feeds=rules["sources"]
-                policy=dict(rules["scoring"]["event_attention"],sources={**feeds["sources"],**feeds["daily_feeds"],**feeds["extensions"]})
                 index={x["id"]:x for x in group(bulletins,stamp,policy)}
                 for row in rows:
                     if row["id"] in index:
@@ -808,7 +813,7 @@ def run(stage,task,root=ROOT,credential=None):
                 entries = []
             else:
                 raise ValueError("missing ledger")
-            jobs = select(rows,entries,task,day)
+            jobs = select(candidates,entries,task,day)
             write_rows(db,rows)
             if not jobs:
                 return False
@@ -823,7 +828,7 @@ def run(stage,task,root=ROOT,credential=None):
             raise ValueError("stage")
         entries = json.loads(path.read_bytes())["totals"]
         bucket = entries[-1]
-        jobs = select(rows,entries[:-1],task,day)
+        jobs = select(candidates,entries[:-1],task,day)
         key = credential or os.environ.pop("OPENAI_API_KEY","")
         if key:
             controlled(jobs,bucket,key)

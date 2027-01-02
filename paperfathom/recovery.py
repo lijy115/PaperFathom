@@ -154,10 +154,15 @@ def coverage(meta, reports, rules, missing):
     health=meta["health"]
     feeds={k:h for k,h in health.items() if specs["sources"].get(k,{}).get("kind")=="news"}
     for k,h in feeds.items():
+        spec=specs["sources"][k]
+        h["enabled"]=spec.get("enabled",True)
+        h.pop("hold",None)
+        if not h["enabled"] and spec.get("hold"):
+            h["hold"]=spec["hold"]
         rows=[r for r in reports if k in r.get("sources",[])]
         h.update(readable=len({r["event"] for r in rows if r.get("eligible")}),
                  pending_briefs=sum(r.get("news_level")=="E0" for r in rows))
-    bad=[k for k,h in feeds.items() if h.get("errors") or h.get("failures")]
+    bad=[k for k,h in feeds.items() if h["enabled"] and (h.get("errors") or h.get("failures"))]
     no_sample=[k for k,v in specs["sources"].items() if v["kind"]=="news" and v.get("enabled",True)
                and (k not in feeds or not feeds[k].get("last_success"))]
     queue=health.get("crossref",{}).get("queue",[])

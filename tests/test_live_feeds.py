@@ -44,9 +44,14 @@ class LiveFeeds(unittest.TestCase):
         self.assertGreaterEqual(len({s["org"] for s in specs.values()}), 60)
         self.assertEqual(specs["ars"]["org"], specs["wired"]["org"])
         self.assertEqual(specs["deepmind"]["org"], specs["google"]["org"])
+        self.assertEqual({k for k,v in specs.items() if not v["enabled"]},{"bbc"})
         for spec in specs.values():
-            for key in ("org", "homepage", "source_type", "category", "language", "priority", "enabled"):
+            for key in ("org", "homepage", "source_type", "category", "language", "priority"):
                 self.assertTrue(spec[key])
+            self.assertIsInstance(spec["enabled"],bool)
+            if not spec["enabled"]:
+                self.assertEqual(spec["hold"],"metadata_permission")
+                self.assertTrue(spec["terms"].startswith("https://"))
 
     def test_rss_evidence_and_link_cleaning(self):
         rows, audit = scan(RSS)

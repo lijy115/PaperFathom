@@ -2842,7 +2842,7 @@ function aux(){
  return head(t('致谢与数据说明','Credits & coverage'),db.version)+taskHealth()+scope+'<section class="detail"><h2>'+t('来源运行状态','Source health')+'</h2><p>'+t('题录日期范围 ','Record dates ')+esc(papers.filter(x=>x.date).at(-1)?.date)+' — '+esc(papers[0]?.date)+'</p><p>'+stamp(db.meta.stamp)+' UTC+8 · '+db.meta.gaps+t(' 个核心检索待补查窗口',' pending core windows')+'</p>'+details+Object.keys(db.sources).map(k=>[k,db.meta.health[k]||{kept:0,returned:0,statuses:{pending:1}}]).map(([k,v])=>{
  const states={normal:'正常',unchanged:'正常 · 无新增',empty:'零结果',partial:'部分完成',delayed:'延迟补查',unavailable:'暂不可用',throttled:'限流',parse:'解析异常',configuration:'配置异常',prolonged:'持续失败',review:'待复核'}
  const f=db.meta.freshness?.[k],status=f?.state||v.state
- const state=t(({...states,stale:'内容较旧',incomplete:'覆盖不完整',check_query:'持续空结果',unknown:'状态待核实'})[status]||status||'—',status||'—')
+ const state=v.hold==='metadata_permission'?t('授权待核 · 采集已暂停','Paused pending metadata permission'):t(({...states,stale:'内容较旧',incomplete:'覆盖不完整',check_query:'持续空结果',unknown:'状态待核实'})[status]||status||'—',status||'—')
  return '<p><b>'+esc(db.sources[k])+'</b>　'+esc(state)+' · '+stamp(v.checked_at)+' · '+v.kept+' / '+v.returned+
  (v.directory_revision?'<br>'+t('已核对 / 候选 / 目录 ','Matched / candidates / directory ')+v.matched_entries+' / '+v.candidate_entries+' / '+v.directory_entries+t(' · 正式收录 ',' · Indexed ')+esc(v.indexed_entries??0)+t(' · 待处理 ',' · Remaining ')+v.remaining_entries:'')+
  (f?'<br>'+t('源端最新 ','Feed ')+esc(f.content||'—')+t(' · 入选最新 ',' · Selected ')+esc(f.selected||'—')+t(' · 24 小时 / 7 日新增 ',' · Added 24h / 7d ')+f.day+' / '+f.week:'')+

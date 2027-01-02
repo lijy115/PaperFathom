@@ -568,6 +568,12 @@ def _recheck_terms(row,revision,prior):
     return revision
 
 
+def editorial_rows(rows, sources):
+    """Keep paused publishers in the archive, outside new model requests and retrieval."""
+    return [r for r in rows if all(sources.get(k,{}).get("enabled",True)
+                                   for k in (r.get("sources") or [r.get("source")]))]
+
+
 def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=False, allowed=None, paused=None):
     """Review every candidate, rotate bounded, per-origin retries and retain only evidence receipts."""
     stamp=ai.now()
@@ -577,9 +583,11 @@ def acquire(rows, sources, limit=100, seconds=180, read=read_public, *, history=
     queue=defaultdict(list)
     for r in rows:
         spec=sources.get((r.get("sources") or [r.get("source")])[0],{})
-        classify(r,spec)
         r.pop("_excerpt",None)
         r.pop("_via",None)
+        if not spec.get("enabled",True):
+            continue
+        classify(r,spec)
         value=clean(r.get("abstract"),r["title"])
         if usable_story(r):
             if not value or not depth_candidate(r) or (r.get("chains",0)<2 and len(value)<240):
@@ -1355,7 +1363,7 @@ def backread(rows, feeds):
     for r in rows:
         if not clean(r.get("abstract"),r["title"]):
             for name in r["sources"]:
-                if name in feeds["sources"]:
+                if name in feeds["sources"] and feeds["sources"][name].get("enabled",True):
                     groups[name][r["url"].rstrip("/")]=r
     def fill(source):
         try:
@@ -1666,6 +1674,7 @@ def run(stage,history,root=ai.ROOT,*,briefs_only=False,catchup=False):
         rows=[json.loads(v) for v, in db.execute("select payload from entries where kind='news' order by id")]
         stamp=db.execute("select max(stamp) from runs").fetchone()[0]
         merge_cache(rows,cache)
+        rows=editorial_rows(rows,sources)
         if stage=="evidence":
             if os.environ.get("PF_FEED_DIGEST"):
                 if not history or catchup:

@@ -303,7 +303,9 @@ def freshness(health, rows, pulse, specs, now):
         seen=[datetime.fromisoformat(r["first_seen_at"].replace("Z","+00:00")) for r in pool if r.get("first_seen_at")]
         age=(reference.date()-datetime.fromisoformat(newest).date()).days if newest else None
         state=h.get("state","unknown")
-        if h.get("errors",{}).get("throttled"):
+        if news and not specs[name].get("enabled",True):
+            state="paused"
+        elif h.get("errors",{}).get("throttled"):
             state="throttled"
         elif state in ("normal","unchanged","empty","unknown"):
             if h.get("gaps"):state="incomplete"
@@ -340,7 +342,7 @@ def tasks(health, old, rows, pulse, issues, specs):
             record["workflow_run_id"]=None
         result[key] = record
     for key,kind in (("papers","paper"),("news","news")):
-        group = {k:h for k,h in health.items() if specs.get(k,{}).get("kind")==kind and
+        group = {k:h for k,h in health.items() if specs.get(k,{}).get("kind")==kind and specs[k].get("enabled",True) and
                  (kind=="news" or k in CORE) and h.get("ingestion_mode") not in ("recovery","backfill")}
         if not group:
             continue
