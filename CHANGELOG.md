@@ -1,12 +1,67 @@
 # Version History
 
-## V2.6.0 · 2026-12-30
+## V2.6.0 · 2027-01-02
 
+- Preserve decimal comparisons and detection thresholds in eligible proceedings abstracts. Keep unrelated addresses, markup and mismatched author lists out of the reading queue.
+- Let the main sweep read up to five Crossref pages per research query, two PubMed pages and three Hugging Face pages per day before saving unfinished ranges. Increase the preprint continuation allowance to 24 pages per server.
+- Resume recent Crossref topic windows in 650-row pages and share spare scan capacity only when no other lane is due. Retain the global per-source cap, pacing, terminal proof and date scope.
+- Redact publisher links split between the scheme and host after checking the original licensed abstract. Validate the same numeric evidence in both processing steps.
+- Check every configured topic in Europe PMC during primary scans and recovery. Continue the arXiv vision category from the oldest missed day, revisiting provisional listings after one, four and seven days. Include an extra week in rotating arXiv topic checks during the primary run.
+- Connect single-day page receipts across runs only when the query, offset and result count agree. Reject overlapping arXiv identifiers even when version suffixes differ.
+- Pause intake and editing for publishers that require additional metadata permission. Retain earlier histories and report the pause separately from transport failures.
+- Defer rejected future Daily Papers dates until both UTC rollover and the retry deadline. Keep earlier dates available and resume paged listings without repeating them in a concurrent delta.
+- Support up to four consecutive recovery pages for PubMed and Hugging Face. Reject overlapping pages and reopen the date boundary if an indexed result set shifts.
+- Reserve licensed reading capacity for admitted publications and keep general metadata checks independent of the review queue.
+- Pace repository release feeds across independent clients. Share explicit GitHub quota pauses across runs, keep unconfirmed 403 responses separate and report HTTP 444 as an upstream response.
+- Verify conference-specific PMLR agreements, publication details and attribution for authorized abstract readings across ten volumes, including CoRL 2026 in volume 324.
+- Separate publisher connection faults and missing descriptions. Back off interrupted reads in stages, retain existing review limits and check structured article metadata against the original headline, date and link.
+- Load My Library by tab. Skip all paper search files for tracked events and resolve only the required pages for saved papers, resources, topics and mixed reading queues. Refresh the selection after history navigation or import.
+- Serialize restored articles and digests in UTF-8. Check escaped database fields after decoding, including keys, credentials and network paths. This preserves scientific notation next to Chinese punctuation.
+- Keep the full audit trail in the catalog and recovery archive. Standalone readers embed only the review fields they display and omit empty navigation classes.
+- Classify publisher policy and article failures separately. Enforce repeated robots headers before reading a body.
+- Check incomplete Treasury descriptions against the same official release during historical reviews. Keep prior rejections when better evidence becomes available. Require an independent check of signed Treasury flows and the reporting month before admitting an editorial proposal.
+- Apply bilingual news corrections only when the source, both previous summaries and the material fingerprint still match. Preserve earlier readings. Correct a reference to dealer software to distinguish development from deployment.
+- Update only changed SQLite payloads when settling a reading batch. Preserve deleted fields as deletions and verify unchanged archives on replay.
+- Remove duplicated bibliographic fields from monthly detail shards. Resolve large paper lists, digest selections and keyboard navigation against their matching index entries. Verify complete reconstruction in both interface languages.
+- Revisit arXiv identifiers outside the submission window. Keep unresolved identifiers across runs and record first observations separately from confirmed revisions. Share source cooldowns with the main collection pass.
+- Require an explicit matching edition for DataCite material on versioned arXiv records. Retry a failed batch search with serial exact identifiers after the provider cooldown. Resume interrupted checks by stable identity and reserve up to four daily slots for newly licensed revisions under review.
+- Preserve the outcome of an editorial review when a later source check fails or returns no description. An unchanged excerpt skipped by the model stays out of the paid queue.
+- Retry live deployment verification with a fresh cache key and log the failing resource group and exception type. A persistent mismatch still blocks successful verification.
+- Keep digest revisions in checksummed 48 MiB volumes. Preserve the latest digest address and validate complete chronological recovery before restoring SQLite.
 - Resume Crossref searches with date intervals, transient cursors and distinct-DOI checks. Persist retry reasons, parent intervals and completion evidence.
-- Track preprint pagination separately and reconcile official conference directories by revision and identity, including EMNLP 2026.
-- Add official economic and financial releases from China, Hong Kong, the euro area and Canada. Recheck ungraded reports with versioned evidence and bounded retries.
+- Track preprint pagination separately and reconcile official conference directories by revision and identity, including the ICLR 2025 and 2026 programs, EMNLP 2026, NeurIPS 2025, IJCAI 2026 and additional PMLR volumes.
+- Add official economic and financial releases from China, Hong Kong, the U.S. Treasury, the ECB, Eurostat, the UK and Canada. Recheck ungraded reports with versioned evidence and bounded retries. Carry publisher rate limits across runs and reject incomplete access policies.
+- Verify revenue and net profit even when a report is filed under technology. Retain qualifications on projected financial amounts and distinguish explicitly labelled business revenue from personal income.
+- Verify CVPR 2025, ICCV 2025 and WACV 2026 main-program receipts against the organizer’s table, IEEE edition, full title and ordered byline. Ignore stale evidence after identity changes.
+- Recheck eligible licensed material for targeted paper reviews without moving the normal sampling cursor. Accept UTC expiry stamps consistently across supported Python versions.
+- Recover eligible archival briefs from previously permitted feed samples. Limit each manual review to one revision, short-lived private evidence and the existing metered checks. Exclude this input from scheduled jobs.
 - Resolve live groups and scoring evidence before attaching historical material. Keep Live Feed's first five stories tied to the same ranking.
 - Persist actual poll receipts separately from site changes. Reconcile overdue work on the next runner and report different types of gaps separately.
+- Restore matching press releases from daily Hong Kong government RSS snapshots. Allow one week to finish interrupted imports, only for identified releases up to 36 days old. Preserve earlier unsuccessful review fingerprints across changes in source material.
+- Split busy months at complete JSON Lines records. Verify intermediate reading batches without rebuilding the site for each settlement. Keep large daily audit lists out of the initial overview.
+- Revisit overdue evidence during full scheduled polls with separate live and historical inputs. Extend timeouts for preprint pages while retaining DOI lookup limits.
+- Check monetary scales across news sections. Correct the English rendering of third-quarter fabless IC revenue against the primary release.
+- Reconcile coverage of the Robbyant Series A and the Moore Threads MTT S6000 announcement across languages. Preserve earlier event links.
+- Check AAAI serial registrations against the technical-track issues for each edition. Reconcile the 2025 and 2026 MICCAI directories with the registered book chapters.
+- Validate translated Eurostat reference months and quarters along with currency, scale and direction. Require the original evidence and all review checks before admitting a proposed historical brief.
+- Verify the publisher, track, edition, DOI, title and author order in the ACL Anthology XML before using an abstract. Use PMC front matter to confirm reuse permissions and keep an earlier license receipt when an independent provider times out. Require a fresh positive check before using new text. After an interrupted article check, resume with the next study of the same priority.
+- Keep publication identity separate from abstract evidence. An accepted paper can have a verified venue while its abstract remains unavailable.
+- Rebuild on Beijing day changes and when an earlier independent report leaves the scoring window. Keep failed polling attempts distinct from unchanged responses.
+- Revisit declined statistical feed excerpts using independently verified, signed releases from the National Bureau of Statistics. Exclude flattened tables.
+- Match paired inline formatting in bibliographic titles without discarding exponents. Bind abstract reuse permission to the matching material response.
+- Separate statistical releases, government tenders and other recurring headlines by document or subject. Preserve prior event links.
+- Distinguish after-hours trading, percentage changes, percentage points and basis points in both languages. Check proposed corrections against the exact original evidence before publishing a brief.
+- Populate long institution lists when More filters opens in cached or translated views. Keep the full default selection in the standalone HTML.
+- Compare timestamps from different UTC offsets by instant, including ISO 8601 timestamps ending in Z on Python 3.10. Apply the same rule to report ordering, retry times and archived release matching.
+- Extend the date audit for specialist imaging, remote sensing and interdisciplinary journals. Reuse completed intervals and keep per-window receipts separate from admission decisions.
+- Accept feed-linked metadata only on verified NASA Science visualization, Science X and GitHub Blog paths. Match the canonical link and exact publication time for the GitHub Blog migration and for NASA research descriptions. Check the page title and the publisher's robots directives before considering a brief.
+- Bound the Windows read-back of staged output to four workers in small batches. Preserve the full privacy scan and deterministic failure order.
+- Match the registered CVML, CVIC, DLCV and MMAsia volumes independently of ICCV and ACM Multimedia. Drop stale proceedings links and unverified track labels when a prefix collision is corrected.
+- Validate the BMVC 2026 supplement against the official directory and individual records. Keep abstract fingerprints separate from permission to quote or translate text.
+- Parse the numbered BMVC 2025 proceedings, verify complete author rows and retain only metadata and permitted evidence fingerprints. Recognize the 2025 ACM Web Conference publication title.
+- Reconcile negative reviews by prompt and material fingerprint on recovery. Report screened, declined and outstanding briefs separately.
+- Speed up full publication checks by indexing possible match positions before checking the original text, including values that cross block boundaries.
+- Prioritize admitted papers in the licensed reading queue. Persist per-host request counts and retry times across runners, respect shared cooldowns and preserve higher evidence grades.
 - Preserve superseded readings and add fixed-clock ranking, retrieval, source policy, recovery and workflow tests.
 
 ## V2.5.1 · 2026-12-30

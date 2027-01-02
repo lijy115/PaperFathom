@@ -1,6 +1,44 @@
 # PaperFathom development plan
 
-> **V2.6.0 · 2026-12-30**  Measure collection by source, query, interval and directory revision. Reconcile historical evidence separately from live attention. Track polls independently of additions and deployments. Maintain a single writer and a recoverable public snapshot. Monitor the oldest waiting interval, repeated failures and missing hours. Confirm access, attribution and release time before adding market channels.
+Review the publisher agreement, final submission policy and original byline before expanding the set of eligible proceedings volumes. Recheck the agreement fingerprint when the publisher revises its terms. A coverage receipt alone cannot grant permission for a translation.
+
+Exercise article interruption, missing metadata and server rate limits separately. Confirm that an article timeout leaves independently available feeds usable, and that a genuine server hold is respected by both ingestion and repair.
+
+Check the library against the same archive before and after each index change. Test direct visits and history navigation with both empty and populated storage. A tracked event must load without a paper search request. Validate all contributing pages of saved resources, followed topics and mixed imports.
+
+Keep each archive audit reproducible. Verify edition titles and individual identifiers before assigning a conference. Record failed and ambiguous matches separately. Preserve the ordered publication checks when local disk access is parallelized.
+
+> **V2.6.0 · 2027-01-02**  Measure collection by source, query, interval and directory revision. Reconcile historical evidence separately from live attention. Track polls independently of additions and deployments. Maintain a single writer and a recoverable public snapshot. Monitor the oldest waiting interval, repeated failures and missing hours. Confirm access, attribution and release time before adding market channels. Keep the current digest volume at its original address. Verify revision counts, order and checksums across every historical volume.
+
+> Compare first-pass workload with the retry queue after a real primary run. Keep fresh work within the existing source request caps. Preserve the terminal-page requirement for exact multiples, and never convert missing listings or unfinished preprint pages into zero results.
+
+> Resume repository release polling after the reported shared quota reset. Preserve independent failures, and count only attempted endpoints as sampled. Keep response headers and authentication material out of public health data.
+
+> Measure Pages capacity with real data after each large import. When changing a browser projection, replay the archived catalog, compare restored fields and reader output in both languages, and check navigation across page boundaries. Keep the archive and standalone records complete.
+
+> Reconcile delayed arXiv listings against dated observations. Recheck individual days and rotate a second week of topic results within the existing request quota. Track arXiv revision checks independently of submission dates. Share request cooldowns, reserve room for older unresolved IDs, and retain the original reader evidence when recording the first known edition. Reconcile DOI and authorship conflicts before changing a publication identity.
+
+> Keep archive recovery credentials separate from editorial jobs. A retained feed excerpt must have a verified capture, a matching source and an unchanged historical record. Keep excerpts out of the repository and public output. Honor the original exclusion and budget rules. Preserve collection gaps even when a brief can be recovered from an earlier sample.
+
+> For ICLR, reconcile presentation identifiers against each edition and repeat verification when the program changes. For cross-domain GitHub Blog entries, allow only the public feed's verified section, matching title, canonical link and timestamp.
+
+> Keep time periods and units paired during translation and reread the original statistical release before a correction. Preserve prior rejections. Recheck the rights and author list for the specific proceedings edition or journal article before using a new abstract.
+
+> Verify each Eurostat release code against its publication date. Preserve article and feed cooldowns across runners. Recheck first-party metadata only after a valid access policy is available. Keep licensing evidence specific to the source, DOI, title, article version and fingerprint.
+
+Use the larger recent-only Crossref allowance only when a recovery pass has no competing work. Measure completed date ranges separately from newly created child checkpoints. Keep the original global request and time limits. For indexed pages, carry the offset between runners and restart the dated search if the service repeats a page or reports conflicting PubMed totals.
+
+Treat material recovery as a separate operation. Track batch attempts and identity matches per provider. Apply shared cooldowns only to calls to the same host. Carry the verified state between runners and keep the provider's last successful collection time unchanged. Prefer indexed papers during recovery and bind any translation grant to the exact returned text.
+
+Restore editorial decisions only when the report identity, source and input fingerprint agree. Never add counts from multiple sightings of the same decision. Distinguish recurring financial releases by document identifiers or subjects. Keep separate reading and ranking evidence for each source.
+
+Audit complete query intervals separately from publisher availability. For each covered journal, keep the requested year, registered identifiers, terminal page and any unresolved dates. For proceedings, record the edition and track and distinguish a title match from permission to reuse an abstract.
+
+The year-end recovery pass checks the prior and current months independently. Continue monitoring the age of the oldest incomplete query, slow preprint pages and publisher access exceptions. Compare new evidence against its earlier digest and review version before scheduling a repair. Keep the two trusted model steps separate from upstream retrieval.
+
+Archive checks cover each original query and any replacement date ranges. An exact registration lookup supplements the identities found on a publisher site. Keep real poll evidence independent of release timestamps and editorial work. Check the public manifest and verify multipart recovery whenever a new runner resumes a historical import. A complete site build still precedes deployment.
+
+Revalidate technical-track boundaries with each new proceedings volume. Keep a registered DOI, a conference directory match, an abstract fingerprint and a license as independent evidence. Recheck the earliest independent contribution as well as the latest substantive event when deciding whether a priority tick can skip a deployment.
 
 > **V2.5.1 · 2026-12-30**  Restrict the reading layout change to Live Feed. Allocate 824 px to the timeline and 300 px to its sidebar at full width. Collapse the sidebar when the timeline would be narrower than 640 px. Use one event index and one ranking for all public views. Preserve the snapshot timestamp, distinct event counts, collection gaps and dated digest links. Store the reading position in the browser only. Exercise direct access, in-document navigation, both languages and the static fallback on each release.
 

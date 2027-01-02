@@ -18,6 +18,8 @@ PaperFathom distinguishes reading priorities, evidence depth and academic judgme
 
 ## News aggregation
 
+Publisher permission and endpoint health are checked separately. BBC Technology is paused pending permission for automated metadata processing under [section 15 of the BBC terms](https://downloads.bbc.co.uk/usingthebbc/bbc_terms_of_use.pdf#page=20). The previous observations, event identities and original links remain available. A successful historical poll does not indicate an active subscription.
+
 [Top Stories](https://lijy115.github.io/PaperFathom/news/) ranks up to ten eligible events in the trailing 24 hours. An event can return when a source documents new progress. Syndication and late imports do not reset the clock. At most three purely financial or financial-business stories occupy the chart. The history tab retains its own time ranges.
 
 [Live Feed](https://lijy115.github.io/PaperFathom/trending/) has four reading modes and seven overlapping sections. Search the full readable archive by source, organization, model, sector or symbol. Use Enter to apply terms together. Clear the query without losing the selected mode and section. The desktop timeline puts each summary, source trail and reading controls in one card. On smaller screens, expand the panel below the filters.
@@ -33,6 +35,14 @@ The build renders the public panels from existing news and issue records. Readin
 [Markets](https://lijy115.github.io/PaperFathom/trending/?desk=%E8%B4%A2%E7%BB%8F%E5%B8%82%E5%9C%BA) includes financial news from technology publishers and selected official releases from the [Federal Reserve Board](https://www.federalreserve.gov/feeds/feeds.htm), [SEC](https://www.sec.gov/about/rss-feeds), and the [Hong Kong SAR Government Information Services Department via DATA.GOV.HK](https://data.gov.hk/en-data/dataset/hk-isd-gnmis-gnmis). Access is subject to each publisher's terms, including [Hong Kong open data terms](https://data.gov.hk/en/terms-and-conditions). A configured endpoint may have no usable stories. This is an attributed news service, without a live price feed, trading signals or investment advice.
 
 Additional market sources cover the [National Bureau of Statistics of China](https://www.stats.gov.cn/sj/zxfb/), Hong Kong's [Financial Secretary and Secretary for Financial Services and the Treasury](https://data.gov.hk/en-data/dataset/hk-dpo-datagovhk1-pressrelease-search), the [European Central Bank](https://www.ecb.europa.eu/home/html/rss.en.html), the [Bank of Canada](https://www.bankofcanada.ca/press/press-releases/) and [HM Treasury](https://www.gov.uk/government/organisations/hm-treasury). The statistics and Hong Kong adapters verify release times against official announcements. UK news uses the GOV.UK Content API's original publication timestamp and includes public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). This selection does not cover every issuer or exchange.
+
+The [U.S. Treasury](https://home.treasury.gov/news/press-releases) publishes an [index of annual press releases](https://home.treasury.gov/news-data/press-releases/manifest.json). The collector checks each requested annual file against that index, uses the original UTC timestamp and screens for financial policy and market developments. Editorial review requires the official announcement to match the release URL, title and timestamp. Speeches and meeting readouts are excluded.
+
+[Euro indicators](https://ec.europa.eu/eurostat/news/euro-indicators) comes from Eurostat's official Atom feed. PaperFathom matches the publication date in each release code to the published timestamp before linking to the English original on Europa. The [European Union's reuse policy](https://ec.europa.eu/eurostat/help/copyright-notice) covers this editorial material under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original publication belongs to the European Union in its year of issue. PaperFathom is responsible for its independent bilingual summaries and Chinese wording. Eurostat assumes no responsibility for adaptations. The original text prevails.
+
+Publisher backoff also covers article metadata. A server hold on an article or its access policy follows the same host across runner restarts, including polls of feeds on that host. The editor can still inspect evidence already in memory. Failed policy checks leave protected pages unread. The reader checks every publisher robots header before reading a response body. Workflow diagnostics group transport failures by source and stage, without copying URLs or raw error messages.
+
+Currency checks apply to every news section, including chip and research reports. They check the amount, currency, sign and scale together. A sourced correction in [the editorial register](rules/edits.yaml) applies only when the report, evidence fingerprint and previous English text match. The archive retains earlier readings.
 
 Each article retains its own ID. The event index compares canonical references, organizations, named entities, versions, actions and timing. A constrained semantic review checks ambiguous pairs. Reposts share an evidence chain. A later report only advances the timeline when it documents a change. The ranking separates coverage, velocity, source type, progress, community attention, research relevance and platform diversity. It decays with time. Missing samples remain gaps.
 
@@ -52,11 +62,23 @@ Separates reading depth from ranking, expands licensed full-text checks to versi
 
 Adds a capacity-aware vision category sweep, guarded topic and model recall, and new identifier checks. Title collisions stay separate for review. A recall match never confers recommendation.
 
-Official proceedings now include additional PMLR and ACL Anthology volumes and track-specific NeurIPS entries. Directory activity is separate from the number of indexed papers.
+Official proceedings include additional PMLR and ACL Anthology volumes and track-specific NeurIPS entries. Directory progress counts the candidates checked against a specific edition. Research relevance and publication checks determine which of those candidates reach the library.
+
+The 2025 and 2026 AAAI proceedings use a serial identifier in Crossref. PaperFathom matches the proceedings name, DOI, volume, issue and year before identifying a technical track. For MICCAI, it compares the official author-submitted version with the registered book chapter. A directory match can establish publication identity. Abstract availability, reuse rights and full-text assessment each require separate evidence.
 
 Daily Digest separates recent publications, admissions, historical additions and versions. Briefings select abstract-based evidence only. Shortcuts and date filters keep older links working.
 
+Paper search rows and monthly detail shards share a stable record ID. The detail view reuses the loaded index row and fetches its content-addressed supplement. Off-page neighbors can load the matching index block in parallel. A late response cannot replace a more recent selection. For independent exports use `catalog.json` or the verified public archive. Both retain the full record.
+
+My Library resolves only the selected tab. [Tracked events](https://lijy115.github.io/PaperFathom/saved/?mode=watch) can open without retrieving paper search files. Reading queues, followed topics and saved projects use a page map that preserves every contributing paper and older resource identifiers.
+
+Submission date searches can miss a new version of an older paper. A separate rotation checks [arXiv identifiers](https://info.arxiv.org/help/api/user-manual.html) for preprints without a publication DOI. It checks attribution and dates before advancing an edition. A first verified version for an unversioned Daily Papers entry starts a dated history without relabeling its existing review.
+
+For a revised arXiv paper, a prior reading stays with its original edition. [DataCite](https://api.datacite.org/) evidence must match the record's identifier, version and normalized title. An abstract may be used for analysis only after checking its rights and content again. Checks resume by stable paper ID within the same priority class. The daily queue can prioritize up to four eligible revisions without changing admission rules or increasing the batch budget.
+
 Source diagnostics distinguish feed publication, selected stories and collection activity. The arXiv client serializes requests, reuses identical queries and defers throttled windows.
+
+The [arXiv announcement schedule](https://info.arxiv.org/help/availability.html) can lag a submission date. PaperFathom revisits the vision category after one, four and seven days and alternates these checks with missed dates. A later check satisfies earlier milestones. The primary run revisits two weeks of results for each topic on its weekly rotation. Coverage describes the results a provider exposed at the time of the scan. A final page on its own does not certify a full day.
 
 Historical editions retain their original presentation and RSS identities. New issues cite their sources and mark partial coverage. Community signals describe observed interest only.
 
@@ -99,18 +121,36 @@ The [matrix](https://lijy115.github.io/PaperFathom/papers/?mode=matrix) spans te
 
 ## Data sources
 
-- Scholarly metadata comes from arXiv, Crossref, PubMed, Europe PMC, bioRxiv, medRxiv and Hugging Face Daily Papers. Selected proceedings include PMLR, ECVA, ACL Anthology and IJCAI. MICCAI records use official evidence when available. The 2026 IGARSS search also filters by its confirmed Crossref proceedings title. Coverage is sampled and subject to access, pagination and rate limits.
+- Publication identity uses registered volumes and corroborating proceedings. For example, [ACM Multimedia Asia](https://www.acmmmasia.org/home.html) and ACM Multimedia have separate records. A venue name shared by several conferences requires additional evidence.
+- Scholarly metadata comes from arXiv, Crossref, PubMed, Europe PMC, bioRxiv, medRxiv and Hugging Face Daily Papers. Selected proceedings include [PMLR](https://proceedings.mlr.press/), [ECVA](https://www.ecva.net/papers.php), [ACL Anthology](https://aclanthology.org/), [NeurIPS](https://proceedings.neurips.cc/) and [IJCAI](https://www.ijcai.org/proceedings/). MICCAI records use official evidence when available. The 2026 IGARSS search also filters by its confirmed Crossref proceedings title. Coverage is sampled and subject to access, pagination and rate limits.
 - Public feeds include Microsoft Research, Google Research, Google DeepMind, MIT News, NASA Earth, Hugging Face, OpenAI, NVIDIA, GitHub Blog, AWS Machine Learning and IEEE Spectrum. Headlines link to the original publisher. A vendor announcement is a first-party claim.
 - Trending samples [GitHub](https://docs.github.com/en/rest/search/search), [Hugging Face](https://huggingface.co/docs/hub/api) and [Hacker News](https://github.com/HackerNews/API). X and Reddit remain disabled pending authorization. No private browser sessions are used.
 - GitHub stars, model likes and discussion points use separate scales. Popular results rotate between platforms. The window refers to observation time. A growth figure requires a comparable observation within three hours of the target interval. Missing measurements stay unknown. Rankings are independent of all platform charts.
 
+For selected ACL, NAACL and EMNLP proceedings, PaperFathom checks a single official [Anthology XML file](https://aclanthology.org/faq/api/) per reading pass. The [ACL reuse terms](https://aclanthology.org/faq/copyright/) cover ACL publications. The same terms cannot be inferred from the hosting domain for an unrelated publisher. A byline mismatch blocks automatic abstract reuse. A verified publication identity can still be shown. For Europe PMC abstracts, PaperFathom checks [PMC article metadata](https://pmc.ncbi.nlm.nih.gov/tools/oai/) for the exact license without retrieving the body. An interrupted permission check leaves a checkpoint. The next pass starts with its peers and respects the provider's cooldown. Metadata discovery can continue independently.
+
+A Eurostat brief in translation must preserve the reference period and the units in the release. A proposed correction to a rejected archived bulletin requires the same source, timestamp and material fingerprint, independent review and local validation. Updates to the historical text do not count as live reports.
+
 ### Reading collection evidence
+
+For [ten reviewed PMLR volumes](REFERENCE_REVIEW.md#publication-agreements-for-selected-pmlr-volumes) the separate reading pass verifies the publication agreement, edition, article address, title and ordered authors. Each translated abstract links to the original publication and license. An unavailable page, another volume or a conflicting notice does not authorize a translation.
+
+For a missing news summary, a public structured description must agree with the original headline, canonical article and time of publication. Repeated connection errors pause article lookups without marking unrequested stories as failed. Server-directed pauses apply across the origin. The evidence log distinguishes interrupted reads from missing descriptions.
 
 [Source health](https://lijy115.github.io/PaperFathom/thanks/) distinguishes paper search intervals, preprint pages, unfinished proceedings, failed feeds, missing briefs and unsampled hours. Journal intervals form part of core searches. Financial channels also count toward all news endpoints. These totals overlap.
 
+- Recent Crossref topic retries use 650 rows per page. A batch containing only recent gaps can use up to 60 HTTP requests or 480 seconds, within the shared source limit. Other recovery lanes keep their individual allowances. PubMed and Hugging Face can continue through four pages per pending interval. Overlap or a changing PubMed count keeps the date open.
 - Crossref receipts record query fingerprints, dates, pages and distinct DOI counts. Within a run the collector follows short-lived cursors. On interruption it replays the saved interval and reconciles identifiers. Stalled pages and changing totals require a fresh check.
-- A directory report distinguishes listed items, in-scope candidates, matched identities, exclusions, duplicates, failures and indexed papers. Completion applies to one listing revision and scope. Changed lists are reconciled by stable ID.
+- For [CVPR 2025](https://cvpr.thecvf.com/Conferences/2025/AcceptedPapers), [ICCV 2025](https://iccv.thecvf.com/Conferences/2025/AcceptedPapers) and [WACV 2026](https://wacv.thecvf.com/Conferences/2026/AcceptedPapers), an accepted-paper match binds the edition, program position, deposited DOI, title and complete byline to one program revision. Incomplete matches retain their earlier classification.
+- The ICLR program collector compares each relevant presentation with the official listing for its edition. It stores bibliographic evidence and the directory revision. A failed identity check remains visible in coverage.
+- A directory report distinguishes listed items, in-scope candidates, matched identities, exclusions, duplicates, failures and indexed papers. Completion applies to one listing revision and scope. Changed lists are reconciled by stable ID. A refresh checks both the volume and the candidate list. Busy or unavailable hosts have their own retry times. Supplemental DOI queries are tracked separately from official directory checks.
+- Government releases with similar headlines can describe separate statistics, auctions or periods. The aggregator checks official document identifiers and the subject of each announcement before merging them.
+- A proposed financial brief must match a verified release and its publication time. An independent evidence check and the original editorial rules must both pass. A rejected draft cannot promote an event into Top Stories.
 - A successful poll can find zero new stories. A feed slice cannot establish exhaustive historical coverage. Historical imports can extend the archive. A repaired brief alone cannot earn live attention. Corrected and withdrawn stories remain subject to review.
+- The [Hong Kong open data archive](https://data.gov.hk/en/help/api-spec) can supply historical government bulletins. Recovery verifies the official release URL, title and local publication time against the archived RSS item. Archived snapshots do not constitute evidence of a live poll.
+- The [BMVC 2025 proceedings](https://bmvc2025.bmva.org/proceedings/conference-proceedings/) supply numbered landing pages, titles and author credits. A separate check binds the abstract fingerprint to an exact paper title. This alone does not grant permission to republish or translate the abstract.
+- Historical editorial checks keep the reason and maximum rejection count for each evidence and prompt pair. A later timeout, access denial or missing description preserves those decisions. Pending, screened and declined items have separate counters. A stronger source or a revised validation rule can qualify a record for a bounded review.
+- Poll receipts preserve the first and last successful requests within a clock hour. This lets a rolling 24-hour chart distinguish observations on either side of a boundary, including successful responses with no changes.
 
 The source counter uses the same registry for both totals. Reference checks are shown separately on the credits page. A bounded Crossref expansion checks up to four metadata requests per daily run. Deposited reference DOIs establish citation direction. Author and affiliation matches are discovery hints only. The scheduled collection, manual connections check, news refresh and budgeted reviews keep separate checkpoints.
 
@@ -128,7 +168,9 @@ For eligible articles, the [NLM open data service](https://pmc.ncbi.nlm.nih.gov/
 
 An optional trusted workflow prepares Chinese titles, evidence-limited guides and paired reviews. It reuses compatible receipts and requires eligible material. Title-only notes cannot establish methods or results. Where translation rights are unconfirmed, the site can show verified abstract terms and reading questions. It distinguishes term matches from translated abstracts. Verified arXiv, ACL, PMLR and PubMed Central text links are separate from paired academic reviews. Public documents are untrusted inputs. The site remains usable without model credentials.
 
-A manual refresh with collection disabled and analysis set to `library` fills gaps in Chinese title guides for admitted papers. Each group reserves historical quota before reading and settles against a verified public snapshot. Valid analyses, exclusions, notices and unresolved quality reviews are skipped. Title guides never count as abstract or full-text reviews. Use the separate licensed-material pass to build richer readings when permission is verified.
+A manual refresh with collection disabled and analysis set to `library` fills gaps in Chinese title guides for admitted papers. Each group reserves historical quota before reading and settles against a verified public snapshot. Intermediate settlements validate the archive and ledger. The workflow builds and checks the complete static site once before deployment. Valid analyses, exclusions, notices and unresolved quality reviews are skipped. Title guides never count as abstract or full-text reviews. Use the separate licensed-material pass to build richer readings when permission is verified.
+
+The `details` pass gives priority to admitted papers and checks each grant against the same title, version and abstract. Permission for one provider's record never transfers to another provider's text. A 429 or upstream failure pauses the affected host. The archive carries retry times between runners. These checks do not advance publication dates or count as completed source scans.
 
 The existing project limits are USD 1.50 per day, USD 50 over 32 days, USD 10 for historical work and USD 0.50 for the pilot. The ledger tracks estimated cost and reservations. Verify pricing before extending the current review window. Do not publish API keys, model inputs, restricted text or private databases.
 
@@ -209,6 +251,10 @@ Python 3.10+ and SQLite handle collection, screening, version tracking and publi
 
 ## Performance
 
+Individual paper pages contain the current assessment and links needed by the reader. The catalog and public recovery files preserve historical assessments and provenance. The browser can open the article without downloading the whole catalog.
+
+The default static paper page contains the complete institution selector. Cached copies and translated views construct large option lists when you expand More filters. The selected institution stays in the form and in shareable URLs.
+
 Sixteen entry points include complete initial views in the HTML. At startup the browser binds controls and resolves saved preferences using a section-specific payload. Publication tabs carry the visible records and a compact result order. Filtering loads publication indexes and a separate venue and issue directory. Global search still covers the entire catalog. Opening a reading dialog loads its identified paper shard or event evidence.
 
 Internal links retain normal hrefs. The browser keeps the navigation and search controls mounted on supported transitions, merges duplicate requests and drops late responses. A bounded in-memory cache holds up to 16 documents and 24 parsed records or shards. Stable data filenames include their content hash. Revalidation and version checks keep public caches separate from browser-owned data. Feedback retains its own document and security policy. Ordinary links work when navigation enhancement fails.
@@ -249,11 +295,29 @@ The daily run also checks preprint server windows and rotates outstanding DOI lo
 
 Scheduled jobs inspect the actual checkpoints and last successful observations across day boundaries. A serialized queue and remote head checks guard publication. A small checksummed polling record survives unchanged runs. Skipping a priority deployment requires a verified previous deployment and a check for expired stories.
 
+The main paper sweep reads up to five 650-item Crossref pages per research query, two 100-item PubMed pages and three daily Hugging Face pages. Per-source request, runtime and pacing limits still apply. A preprint pass can check up to 24 pages per server. Finished ranges require terminal evidence, and unresolved intervals keep their checkpoints.
+
+Repository release feeds run sequentially. A GitHub API response that reports an exhausted quota pauses the remaining release checks until the limit resets. The next runner restores this deadline. Unrelated feeds continue, and skipped endpoints produce no polling evidence. An ordinary access denial remains specific to its source.
+
+After the live pass, a full scheduled poll can revisit up to 36 older leads from different publishers, subject to the remaining build time. Each lead must be at least 24 hours old and have been known for at least three hours. Source retries, review history and the shared spending ledger still apply. The editor keeps these excerpts separate from current reporting and processes at most 12 repair requests. An archived report can improve a timeline without adding live ranking credit.
+
 For archival ingestion set `collect=false`, `news_only=true` and `historical_news=true`. Choose `analysis=off_mode` for metadata only. For a bounded repair of missing briefs combine `analysis=news` with `briefs_only=true` on trusted main. Provider limits, metered quotas and editorial checks still apply. Only previously public readings enter the separate, checksummed revision history in the data branch. Raw extracts stay private.
+
+For an exceptional review of previously permitted RSS descriptions that have rotated off a feed, use the trusted manual workflow on the exact default branch revision. Disable collection and all auxiliary inputs, select news analysis and enable brief repair. Supply only the digest in the manual form. The evidence step accepts a matching short-lived protected bundle with up to 16 archived reports. Each description must match the original report, publication time, source URL and first observation. Remove the protected copy after the workflow is queued. Never put publisher text into the public form or logs. This step does not contact publishers or record a poll.
+
+Targeted paper repairs recheck access to licensed material on the current runner. They keep the normal collection cursor and honor source cooldowns. Repeated failures remain visible in the review queue. Prior accepted readings are preserved.
 
 ## Deployment
 
 GitHub Pages uses the Actions build source. A fresh runner restores [public-data](https://github.com/lijy115/PaperFathom/tree/public-data), validates checksums and identities, stages a complete site, then uploads only the validated publication tree. A manual `restore_revision` takes a full ancestor commit ID for a read-only recovery deployment. It preserves branch history. The hosted workflow is restricted to the official repository. Forks should review all repository, base URL, permission and budget settings before deploying.
+
+### Restoring the public archive
+
+Read every file in the [public manifest](https://github.com/lijy115/PaperFathom/blob/public-data/manifest.json) from one pinned commit. Monthly records start at `YYYY-MM.jsonl`. A busy month continues in `YYYY-MM_part0002.jsonl` and subsequent numbered parts. The writer splits at complete records within 48 MiB per part. The reader checks hashes, ordering, month membership, record IDs and issue references. Restore into an empty database with `python -m paperfathom restore` after placing the checked archive in `data/public`.
+
+Digest revisions use the same 48 MiB limit. The newest volume keeps the `issues.json` address. Once the archive rolls over, load `issues_part0001.json` and subsequent numbered files in order, then append `issues.json`. Match the combined revision count against `issue_count` in the manifest. Single-volume archives keep their original format. A missing, damaged or out-of-order volume stops recovery before SQLite replacement.
+
+The initial overview carries just the fields it uses to show the latest issue. The reading and library files keep the complete issue membership lists for historical metrics and filters. This keeps large imports out of the initial page payload.
 
 ## Data and privacy
 
