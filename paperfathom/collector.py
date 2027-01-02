@@ -1095,6 +1095,8 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
     page_size = client.policy["page_size"]
     pages = client.policy.get("pages",1)
     primary=client.policy.get("primary_sweep") and not (query or "").startswith("ISSN ")
+    if name=="arxiv" and (resume or primary):
+        pages=max(pages,spec.get("resume_pages" if resume else "primary_pages",pages))
     if (resume or primary) and name in ("hf","pubmed"):
         pages=spec.get("resume_pages" if resume else "primary_pages",pages)
         if name=="pubmed":
@@ -1183,15 +1185,16 @@ def collect(client, name, start, end, query=None, offset=0, resume=False):
             seen=set()
             for p in range(pages):
                 batch, total = paper_page(client, name, query, start, end, page_size, offset+p*page_size)
-                if name=="pubmed" and (resume or primary):
-                    ids={item["pmid"] for item in batch}
+                if name in ("pubmed","arxiv") and (resume or primary):
+                    ids=({item["pmid"] for item in batch} if name=="pubmed" else
+                         {item["arxiv_id"].split("v",1)[0] for item in batch})
                     if len(ids)!=len(batch) or seen.intersection(ids):
                         audit.update(error="repeated_page",limited=True)
-                        audit["warnings"].append("overlapping PubMed pages")
+                        audit["warnings"].append("overlapping arXiv pages" if name=="arxiv" else "overlapping PubMed pages")
                         break
                     if (p and total!=audit["total"]) or offset+len(rows)+len(batch)>total:
                         audit.update(error="total_changed",limited=True)
-                        audit["warnings"].append("PubMed count changed")
+                        audit["warnings"].append("arXiv count changed" if name=="arxiv" else "PubMed count changed")
                         break
                     seen.update(ids)
                 append(batch, offset//page_size+p+1)

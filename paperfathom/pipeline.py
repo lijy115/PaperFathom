@@ -355,7 +355,12 @@ def by_source(args):
         stop = previous.get((name,label))
         if stop and days==7:
             overlap=min(end,date.fromisoformat(stop)-timedelta(days=1))
-            left=overlap if (end.toordinal()+index)%7 else min(left,overlap)
+            weekly=(end.toordinal()+index)%7==0
+            left=min(left,overlap) if weekly else overlap
+            # A submission can become public several days after its datestamp.
+            # Include one already-aged week in the rotating arXiv topic pass.
+            if weekly and name=="arxiv" and policy.get("primary_sweep"):
+                left=min(left,end-timedelta(days=13))
         result.append((label,*collect(client,name,left,end,query)))
     if name=="pubmed" and policy.get("clinical"):
         label,query=policy["clinical"]
@@ -392,12 +397,14 @@ def by_source(args):
             # Start with the oldest missed date. Revisit observations made before
             # the UTC submission day closed, without jumping over pending pages.
             early=sorted(d for d in policy.get("early_category_days",()) if d<=latest)
-            for _ in range(policy["daily_days"]):
-                if early:
-                    current=early.pop(0)
-                elif day<=latest:
+            # Alternate the oldest missing dates and the oldest due rechecks.
+            # Share the client quota and add one slot only when both queues need it.
+            for i in range(policy["daily_days"]+int(bool(early) and day<=latest)):
+                if day<=latest and (not early or i%2==0):
                     current=day
                     day+=timedelta(days=1)
+                elif early:
+                    current=early.pop(0)
                 else:
                     break
                 if name in client.blocked or len(client.calls)>=policy["request_budget"]:
@@ -607,6 +614,21 @@ def isolated_failure(health, prior):
                 any(h.get("statuses",{}).get("ok") for k,h in prior.items() if k not in health))
 
 
+def category_rechecks(prior,last,today):
+    """Revisit recent submissions after the UTC boundary, moderation and weekends."""
+    due=set()
+    for row in prior.get("receipts",[]):
+        if (row.get("topic")!="category/cs.CV" or not row.get("at") or not last
+                or row["start"]!=row["end"] or row["end"]>last):
+            continue
+        day=date.fromisoformat(row["end"])
+        observed=datetime.fromisoformat(row["at"].replace("Z","+00:00")).astimezone(timezone.utc).date()
+        # A later observation satisfies every earlier milestone for the same day.
+        if any(observed<day+timedelta(days=n)<=today for n in (1,4,7)):
+            due.add(day)
+    return due
+
+
 def defer_papers(policy,db,now):
     """Respect server backoff on a new daily run, including a manually requested venue scan."""
     pending={k for k,spec in policy["sources"].items() if spec["kind"]=="paper"}
@@ -623,10 +645,7 @@ def defer_papers(policy,db,now):
             if key=="arxiv":
                 today=now.astimezone(timezone.utc).date()
                 last=policy.get("last_ok",{}).get((key,"category/cs.CV"))
-                policy["early_category_days"]={date.fromisoformat(r["end"]) for r in prior.get("receipts",[])
-                    if r.get("topic")=="category/cs.CV" and r.get("at") and last
-                    and r["start"]==r["end"] and r["end"]<=last and date.fromisoformat(r["end"])<today
-                    and datetime.fromisoformat(r["at"]).astimezone(timezone.utc).date()<=date.fromisoformat(r["end"])}
+                policy["early_category_days"]=category_rechecks(prior,last,today)
             if key=="hf":
                 policy["delayed_listings"]=[q["window"] for q in prior.get("queue",[])
                     if q.get("reason")=="listing_delay" and q.get("retry")

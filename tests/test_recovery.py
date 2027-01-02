@@ -417,10 +417,112 @@ class Retrieval(unittest.TestCase):
             self.assertEqual(len(rows),50 if repeat else 58)
             self.assertEqual(a["limited"],repeat)
 
+    def test_arxiv_release_lag_ages_weekly_topics_in_the_primary_run(self):
+        from paperfathom import pipeline
+        end=DAY+timedelta(days=-DAY.toordinal()%7)
+        for primary,shift,lag,expected in ((True,0,1,13),(False,0,1,6),(True,1,1,2),(True,0,18,19)):
+            today=end+timedelta(days=shift)
+            stop=today-timedelta(days=lag)
+            policy=load_rules()["sources"]
+            policy.update(incremental=True,primary_sweep=primary,
+                          last_ok={("arxiv","vision"):str(stop),("arxiv","category/cs.CV"):str(today)})
+            with patch.object(pipeline,"collect",return_value=([],dict(status="ok",limited=False))) as run:
+                pipeline.by_source(("arxiv",policy,[("vision","vision")],today,7))
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[2:5],(today-timedelta(days=expected),today,"vision"))
+
+    def test_arxiv_release_lag_revisits_each_milestone_only_once(self):
+        from paperfathom import pipeline
+        day=date(2026,12,29)
+        for observed,elapsed,due in ((0,0,False),(0,1,True),(1,3,False),(1,4,True),
+                                     (4,6,False),(4,7,True),(7,24,False)):
+            stamp=str(day+timedelta(days=observed))+"T01:30:00Z"
+            row=dict(topic="category/cs.CV",start=str(day),end=str(day),at=stamp)
+            actual=pipeline.category_rechecks({"receipts":[row]},str(day),day+timedelta(days=elapsed))
+            self.assertEqual(actual,{day} if due else set())
+
+    def test_arxiv_day_follows_real_pages_and_checks_revisions_and_totals(self):
+        def batch(*ids):
+            return [dict(arxiv_id="2612.0000"+i,title="Vision",url="https://example.org/paper") for i in ids]
+        key="category/cs.CV"
+        for second,total,error in [(("3","4"),5,None),(("2v2","4"),5,"repeated_page"),
+                                    (("3","4"),6,"total_changed")]:
+            c=Replies()
+            c.policy.update(sources=load_rules()["sources"]["sources"],pages=1,primary_sweep=True)
+            with patch.object(collector,"paper_page",side_effect=[
+                    (batch("1","2v1"),5),(batch(*second),total),(batch("5"),5)]) as pages:
+                rows,a=collector.collect(c,"arxiv",DAY,DAY,key)
+            self.assertEqual(a.get("error"),error)
+            self.assertEqual(a["limited"],bool(error))
+            self.assertEqual(len(rows),2 if error else 5)
+            self.assertEqual([q.args[-1] for q in pages.call_args_list],[0,2] if error else [0,2,4])
+
+    def test_single_day_proof_requires_contiguous_query_pages_across_restarts(self):
+        day=str(DAY)
+        def observe(step,offset,count,limited,db):
+            audit=dict(source="hf",topic="",start=day,end=day,offset=offset,returned=count,
+                       total=None,status="ok",limited=limited,calls=[{}],resume=bool(offset))
+            stamp=(NOW+timedelta(hours=step)).isoformat()
+            h={}
+            tracker.remember(db,dict(batch=str(step),collected_at=stamp,health={"hf":h},audits=[audit]))
+            return h
+        with closing(catalog.connect(":memory:")) as db:
+            first=observe(1,0,50,True,db)
+            self.assertEqual(first["queue"][0]["page_chain"]["through"],50)
+            second=observe(2,50,50,True,db)
+            last=observe(3,100,3,False,db)
+            self.assertEqual(last["queue"],[])
+            self.assertEqual(last["last_complete"],day)
+            proof=last["receipts"][0]
+            self.assertEqual((proof["offset"],proof["returned"]),(100,3))
+            chain=proof["page_chain"]
+            self.assertEqual((chain["through"],chain["runs"],chain["requests"]),(103,3,3))
+            for changed in (dict(offset=50),dict(query="different"),dict(total=110)):
+                audit=dict(source="hf",start=day,end=day,offset=100,returned=3,calls=[{}],
+                           status="ok",limited=False,total=None)
+                audit.update(changed)
+                self.assertIsNone(tracker.page_chain(audit,second["queue"][0],proof["at"]))
+        with closing(catalog.connect(":memory:")) as db:
+            tail=observe(1,50,3,False,db)
+            self.assertNotIn("page_chain",tail["receipts"][0])
+            self.assertIsNone(tail["last_complete"])
+        with closing(catalog.connect(":memory:")) as db:
+            before=observe(1,0,53,False,db)["receipts"][0]
+            follow=observe(2,50,3,False,db)["receipts"][0]
+            self.assertEqual((follow["at"],follow["returned"]),(before["at"],53))
+            self.assertEqual(follow["followup"]["offset"],50)
+
+    def test_single_day_proof_restarts_an_unprovable_resume_at_the_day_boundary(self):
+        day=str(DAY)
+        def observe(db,step,offset,count,total,limited):
+            scan=dict(source="arxiv",topic="vision",query="vision",start=day,end=day,offset=offset,
+                      returned=count,total=total,status="ok",limited=limited,calls=[{}],resume=bool(offset))
+            state={}
+            stamp=(NOW+timedelta(hours=step)).isoformat()
+            tracker.remember(db,dict(batch=str(step),collected_at=stamp,health={"arxiv":state},audits=[scan]))
+            return state
+        for legacy in (True,False):
+            with closing(catalog.connect(":memory:")) as db:
+                if legacy:
+                    db.execute("insert into checkpoints values(?,?,?,?)",
+                               ("arxiv","vision",None,json.dumps([[day,day,100]])))
+                else:
+                    observe(db,1,0,100,104,True)
+                result=observe(db,2,100,8,108,False)
+                self.assertEqual(result["queue"][0]["window"],[day,day,0])
+                self.assertEqual(result["queue"][0]["reason"],"unproven_prefix")
+                self.assertIsNone(result["last_complete"])
+                self.assertFalse(result["receipts"])
+                self.assertEqual(result["resumed"],0)
+                done=observe(db,3,0,108,108,False)
+                self.assertEqual(done["last_complete"],day)
+                self.assertEqual(done["queue"],[])
+
     def test_primary_page_limits_are_validated(self):
         from paperfathom.classifier import validate
         for keys,invalid in [(("preprint_pages",),33),(("crossref_walk","primary_pages"),7),
-                             (("sources","hf","primary_pages"),0),(("sources","pubmed","primary_pages"),True)]:
+                             (("sources","hf","primary_pages"),0),(("sources","pubmed","primary_pages"),True),
+                             (("sources","arxiv","primary_pages"),5),(("sources","arxiv","resume_pages"),0)]:
             rules=copy.deepcopy(load_rules())
             obj=rules["sources"]
             for key in keys[:-1]:

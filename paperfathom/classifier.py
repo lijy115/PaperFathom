@@ -87,7 +87,7 @@ def validate(r):
     for lane,bound in src.get("lanes",{}).items():
         _require(isinstance(bound,list) and len(bound)==2 and all(type(n) is int and n>0 for n in bound),
                  "recovery lane "+lane)
-    for key in ("pubmed","hf"):
+    for key in ("pubmed","hf","arxiv"):
         rule=src["sources"].get(key,{})
         for field,upper in (("resume_size",100),("resume_pages",10),("primary_pages",4)):
             n=rule.get(field,1)

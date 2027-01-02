@@ -91,6 +91,34 @@ def compact(windows):
     return sorted(result,key=lambda w:next(i for i,(a,b,_) in enumerate(windows) if a<=w[0]<=w[1]<=b))
 
 
+def receipt_time(value):
+    return datetime.fromisoformat(value.replace("Z","+00:00"))
+
+
+def page_chain(scan, prior, stamp):
+    """Join only contiguous, matching pages from a persistent single-day query."""
+    if (scan.get("source") not in ("arxiv","hf","pubmed","epmc") or scan.get("status")!="ok"
+            or scan.get("deferred") or scan["start"]!=scan["end"]):
+        return None
+    offset=scan.get("offset",0)
+    count=scan.get("returned",0)
+    total=scan.get("total")
+    query=hashlib.sha256((scan.get("query") or scan["source"]).encode()).hexdigest()
+    when=scan.get("completed_at") or stamp
+    chain=prior.get("page_chain") if offset else None
+    if offset and (not chain or chain["through"]!=offset or chain["query_key"]!=query
+                   or chain["total"]!=total or prior["window"]!=[scan["start"],scan["end"],offset]
+                   or receipt_time(chain["last_at"])>receipt_time(when)):
+        return None
+    if total is not None and (offset+count>total or not scan["limited"] and offset+count!=total):
+        return None
+    if not scan.get("calls") or (not count and scan["limited"]):
+        return None
+    chain=chain or dict(first_at=when,requests=0,runs=0)
+    return dict(query_key=query,first_at=chain["first_at"],last_at=when,through=offset+count,
+                requests=chain["requests"]+len(scan["calls"]),runs=chain["runs"]+1,total=total)
+
+
 def remember(db, meta):
     before = pending(db)
     previous = {}
@@ -112,6 +140,15 @@ def remember(db, meta):
             exact = [a["start"],a["end"],a.get("offset",0)]
             if exact in queue:
                 queue.remove(exact)
+                # A successful tail cannot retire a dated gap if the provider's
+                # total or query changed between runs, or the prefix is missing.
+                if (key[0] in ("hf","arxiv","epmc","pubmed") and exact[0]==exact[1]
+                        and exact[2] and a["status"]=="ok" and not a.get("error")
+                        and (a.get("returned") or not a["limited"])):
+                    saved=next((x for x in previous.get(key[0],{}).get("queue",[])
+                                if x["topic"]==key[1] and x["window"]==exact),{})
+                    if not page_chain(a,saved,meta["collected_at"]):
+                        a.update(limited=True,error="unproven_prefix")
         if a["status"]=="ok" and not a["limited"] and (not a.get("offset") or a.get("walk")=="cursor"):
             queue = [w for gap in queue for w in subtract(gap,a["start"],a["end"])]
         if a["status"] == "ok" and not a["limited"]:
@@ -119,7 +156,8 @@ def remember(db, meta):
         if (a.get("query") or a["source"]=="hf") and (a["limited"] or a["status"] != "ok"):
             start, end = a["start"], a["end"]
             offset = a.get("offset", 0) + (a["returned"] if a["status"]=="ok" else 0)
-            if a["source"] in ("pubmed","hf") and a.get("error") in ("total_changed","repeated_page"):
+            if a["source"] in ("pubmed","hf","arxiv","epmc") and a.get("error") in (
+                    "total_changed","repeated_page","unproven_prefix"):
                 # Replay an unstable list from its dated boundary without closing the checkpoint.
                 offset=0
             if a.get("walk")=="cursor":
@@ -172,6 +210,12 @@ def remember(db, meta):
                               since=prior.get("since") if inherited else meta["collected_at"],
                               tried=meta["collected_at"] if scan else prior.get("tried"),
                               errors=failures))
+            if cursor and source in ("arxiv","hf","epmc","pubmed"):
+                chain=page_chain(scan,prior,meta["collected_at"]) if scan else None
+                if not chain and prior.get("window")==[left,right,cursor]:
+                    chain=prior.get("page_chain")
+                if chain and chain["through"]==cursor:
+                    queue[-1]["page_chain"]=chain
             if source=="crossref" and left==right and (parts:=scan.get("partitions",prior.get("partitions"))):
                 queue[-1]["partitions"]=parts
         receipts=previous.get(source,{}).get("receipts",[])
@@ -183,12 +227,26 @@ def remember(db, meta):
                     continue
                 key=(a.get("topic") or "",a["start"],a["end"])
                 observed=a.get("completed_at") or meta["collected_at"]
-                if (key in checked and datetime.fromisoformat(checked[key]["at"])>
-                        datetime.fromisoformat(observed)):
+                if (key in checked and receipt_time(checked[key]["at"])>
+                        receipt_time(observed)):
                     continue
                 proof={k:a[k] for k in ("offset","returned","total","kept","pages","position","receipt",
                     "query_key","terminal","invalid_records","partitions") if k in a}
                 proof.setdefault("query_key",hashlib.sha256((a.get("query") or source).encode()).hexdigest())
+                if a.get("offset") and source!="crossref":
+                    saved=history.get((*key,a["offset"]),{})
+                    chain=page_chain(a,saved,observed)
+                    if chain:
+                        proof["page_chain"]=chain
+                    else:
+                        # Do not turn an unverified legacy tail into a full scan.
+                        # Preserve a previous independent scan and date the new follow-up.
+                        full=checked.get(key,{})
+                        if full and not full.get("offset") and full.get("query_key")==proof["query_key"]:
+                            full=dict(full,followup=dict(at=observed,offset=a["offset"],
+                                      returned=a["returned"],requests=len(a.get("calls",[]))))
+                            checked[key]=full
+                            continue
                 checked[key]=dict(topic=key[0],start=key[1],end=key[2],at=observed,
                                   requests=len(a.get("calls",[])),**proof)
             # Keep venue history independently of the high-frequency rolling checks.
@@ -202,6 +260,8 @@ def remember(db, meta):
             days={t:set() for t in topics}
             for row in proofs:
                 if row["topic"] not in days:
+                    continue
+                if row.get("offset") and not (row.get("page_chain") or row.get("terminal")):
                     continue
                 first,last=map(date.fromisoformat,(row["start"],row["end"]))
                 days[row["topic"]].update(first+timedelta(days=i) for i in range((last-first).days+1))
