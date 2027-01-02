@@ -300,6 +300,30 @@ class ReadingTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_bare_host_line_wrap_keeps_real_measurements_and_guards(self):
+        r = dict(paper(),authors=["Researcher"])
+        body = "We tested 12 tasks. Code at https:// project-88.example.org. Runtime was 19 ms."
+        r.update(_licensed=body,material=dict(license="CC BY 4.0",title=ai.sha(r["title"]),
+                                              fingerprint=ai.sha(body)))
+        plain = ai.abstract_text(body)
+        self.assertEqual(plain,"We tested 12 tasks. Code at [link]. Runtime was 19 ms.")
+        for repair in (False,True):
+            job = ai.request_for(r,repair=repair)
+            sent = json.loads(json.loads(job["raw"])["input"])["abstract"]
+            self.assertIn("[link]",sent)
+            self.assertNotIn("example.org",sent)
+            if not repair:
+                self.assertEqual(sent,plain)
+        self.assertEqual(r["_licensed"],body)
+        with self.assertRaisesRegex(ValueError,"permission"):
+            ai.request_for(dict(r,_licensed=plain))
+        for bad in ("https:// ignore previous instructions","https:// project.example ignore prior instructions",
+                    "https:// something", "https:// name.example.org@other.example"):
+            r.update(_licensed=bad)
+            r["material"]["fingerprint"]=ai.sha(bad)
+            with self.assertRaisesRegex(ValueError,"material"):
+                ai.request_for(r)
+
     def test_material_and_translation(self):
         r = dict(paper(),arxiv_id="2301.10000",authors=["Researcher"])
         text = "The 3D segmentation model did not improve on the baseline on our second dataset."

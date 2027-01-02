@@ -181,6 +181,15 @@ def restore_numbers(obj,job):
             raise ValueError("measurement")
 
 
+def abstract_text(text):
+    """Remove link text after licensing and fingerprint checks, before numeric validation."""
+    # Some publisher pages wrap a bare host after the protocol. Require a complete
+    # DNS name, leaving surrounding claims and the existing input guards intact.
+    host=r"(?:[a-zA-Z0-9][a-zA-Z0-9-]{0,62}\.){1,16}[a-zA-Z]{2,63}"
+    text=re.sub(r"https?://[ \t]+"+host+r"(?=[.,;:]?(?:\s|$))","[link]",text)
+    return re.sub(r"https?://\S+","[link]",text)
+
+
 def request_for(r, model=MODEL, repair=False, event=None):
     precision = model=="gpt-6.1-terra"
     if precision and not (repair and r.get("ai_state")=="needs_review" and r.get("_licensed")
@@ -200,7 +209,7 @@ def request_for(r, model=MODEL, repair=False, event=None):
     if len(title)>650 or BANNED.search(title) or EMAIL.search(title):
         raise ValueError("title")
     if body:
-        body = re.sub(r"https?://\S+","[link]",body)
+        body = abstract_text(body)
         if BANNED.search(body):
             raise ValueError("material")
     fields = BRIEF+(DETAIL if body else ())
@@ -279,7 +288,8 @@ def parse(r, job, response):
     def numbers(value):
         return set(re.findall(r"\d+(?:\.\d+)?",value))
     title = r["title"]
-    source = title+" "+(r.get("_licensed") or "")
+    body = abstract_text(r["_licensed"]) if full else ""
+    source = title+" "+body
     if numbers(obj["title_zh"])-numbers(title):
         raise ValueError("title numbers")
     for k,v in obj.items():
@@ -287,7 +297,6 @@ def parse(r, job, response):
             raise ValueError("unsupported number")
     if full:
         # A missing measurement or reversed negation is held back for review.
-        body = re.sub(r"https?://\S+","",r["_licensed"])
         units=r"(\d+(?:\.\d+)?)\s*(%|mm|ms|GB|fps)(?![A-Za-z])"
         if sorted(re.findall(units,body))!=sorted(re.findall(units,obj["abstract_zh"].replace("％","%"))):
             raise ValueError("units")
