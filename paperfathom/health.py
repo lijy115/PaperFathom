@@ -196,7 +196,7 @@ def resume(client, name, policy, queries, end):
     from .collector import collect
     from datetime import date, timezone
     import time
-    terms={k:q for k,q,*_ in queries if name!="epmc" or "Medical" in k}
+    terms={k:q for k,q,*_ in queries}
     prior=policy.get("history",{}).get(name,{})
     saved={(item["topic"],*item["window"]):item for item in prior.get("queue",[])}
     jobs=[]

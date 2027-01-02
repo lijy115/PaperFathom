@@ -262,6 +262,73 @@ class Retrieval(unittest.TestCase):
         self.assertEqual(jobs[0][2:],(DAY-timedelta(days=69),DAY-timedelta(days=40)))
         self.assertEqual(policy["catchup"]["crossref",first][0][-1],17)
 
+    def test_europe_pmc_sweep_delta_and_recovery_use_all_configured_topics(self):
+        from paperfathom import pipeline
+        full=load_rules()
+        terms=full["keywords"]["queries"]
+        policy=full["sources"]
+        policy["sources"].update(policy["extensions"])
+        policy.update(incremental=True)
+        expect={label:q for label,q,*_ in terms}
+        self.assertTrue(any("Medical" not in label for label in expect))
+        def fetched(client,name,lo,hi,q,offset=0,*args):
+            return [],dict(source=name,start=str(lo),end=str(hi),query=q,calls=[],status="ok",
+                           limited=False,offset=offset)
+        with patch.object(pipeline,"collect",side_effect=fetched):
+            sweep=pipeline.by_source(("epmc",policy,terms,DAY,7))
+        self.assertEqual({label:a["query"] for label,_,a in sweep},expect)
+        policy["supplement"]={"epmc":"fresh"}
+        with patch.object(collector,"collect",side_effect=fetched):
+            delta=health.resume(collector.Client(policy),"epmc",policy,terms,DAY)
+        self.assertEqual({label:a["query"] for label,_,a in delta},expect)
+        key="Computer Vision"
+        policy.update(supplement={"epmc":"retry"},catchup={("epmc",key):[[str(DAY),str(DAY),100]]})
+        with patch.object(collector,"collect",side_effect=fetched):
+            [(label,_,audit)]=health.resume(collector.Client(policy),"epmc",policy,terms,DAY)
+        self.assertEqual((label,audit["query"],audit["offset"]),(key,expect[key],100))
+
+    def test_arxiv_category_dates_advance_from_last_success_without_jumping(self):
+        from paperfathom import pipeline
+        policy=load_rules()["sources"]
+        key="category/cs.CV"
+        end=date(2027,1,4)
+        last=date(2026,12,29)
+        policy.update(incremental=True,last_ok={("arxiv",key):str(last)})
+        def fetch(client,name,lo,hi,*args):
+            self.assertEqual(lo,hi)
+            return [],dict(source=name,start=str(lo),end=str(hi),calls=[],status="ok",limited=lo.day==31)
+        with patch.object(pipeline,"collect",side_effect=fetch):
+            result=pipeline.by_source(("arxiv",policy,[],end,7))
+        self.assertEqual([a["start"]for _,_,a in result],["2026-12-30","2026-12-31"])
+        policy.update(catchup={("arxiv",key):[["2026-12-31","2026-12-31",100]]})
+        with patch.object(pipeline,"collect",side_effect=fetch) as retry:
+            pipeline.by_source(("arxiv",policy,[],end,7))
+        retry.assert_called_once()
+        self.assertEqual(retry.call_args.args[4:],(key,100,True))
+        policy.update(last_ok={("arxiv",key):"2026-12-31"},catchup={},daily_days=2)
+        with patch.object(pipeline,"collect",side_effect=fetch):
+            result=pipeline.by_source(("arxiv",policy,[],end,7))
+        self.assertEqual([a["start"]for _,_,a in result],["2027-01-01","2027-01-02"])
+
+    def test_arxiv_rechecks_only_provisional_category_dates_after_utc_close(self):
+        from paperfathom import pipeline
+        policy=load_rules()["sources"]
+        key="category/cs.CV"
+        policy.update(incremental=True,last_ok={("arxiv",key):"2027-01-01"})
+        seen=[dict(topic=key,start=d,end=d,at=stamp)for d,stamp in (
+            ("2026-12-30","2026-12-30T06:00:00+08:00"),
+            ("2026-12-31","2027-01-01T03:00:00+00:00"),
+            ("2027-01-01","2027-01-01T05:00:00+00:00"))]
+        with closing(catalog.connect(":memory:")) as db:
+            db.execute("INSERT INTO runs VALUES(?,?,?)",("prior",STAMP,json.dumps({"arxiv":{"receipts":seen}})))
+            pipeline.defer_papers(policy,db,datetime(2027,1,1,23,55,tzinfo=timezone.utc))
+            self.assertEqual(policy["early_category_days"],{date(2026,12,30)})
+            pipeline.defer_papers(policy,db,datetime(2027,1,2,0,1,tzinfo=timezone.utc))
+            self.assertEqual(policy["early_category_days"],{date(2026,12,30),date(2027,1,1)})
+        with patch.object(pipeline,"collect",return_value=([],dict(status="ok",limited=False))) as fetch:
+            pipeline.by_source(("arxiv",policy,[],date(2027,1,2),7))
+        self.assertEqual([c.args[2]for c in fetch.call_args_list],[date(2026,12,30),date(2027,1,1)])
+
     def test_previous_month_gap_survives_weekly_sweep_and_delta(self):
         from paperfathom import pipeline
         end=DAY+timedelta(days=-DAY.toordinal()%7)

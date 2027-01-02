@@ -346,8 +346,6 @@ def by_source(args):
         queries=[]
     else:
         queued=[]
-    if name=="epmc":
-        queries = [q for q in queries if "Medical" in q[0]]
     from .tracker import compact
     result = []
     previous = policy.get("last_ok",{})
@@ -388,9 +386,26 @@ def by_source(args):
             l,r,n=gaps[key][0]
             result.append((key,*collect(client,name,date.fromisoformat(l),date.fromisoformat(r),key,n,True)))
         elif not gaps and all(a["status"]=="ok" and not a["limited"] for _,_,a in result):
-            day=end-timedelta(days=1)
-            if previous.get((name,key),"")!=str(day):
-                result.append((key,*collect(client,name,day,day,key)))
+            latest=end-timedelta(days=1)
+            last=previous.get((name,key))
+            day=date.fromisoformat(last)+timedelta(days=1) if last else latest
+            # Start with the oldest missed date. Revisit observations made before
+            # the UTC submission day closed, without jumping over pending pages.
+            early=sorted(d for d in policy.get("early_category_days",()) if d<=latest)
+            for _ in range(policy["daily_days"]):
+                if early:
+                    current=early.pop(0)
+                elif day<=latest:
+                    current=day
+                    day+=timedelta(days=1)
+                else:
+                    break
+                if name in client.blocked or len(client.calls)>=policy["request_budget"]:
+                    break
+                rows,audit=collect(client,name,current,current,key)
+                result.append((key,rows,audit))
+                if audit["status"]!="ok" or audit["limited"]:
+                    break
     historical = []
     for label, query, *_ in queries:
         gaps = compact(policy.get("catchup", {}).get((name, label),[]))
@@ -605,6 +620,13 @@ def defer_papers(policy,db,now):
             # It cannot suspend collection of DOI records or mark a date covered.
             if key=="crossref" and prior.get("index_check"):
                 policy["index_check"]=prior["index_check"]
+            if key=="arxiv":
+                today=now.astimezone(timezone.utc).date()
+                last=policy.get("last_ok",{}).get((key,"category/cs.CV"))
+                policy["early_category_days"]={date.fromisoformat(r["end"]) for r in prior.get("receipts",[])
+                    if r.get("topic")=="category/cs.CV" and r.get("at") and last
+                    and r["start"]==r["end"] and r["end"]<=last and date.fromisoformat(r["end"])<today
+                    and datetime.fromisoformat(r["at"]).astimezone(timezone.utc).date()<=date.fromisoformat(r["end"])}
             if key=="hf":
                 policy["delayed_listings"]=[q["window"] for q in prior.get("queue",[])
                     if q.get("reason")=="listing_delay" and q.get("retry")
